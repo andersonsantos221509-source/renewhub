@@ -1442,7 +1442,8 @@
       #sim-om-sla-details,
       #sim-curtailment-details,
       #sim-tax-details,
-      #sim-hvac-dc-details {
+      #sim-hvac-dc-details,
+      #sim-sensitivity-details {
         break-inside: avoid;
         page-break-inside: avoid;
       }
@@ -1457,7 +1458,8 @@
       .sim-omsla-inputs-grid,
       .sim-curt-inputs-grid,
       .sim-tax-inputs-grid,
-      .sim-hvac-inputs-grid {
+      .sim-hvac-inputs-grid,
+      .sim-sens-inputs-grid {
         display: none !important;
       }
     }
@@ -1521,6 +1523,84 @@
         grid-template-columns: 1fr 68px;
       }
       .sim-wf-bar-track {
+        grid-column: 1 / -1;
+      }
+    }
+    .sim-sens-tornado-list {
+      display: grid;
+      gap: 0.55rem;
+      margin: 0.6rem 0 1rem;
+    }
+    .sim-sens-tornado-row {
+      display: grid;
+      grid-template-columns: minmax(120px, 165px) 1fr minmax(145px, 195px);
+      align-items: center;
+      gap: 0.65rem;
+      font-size: 0.84rem;
+    }
+    .sim-sens-tornado-label {
+      color: var(--text-primary, #f8fafc);
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sim-sens-tornado-track {
+      display: flex;
+      align-items: center;
+      height: 14px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.16);
+      overflow: hidden;
+    }
+    .sim-sens-tornado-half {
+      flex: 1 1 50%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+    }
+    .sim-sens-tornado-half.is-neg {
+      justify-content: flex-end;
+      border-right: 1px solid rgba(248, 250, 252, 0.45);
+    }
+    .sim-sens-tornado-half.is-pos {
+      justify-content: flex-start;
+    }
+    .sim-sens-tornado-bar-neg {
+      height: 100%;
+      background: linear-gradient(90deg, #ef4444, #f59e0b);
+      border-radius: 999px 0 0 999px;
+      transition: width 0.25s ease;
+    }
+    .sim-sens-tornado-bar-pos {
+      height: 100%;
+      background: linear-gradient(90deg, #00e5a0, #38bdf8);
+      border-radius: 0 999px 999px 0;
+      transition: width 0.25s ease;
+    }
+    .sim-sens-tornado-val {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary, #cbd5e1);
+      font-weight: 600;
+    }
+    .sim-sens-resilient {
+      color: #00e5a0;
+    }
+    .sim-sens-vulnerable {
+      color: #f87171;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .sim-sens-tornado-bar-neg,
+      .sim-sens-tornado-bar-pos {
+        transition: none;
+      }
+    }
+    @media (max-width: 640px) {
+      .sim-sens-tornado-row {
+        grid-template-columns: 1fr auto;
+      }
+      .sim-sens-tornado-track {
         grid-column: 1 / -1;
       }
     }
@@ -3784,6 +3864,87 @@
               </div>
 
               <p id="res-hvac-footnote" class="sim-prop-tier-note"></p>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-sensitivity-details" aria-label="Análise de Sensibilidade (Tornado) e Stress-Test Financeiro">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Análise de Sensibilidade (Tornado) &amp; Stress-Test Financeiro</span>
+              <span id="res-sens-summary-badge" class="sim-cat-count">—</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div class="sim-bess-scope" role="note">
+                <strong>Escopo Sensibilidade &amp; Stress-Test:</strong>
+                avalia o impacto isolado (<em>ceteris paribus</em>, variação padrão de <strong>±20%</strong>) de <strong>Tarifa</strong>, <strong>CAPEX</strong>, <strong>Geração</strong> e <strong>TMA</strong> sobre o VPL em 25 anos (motor Lei 14.300), além de um <strong>Cenário Adverso Combinado</strong> simultâneo (padrão: CAPEX <code>+15%</code>, Geração <code>-10%</code>, Tarifa <code>-10%</code>) para testar a resiliência financeira do projeto (<code>VPL &gt; 0</code>).
+              </div>
+
+              <div class="sim-fin-inputs-grid sim-sens-inputs-grid">
+                <div class="sim-field">
+                  <label for="sim-sens-swing">Amplitude do Tornado (%)</label>
+                  <input type="number" id="sim-sens-swing" min="5" max="50" step="5" value="20" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-sens-adv-capex">Stress CAPEX Adverso (+%)</label>
+                  <input type="number" id="sim-sens-adv-capex" min="0" max="50" step="1" value="15" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-sens-adv-gen">Stress Geração Adversa (-%)</label>
+                  <input type="number" id="sim-sens-adv-gen" min="0" max="50" step="1" value="10" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-sens-adv-tariff">Stress Tarifa Adversa (-%)</label>
+                  <input type="number" id="sim-sens-adv-tariff" min="0" max="50" step="1" value="10" />
+                </div>
+              </div>
+
+              <div class="sim-subgrid-4" style="margin-bottom: 0.85rem;">
+                <div class="sim-metric-box">
+                  <span>Fator Mais Crítico (Ranking #1)</span>
+                  <strong id="res-sens-top-driver">—</strong>
+                  <small id="res-sens-top-spread">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>VPL 25a — Cenário Adverso Combinado</span>
+                  <strong id="res-sens-adv-npv">—</strong>
+                  <small id="res-sens-adv-npv-delta">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>TIR &amp; Payback — Cenário Adverso</span>
+                  <strong id="res-sens-adv-irr">—</strong>
+                  <small id="res-sens-adv-payback">—</small>
+                </div>
+                <div class="sim-metric-box accent-eco" id="res-sens-resilience-box">
+                  <span>Resiliência Financeira (Adverso)</span>
+                  <strong id="res-sens-resilience">—</strong>
+                  <small id="res-sens-resilience-sub">—</small>
+                </div>
+              </div>
+
+              <h3 class="sim-losses-subtitle">Gráfico Tornado — Amplitude de Impacto no VPL 25 Anos</h3>
+              <div id="sim-sens-tornado-list" class="sim-sens-tornado-list" role="list" aria-label="Ranking Tornado de sensibilidade do VPL em 25 anos"></div>
+
+              <div class="sim-table-wrap" style="margin-bottom: 0.75rem;">
+                <table class="sim-table" id="sim-sens-table" aria-label="Tabela comparativa de análise de sensibilidade Tornado e stress-test financeiro combinado em 25 anos">
+                  <thead>
+                    <tr>
+                      <th scope="col">Cenário / Variável</th>
+                      <th scope="col">VPL 25a (Desfavorável / Adverso)</th>
+                      <th scope="col">VPL 25a (Favorável / Base)</th>
+                      <th scope="col">Amplitude VPL (Δ)</th>
+                      <th scope="col">TIR / Payback (Adverso)</th>
+                      <th scope="col">Resiliência (VPL &gt; 0)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="res-sens-table-body"></tbody>
+                </table>
+              </div>
+
+              <div class="sim-bess-scope" role="note" id="res-sens-tech-note">
+                <strong>Nota Metodológica:</strong>
+                a análise Tornado varia um parâmetro por vez (<em>ceteris paribus</em>, <code>±20%</code> padrão) mantendo constantes as demais premissas do fluxo de caixa de 25 anos (Lei 14.300 / Fio B, degradação linear, O&amp;M, reajuste tarifário e reposição de inversor quando ativa). O <strong>Cenário Adverso Combinado</strong> aplica simultaneamente os choques de CAPEX, geração e tarifa para validar a margem de segurança do investimento.
+              </div>
+
+              <p id="res-sens-footnote" class="sim-prop-tier-note"></p>
             </div>
           </details>
 

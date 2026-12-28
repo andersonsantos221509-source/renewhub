@@ -1668,7 +1668,8 @@ const SHARE_PARAM_KEYS = [
   'omsi', 'omsl', 'omsd', 'omso',
   'crte', 'crtm', 'crts',
   'txrg', 'txrt', 'txdp', 'txic',
-  'hvit', 'hvpu', 'hvtr', 'hvcp', 'hvhr'
+  'hvit', 'hvpu', 'hvtr', 'hvcp', 'hvhr',
+  'sswg', 'sacx', 'sagn', 'satf'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1928,6 +1929,18 @@ function serializeSimulationParams(state) {
   if (state.hvhr != null && state.hvhr !== '' && Number.isFinite(Number(state.hvhr))) {
     params.set('hvhr', Number(Math.max(1, Math.min(16, Number(state.hvhr)))).toFixed(1));
   }
+  if (state.sswg != null && state.sswg !== '' && Number.isFinite(Number(state.sswg))) {
+    params.set('sswg', String(Math.round(Math.max(5, Math.min(50, Number(state.sswg))))));
+  }
+  if (state.sacx != null && state.sacx !== '' && Number.isFinite(Number(state.sacx))) {
+    params.set('sacx', String(Math.round(Math.max(0, Math.min(50, Number(state.sacx))))));
+  }
+  if (state.sagn != null && state.sagn !== '' && Number.isFinite(Number(state.sagn))) {
+    params.set('sagn', String(Math.round(Math.max(0, Math.min(50, Number(state.sagn))))));
+  }
+  if (state.satf != null && state.satf !== '' && Number.isFinite(Number(state.satf))) {
+    params.set('satf', String(Math.round(Math.max(0, Math.min(50, Number(state.satf))))));
+  }
   return params;
 }
 
@@ -2040,6 +2053,10 @@ function parseSimulationParams(search) {
   const rawHvtr = numOrNull('hvtr');
   const rawHvcp = numOrNull('hvcp');
   const rawHvhr = numOrNull('hvhr');
+  const rawSswg = numOrNull('sswg');
+  const rawSacx = numOrNull('sacx');
+  const rawSagn = numOrNull('sagn');
+  const rawSatf = numOrNull('satf');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -2157,7 +2174,11 @@ function parseSimulationParams(search) {
     hvpu: rawHvpu !== null ? Math.max(1.05, Math.min(3.5, rawHvpu)) : null,
     hvtr: rawHvtr !== null ? Math.max(0, Math.min(5000, rawHvtr)) : null,
     hvcp: rawHvcp !== null ? Math.max(1.5, Math.min(6.5, rawHvcp)) : null,
-    hvhr: rawHvhr !== null ? Math.max(1, Math.min(16, rawHvhr)) : null
+    hvhr: rawHvhr !== null ? Math.max(1, Math.min(16, rawHvhr)) : null,
+    sswg: rawSswg !== null ? Math.max(5, Math.min(50, Math.round(rawSswg))) : null,
+    sacx: rawSacx !== null ? Math.max(0, Math.min(50, Math.round(rawSacx))) : null,
+    sagn: rawSagn !== null ? Math.max(0, Math.min(50, Math.round(rawSagn))) : null,
+    satf: rawSatf !== null ? Math.max(0, Math.min(50, Math.round(rawSatf))) : null
   };
 }
 
@@ -4572,6 +4593,180 @@ function computeHvacAndDataCenterSolar(params) {
   };
 }
 
+const SENSITIVITY_DEFAULTS = {
+  swingPct: 20,
+  advCapexPct: 15,
+  advGenPct: 10,
+  advTariffPct: 10
+};
+
+function computeSensitivityStressTest(params) {
+  const p = params || {};
+  const safeNum = (v, fallback) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const swingPct = Math.max(5, Math.min(50, safeNum(p.swingPct, SENSITIVITY_DEFAULTS.swingPct)));
+  const advCapexPct = Math.max(0, Math.min(50, safeNum(p.advCapexPct, SENSITIVITY_DEFAULTS.advCapexPct)));
+  const advGenPct = Math.max(0, Math.min(50, safeNum(p.advGenPct, SENSITIVITY_DEFAULTS.advGenPct)));
+  const advTariffPct = Math.max(0, Math.min(50, safeNum(p.advTariffPct, SENSITIVITY_DEFAULTS.advTariffPct)));
+
+  const src = p.cashflowParams && typeof p.cashflowParams === 'object' ? p.cashflowParams : p;
+  const baseAnnualKwh = Math.max(0, safeNum(src.annualKwh, 0));
+  const baseTariff = Math.max(0, safeNum(src.tariff, 0.85));
+  const baseCapexBrl = Math.max(0, safeNum(src.capexBrl, 0));
+  const baseWaccPct = Math.max(0, safeNum(src.waccPct, 8.0));
+
+  const commonParams = {
+    annualKwh: baseAnnualKwh,
+    tariff: baseTariff,
+    capexBrl: baseCapexBrl,
+    fioBYear: src.fioBYear || '2026',
+    simultaneityPct: safeNum(src.simultaneityPct, 35),
+    fioBSharePct: safeNum(src.fioBSharePct, 28),
+    degradationAnnualPct: safeNum(src.degradationAnnualPct, DEFAULT_DEGRADATION_ANNUAL_PCT),
+    waccPct: baseWaccPct,
+    omPct: safeNum(src.omPct, 1.0),
+    fxBrlUsd: safeNum(src.fxBrlUsd, 5.50),
+    tariffEscalationPct: safeNum(src.tariffEscalationPct, 0.0),
+    invRepEnabled: Boolean(src.invRepEnabled),
+    invRepYear: safeNum(src.invRepYear, 12),
+    invRepPct: safeNum(src.invRepPct, 15),
+    horizonYears: safeNum(src.horizonYears, CASHFLOW_HORIZON_YEARS)
+  };
+
+  function evalScenario(overrides) {
+    const cf = computeCashflow25y(Object.assign({}, commonParams, overrides || {}));
+    const npv = (cf && Number.isFinite(cf.npv25yBrl)) ? cf.npv25yBrl : 0;
+    const irrPct = (cf && cf.irrPct !== null && cf.irrPct !== undefined && Number.isFinite(cf.irrPct))
+      ? cf.irrPct
+      : null;
+    const paybackYears = (cf && cf.discountedPaybackYears !== null && cf.discountedPaybackYears !== undefined && Number.isFinite(cf.discountedPaybackYears))
+      ? cf.discountedPaybackYears
+      : null;
+    const nominalPaybackYears = (cf && cf.nominalPaybackYears !== null && cf.nominalPaybackYears !== undefined && Number.isFinite(cf.nominalPaybackYears))
+      ? cf.nominalPaybackYears
+      : null;
+    return {
+      npv,
+      irrPct,
+      paybackYears,
+      nominalPaybackYears,
+      isResilient: npv > 0
+    };
+  }
+
+  const base = evalScenario({});
+  const swing = swingPct / 100;
+
+  const rawDrivers = [
+    {
+      key: 'tariff',
+      label: 'Tarifa',
+      unfavLabel: '-' + swingPct.toFixed(0) + '%',
+      favLabel: '+' + swingPct.toFixed(0) + '%',
+      unfavorable: evalScenario({ tariff: Math.max(0, baseTariff * (1 - swing)) }),
+      favorable: evalScenario({ tariff: Math.max(0, baseTariff * (1 + swing)) }),
+      order: 0
+    },
+    {
+      key: 'capex',
+      label: 'CAPEX',
+      unfavLabel: '+' + swingPct.toFixed(0) + '%',
+      favLabel: '-' + swingPct.toFixed(0) + '%',
+      unfavorable: evalScenario({ capexBrl: Math.max(0, baseCapexBrl * (1 + swing)) }),
+      favorable: evalScenario({ capexBrl: Math.max(0, baseCapexBrl * (1 - swing)) }),
+      order: 1
+    },
+    {
+      key: 'generation',
+      label: 'Geração',
+      unfavLabel: '-' + swingPct.toFixed(0) + '%',
+      favLabel: '+' + swingPct.toFixed(0) + '%',
+      unfavorable: evalScenario({ annualKwh: Math.max(0, baseAnnualKwh * (1 - swing)) }),
+      favorable: evalScenario({ annualKwh: Math.max(0, baseAnnualKwh * (1 + swing)) }),
+      order: 2
+    },
+    {
+      key: 'tma',
+      label: 'TMA',
+      unfavLabel: '+' + swingPct.toFixed(0) + '%',
+      favLabel: '-' + swingPct.toFixed(0) + '%',
+      unfavorable: evalScenario({ waccPct: Math.max(0, baseWaccPct * (1 + swing)) }),
+      favorable: evalScenario({ waccPct: Math.max(0, baseWaccPct * (1 - swing)) }),
+      order: 3
+    }
+  ];
+
+  const drivers = rawDrivers
+    .map((d) => {
+      const deltaUnfavorable = d.unfavorable.npv - base.npv;
+      const deltaFavorable = d.favorable.npv - base.npv;
+      const spreadNpv = Math.abs(d.favorable.npv - d.unfavorable.npv);
+      return {
+        key: d.key,
+        label: d.label,
+        unfavLabel: d.unfavLabel,
+        favLabel: d.favLabel,
+        unfavorable: d.unfavorable,
+        favorable: d.favorable,
+        deltaUnfavorable: Number.isFinite(deltaUnfavorable) ? deltaUnfavorable : 0,
+        deltaFavorable: Number.isFinite(deltaFavorable) ? deltaFavorable : 0,
+        spreadNpv: Number.isFinite(spreadNpv) ? spreadNpv : 0,
+        order: d.order
+      };
+    })
+    .sort((a, b) => (b.spreadNpv - a.spreadNpv) || (a.order - b.order))
+    .map((d, idx) => ({
+      rank: idx + 1,
+      key: d.key,
+      label: d.label,
+      unfavLabel: d.unfavLabel,
+      favLabel: d.favLabel,
+      unfavorable: d.unfavorable,
+      favorable: d.favorable,
+      deltaUnfavorable: d.deltaUnfavorable,
+      deltaFavorable: d.deltaFavorable,
+      spreadNpv: d.spreadNpv
+    }));
+
+  const topDriver = drivers[0] || null;
+  let maxAbsDelta = 0;
+  for (let i = 0; i < drivers.length; i++) {
+    const d = drivers[i];
+    const m = Math.max(Math.abs(d.deltaUnfavorable), Math.abs(d.deltaFavorable));
+    if (m > maxAbsDelta) maxAbsDelta = m;
+  }
+
+  const advEval = evalScenario({
+    capexBrl: Math.max(0, baseCapexBrl * (1 + advCapexPct / 100)),
+    annualKwh: Math.max(0, baseAnnualKwh * (1 - advGenPct / 100)),
+    tariff: Math.max(0, baseTariff * (1 - advTariffPct / 100))
+  });
+  const deltaVsBaseNpv = advEval.npv - base.npv;
+  const adverse = {
+    npv: advEval.npv,
+    irrPct: advEval.irrPct,
+    paybackYears: advEval.paybackYears,
+    nominalPaybackYears: advEval.nominalPaybackYears,
+    deltaVsBaseNpv: Number.isFinite(deltaVsBaseNpv) ? deltaVsBaseNpv : 0,
+    isResilient: advEval.isResilient,
+    resilienceLabel: advEval.isResilient ? 'Resiliente (VPL > 0)' : 'Sensível (VPL ≤ 0)'
+  };
+
+  return {
+    swingPct,
+    advCapexPct,
+    advGenPct,
+    advTariffPct,
+    base,
+    drivers,
+    topDriver,
+    maxAbsDelta,
+    adverse
+  };
+}
+
 function buildExecutiveSummary(sim, sel, location, shareUrl) {
   if (!sim || !sel) return '';
   const loc = location || { label: 'Localização personalizada', lat: null, lon: null };
@@ -4976,6 +5171,34 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
     'Economia: ' + fmtBrl(hvacDc.annualSavingsBrl) + '/ano | ' +
     fmtDec(hvacDc.co2AvoidedTonsYear, 2) + ' tCO₂/ano'
   );
+
+  const sens = sim.sensitivityStressTest || computeSensitivityStressTest({
+    annualKwh: sim.totalAnnualKwh || 0,
+    tariff: (sel && sel.tariff != null) ? sel.tariff : 0.85,
+    capexBrl: sim.totalCostBrl || 0,
+    waccPct: (cf25 && cf25.waccPct != null) ? cf25.waccPct : 8.0,
+    omPct: (cf25 && cf25.omPct != null) ? cf25.omPct : 1.0,
+    degradationAnnualPct: (cf25 && cf25.degradationAnnualPct != null) ? cf25.degradationAnnualPct : DEFAULT_DEGRADATION_ANNUAL_PCT,
+    tariffEscalationPct: (cf25 && cf25.tariffEscalationPct != null) ? cf25.tariffEscalationPct : 0.0,
+    swingPct: (sel && sel.sensSwingPct != null) ? sel.sensSwingPct : SENSITIVITY_DEFAULTS.swingPct,
+    advCapexPct: (sel && sel.sensAdvCapexPct != null) ? sel.sensAdvCapexPct : SENSITIVITY_DEFAULTS.advCapexPct,
+    advGenPct: (sel && sel.sensAdvGenPct != null) ? sel.sensAdvGenPct : SENSITIVITY_DEFAULTS.advGenPct,
+    advTariffPct: (sel && sel.sensAdvTariffPct != null) ? sel.sensAdvTariffPct : SENSITIVITY_DEFAULTS.advTariffPct
+  });
+  const sensTopTxt = sens.topDriver
+    ? (sens.topDriver.label + ' (Δ VPL ' + fmtBrl(sens.topDriver.spreadNpv) + ')')
+    : 'N/D';
+  const sensAdvIrrTxt = sens.adverse.irrPct != null ? (fmtDec(sens.adverse.irrPct, 1) + '% a.a.') : 'N/D';
+  const sensAdvPbTxt = sens.adverse.paybackYears != null ? (fmtDec(sens.adverse.paybackYears, 1) + ' anos') : 'Sem payback em 25a';
+  lines.push(
+    'Sensibilidade Tornado (±' + fmtDec(sens.swingPct, 0) + '%) & Stress-Test Adverso ' +
+    '(CAPEX +' + fmtDec(sens.advCapexPct, 0) + '%, Geração -' + fmtDec(sens.advGenPct, 0) + '%, Tarifa -' + fmtDec(sens.advTariffPct, 0) + '%): ' +
+    'Fator #1: ' + sensTopTxt + ' | ' +
+    'VPL Adverso: ' + fmtBrl(sens.adverse.npv) + ' | ' +
+    'TIR Adverso: ' + sensAdvIrrTxt + ' | ' +
+    'Payback Adverso: ' + sensAdvPbTxt + ' | ' +
+    sens.adverse.resilienceLabel
+  );
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
   }
@@ -5215,6 +5438,18 @@ function buildProjectJsonPayload(state, exportedAt) {
   }
   if (s.hvhr != null && s.hvhr !== '' && Number.isFinite(Number(s.hvhr))) {
     params.hvhr = Number(Math.max(1, Math.min(16, Number(s.hvhr))).toFixed(1));
+  }
+  if (s.sswg != null && s.sswg !== '' && Number.isFinite(Number(s.sswg))) {
+    params.sswg = Math.round(Math.max(5, Math.min(50, Number(s.sswg))));
+  }
+  if (s.sacx != null && s.sacx !== '' && Number.isFinite(Number(s.sacx))) {
+    params.sacx = Math.round(Math.max(0, Math.min(50, Number(s.sacx))));
+  }
+  if (s.sagn != null && s.sagn !== '' && Number.isFinite(Number(s.sagn))) {
+    params.sagn = Math.round(Math.max(0, Math.min(50, Number(s.sagn))));
+  }
+  if (s.satf != null && s.satf !== '' && Number.isFinite(Number(s.satf))) {
+    params.satf = Math.round(Math.max(0, Math.min(50, Number(s.satf))));
   }
   return {
     schema: PROJECT_JSON_SCHEMA,
@@ -5456,7 +5691,11 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     hvpu: clampNum('hvpu', 1.05, 3.5, false),
     hvtr: clampNum('hvtr', 0, 5000, false),
     hvcp: clampNum('hvcp', 1.5, 6.5, false),
-    hvhr: clampNum('hvhr', 1, 16, false)
+    hvhr: clampNum('hvhr', 1, 16, false),
+    sswg: clampNum('sswg', 5, 50, true),
+    sacx: clampNum('sacx', 0, 50, true),
+    sagn: clampNum('sagn', 0, 50, true),
+    satf: clampNum('satf', 0, 50, true)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -6980,6 +7219,13 @@ function runSimulationMath(input) {
       cop: input.hvacCop !== undefined ? input.hvacCop : HVAC_DC_DEFAULTS.cop,
       dayHours: input.hvacDayHours !== undefined ? input.hvacDayHours : HVAC_DC_DEFAULTS.dayHours
     }),
+    sensitivityStressTest: computeSensitivityStressTest({
+      cashflowParams: cashflowBaseParams,
+      swingPct: input.sensSwingPct !== undefined ? input.sensSwingPct : SENSITIVITY_DEFAULTS.swingPct,
+      advCapexPct: input.sensAdvCapexPct !== undefined ? input.sensAdvCapexPct : SENSITIVITY_DEFAULTS.advCapexPct,
+      advGenPct: input.sensAdvGenPct !== undefined ? input.sensAdvGenPct : SENSITIVITY_DEFAULTS.advGenPct,
+      advTariffPct: input.sensAdvTariffPct !== undefined ? input.sensAdvTariffPct : SENSITIVITY_DEFAULTS.advTariffPct
+    }),
     monthlySolar,
     monthlyWind,
     monthlyScee,
@@ -7349,6 +7595,10 @@ function initSimulatorPage() {
   const hvacTrInput = document.getElementById('sim-hvac-tr');
   const hvacCopInput = document.getElementById('sim-hvac-cop');
   const hvacHoursInput = document.getElementById('sim-hvac-hours');
+  const sensSwingInput = document.getElementById('sim-sens-swing');
+  const sensAdvCapexInput = document.getElementById('sim-sens-adv-capex');
+  const sensAdvGenInput = document.getElementById('sim-sens-adv-gen');
+  const sensAdvTariffInput = document.getElementById('sim-sens-adv-tariff');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -7726,6 +7976,10 @@ function initSimulatorPage() {
     if (hvacTrInput && urlState.hvtr != null) hvacTrInput.value = String(Math.max(0, Math.min(5000, Number(urlState.hvtr))));
     if (hvacCopInput && urlState.hvcp != null) hvacCopInput.value = Number(Math.max(1.5, Math.min(6.5, Number(urlState.hvcp)))).toFixed(1);
     if (hvacHoursInput && urlState.hvhr != null) hvacHoursInput.value = Number(Math.max(1, Math.min(16, Number(urlState.hvhr)))).toFixed(1);
+    if (sensSwingInput && urlState.sswg != null) sensSwingInput.value = String(Math.round(Math.max(5, Math.min(50, Number(urlState.sswg)))));
+    if (sensAdvCapexInput && urlState.sacx != null) sensAdvCapexInput.value = String(Math.round(Math.max(0, Math.min(50, Number(urlState.sacx)))));
+    if (sensAdvGenInput && urlState.sagn != null) sensAdvGenInput.value = String(Math.round(Math.max(0, Math.min(50, Number(urlState.sagn)))));
+    if (sensAdvTariffInput && urlState.satf != null) sensAdvTariffInput.value = String(Math.round(Math.max(0, Math.min(50, Number(urlState.satf)))));
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -7803,7 +8057,8 @@ function initSimulatorPage() {
     omSlaInsuranceInput, omSlaSlaInput, omSlaDowntimeInput, omSlaOmInput,
     curtExportLimitInput, curtMonthlyCutInput, curtSelfConsInput,
     taxRegimeInput, taxRateInput, taxDepYearsInput, taxIcmsModeInput,
-    hvacItKwInput, hvacPueInput, hvacTrInput, hvacCopInput, hvacHoursInput
+    hvacItKwInput, hvacPueInput, hvacTrInput, hvacCopInput, hvacHoursInput,
+    sensSwingInput, sensAdvCapexInput, sensAdvGenInput, sensAdvTariffInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -8107,7 +8362,11 @@ function initSimulatorPage() {
       hvpu: hvacPueInput ? hvacPueInput.value : HVAC_DC_DEFAULTS.pue.toFixed(2),
       hvtr: hvacTrInput ? hvacTrInput.value : String(HVAC_DC_DEFAULTS.hvacTr),
       hvcp: hvacCopInput ? hvacCopInput.value : HVAC_DC_DEFAULTS.cop.toFixed(1),
-      hvhr: hvacHoursInput ? hvacHoursInput.value : HVAC_DC_DEFAULTS.dayHours.toFixed(1)
+      hvhr: hvacHoursInput ? hvacHoursInput.value : HVAC_DC_DEFAULTS.dayHours.toFixed(1),
+      sswg: sensSwingInput ? sensSwingInput.value : String(SENSITIVITY_DEFAULTS.swingPct),
+      sacx: sensAdvCapexInput ? sensAdvCapexInput.value : String(SENSITIVITY_DEFAULTS.advCapexPct),
+      sagn: sensAdvGenInput ? sensAdvGenInput.value : String(SENSITIVITY_DEFAULTS.advGenPct),
+      satf: sensAdvTariffInput ? sensAdvTariffInput.value : String(SENSITIVITY_DEFAULTS.advTariffPct)
     };
   }
 
@@ -8350,6 +8609,10 @@ function initSimulatorPage() {
       if (hvacTrInput) hvacTrInput.value = String(HVAC_DC_DEFAULTS.hvacTr);
       if (hvacCopInput) hvacCopInput.value = HVAC_DC_DEFAULTS.cop.toFixed(1);
       if (hvacHoursInput) hvacHoursInput.value = String(HVAC_DC_DEFAULTS.dayHours);
+      if (sensSwingInput) sensSwingInput.value = String(SENSITIVITY_DEFAULTS.swingPct);
+      if (sensAdvCapexInput) sensAdvCapexInput.value = String(SENSITIVITY_DEFAULTS.advCapexPct);
+      if (sensAdvGenInput) sensAdvGenInput.value = String(SENSITIVITY_DEFAULTS.advGenPct);
+      if (sensAdvTariffInput) sensAdvTariffInput.value = String(SENSITIVITY_DEFAULTS.advTariffPct);
     applyPreset('residencial-5kwp');
   });
 
@@ -8856,7 +9119,19 @@ function initSimulatorPage() {
         : HVAC_DC_DEFAULTS.cop,
       hvacDayHours: (hvacHoursInput && hvacHoursInput.value !== '' && Number.isFinite(Number(hvacHoursInput.value)))
         ? Math.max(1, Math.min(16, Number(hvacHoursInput.value)))
-        : HVAC_DC_DEFAULTS.dayHours
+        : HVAC_DC_DEFAULTS.dayHours,
+      sensSwingPct: (sensSwingInput && sensSwingInput.value !== '' && Number.isFinite(Number(sensSwingInput.value)))
+        ? Math.max(5, Math.min(50, Number(sensSwingInput.value)))
+        : SENSITIVITY_DEFAULTS.swingPct,
+      sensAdvCapexPct: (sensAdvCapexInput && sensAdvCapexInput.value !== '' && Number.isFinite(Number(sensAdvCapexInput.value)))
+        ? Math.max(0, Math.min(50, Number(sensAdvCapexInput.value)))
+        : SENSITIVITY_DEFAULTS.advCapexPct,
+      sensAdvGenPct: (sensAdvGenInput && sensAdvGenInput.value !== '' && Number.isFinite(Number(sensAdvGenInput.value)))
+        ? Math.max(0, Math.min(50, Number(sensAdvGenInput.value)))
+        : SENSITIVITY_DEFAULTS.advGenPct,
+      sensAdvTariffPct: (sensAdvTariffInput && sensAdvTariffInput.value !== '' && Number.isFinite(Number(sensAdvTariffInput.value)))
+        ? Math.max(0, Math.min(50, Number(sensAdvTariffInput.value)))
+        : SENSITIVITY_DEFAULTS.advTariffPct
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -9058,6 +9333,7 @@ function initSimulatorPage() {
     renderCurtailmentSection(sim);
     renderTaxSection(sim);
     renderHvacDcSection(sim);
+    renderSensitivitySection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -11858,6 +12134,186 @@ if (typeof document !== 'undefined') {
     );
   }
 
+  function renderSensitivitySection(sim) {
+    const s = (sim && sim.sensitivityStressTest) || computeSensitivityStressTest({
+      annualKwh: sim ? sim.totalAnnualKwh : 0,
+      tariff: tariffInput ? Number(tariffInput.value) : 0.85,
+      capexBrl: sim ? sim.totalCostBrl : 0,
+      waccPct: (sim && sim.cashflow25y) ? sim.cashflow25y.waccPct : 8.0,
+      swingPct: (sensSwingInput && sensSwingInput.value !== '') ? Number(sensSwingInput.value) : SENSITIVITY_DEFAULTS.swingPct,
+      advCapexPct: (sensAdvCapexInput && sensAdvCapexInput.value !== '') ? Number(sensAdvCapexInput.value) : SENSITIVITY_DEFAULTS.advCapexPct,
+      advGenPct: (sensAdvGenInput && sensAdvGenInput.value !== '') ? Number(sensAdvGenInput.value) : SENSITIVITY_DEFAULTS.advGenPct,
+      advTariffPct: (sensAdvTariffInput && sensAdvTariffInput.value !== '') ? Number(sensAdvTariffInput.value) : SENSITIVITY_DEFAULTS.advTariffPct
+    });
+
+    const fmtSignedBrl = (val) => {
+      const n = Number.isFinite(val) ? val : 0;
+      return (n >= 0 ? '+' : '−') + fmtBrl(Math.abs(n));
+    };
+    const fmtIrrPb = (sc) => {
+      const irrTxt = (sc && sc.irrPct != null && Number.isFinite(sc.irrPct))
+        ? (fmtDec(sc.irrPct, 1) + '% a.a.')
+        : 'N/D';
+      const pbTxt = (sc && sc.paybackYears != null && Number.isFinite(sc.paybackYears))
+        ? (fmtDec(sc.paybackYears, 1) + ' anos')
+        : 'Sem payback em 25a';
+      return irrTxt + ' · ' + pbTxt;
+    };
+
+    const top = s.topDriver;
+    setTxt(
+      'res-sens-summary-badge',
+      '±' + fmtDec(s.swingPct, 0) + '% · ' + (s.adverse.isResilient ? 'Resiliente' : 'Sensível')
+    );
+    setTxt('res-sens-top-driver', top ? ('#1 ' + top.label) : '—');
+    setTxt(
+      'res-sens-top-spread',
+      top ? ('Amplitude Δ VPL: ' + fmtBrl(top.spreadNpv) + ' (±' + fmtDec(s.swingPct, 0) + '%)') : '—'
+    );
+
+    setTxt('res-sens-adv-npv', fmtBrl(s.adverse.npv));
+    setTxt(
+      'res-sens-adv-npv-delta',
+      fmtSignedBrl(s.adverse.deltaVsBaseNpv) + ' vs. Base (' + fmtBrl(s.base.npv) + ')'
+    );
+
+    setTxt(
+      'res-sens-adv-irr',
+      s.adverse.irrPct != null ? (fmtDec(s.adverse.irrPct, 1) + '% a.a.') : 'N/D'
+    );
+    setTxt(
+      'res-sens-adv-payback',
+      s.adverse.paybackYears != null
+        ? ('Payback desc.: ' + fmtDec(s.adverse.paybackYears, 1) + ' anos')
+        : 'Sem payback em 25a'
+    );
+
+    setTxt('res-sens-resilience', s.adverse.resilienceLabel);
+    setTxt(
+      'res-sens-resilience-sub',
+      'CAPEX +' + fmtDec(s.advCapexPct, 0) + '% · Geração -' + fmtDec(s.advGenPct, 0) + '% · Tarifa -' + fmtDec(s.advTariffPct, 0) + '%'
+    );
+    const resEl = document.getElementById('res-sens-resilience');
+    if (resEl) {
+      resEl.classList.toggle('sim-sens-resilient', s.adverse.isResilient);
+      resEl.classList.toggle('sim-sens-vulnerable', !s.adverse.isResilient);
+    }
+
+    const tornadoList = document.getElementById('sim-sens-tornado-list');
+    if (tornadoList) {
+      while (tornadoList.firstChild) tornadoList.removeChild(tornadoList.firstChild);
+      const scaleMax = s.maxAbsDelta > 0 ? s.maxAbsDelta : 1;
+      s.drivers.forEach((d) => {
+        const row = document.createElement('div');
+        row.className = 'sim-sens-tornado-row';
+        row.setAttribute('role', 'listitem');
+
+        const lbl = document.createElement('div');
+        lbl.className = 'sim-sens-tornado-label';
+        lbl.textContent = '#' + d.rank + ' ' + d.label + ' (' + d.unfavLabel + ' / ' + d.favLabel + ')';
+
+        const track = document.createElement('div');
+        track.className = 'sim-sens-tornado-track';
+        track.setAttribute(
+          'aria-label',
+          d.label + ': impacto desfavorável ' + fmtSignedBrl(d.deltaUnfavorable) + ', favorável ' + fmtSignedBrl(d.deltaFavorable)
+        );
+
+        const negHalf = document.createElement('div');
+        negHalf.className = 'sim-sens-tornado-half is-neg';
+        const negBar = document.createElement('div');
+        negBar.className = 'sim-sens-tornado-bar-neg';
+        const negPct = Math.max(0, Math.min(100, (Math.abs(Math.min(0, d.deltaUnfavorable)) / scaleMax) * 100));
+        negBar.style.width = negPct.toFixed(1) + '%';
+        negHalf.appendChild(negBar);
+
+        const posHalf = document.createElement('div');
+        posHalf.className = 'sim-sens-tornado-half is-pos';
+        const posBar = document.createElement('div');
+        posBar.className = 'sim-sens-tornado-bar-pos';
+        const posPct = Math.max(0, Math.min(100, (Math.max(0, d.deltaFavorable) / scaleMax) * 100));
+        posBar.style.width = posPct.toFixed(1) + '%';
+        posHalf.appendChild(posBar);
+
+        track.appendChild(negHalf);
+        track.appendChild(posHalf);
+
+        const val = document.createElement('div');
+        val.className = 'sim-sens-tornado-val';
+        val.textContent = 'Δ ' + fmtBrl(d.spreadNpv);
+
+        row.appendChild(lbl);
+        row.appendChild(track);
+        row.appendChild(val);
+        tornadoList.appendChild(row);
+      });
+    }
+
+    const tbody = document.getElementById('res-sens-table-body');
+    if (tbody) {
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      const tableRows = [
+        {
+          label: 'Cenário Base',
+          unfavNpv: fmtBrl(s.base.npv),
+          favNpv: fmtBrl(s.base.npv),
+          spread: fmtBrl(0),
+          irrPb: fmtIrrPb(s.base),
+          resilient: s.base.isResilient ? 'Sim (VPL > 0)' : 'Não (VPL ≤ 0)'
+        }
+      ];
+      s.drivers.forEach((d) => {
+        tableRows.push({
+          label: d.label + ' (' + d.unfavLabel + ' / ' + d.favLabel + ')',
+          unfavNpv: fmtBrl(d.unfavorable.npv),
+          favNpv: fmtBrl(d.favorable.npv),
+          spread: fmtBrl(d.spreadNpv),
+          irrPb: fmtIrrPb(d.unfavorable),
+          resilient: d.unfavorable.isResilient ? 'Sim (VPL > 0)' : 'Não (VPL ≤ 0)'
+        });
+      });
+      tableRows.push({
+        label: 'Cenário Adverso Combinado (CAPEX +' + fmtDec(s.advCapexPct, 0) + '%, Geração -' + fmtDec(s.advGenPct, 0) + '%, Tarifa -' + fmtDec(s.advTariffPct, 0) + '%)',
+        unfavNpv: fmtBrl(s.adverse.npv),
+        favNpv: fmtBrl(s.base.npv),
+        spread: fmtSignedBrl(s.adverse.deltaVsBaseNpv),
+        irrPb: fmtIrrPb(s.adverse),
+        resilient: s.adverse.resilienceLabel
+      });
+
+      tableRows.forEach((r) => {
+        const tr = document.createElement('tr');
+        const th = document.createElement('th');
+        th.setAttribute('scope', 'row');
+        th.textContent = r.label;
+        const tdUnfav = document.createElement('td');
+        tdUnfav.textContent = r.unfavNpv;
+        const tdFav = document.createElement('td');
+        tdFav.textContent = r.favNpv;
+        const tdSpread = document.createElement('td');
+        tdSpread.textContent = r.spread;
+        const tdIrr = document.createElement('td');
+        tdIrr.textContent = r.irrPb;
+        const tdRes = document.createElement('td');
+        tdRes.textContent = r.resilient;
+        tr.appendChild(th);
+        tr.appendChild(tdUnfav);
+        tr.appendChild(tdFav);
+        tr.appendChild(tdSpread);
+        tr.appendChild(tdIrr);
+        tr.appendChild(tdRes);
+        tbody.appendChild(tr);
+      });
+    }
+
+    setTxt(
+      'res-sens-footnote',
+      'Motor 25 anos (Lei 14.300) · Tornado ±' + fmtDec(s.swingPct, 0) + '% · ' +
+      'Adverso Combinado: CAPEX +' + fmtDec(s.advCapexPct, 0) + '%, Geração -' + fmtDec(s.advGenPct, 0) + '%, Tarifa -' + fmtDec(s.advTariffPct, 0) + '% · ' +
+      'VPL Base ' + fmtBrl(s.base.npv) + ' → VPL Adverso ' + fmtBrl(s.adverse.npv) + ' (' + s.adverse.resilienceLabel + ').'
+    );
+  }
+
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -11928,6 +12384,8 @@ if (typeof module !== 'undefined' && module.exports) {
     computeB2bAfterTaxCashflow,
     HVAC_DC_DEFAULTS,
     computeHvacAndDataCenterSolar,
+    SENSITIVITY_DEFAULTS,
+    computeSensitivityStressTest,
     slugifyProjectName,
     computeTiltFactor,
     computeIrrPct,
