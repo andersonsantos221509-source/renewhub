@@ -2561,12 +2561,36 @@ body.has-compare-bar {
   #solar-pumping-result,
   #solar-pumping-result .calc-kpi,
   #solar-pumping-result .compare-table th,
-  #solar-pumping-result .compare-table td {
+  #solar-pumping-result .compare-table td,
+  #solar-thermal-result,
+  #solar-thermal-result .calc-kpi,
+  #solar-thermal-result .spec-table th,
+  #solar-thermal-result .spec-table td,
+  #conduit-calc-result,
+  #conduit-calc-result .calc-kpi,
+  #conduit-calc-result .spec-table th,
+  #conduit-calc-result .spec-table td {
     background: #ffffff !important;
     color: #0f172a !important;
     border-color: #cbd5e1 !important;
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  #aquecimento-solar-termico [data-st-preset],
+  #aquecimento-solar-termico [data-st-collector],
+  #solar-thermal-form,
+  #eletroduto-aterramento [data-cg-preset],
+  #conduit-calc-form {
+    display: none !important;
+  }
+
+  #solar-thermal-result .calc-status-badge,
+  #conduit-calc-result .calc-status-badge,
+  #solar-pumping-result .calc-status-badge {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+    border-color: #475569 !important;
   }
 }
 
@@ -4399,6 +4423,173 @@ body.has-compare-bar {
   }
 }
 
+/* --- Rodada 7 polish (<=480px + color-independent badges) & Rodada 8:
+   Aquecimento Solar Térmico (#aquecimento-solar-termico · materiais.html) +
+   Eletroduto e Aterramento PE NBR 5410 (#eletroduto-aterramento · fios-cabos.html) --- */
+#solar-pumping-result .calc-status-badge,
+#solar-thermal-result .calc-status-badge,
+#conduit-calc-result .calc-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-variant-numeric: tabular-nums;
+  border-width: 1.5px;
+  border-style: solid;
+}
+
+#solar-pumping-result .calc-status-badge.status-warn,
+#solar-thermal-result .calc-status-badge.status-warn,
+#conduit-calc-result .calc-status-badge.status-warn {
+  border-style: dashed;
+}
+
+#solar-pumping-result .calc-status-badge.status-err,
+#solar-thermal-result .calc-status-badge.status-err,
+#conduit-calc-result .calc-status-badge.status-err {
+  border-style: double;
+  border-width: 3px;
+}
+
+#aquecimento-solar-termico [data-solar-thermal-calc],
+#eletroduto-aterramento [data-conduit-calc] {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+#solar-thermal-form,
+#solar-thermal-result,
+#conduit-calc-form,
+#conduit-calc-result {
+  min-width: 0;
+  max-width: 100%;
+}
+
+#solar-thermal-form input,
+#solar-thermal-form select,
+#solar-thermal-result strong,
+#solar-thermal-result small,
+#solar-thermal-result .spec-table td,
+#solar-thermal-result .spec-table th,
+#conduit-calc-form input,
+#conduit-calc-form select,
+#conduit-calc-result strong,
+#conduit-calc-result small,
+#conduit-calc-result .spec-table td,
+#conduit-calc-result .spec-table th {
+  font-variant-numeric: tabular-nums;
+}
+
+#solar-thermal-form [data-st-preset],
+#solar-thermal-form [data-st-collector],
+#conduit-calc-form [data-cg-preset] {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  transition: border-color var(--t-fast), background var(--t-fast), color var(--t-fast);
+}
+
+#solar-thermal-form [data-st-preset]:hover,
+#solar-thermal-form [data-st-collector]:hover,
+#solar-thermal-form [data-st-collector].active,
+#conduit-calc-form [data-cg-preset]:hover,
+#conduit-calc-form [data-cg-preset].active {
+  border-color: var(--cyan-hover);
+  background: rgba(6, 182, 212, 0.16);
+  color: #ffffff;
+}
+
+#solar-thermal-form input:focus-visible,
+#solar-thermal-form select:focus-visible,
+#solar-thermal-form button:focus-visible,
+#solar-thermal-result .compare-table-wrap:focus-visible,
+#conduit-calc-form input:focus-visible,
+#conduit-calc-form select:focus-visible,
+#conduit-calc-form button:focus-visible,
+#conduit-calc-result .table-wrap:focus-visible,
+#conduit-calc-result .compare-table-wrap:focus-visible {
+  outline: 2px solid var(--cyan-hover);
+  outline-offset: 2px;
+}
+
+#solar-thermal-result .calc-kpi-grid-4,
+#conduit-calc-result .calc-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+#solar-thermal-result .calc-kpi,
+#conduit-calc-result .calc-kpi {
+  min-width: 0;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+#solar-thermal-result .calc-kpi-primary,
+#conduit-calc-result .calc-kpi-primary {
+  border-color: rgba(6, 182, 212, 0.58);
+  background: linear-gradient(180deg, rgba(6, 182, 212, 0.14), rgba(16, 185, 129, 0.08));
+}
+
+#solar-thermal-result .compare-table-wrap,
+#conduit-calc-result .table-wrap,
+#conduit-calc-result .compare-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 8px;
+}
+
+#conduit-calc-result .tag-ok {
+  border: 1px solid rgba(52, 211, 153, 0.6);
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+}
+
+#conduit-calc-result .tag-cyan {
+  border: 1px solid rgba(34, 211, 238, 0.6);
+  background: rgba(6, 182, 212, 0.14);
+  color: #a5f3fc;
+}
+
+@media (max-width: 768px) {
+  #solar-thermal-form input,
+  #solar-thermal-form select,
+  #solar-thermal-form [data-st-preset],
+  #solar-thermal-form [data-st-collector],
+  #conduit-calc-form input,
+  #conduit-calc-form select,
+  #conduit-calc-form [data-cg-preset] {
+    min-height: 44px;
+  }
+
+  #solar-thermal-result .compare-table-wrap,
+  #conduit-calc-result .table-wrap,
+  #conduit-calc-result .compare-table-wrap {
+    background:
+      linear-gradient(to right, var(--bg-surface) 24%, rgba(13, 19, 32, 0)) left center / 24px 100% no-repeat local,
+      linear-gradient(to left, var(--bg-surface) 24%, rgba(13, 19, 32, 0)) right center / 24px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgba(6, 182, 212, 0.32), transparent) left center / 12px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgba(6, 182, 212, 0.32), transparent) right center / 12px 100% no-repeat scroll;
+  }
+}
+
+@media (max-width: 480px) {
+  #solar-pumping-result .calc-kpi-grid-4,
+  #solar-thermal-result .calc-kpi-grid-4,
+  #conduit-calc-result .calc-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+
+  #solar-pumping-result .calc-status-row,
+  #solar-thermal-result .calc-status-row,
+  #conduit-calc-result .calc-status-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+}
+
 /* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
 @media (prefers-contrast: more) {
   :root {
@@ -4443,7 +4634,14 @@ body.has-compare-bar {
   #solar-pumping-form,
   #solar-pumping-result,
   #solar-pumping-form [data-swp-preset],
-  #solar-pumping-form [data-swp-autonomy-btn] {
+  #solar-pumping-form [data-swp-autonomy-btn],
+  #solar-thermal-form,
+  #solar-thermal-result,
+  #solar-thermal-form [data-st-preset],
+  #solar-thermal-form [data-st-collector],
+  #conduit-calc-form,
+  #conduit-calc-result,
+  #conduit-calc-form [data-cg-preset] {
     border-color: #94a3b8 !important;
   }
 

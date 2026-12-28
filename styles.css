@@ -6489,37 +6489,36 @@ details#sim-groupa-details.sim-bess-details {
 }
 
 /* ==========================================================================
-   Rodada 7: P50/P75/P90 + DSCR + Reposição de Inversor, Horizonte 360° SVG,
-   e Auditor de Orçamento Solar (WCAG AA · 0 overflow · tabular-nums)
+   Rodadas 7 & 8: P50/P75/P90 + DSCR (#sim-p90-details), PR Waterfall &
+   Orientação (#sim-losses-details), Horizonte 360° SVG (.map-popup-horizon),
+   Régua Geodésica (#map .map-distance-*), e Auditor de Orçamento (.ai-quote-auditor)
+   (WCAG AA · 0 overflow · tabular-nums · color-independent badges)
    ========================================================================== */
 
-/* --- 1. Simulador: P50/P75/P90 + DSCR + Reposição de Inversor (#sim-p90-details) --- */
+/* --- 1. Simulador: P50/P75/P90 + DSCR (#sim-p90-details) & Perdas PR (#sim-losses-details) --- */
 details#sim-p90-details,
-#sim-p90-details {
-  margin-top: 1rem;
-  border: 1px solid rgba(56, 189, 248, 0.28);
-  border-left: 3px solid #22d3ee;
-  border-radius: 12px;
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.94), rgba(11, 18, 32, 0.96));
+details#sim-losses-details {
+  border-color: var(--border-strong);
+  background: var(--bg-surface);
   max-width: 100%;
-  box-sizing: border-box;
-  overflow: hidden;
+  overflow-x: clip;
 }
 
-#sim-p90-details > summary {
+#sim-p90-details > summary,
+#sim-losses-details > summary {
   cursor: pointer;
-  padding: 0.85rem 1rem;
-  font-weight: 600;
-  color: #f8fafc;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+  flex-wrap: wrap;
+  color: var(--text-primary);
+  font-weight: 600;
   list-style: none;
-  min-height: 44px;
 }
 
-#sim-p90-details > summary::-webkit-details-marker {
+#sim-p90-details > summary::-webkit-details-marker,
+#sim-losses-details > summary::-webkit-details-marker {
   display: none;
 }
 
@@ -6527,159 +6526,203 @@ details#sim-p90-details,
 #sim-p90-details input:focus-visible,
 #sim-p90-details select:focus-visible,
 #sim-p90-details button:focus-visible,
-#sim-p90-details .sim-p90-table-wrap:focus-visible,
-#sim-p90-details .sim-fin-compare-wrap:focus-visible {
-  outline: 2px solid #22d3ee;
+#sim-p90-details .sim-fin-compare-wrap:focus-visible,
+#sim-losses-details > summary:focus-visible,
+#sim-losses-details input:focus-visible,
+#sim-losses-details select:focus-visible,
+#sim-losses-details button:focus-visible,
+#sim-losses-details .sim-fin-compare-wrap:focus-visible {
+  outline: 2px solid var(--cyan-hover);
   outline-offset: 2px;
 }
 
-#sim-p90-details .sim-p90-body,
-#sim-p90-details .sim-bess-body {
-  padding: 0.25rem 1rem 1rem;
+#sim-p90-details .sim-bess-body,
+#sim-losses-details .sim-bess-body {
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
-}
-
-#sim-p90-details .sim-p90-grid,
-#sim-p90-details .sim-p90-cards {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
-}
-
-#sim-p90-details .sim-p90-card,
-#sim-p90-details .sim-p90-pill {
-  background: rgba(11, 18, 32, 0.9);
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  border-radius: 10px;
-  padding: 0.75rem 0.85rem;
   min-width: 0;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
 }
 
-#sim-p90-details .sim-p90-card.is-p50,
-#sim-p90-details .sim-p90-pill.is-p50 {
-  border-color: rgba(34, 211, 238, 0.45);
-}
-
-#sim-p90-details .sim-p90-card.is-p75,
-#sim-p90-details .sim-p90-pill.is-p75 {
-  border-color: rgba(52, 211, 153, 0.42);
-}
-
-#sim-p90-details .sim-p90-card.is-p90,
-#sim-p90-details .sim-p90-pill.is-p90 {
-  border-color: rgba(251, 191, 36, 0.48);
-}
-
-#sim-p90-details .sim-p90-card strong,
-#sim-p90-details .sim-p90-pill strong,
-#sim-p90-details .sim-dscr-value,
 #sim-p90-details td,
-#sim-p90-details th {
+#sim-p90-details th,
+#sim-p90-details input,
+#sim-losses-details td,
+#sim-losses-details th,
+#sim-losses-details input,
+#sim-losses-details .sim-wf-val {
   font-variant-numeric: tabular-nums;
 }
 
-#sim-p90-details .sim-p90-card span,
-#sim-p90-details .sim-p90-card small {
-  color: #cbd5e1;
-}
-
-#sim-p90-details .sim-dscr-badge,
-.sim-dscr-badge {
+#sim-p90-details .sim-fin-status-badge,
+#sim-losses-details .sim-fin-status-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.22rem 0.6rem;
+  padding: 0.24rem 0.65rem;
   border-radius: 999px;
   font-size: 0.78rem;
   font-weight: 700;
-  letter-spacing: 0.01em;
+  line-height: 1.25;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
   font-variant-numeric: tabular-nums;
-  border: 1px solid transparent;
 }
 
-#sim-p90-details .sim-dscr-badge.is-ok,
-#sim-p90-details .sim-dscr-badge.is-bankable,
-.sim-dscr-badge.is-ok,
-.sim-dscr-badge.is-bankable {
-  background: rgba(16, 185, 129, 0.16);
-  color: #a7f3d0;
-  border-color: rgba(52, 211, 153, 0.55);
+#sim-p90-details .sim-fin-status-badge.ok,
+#sim-losses-details .sim-fin-status-badge.ok {
+  border-style: solid;
+  border-color: rgba(16, 185, 129, 0.7);
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
 }
 
-#sim-p90-details .sim-dscr-badge.is-ok::before,
-#sim-p90-details .sim-dscr-badge.is-bankable::before,
-.sim-dscr-badge.is-ok::before,
-.sim-dscr-badge.is-bankable::before {
-  content: "✓";
-  font-weight: 700;
+#sim-p90-details .sim-fin-status-badge.warn,
+#sim-losses-details .sim-fin-status-badge.warn {
+  border-style: dashed;
+  border-color: rgba(245, 158, 11, 0.75);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
 }
 
-#sim-p90-details .sim-dscr-badge.is-warn,
-#sim-p90-details .sim-dscr-badge.is-tight,
-.sim-dscr-badge.is-warn,
-.sim-dscr-badge.is-tight {
-  background: rgba(245, 158, 11, 0.18);
-  color: #fde68a;
-  border-color: rgba(251, 191, 36, 0.55);
-}
-
-#sim-p90-details .sim-dscr-badge.is-warn::before,
-#sim-p90-details .sim-dscr-badge.is-tight::before,
-.sim-dscr-badge.is-warn::before,
-.sim-dscr-badge.is-tight::before {
-  content: "⚠";
-}
-
-#sim-p90-details .sim-dscr-badge.is-risk,
-#sim-p90-details .sim-dscr-badge.is-danger,
-.sim-dscr-badge.is-risk,
-.sim-dscr-badge.is-danger {
-  background: rgba(239, 68, 68, 0.18);
+#sim-p90-details .sim-fin-status-badge.risk,
+#sim-losses-details .sim-fin-status-badge.risk {
+  border-style: double;
+  border-width: 3px;
+  border-color: rgba(248, 113, 113, 0.85);
+  background: rgba(239, 68, 68, 0.16);
   color: #fecaca;
-  border-color: rgba(248, 113, 113, 0.55);
 }
 
-#sim-p90-details .sim-dscr-badge.is-risk::before,
-#sim-p90-details .sim-dscr-badge.is-danger::before,
-.sim-dscr-badge.is-risk::before,
-.sim-dscr-badge.is-danger::before {
-  content: "✕";
-  font-weight: 700;
+#res-p90-row-p50 th {
+  border-left: 3px solid var(--cyan);
 }
 
-#sim-p90-details .sim-p90-table-wrap,
-#sim-p90-details .sim-fin-compare-wrap {
-  width: 100%;
+#res-p90-row-p75 th {
+  border-left: 3px solid #f59e0b;
+}
+
+#res-p90-row-p90 th {
+  border-left: 3px solid var(--green);
+}
+
+#sim-p90-details .sim-fin-compare-wrap,
+#sim-losses-details .sim-fin-compare-wrap {
   max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  border-radius: 8px;
+}
+
+/* --- 1b. PR Waterfall & Orientação (#sim-losses-details) --- */
+#sim-losses-details .sim-losses-subtitle {
+  margin: 0.2rem 0 0.15rem;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.01em;
+}
+
+#sim-losses-details .sim-wf-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 0.85rem;
   border-radius: 10px;
-  border: 1px solid rgba(148, 163, 184, 0.22);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  min-width: 0;
+}
+
+#sim-losses-details .sim-wf-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 168px) minmax(0, 1fr) minmax(62px, auto);
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+#sim-losses-details .sim-wf-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#sim-losses-details .sim-wf-bar-track {
+  position: relative;
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+#sim-losses-details .sim-wf-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--cyan-active), var(--cyan-hover));
+  transition: width 180ms ease;
+}
+
+#sim-losses-details .sim-wf-bar-fill.is-loss {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(245, 158, 11, 0.85),
+    rgba(245, 158, 11, 0.85) 6px,
+    rgba(239, 68, 68, 0.82) 6px,
+    rgba(239, 68, 68, 0.82) 12px
+  );
+  border-right: 2px solid #fca5a5;
+}
+
+#sim-losses-details .sim-wf-bar-fill.is-net {
+  background: linear-gradient(90deg, #059669, var(--green-soft));
+  box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.35);
+}
+
+#sim-losses-details .sim-wf-val {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  text-align: right;
+  white-space: nowrap;
+}
+
+#sim-losses-details tr.is-best,
+#sim-losses-details tr.sim-ga-row-best {
+  background: rgba(16, 185, 129, 0.12);
+}
+
+#sim-losses-details tr.is-best th,
+#sim-losses-details tr.sim-ga-row-best th {
+  border-left: 3px solid var(--green-soft);
+  color: #a7f3d0;
 }
 
 /* --- 2. Mapa: Horizonte Topográfico 360° Polar SVG (.map-popup-horizon) --- */
 .map-popup-horizon,
 [data-horizon-block] {
   margin-top: 0.65rem;
-  padding: 0.65rem 0.7rem;
-  border-radius: 10px;
-  background: rgba(11, 18, 32, 0.88);
-  border: 1px solid rgba(56, 189, 248, 0.28);
+  padding-top: 0.65rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.28);
+  color: var(--text-primary);
   max-width: 100%;
-  box-sizing: border-box;
-  overflow: hidden;
+  overflow-x: clip;
+  font-variant-numeric: tabular-nums;
 }
 
 .map-popup-horizon-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.5rem;
   flex-wrap: wrap;
-  gap: 0.4rem;
   margin-bottom: 0.45rem;
 }
 
@@ -6694,18 +6737,19 @@ details#sim-p90-details,
   display: inline-flex;
   align-items: center;
   gap: 0.28rem;
-  padding: 0.16rem 0.5rem;
+  padding: 0.18rem 0.52rem;
   border-radius: 999px;
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  line-height: 1.25;
-  border: 1px solid transparent;
+  border: 1.5px solid var(--border-strong);
+  font-variant-numeric: tabular-nums;
 }
 
 .map-popup-horizon-badge.is-free {
-  background: rgba(16, 185, 129, 0.18);
-  color: #a7f3d0;
-  border-color: rgba(52, 211, 153, 0.55);
+  background: rgba(16, 185, 129, 0.16);
+  border-style: solid;
+  border-color: rgba(52, 211, 153, 0.68);
+  color: #6ee7b7;
 }
 
 .map-popup-horizon-badge.is-free::before {
@@ -6713,9 +6757,10 @@ details#sim-p90-details,
 }
 
 .map-popup-horizon-badge.is-mild {
-  background: rgba(245, 158, 11, 0.18);
+  background: rgba(245, 158, 11, 0.16);
+  border-style: dashed;
+  border-color: rgba(251, 191, 36, 0.72);
   color: #fde68a;
-  border-color: rgba(251, 191, 36, 0.55);
 }
 
 .map-popup-horizon-badge.is-mild::before {
@@ -6723,28 +6768,29 @@ details#sim-p90-details,
 }
 
 .map-popup-horizon-badge.is-relevant {
-  background: rgba(239, 68, 68, 0.2);
+  background: rgba(239, 68, 68, 0.18);
+  border-style: double;
+  border-width: 3px;
+  border-color: rgba(248, 113, 113, 0.78);
   color: #fecaca;
-  border-color: rgba(248, 113, 113, 0.58);
 }
 
 .map-popup-horizon-badge.is-relevant::before {
-  content: "▲";
-  font-size: 0.65rem;
+  content: "!";
 }
 
 .map-popup-horizon-chart {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.4rem;
-  margin: 0.4rem 0 0.55rem;
+  gap: 0.45rem;
+  margin: 0.4rem 0;
   max-width: 100%;
 }
 
 .map-popup-horizon-svg {
   display: block;
-  width: min(176px, 100%);
+  width: min(192px, 100%);
   max-width: 100%;
   height: auto;
 }
@@ -6753,34 +6799,34 @@ details#sim-p90-details,
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0.45rem 0.7rem;
-  font-size: 0.7rem;
+  gap: 0.5rem 0.85rem;
+  font-size: 0.72rem;
   color: #cbd5e1;
 }
 
 .map-popup-horizon-legend span {
   display: inline-flex;
   align-items: center;
-  gap: 0.28rem;
+  gap: 0.3rem;
 }
 
 .map-popup-horizon-legend i {
   display: inline-block;
   width: 10px;
-  height: 3px;
+  height: 10px;
   border-radius: 2px;
 }
 
 .map-popup-horizon-legend i.is-ridge {
-  background: #f87171;
-}
-
-.map-popup-horizon-legend i.is-summer {
   background: #f59e0b;
 }
 
+.map-popup-horizon-legend i.is-summer {
+  background: #34d399;
+}
+
 .map-popup-horizon-legend i.is-winter {
-  background: #00d4ff;
+  background: #22d3ee;
 }
 
 .map-popup-horizon .map-popup-row b {
@@ -6788,185 +6834,277 @@ details#sim-p90-details,
 }
 
 .map-popup-horizon-btn {
-  width: 100%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
-  padding: 0.48rem 0.75rem;
-  min-height: 38px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0.42rem 0.72rem;
   border-radius: 8px;
-  border: 1px solid rgba(34, 211, 238, 0.5);
-  background: rgba(14, 41, 59, 0.88);
+  border: 1px solid rgba(34, 211, 238, 0.55);
+  background: rgba(6, 182, 212, 0.14);
   color: #e0f2fe;
   font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.16s ease, border-color 0.16s ease;
+  transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast);
 }
 
 .map-popup-horizon-btn:hover:not(:disabled) {
-  background: rgba(8, 145, 178, 0.32);
-  border-color: #22d3ee;
+  background: rgba(6, 182, 212, 0.24);
+  border-color: var(--cyan-hover);
+  color: #ffffff;
 }
 
 .map-popup-horizon-btn:focus-visible {
-  outline: 2px solid #22d3ee;
+  outline: 2px solid var(--cyan-hover);
   outline-offset: 2px;
 }
 
 .map-popup-horizon-btn:disabled {
-  opacity: 0.72;
+  opacity: 0.65;
   cursor: wait;
 }
 
 .map-popup-horizon-note {
-  margin-top: 0.35rem;
+  margin-top: 0.3rem;
   font-size: 0.72rem;
-  color: #94a3b8;
+  color: #a2b3cc;
   line-height: 1.35;
 }
 
 .map-popup-horizon-error {
-  margin-bottom: 0.45rem;
-  padding: 0.45rem 0.55rem;
-  border-radius: 8px;
-  background: rgba(127, 29, 29, 0.36);
-  border: 1px solid rgba(248, 113, 113, 0.5);
+  margin-bottom: 0.4rem;
+  padding: 0.42rem 0.55rem;
+  border-radius: 6px;
+  border: 1px dashed rgba(248, 113, 113, 0.65);
+  background: rgba(239, 68, 68, 0.14);
   color: #fecaca;
-  font-size: 0.74rem;
-  line-height: 1.35;
+  font-size: 0.75rem;
 }
 
-/* --- 3. Drawer IA: Auditor de Orçamento Solar (#ai-quote-auditor / .ai-quote-auditor) --- */
-#ai-quote-auditor,
-.ai-quote-auditor,
-[data-ai-quote-auditor] {
-  margin: 0.65rem 0;
-  padding: 0.75rem 0.85rem;
-  border-radius: 10px;
-  background: rgba(11, 18, 32, 0.92);
-  border: 1px solid rgba(56, 189, 248, 0.3);
-  max-width: 100%;
-  box-sizing: border-box;
+/* --- 2b. Mapa: Régua Geodésica de Distância & Azimute (#map .map-distance-*) --- */
+#map .map-distance-btn {
+  border-color: rgba(52, 211, 153, 0.55);
+  background: rgba(8, 12, 20, 0.92);
+  color: #edf2f7;
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
 }
 
-#ai-quote-auditor .ai-auditor-grid,
-.ai-quote-auditor .ai-auditor-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.55rem;
+#map .map-distance-btn.is-active {
+  background: rgba(16, 185, 129, 0.22);
+  border: 2px solid var(--green-soft);
+  color: #a7f3d0;
 }
 
-#ai-quote-auditor input,
-#ai-quote-auditor select,
-.ai-quote-auditor input,
-.ai-quote-auditor select {
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  background: rgba(15, 23, 42, 0.95);
-  color: #f8fafc;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  border-radius: 8px;
-  padding: 0.48rem 0.6rem;
+#map .map-distance-btn.is-active::after {
+  content: " ●";
+  font-size: 0.68em;
+  color: var(--green-soft);
+}
+
+#map .map-distance-panel {
+  border-color: rgba(52, 211, 153, 0.52);
+  background: rgba(8, 12, 20, 0.96);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  max-width: calc(100% - 16px);
+  overflow-x: clip;
+}
+
+#map .map-distance-pts,
+#map .map-distance-grid strong,
+#map .map-distance-grid b {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
-#ai-quote-auditor input:focus-visible,
-#ai-quote-auditor select:focus-visible,
-#ai-quote-auditor button:focus-visible,
-.ai-quote-auditor input:focus-visible,
-.ai-quote-auditor select:focus-visible,
-.ai-quote-auditor button:focus-visible {
-  outline: 2px solid #22d3ee;
+#map .map-distance-feeder {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+#map .map-distance-feeder.is-low {
+  border-style: solid;
+  border-color: rgba(52, 211, 153, 0.68);
+  color: #a7f3d0;
+}
+
+#map .map-distance-feeder.is-low::before {
+  content: "✓";
+  font-weight: 700;
+}
+
+#map .map-distance-feeder.is-medium {
+  border-style: dashed;
+  border-color: rgba(251, 191, 36, 0.72);
+  color: #fde68a;
+}
+
+#map .map-distance-feeder.is-medium::before {
+  content: "⚠";
+  font-weight: 700;
+}
+
+#map .map-distance-feeder.is-high {
+  border-style: double;
+  border-width: 3px;
+  border-color: rgba(248, 113, 113, 0.8);
+  color: #fecaca;
+}
+
+#map .map-distance-feeder.is-high::before {
+  content: "!";
+  font-weight: 700;
+}
+
+#map .map-distance-btn:focus-visible,
+#map .map-distance-panel:focus-visible,
+#map .map-distance-action-btn:focus-visible {
+  outline: 2px solid var(--cyan-hover);
   outline-offset: 2px;
 }
 
-.ai-auditor-verdict {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.24rem 0.65rem;
-  border-radius: 999px;
-  font-size: 0.78rem;
-  font-weight: 700;
-  border: 1px solid transparent;
+/* --- 3. Drawer de IA: Auditor de Orçamento Solar (.ai-quote-auditor / .ai-audit-btn) --- */
+.ai-audit-btn[aria-expanded="true"] {
+  border-color: var(--cyan-hover);
+  background: rgba(6, 182, 212, 0.16);
+  color: #a5f3fc;
 }
 
-.ai-auditor-verdict.is-justo,
-.ai-auditor-verdict.is-fair,
-.ai-auditor-verdict.is-ok {
-  background: rgba(16, 185, 129, 0.18);
-  color: #a7f3d0;
-  border-color: rgba(52, 211, 153, 0.55);
+.ai-quote-auditor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(34, 211, 238, 0.42);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  max-width: 100%;
+  overflow-x: clip;
+  font-variant-numeric: tabular-nums;
 }
 
-.ai-auditor-verdict.is-justo::before,
-.ai-auditor-verdict.is-fair::before,
-.ai-auditor-verdict.is-ok::before {
-  content: "✓";
+.ai-quote-auditor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
 }
 
-.ai-auditor-verdict.is-acima,
-.ai-auditor-verdict.is-above,
-.ai-auditor-verdict.is-warn {
-  background: rgba(245, 158, 11, 0.18);
-  color: #fde68a;
-  border-color: rgba(251, 191, 36, 0.55);
+.ai-quote-auditor-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
 }
 
-.ai-auditor-verdict.is-acima::before,
-.ai-auditor-verdict.is-above::before,
-.ai-auditor-verdict.is-warn::before {
-  content: "⚠";
+.ai-audit-btn:focus-visible,
+.ai-quote-auditor input:focus-visible,
+.ai-quote-auditor button:focus-visible,
+.ai-audit-submit:focus-visible {
+  outline: 2px solid var(--cyan-hover);
+  outline-offset: 2px;
 }
 
-.ai-auditor-verdict.is-atencao,
-.ai-auditor-verdict.is-alert,
-.ai-auditor-verdict.is-risk {
-  background: rgba(239, 68, 68, 0.2);
+.ai-audit-submit {
+  border: 1px solid rgba(52, 211, 153, 0.65);
+  background: #0f766e;
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.ai-audit-submit:hover {
+  background: #0d9488;
+  border-color: var(--green-soft);
+}
+
+.ai-audit-error:not(:empty) {
+  padding: 0.35rem 0.55rem;
+  border-radius: 6px;
+  border: 1px dashed rgba(248, 113, 113, 0.7);
+  background: rgba(239, 68, 68, 0.14);
   color: #fecaca;
-  border-color: rgba(248, 113, 113, 0.58);
-}
-
-.ai-auditor-verdict.is-atencao::before,
-.ai-auditor-verdict.is-alert::before,
-.ai-auditor-verdict.is-risk::before {
-  content: "✕";
 }
 
 @media (max-width: 768px) {
-  #sim-p90-details .sim-p90-grid,
-  #sim-p90-details .sim-p90-cards {
-    grid-template-columns: 1fr;
-  }
-
   #sim-p90-details input,
   #sim-p90-details select,
   #sim-p90-details button,
+  #sim-losses-details input,
+  #sim-losses-details select,
+  #sim-losses-details button,
   .map-popup-horizon-btn,
-  #ai-quote-auditor input,
-  #ai-quote-auditor select,
-  #ai-quote-auditor button,
+  #map .map-distance-btn,
+  #map .map-distance-action-btn,
+  .ai-audit-btn,
   .ai-quote-auditor input,
-  .ai-quote-auditor select,
-  .ai-quote-auditor button {
+  .ai-quote-auditor button,
+  .ai-audit-submit {
     min-height: 44px;
   }
 
-  #sim-p90-details .sim-p90-table-wrap,
-  #sim-p90-details .sim-fin-compare-wrap {
-    background-image: linear-gradient(to left, rgba(11, 18, 32, 0.9), transparent 18px);
-    background-position: right center;
-    background-repeat: no-repeat;
-    background-size: 24px 100%;
+  #sim-p90-details .sim-fin-compare-wrap,
+  #sim-losses-details .sim-fin-compare-wrap {
+    background:
+      linear-gradient(to right, var(--bg-surface) 24%, rgba(13, 19, 32, 0)) left center / 24px 100% no-repeat local,
+      linear-gradient(to left, var(--bg-surface) 24%, rgba(13, 19, 32, 0)) right center / 24px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgba(6, 182, 212, 0.32), transparent) left center / 12px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgba(6, 182, 212, 0.32), transparent) right center / 12px 100% no-repeat scroll;
   }
 
-  #ai-quote-auditor .ai-auditor-grid,
-  .ai-quote-auditor .ai-auditor-grid {
+  .ai-quote-auditor-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  #sim-losses-details .sim-wf-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0.25rem;
+  }
+
+  #sim-losses-details .sim-wf-bar-track {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+
+  .map-popup-horizon-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .map-popup-horizon-svg {
+    width: min(168px, 100%);
+  }
+
+  #map .map-distance-panel {
+    left: 6px;
+    right: 6px;
+    width: auto;
+    padding: 0.6rem 0.7rem;
+  }
+
+  #map .map-distance-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+  }
+
+  #sim-p90-details .sim-fin-toggle-row,
+  #sim-losses-details .sim-fin-toggle-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.45rem;
   }
 }
 
@@ -7020,6 +7158,21 @@ details#sim-p90-details,
     border-color: #94a3b8 !important;
     background: #04070d !important;
     color: #ffffff !important;
+  }
+
+  #sim-p90-details,
+  #sim-losses-details,
+  #sim-losses-details .sim-wf-bars,
+  .map-popup-horizon,
+  #map .map-distance-panel,
+  .ai-quote-auditor {
+    border-color: #94a3b8;
+    background: #0b1120;
+    color: #ffffff;
+  }
+
+  #sim-losses-details .sim-wf-bar-track {
+    border-color: #94a3b8;
   }
 
   a:focus-visible,
@@ -7700,17 +7853,22 @@ details#sim-p90-details,
   #ai-memorial-btn,
   #ai-export-md-btn,
   .map-popup-horizon-btn,
-  #ai-quote-auditor,
-  .ai-quote-auditor {
+  .ai-quote-auditor,
+  .ai-audit-btn,
+  #map .map-distance-control,
+  #map .map-distance-panel {
     display: none !important;
   }
 
   details#sim-p90-details,
-  #sim-p90-details .sim-p90-card,
-  #sim-p90-details .sim-p90-pill,
-  #sim-p90-details .sim-p90-table-wrap,
+  details#sim-losses-details,
+  #sim-p90-details .sim-fin-compare-wrap,
   #sim-p90-details .sim-table th,
-  #sim-p90-details .sim-table td {
+  #sim-p90-details .sim-table td,
+  #sim-losses-details .sim-wf-bars,
+  #sim-losses-details .sim-fin-compare-wrap,
+  #sim-losses-details .sim-table th,
+  #sim-losses-details .sim-table td {
     background: #ffffff !important;
     color: #0f172a !important;
     border-color: #cbd5e1 !important;
@@ -7718,13 +7876,85 @@ details#sim-p90-details,
     page-break-inside: avoid;
   }
 
-  details#sim-p90-details {
+  details#sim-p90-details,
+  details#sim-losses-details {
     border-left: 3px solid #0284c7 !important;
   }
 
-  #sim-p90-details .sim-dscr-badge {
+  #sim-p90-details .sim-fin-status-badge,
+  #sim-losses-details .sim-fin-status-badge {
     background: #f1f5f9 !important;
     color: #0f172a !important;
     border-color: #64748b !important;
+  }
+
+  #sim-losses-details .sim-wf-label,
+  #sim-losses-details .sim-wf-val,
+  #sim-losses-details .sim-losses-subtitle {
+    color: #0f172a !important;
+  }
+
+  #sim-losses-details .sim-wf-bar-track {
+    background: #e2e8f0 !important;
+    border-color: #94a3b8 !important;
+  }
+
+  #sim-losses-details .sim-wf-bar-fill {
+    background: #0284c7 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #sim-losses-details .sim-wf-bar-fill.is-loss {
+    background: #b45309 !important;
+  }
+
+  #sim-losses-details .sim-wf-bar-fill.is-net {
+    background: #047857 !important;
+  }
+
+  #sim-losses-details tr.is-best,
+  #sim-losses-details tr.sim-ga-row-best {
+    background: #ecfdf5 !important;
+  }
+
+  .map-popup-horizon,
+  [data-horizon-block] {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .map-popup-horizon-title,
+  .map-popup-horizon-legend,
+  .map-popup-horizon-note {
+    color: #0f172a !important;
+  }
+
+  .map-popup-horizon-badge {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+    border-color: #475569 !important;
+  }
+
+  .map-popup-horizon-svg {
+    background: #ffffff !important;
+    max-width: 100% !important;
+  }
+
+  .map-popup-horizon-svg text {
+    fill: #0f172a !important;
+  }
+
+  .map-popup-horizon-svg line,
+  .map-popup-horizon-svg circle {
+    stroke: #334155 !important;
+  }
+
+  .map-popup-horizon-svg path,
+  .map-popup-horizon-svg polygon {
+    stroke: #0f172a !important;
   }
 }
