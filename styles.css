@@ -5011,6 +5011,75 @@ body .ai-export-md-btn:focus-visible {
   }
 }
 
+/* ==========================================================
+   Progressive PWA "Instalar App" Button (index.html)
+   ========================================================== */
+.rh-install-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 40px;
+  padding: 0.5rem 0.95rem;
+  border-radius: 6px;
+  border: 1px solid rgba(6, 182, 212, 0.45);
+  background: rgba(15, 23, 36, 0.88);
+  color: #e2e8f0;
+  font-family: var(--font-sans, "IBM Plex Sans", system-ui, sans-serif);
+  font-size: 0.84rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+
+.rh-install-btn.hidden {
+  display: none !important;
+}
+
+.rh-install-icon {
+  flex-shrink: 0;
+  color: #22d3ee;
+  transition: transform 150ms ease;
+}
+
+.rh-install-btn:hover {
+  background: rgba(6, 182, 212, 0.14);
+  border-color: #22d3ee;
+  color: #f8fafc;
+}
+
+.rh-install-btn:hover .rh-install-icon {
+  transform: translateY(1px);
+}
+
+.rh-install-btn:active {
+  transform: translateY(1px);
+}
+
+.rh-install-btn:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+  border-color: #22d3ee;
+}
+
+@media (max-width: 768px) {
+  .rh-install-btn {
+    min-height: 44px;
+    padding: 0.6rem 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rh-install-btn,
+  .rh-install-icon {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
 @media print {
   @page {
     margin: 14mm;
@@ -5038,6 +5107,8 @@ body .ai-export-md-btn:focus-visible {
   }
 
   .skip-link,
+  #rh-install-app-btn,
+  .rh-install-btn,
   .site-nav,
   .nav-toggle,
   #ai-fab,

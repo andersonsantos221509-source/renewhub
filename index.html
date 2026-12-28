@@ -11,6 +11,7 @@
   <meta property="og:title" content="RenewHub — Triagem de Potencial Solar e Eólico">
   <meta property="og:description" content="Triagem técnica de potencial solar e eólico por coordenada com dados NASA POWER, previsão Open-Meteo, calculadora fotovoltaica e biblioteca de materiais.">
   <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
@@ -62,6 +63,12 @@
               <a class="btn-solid" href="#mapa-interativo">Explorar mapa interativo</a>
               <a class="btn-outline" href="simulador.html">Abrir simulador completo</a>
               <a class="btn-ghost" href="biblioteca.html">Biblioteca técnica →</a>
+              <button type="button" id="rh-install-app-btn" class="rh-install-btn hidden" aria-label="Instalar aplicativo RenewHub">
+                <svg class="rh-install-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+                  <path d="M10 3v9m0 0-3.25-3.25M10 12l3.25-3.25M4 14.5v1A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5v-1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>Instalar App</span>
+              </button>
             </div>
           </div>
           <div class="hero-telemetry" aria-label="Indicadores da plataforma">
@@ -648,6 +655,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="data/benchmarks.js"></script>
   <script src="app.js"></script>
   <script src="ai-assistant.js"></script>
   <script>
@@ -801,3 +809,89 @@
 
         if (predEl) predEl.textContent = SECTORS[predIdx] + " (" + predPct + "%)";
         if (meanEl) meanEl.textContent = meanSpeed.toFixed(1).replace(".", ",") + " m/s";
+        if (maxEl) maxEl.textContent = maxSpeed.toFixed(1).replace(".", ",") + " m/s";
+        if (samplesEl) samplesEl.textContent = valid + " h";
+        if (badgeEl) badgeEl.textContent = "80 m · " + SECTORS[predIdx];
+        if (legendEl) {
+          legendEl.textContent = "Predominante " + SECTORS[predIdx] + " (" + predPct + "%) · Média " + meanSpeed.toFixed(1).replace(".", ",") + " m/s";
+        }
+        card.classList.remove("hidden");
+        return true;
+      }
+
+      window.renderRenewHubWindRose = renderWindRose;
+      window.addEventListener("renewhub:telemetry", function (ev) {
+        renderWindRose(ev && ev.detail);
+      });
+      renderWindRose(null);
+    })();
+  </script>
+  <script>
+    (function () {
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", function () {
+          navigator.serviceWorker.register("./sw.js").catch(function () {});
+        });
+      }
+
+      var installBtn = document.getElementById("rh-install-app-btn");
+      if (!installBtn) return;
+
+      var deferredPrompt = null;
+
+      function isStandalone() {
+        return (
+          (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+          window.navigator.standalone === true
+        );
+      }
+
+      function hideInstallBtn() {
+        installBtn.classList.add("hidden");
+      }
+
+      if (isStandalone()) {
+        hideInstallBtn();
+        return;
+      }
+
+      window.addEventListener("beforeinstallprompt", function (e) {
+        e.preventDefault();
+        if (isStandalone()) return;
+        deferredPrompt = e;
+        installBtn.classList.remove("hidden");
+      });
+
+      installBtn.addEventListener("click", function () {
+        if (!deferredPrompt || typeof deferredPrompt.prompt !== "function") {
+          hideInstallBtn();
+          return;
+        }
+        var promptEvent = deferredPrompt;
+        deferredPrompt = null;
+        try {
+          promptEvent.prompt();
+          if (promptEvent.userChoice && typeof promptEvent.userChoice.then === "function") {
+            promptEvent.userChoice.then(function (choice) {
+              if (!choice || choice.outcome === "accepted") {
+                hideInstallBtn();
+              }
+            }).catch(function () {
+              hideInstallBtn();
+            });
+          } else {
+            hideInstallBtn();
+          }
+        } catch (_) {
+          hideInstallBtn();
+        }
+      });
+
+      window.addEventListener("appinstalled", function () {
+        deferredPrompt = null;
+        hideInstallBtn();
+      });
+    })();
+  </script>
+</body>
+</html>
