@@ -185,6 +185,8 @@
     else if (group === "turbines") { kit.turbineId = item.id; if (!kit.turbineQty) kit.turbineQty = 1; }
     else if (group === "cables") kit.cableId = item.id;
     else if (group === "inverters") kit.inverterId = item.id;
+    else if (group === "batteries") { kit.batteryId = item.id; if (!kit.batteryQty) kit.batteryQty = 1; }
+    else if (group === "structures") kit.structureId = item.id;
     else if (!kit.extras.includes(item.id)) kit.extras.push(item.id);
 
     kit.items[group] = {
@@ -353,7 +355,7 @@
     modal.setAttribute("aria-labelledby", "rh-spec-modal-title");
     modal.innerHTML =
       '<div class="spec-modal-backdrop" data-modal-close></div>' +
-      '<div class="spec-modal-panel">' +
+      '<div class="spec-modal-panel" tabindex="-1">' +
       '<div class="spec-modal-head">' +
       '<div><span class="item-badge" id="rh-spec-modal-badge"></span>' +
       '<h2 id="rh-spec-modal-title" class="spec-modal-title"></h2></div>' +
@@ -372,12 +374,22 @@
     return modal;
   }
 
+  let lastModalTrigger = null;
+
   function closeModal() {
     const modal = document.getElementById("rh-spec-modal");
     if (modal) modal.classList.add("hidden");
+    const trigger = lastModalTrigger;
+    lastModalTrigger = null;
+    if (trigger && document.contains(trigger) && typeof trigger.focus === "function") {
+      trigger.focus();
+    }
   }
 
-  function openSpecModal(item) {
+  function openSpecModal(item, triggerEl) {
+    lastModalTrigger = (triggerEl && typeof triggerEl.focus === "function")
+      ? triggerEl
+      : (document.activeElement && typeof document.activeElement.focus === "function" ? document.activeElement : null);
     const modal = ensureModal();
     const badgeEl = document.getElementById("rh-spec-modal-badge");
     const titleEl = document.getElementById("rh-spec-modal-title");
@@ -405,6 +417,8 @@
       "</div>";
 
     modal.classList.remove("hidden");
+    const focusTarget = modal.querySelector(".spec-modal-close") || modal.querySelector(".spec-modal-panel");
+    if (focusTarget && typeof focusTarget.focus === "function") focusTarget.focus();
   }
 
   function renderCard(item) {
@@ -453,9 +467,27 @@
     if (!bar) return;
     const kit = readKit();
     const items = kit.items && typeof kit.items === "object" ? kit.items : {};
+    const idMap = {
+      panels: kit.panelId,
+      turbines: kit.turbineId,
+      cables: kit.cableId,
+      inverters: kit.inverterId,
+      batteries: kit.batteryId,
+      structures: kit.structureId
+    };
+    let catalogCache = null;
+    const resolveName = (g) => {
+      if (items[g] && items[g].name) return items[g].name;
+      const id = idMap[g];
+      if (!id) return null;
+      if (!catalogCache) catalogCache = getCatalog();
+      const found = (catalogCache[g] || []).find((it) => it.id === id);
+      return found ? found.name : id;
+    };
     const entries = Object.keys(GROUP_META)
-      .filter((g) => items[g] && items[g].name)
-      .map((g) => "<span class=\"kit-chip\"><strong>" + GROUP_META[g].label + ":</strong> " + esc(items[g].name) + "</span>");
+      .map((g) => [g, resolveName(g)])
+      .filter(([, name]) => Boolean(name))
+      .map(([g, name]) => "<span class=\"kit-chip\"><strong>" + GROUP_META[g].label + ":</strong> " + esc(name) + "</span>");
 
     if (!entries.length) {
       bar.classList.add("hidden");
@@ -537,7 +569,7 @@
       const specBtn = e.target.closest("[data-view-spec]");
       if (specBtn) {
         const item = byId.get(specBtn.getAttribute("data-view-spec"));
-        if (item) openSpecModal(item);
+        if (item) openSpecModal(item, specBtn);
         return;
       }
       const btn = e.target.closest("[data-use-kit]");
