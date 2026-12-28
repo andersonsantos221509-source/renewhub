@@ -123,6 +123,22 @@ const FPV_COOLING_GAIN_DEFAULT_PCT = 5;
 const FPV_COOLING_GAIN_MIN_PCT = 0;
 const FPV_COOLING_GAIN_MAX_PCT = 12;
 const FPV_PERFORMANCE_RATIO = SITE_RANKING_SOLAR_PR;
+// Dimensionamento de Parque Eólico em Polígono + Efeito Esteira (IEC 61400-1 / NREL / IEA Wind)
+const WIND_FARM_ROTOR_DEFAULT_M = 120;
+const WIND_FARM_ROTOR_MIN_M = 5;
+const WIND_FARM_ROTOR_MAX_M = 200;
+const WIND_FARM_DOWNWIND_DEFAULT_D = 5;
+const WIND_FARM_CROSSWIND_DEFAULT_D = 3;
+const WIND_FARM_SPACING_MIN_D = 3;
+const WIND_FARM_SPACING_MAX_D = 8;
+const WIND_FARM_SPEED_FALLBACK_MS = 7.5;
+const WIND_FARM_SPEED_MIN_MS = 0.5;
+const WIND_FARM_SPEED_MAX_MS = 25;
+const WIND_FARM_SPECIFIC_POWER_W_M2 = 330; // ~330 W/m² IEC/NREL referência moderna
+const WIND_FARM_WAKE_LOSS_MIN_PCT = 5;
+const WIND_FARM_WAKE_LOSS_MAX_PCT = 12;
+const WIND_FARM_AVAILABILITY = 0.97;
+const WIND_FARM_MAX_GROSS_CF = 0.58;
 const AREA_SIMULATOR_PANEL_ID = 'panel-550-perc';
 const AREA_SIMULATOR_PQTY_MIN = 1;
 const AREA_SIMULATOR_PQTY_MAX = 500;
@@ -196,6 +212,13 @@ const areaMeasureState = {
   fpvSuppressionPct: Math.round(FPV_SUPPRESSION_DEFAULT * 100),
   fpvCoolingGainPct: FPV_COOLING_GAIN_DEFAULT_PCT,
   fpvLastMetrics: null,
+  windManualArea: '',
+  windAreaUnit: 'ha',
+  windRotorDiameterM: WIND_FARM_ROTOR_DEFAULT_M,
+  windDownwindSpacingD: WIND_FARM_DOWNWIND_DEFAULT_D,
+  windCrosswindSpacingD: WIND_FARM_CROSSWIND_DEFAULT_D,
+  windSpeed80mManual: '',
+  windFarmLastMetrics: null,
   polygonName: '',
   importNotice: '',
   importNoticeType: 'info',
@@ -5747,6 +5770,67 @@ function injectMapCoreStyles() {
       border-color: #38bdf8;
       color: #f0f9ff;
     }
+    .map-area-gcr-btn.is-wind {
+      grid-column: 1 / -1;
+    }
+    .map-area-gcr-btn.is-wind.is-selected {
+      background: rgba(52, 211, 153, 0.2);
+      border-color: #34d399;
+      color: #ecfdf5;
+    }
+    .map-area-wind-box {
+      background: rgba(13, 19, 32, 0.92);
+      border: 1px solid rgba(52, 211, 153, 0.36);
+      border-radius: 10px;
+      padding: 9px 10px;
+      margin-bottom: 10px;
+      box-sizing: border-box;
+    }
+    .map-area-wind-source {
+      font-size: 11px;
+      color: #cbd5e1;
+      margin: 0 0 8px;
+    }
+    .map-area-wind-source strong {
+      color: #6ee7b7;
+    }
+    .map-area-wind-hero {
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+    }
+    .map-area-wind-hero-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 2px;
+    }
+    .map-area-wind-hero-val {
+      display: block;
+      font-size: 15px;
+      font-weight: 700;
+      color: #6ee7b7;
+    }
+    .map-area-wind-hero-sub {
+      display: block;
+      font-size: 10.5px;
+      color: #cbd5e1;
+      margin-top: 2px;
+    }
+    .map-area-wind-warn {
+      margin: 0;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(120, 53, 15, 0.38);
+      border: 1px solid rgba(251, 191, 36, 0.52);
+      color: #fef08a;
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1.4;
+    }
     .map-area-fpv-box {
       background: rgba(13, 19, 32, 0.92);
       border: 1px solid rgba(56, 189, 248, 0.34);
@@ -8494,6 +8578,223 @@ function computeFloatingPvMetrics(params = {}) {
   };
 }
 
+function getCurrentPinWindSpeed80m() {
+  if (
+    currentMetrics.windProfile &&
+    currentMetrics.windProfile.available &&
+    currentMetrics.windProfile.hubHeightM === 80 &&
+    typeof currentMetrics.windProfile.vHub === 'number' &&
+    Number.isFinite(currentMetrics.windProfile.vHub) &&
+    currentMetrics.windProfile.vHub > 0
+  ) {
+    return parseFloat(currentMetrics.windProfile.vHub.toFixed(2));
+  }
+  if (
+    typeof currentMetrics.windSpeed80mAvg === 'number' &&
+    Number.isFinite(currentMetrics.windSpeed80mAvg) &&
+    currentMetrics.windSpeed80mAvg > 0
+  ) {
+    return parseFloat(currentMetrics.windSpeed80mAvg.toFixed(2));
+  }
+  if (
+    window.renewHubWindData &&
+    typeof window.renewHubWindData.avg === 'number' &&
+    Number.isFinite(window.renewHubWindData.avg) &&
+    window.renewHubWindData.avg > 0
+  ) {
+    return parseFloat(window.renewHubWindData.avg.toFixed(2));
+  }
+  if (
+    typeof currentMetrics.ws50m === 'number' &&
+    Number.isFinite(currentMetrics.ws50m) &&
+    currentMetrics.ws50m > 0
+  ) {
+    const extrapolated = currentMetrics.ws50m * Math.pow(80 / 50, WIND_SHEAR_ALPHA_FALLBACK);
+    if (Number.isFinite(extrapolated) && extrapolated > 0) {
+      return parseFloat(extrapolated.toFixed(2));
+    }
+  }
+  return null;
+}
+
+function computeWindFarmGrossCapacityFactor(windSpeed80m) {
+  if (typeof windSpeed80m !== 'number' || !Number.isFinite(windSpeed80m) || windSpeed80m < 3.0) {
+    return 0;
+  }
+  if (windSpeed80m >= 12.0) {
+    return WIND_FARM_MAX_GROSS_CF;
+  }
+  const t = (windSpeed80m - 3.0) / 9.0;
+  const cf = WIND_FARM_MAX_GROSS_CF * Math.pow(t, 0.85);
+  return Number.isFinite(cf) ? clampNumber(cf, 0, WIND_FARM_MAX_GROSS_CF) : 0;
+}
+
+function computeWindFarmMetrics(params = {}) {
+  const input = (params && typeof params === 'object') ? params : {};
+
+  const parseOptionalFinite = (val) => {
+    if (val === undefined || val === null) return null;
+    const raw = String(val).trim();
+    if (raw === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  };
+
+  let areaM2 = null;
+  if (input.areaM2 !== undefined && input.areaM2 !== null && String(input.areaM2).trim() !== '') {
+    const v = Number(String(input.areaM2).trim());
+    if (Number.isFinite(v) && v > 0) areaM2 = v;
+  } else if (input.areaHa !== undefined && input.areaHa !== null && String(input.areaHa).trim() !== '') {
+    const v = Number(String(input.areaHa).trim());
+    if (Number.isFinite(v) && v > 0) areaM2 = v * 10000;
+  } else if (input.areaValue !== undefined && input.areaValue !== null && String(input.areaValue).trim() !== '') {
+    const v = convertReservoirAreaToM2(input.areaValue, input.areaUnit === 'ha' ? 'ha' : 'm2');
+    if (v !== null && Number.isFinite(v) && v > 0) areaM2 = v;
+  }
+
+  const rawRotor = parseOptionalFinite(input.rotorDiameterM);
+  const rotorDiameterM = parseFloat(
+    clampNumber(rawRotor !== null ? rawRotor : WIND_FARM_ROTOR_DEFAULT_M, WIND_FARM_ROTOR_MIN_M, WIND_FARM_ROTOR_MAX_M).toFixed(2)
+  );
+
+  const rawDownwind = parseOptionalFinite(input.downwindSpacingD);
+  const downwindSpacingD = parseFloat(
+    clampNumber(rawDownwind !== null ? rawDownwind : WIND_FARM_DOWNWIND_DEFAULT_D, WIND_FARM_SPACING_MIN_D, WIND_FARM_SPACING_MAX_D).toFixed(2)
+  );
+
+  const rawCrosswind = parseOptionalFinite(input.crosswindSpacingD);
+  const crosswindSpacingD = parseFloat(
+    clampNumber(rawCrosswind !== null ? rawCrosswind : WIND_FARM_CROSSWIND_DEFAULT_D, WIND_FARM_SPACING_MIN_D, WIND_FARM_SPACING_MAX_D).toFixed(2)
+  );
+
+  const rawWindSpeed = parseOptionalFinite(input.windSpeed80m);
+  const windSpeed80m = parseFloat(
+    clampNumber(rawWindSpeed !== null ? rawWindSpeed : WIND_FARM_SPEED_FALLBACK_MS, WIND_FARM_SPEED_MIN_MS, WIND_FARM_SPEED_MAX_MS).toFixed(2)
+  );
+  const windSpeedSource = typeof input.windSpeedSource === 'string' && input.windSpeedSource
+    ? input.windSpeedSource
+    : (rawWindSpeed !== null ? 'input' : 'fallback');
+
+  const rawCo2 = parseOptionalFinite(input.co2FactorKgPerKwh);
+  const co2FactorKgPerKwh = (rawCo2 !== null && rawCo2 > 0) ? rawCo2 : getCo2FactorKgPerKwh();
+
+  const footprintPerTurbineM2 = parseFloat(((downwindSpacingD * rotorDiameterM) * (crosswindSpacingD * rotorDiameterM)).toFixed(2));
+  const minAreaHa = parseFloat((footprintPerTurbineM2 / 10000).toFixed(4));
+  const sweptAreaM2 = Math.PI * Math.pow(rotorDiameterM / 2, 2);
+  const unitRatedKw = Math.max(1, Math.round((sweptAreaM2 * WIND_FARM_SPECIFIC_POWER_W_M2) / 1000));
+  const iecClass = classifyIecWindClass(windSpeed80m);
+  const grossCapacityFactor = parseFloat(computeWindFarmGrossCapacityFactor(windSpeed80m).toFixed(4));
+
+  if (areaM2 === null || !Number.isFinite(areaM2) || areaM2 <= 0) {
+    return {
+      available: false,
+      insufficientArea: false,
+      areaM2: 0,
+      areaHa: 0,
+      areaKm2: 0,
+      rotorDiameterM,
+      downwindSpacingD,
+      crosswindSpacingD,
+      windSpeed80m,
+      windSpeedSource,
+      iecClass,
+      footprintPerTurbineM2,
+      minAreaHa,
+      turbineCount: 0,
+      unitRatedKw,
+      totalCapacityKw: 0,
+      totalCapacityMw: 0,
+      powerDensityMwKm2: 0,
+      wakeLossPct: 0,
+      grossCapacityFactor,
+      netAnnualMwh: 0,
+      avoidedCo2TonsYear: 0,
+      co2FactorKgPerKwh
+    };
+  }
+
+  const areaHa = parseFloat((areaM2 / 10000).toFixed(4));
+  const areaKm2 = parseFloat((areaM2 / 1e6).toFixed(6));
+  const turbineCount = Math.floor(areaM2 / footprintPerTurbineM2);
+
+  if (turbineCount <= 0) {
+    return {
+      available: true,
+      insufficientArea: true,
+      areaM2: parseFloat(areaM2.toFixed(2)),
+      areaHa,
+      areaKm2,
+      rotorDiameterM,
+      downwindSpacingD,
+      crosswindSpacingD,
+      windSpeed80m,
+      windSpeedSource,
+      iecClass,
+      footprintPerTurbineM2,
+      minAreaHa,
+      turbineCount: 0,
+      unitRatedKw,
+      totalCapacityKw: 0,
+      totalCapacityMw: 0,
+      powerDensityMwKm2: 0,
+      wakeLossPct: 0,
+      grossCapacityFactor,
+      netAnnualMwh: 0,
+      avoidedCo2TonsYear: 0,
+      co2FactorKgPerKwh
+    };
+  }
+
+  const totalCapacityKw = turbineCount * unitRatedKw;
+  const totalCapacityMw = parseFloat((totalCapacityKw / 1000).toFixed(3));
+  const powerDensityMwKm2 = areaKm2 > 0 ? parseFloat((totalCapacityMw / areaKm2).toFixed(2)) : 0;
+
+  // Trava do Crítico: perda por efeito esteira = 0% para <= 1 turbina; [5%, 12%] para >= 2 turbinas
+  let wakeLossPct = 0;
+  if (turbineCount >= 2) {
+    const avgSpacingD = (downwindSpacingD + crosswindSpacingD) / 2;
+    const tightness = clampNumber(
+      (WIND_FARM_SPACING_MAX_D - avgSpacingD) / (WIND_FARM_SPACING_MAX_D - WIND_FARM_SPACING_MIN_D),
+      0,
+      1
+    );
+    const arrayFactor = clampNumber(Math.log2(turbineCount) / Math.log2(32), 0, 1);
+    const rawWake = WIND_FARM_WAKE_LOSS_MIN_PCT + 4.8 * tightness + 2.2 * arrayFactor;
+    wakeLossPct = parseFloat(clampNumber(rawWake, WIND_FARM_WAKE_LOSS_MIN_PCT, WIND_FARM_WAKE_LOSS_MAX_PCT).toFixed(1));
+  }
+
+  const netAnnualMwh = parseFloat(
+    (totalCapacityMw * HOURS_PER_YEAR * grossCapacityFactor * (1 - wakeLossPct / 100) * WIND_FARM_AVAILABILITY).toFixed(1)
+  );
+  const avoidedCo2TonsYear = parseFloat((netAnnualMwh * co2FactorKgPerKwh).toFixed(1));
+
+  return {
+    available: true,
+    insufficientArea: false,
+    areaM2: parseFloat(areaM2.toFixed(2)),
+    areaHa,
+    areaKm2,
+    rotorDiameterM,
+    downwindSpacingD,
+    crosswindSpacingD,
+    windSpeed80m,
+    windSpeedSource,
+    iecClass,
+    footprintPerTurbineM2,
+    minAreaHa,
+    turbineCount,
+    unitRatedKw,
+    totalCapacityKw,
+    totalCapacityMw,
+    powerDensityMwKm2,
+    wakeLossPct,
+    grossCapacityFactor,
+    netAnnualMwh,
+    avoidedCo2TonsYear,
+    co2FactorKgPerKwh
+  };
+}
+
 
 const areaElevationCache = new Map();
 const routeElevationCache = new Map();
@@ -9233,10 +9534,13 @@ function renderAreaMeasurePanel() {
   );
 
   const isFpvMode = areaMeasureState.mode === 'fpv';
+  const isWindMode = areaMeasureState.mode === 'wind';
   const gcrButtonsHtml = Object.values(AREA_GCR_PROFILES).map((prof) => {
-    const selected = !isFpvMode && prof.id === est.profile.id;
+    const selected = !isFpvMode && !isWindMode && prof.id === est.profile.id;
     return `<button type="button" class="map-area-gcr-btn ${selected ? 'is-selected' : ''}" data-area-gcr="${prof.id}" aria-pressed="${selected ? 'true' : 'false'}">${escapeHtml(prof.label)}<span class="map-area-gcr-sub">GCR ${prof.gcr.toFixed(2)}</span></button>`;
-  }).join('') + `<button type="button" class="map-area-gcr-btn is-fpv ${isFpvMode ? 'is-selected' : ''}" data-area-mode="fpv" aria-pressed="${isFpvMode ? 'true' : 'false'}">Flutuante (FPV)<span class="map-area-gcr-sub">Reservatório • ≤60%</span></button>`;
+  }).join('')
+    + `<button type="button" class="map-area-gcr-btn is-fpv ${isFpvMode ? 'is-selected' : ''}" data-area-mode="fpv" aria-pressed="${isFpvMode ? 'true' : 'false'}">Flutuante (FPV)<span class="map-area-gcr-sub">Reservatório • ≤60%</span></button>`
+    + `<button type="button" class="map-area-gcr-btn is-wind ${isWindMode ? 'is-selected' : ''}" data-area-mode="wind" aria-pressed="${isWindMode ? 'true' : 'false'}">Parque Eólico<span class="map-area-gcr-sub">IEC 61400-1 • 3D–8D • Esteira</span></button>`;
 
   const metricsHtml = hasPolygon
     ? `
@@ -9368,22 +9672,84 @@ function renderAreaMeasurePanel() {
     areaMeasureState.fpvLastMetrics = null;
   }
 
+  let windBodyHtml = '';
+  let windMetrics = null;
+  if (isWindMode) {
+    windMetrics = computeCurrentWindFarmMetrics(est.totalAreaM2, hasPolygon);
+    areaMeasureState.windFarmLastMetrics = windMetrics;
+    const usingPolygon = hasPolygon && !(typeof areaMeasureState.windManualArea === 'string' && areaMeasureState.windManualArea.trim() !== '');
+    const sourceLabel = usingPolygon
+      ? `Polígono desenhado (${formatAreaM2Display(est.totalAreaM2)})`
+      : 'Entrada manual de terreno';
+    const pinWind = getCurrentPinWindSpeed80m();
+    const effectiveWindPlaceholder = pinWind !== null ? String(pinWind) : String(WIND_FARM_SPEED_FALLBACK_MS);
+    const windHelper = pinWind !== null
+      ? `Pin atual: ${pinWind.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} m/s`
+      : `Ref. padrão: ${WIND_FARM_SPEED_FALLBACK_MS.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m/s`;
+    windBodyHtml = `
+      <div class="map-area-wind-box" data-wind-container>
+        <p class="map-area-wind-source">Fonte da área: <strong data-wind-source>${escapeHtml(sourceLabel)}</strong></p>
+        <div class="map-area-fpv-grid">
+          <div class="map-area-fpv-field is-full">
+            <label class="map-area-fpv-label" for="wind-manual-area">Área do parque (manual opcional se houver polígono)</label>
+            <div class="map-area-fpv-row">
+              <input id="wind-manual-area" class="map-area-fpv-input" type="number" min="0" step="any" placeholder="${hasPolygon ? 'Usando polígono do mapa' : 'Ex.: 100 ha ou 1000000 m²'}" value="${escapeHtml(String(areaMeasureState.windManualArea || ''))}" data-wind-input="manualArea">
+              <select class="map-area-fpv-select" aria-label="Unidade de área do parque eólico" data-wind-input="areaUnit">
+                <option value="ha" ${areaMeasureState.windAreaUnit === 'ha' ? 'selected' : ''}>ha</option>
+                <option value="m2" ${areaMeasureState.windAreaUnit === 'm2' ? 'selected' : ''}>m²</option>
+              </select>
+            </div>
+          </div>
+          <div class="map-area-fpv-field">
+            <label class="map-area-fpv-label" for="wind-rotor-d">Rotor D (m)</label>
+            <input id="wind-rotor-d" class="map-area-fpv-input" type="number" min="${WIND_FARM_ROTOR_MIN_M}" max="${WIND_FARM_ROTOR_MAX_M}" step="1" value="${escapeHtml(String(areaMeasureState.windRotorDiameterM))}" data-wind-input="rotorDiameterM">
+            <span class="map-area-fpv-helper">Faixa IEC 5–200 m</span>
+          </div>
+          <div class="map-area-fpv-field">
+            <label class="map-area-fpv-label" for="wind-speed-80m">Vento 80 m (m/s)</label>
+            <input id="wind-speed-80m" class="map-area-fpv-input" type="number" min="${WIND_FARM_SPEED_MIN_MS}" max="${WIND_FARM_SPEED_MAX_MS}" step="0.1" placeholder="${escapeHtml(effectiveWindPlaceholder)}" value="${escapeHtml(String(areaMeasureState.windSpeed80mManual || (pinWind !== null ? pinWind : WIND_FARM_SPEED_FALLBACK_MS)))}" data-wind-input="windSpeed80m">
+            <span class="map-area-fpv-helper">${escapeHtml(windHelper)}</span>
+          </div>
+          <div class="map-area-fpv-field">
+            <label class="map-area-fpv-label" for="wind-downwind-d">Espaç. Downwind (D)</label>
+            <input id="wind-downwind-d" class="map-area-fpv-input" type="number" min="${WIND_FARM_SPACING_MIN_D}" max="${WIND_FARM_SPACING_MAX_D}" step="0.5" value="${escapeHtml(String(areaMeasureState.windDownwindSpacingD))}" data-wind-input="downwindSpacingD">
+            <span class="map-area-fpv-helper">Longitudinal 3D–8D</span>
+          </div>
+          <div class="map-area-fpv-field">
+            <label class="map-area-fpv-label" for="wind-crosswind-d">Espaç. Crosswind (D)</label>
+            <input id="wind-crosswind-d" class="map-area-fpv-input" type="number" min="${WIND_FARM_SPACING_MIN_D}" max="${WIND_FARM_SPACING_MAX_D}" step="0.5" value="${escapeHtml(String(areaMeasureState.windCrosswindSpacingD))}" data-wind-input="crosswindSpacingD">
+            <span class="map-area-fpv-helper">Transversal 3D–8D</span>
+          </div>
+        </div>
+        <div data-wind-results></div>
+      </div>
+    `;
+  }
+
   const disabledSimLabel = isFpvMode
     ? 'Abrir no Simulador (informe área ou desenhe polígono)'
-    : (hasPolygon
-      ? 'Abrir no Simulador (área < 1 módulo)'
-      : 'Abrir no Simulador (mín. 3 vértices)');
+    : (isWindMode
+      ? 'Simulador FV (use modo Solar/FPV)'
+      : (hasPolygon
+        ? 'Abrir no Simulador (área < 1 módulo)'
+        : 'Abrir no Simulador (mín. 3 vértices)'));
   const simActionHtml = isFpvMode
     ? ((fpvMetrics && fpvMetrics.available && fpvMetrics.simulatorUrl)
       ? `<a class="map-area-sim-link" data-fpv-sim-link href="${escapeHtml(fpvMetrics.simulatorUrl)}">Abrir no Simulador (${escapeHtml(fpvMetrics.simulatorKwp)} kWp)</a>`
       : `<span class="map-area-sim-link is-disabled" data-fpv-sim-link aria-disabled="true">${escapeHtml(disabledSimLabel)}</span>`)
-    : ((hasPolygon && est.simulatorUrl && est.modules >= 1 && est.kwp > 0)
-      ? `<a class="map-area-sim-link" href="${escapeHtml(est.simulatorUrl)}">Abrir no Simulador (${escapeHtml(est.simulatorKwp)} kWp)</a>`
-      : `<span class="map-area-sim-link is-disabled" aria-disabled="true">${escapeHtml(disabledSimLabel)}</span>`);
+    : (isWindMode
+      ? `<span class="map-area-sim-link is-disabled" aria-disabled="true">${escapeHtml(disabledSimLabel)}</span>`
+      : ((hasPolygon && est.simulatorUrl && est.modules >= 1 && est.kwp > 0)
+        ? `<a class="map-area-sim-link" href="${escapeHtml(est.simulatorUrl)}">Abrir no Simulador (${escapeHtml(est.simulatorKwp)} kWp)</a>`
+        : `<span class="map-area-sim-link is-disabled" aria-disabled="true">${escapeHtml(disabledSimLabel)}</span>`));
+
+  const panelTitle = isFpvMode
+    ? 'Solar Flutuante (FPV)'
+    : (isWindMode ? 'Parque Eólico (Polígono)' : 'Medidor de Área PV');
 
   panel.innerHTML = `
     <div class="map-area-header">
-      <h3 class="map-area-title">${isFpvMode ? 'Solar Flutuante (FPV)' : 'Medidor de Área PV'}</h3>
+      <h3 class="map-area-title">${panelTitle}</h3>
       <span class="map-area-badge">Vértices: ${count}</span>
     </div>
     <p class="map-area-polygon-name is-hidden" data-area-polygon-name></p>
@@ -9393,12 +9759,12 @@ function renderAreaMeasurePanel() {
       <button type="button" class="map-area-io-btn" data-area-action="export-kml" ${!hasPolygon ? 'disabled' : ''}>Exportar KML</button>
       <button type="button" class="map-area-io-btn" data-area-action="export-geojson" ${!hasPolygon ? 'disabled' : ''}>Exportar GeoJSON</button>
     </div>
-    <div class="map-area-gcr-group" role="group" aria-label="Modo de instalação PV">${gcrButtonsHtml}</div>
-    ${isFpvMode ? fpvBodyHtml : metricsHtml}
-    ${isFpvMode ? '' : terrainHtml}
+    <div class="map-area-gcr-group" role="group" aria-label="Modo de dimensionamento em área">${gcrButtonsHtml}</div>
+    ${isFpvMode ? fpvBodyHtml : (isWindMode ? windBodyHtml : metricsHtml)}
+    ${(isFpvMode || isWindMode) ? '' : terrainHtml}
     <div class="map-area-actions">
       <button type="button" class="map-area-action-btn" data-area-action="undo" ${count === 0 ? 'disabled' : ''}>Desfazer</button>
-      <button type="button" class="map-area-action-btn" data-area-action="clear" ${count === 0 && !areaMeasureState.fpvManualArea ? 'disabled' : ''}>Limpar</button>
+      <button type="button" class="map-area-action-btn" data-area-action="clear" ${count === 0 && !areaMeasureState.fpvManualArea && !areaMeasureState.windManualArea ? 'disabled' : ''}>Limpar</button>
       <button type="button" class="map-area-action-btn" data-area-action="close">Fechar</button>
       <span class="map-area-sim-slot" data-fpv-sim-slot>${simActionHtml}</span>
     </div>
@@ -9406,6 +9772,8 @@ function renderAreaMeasurePanel() {
 
   if (isFpvMode) {
     renderFpvResultsIntoPanel(panel, fpvMetrics, est.totalAreaM2, hasPolygon);
+  } else if (isWindMode) {
+    renderWindFarmResultsIntoPanel(panel, windMetrics, est.totalAreaM2, hasPolygon);
   }
 
   // Render external KML/GeoJSON metadata and status strictly via textContent (zero innerHTML)
@@ -9688,37 +10056,193 @@ function renderFpvResultsIntoPanel(panel, fpv, polygonAreaM2, hasPolygon) {
   }
 }
 
-function handleAreaPanelInput(ev) {
-  if (areaMeasureState.mode !== 'fpv') return;
-  const target = ev.target;
-  if (!target || !target.getAttribute) return;
-  const field = target.getAttribute('data-fpv-input');
-  if (!field) return;
+function computeCurrentWindFarmMetrics(polygonAreaM2, hasPolygon) {
+  const manualRaw = typeof areaMeasureState.windManualArea === 'string'
+    ? areaMeasureState.windManualArea.trim()
+    : '';
+  const manualM2 = manualRaw !== ''
+    ? convertReservoirAreaToM2(manualRaw, areaMeasureState.windAreaUnit)
+    : null;
+  const effectiveAreaM2 = manualM2 !== null
+    ? manualM2
+    : (hasPolygon && Number.isFinite(polygonAreaM2) && polygonAreaM2 > 0 ? polygonAreaM2 : null);
 
-  const raw = String(target.value ?? '').trim();
-  if (field === 'manualArea') {
-    areaMeasureState.fpvManualArea = String(target.value || '');
-  } else if (field === 'areaUnit') {
-    areaMeasureState.fpvAreaUnit = target.value === 'ha' ? 'ha' : 'm2';
-  } else if (field === 'coveragePct') {
-    const val = raw !== '' ? Number(raw) : NaN;
-    areaMeasureState.fpvCoveragePct = Number.isFinite(val) ? val : FPV_COVERAGE_DEFAULT_PCT;
-  } else if (field === 'evaporationMmYear') {
-    const val = raw !== '' ? Number(raw) : NaN;
-    areaMeasureState.fpvEvaporationMmYear = Number.isFinite(val) ? val : FPV_EVAP_DEFAULT_MM_YEAR;
-  } else if (field === 'suppressionPct') {
-    const val = raw !== '' ? Number(raw) : NaN;
-    areaMeasureState.fpvSuppressionPct = Number.isFinite(val) ? val : Math.round(FPV_SUPPRESSION_DEFAULT * 100);
-  } else if (field === 'coolingGainPct') {
-    const val = raw !== '' ? Number(raw) : NaN;
-    areaMeasureState.fpvCoolingGainPct = Number.isFinite(val) ? val : FPV_COOLING_GAIN_DEFAULT_PCT;
+  const manualSpeedRaw = typeof areaMeasureState.windSpeed80mManual === 'string'
+    ? areaMeasureState.windSpeed80mManual.trim()
+    : '';
+  const manualSpeedVal = manualSpeedRaw !== '' ? Number(manualSpeedRaw) : NaN;
+  const pinWind = getCurrentPinWindSpeed80m();
+  let effectiveSpeed = WIND_FARM_SPEED_FALLBACK_MS;
+  let speedSource = 'fallback';
+  if (Number.isFinite(manualSpeedVal) && manualSpeedVal > 0) {
+    effectiveSpeed = manualSpeedVal;
+    speedSource = 'manual';
+  } else if (pinWind !== null) {
+    effectiveSpeed = pinWind;
+    speedSource = 'pin';
   }
 
-  const hasPolygon = areaMeasureState.points.length >= 3;
-  const polygonAreaM2 = hasPolygon ? computeGeodesicPolygonAreaM2(areaMeasureState.points) : 0;
-  const fpvMetrics = computeCurrentFpvMetrics(polygonAreaM2, hasPolygon);
-  areaMeasureState.fpvLastMetrics = fpvMetrics;
-  renderFpvResultsIntoPanel(areaMeasureState.panelEl, fpvMetrics, polygonAreaM2, hasPolygon);
+  return computeWindFarmMetrics({
+    areaM2: effectiveAreaM2,
+    rotorDiameterM: areaMeasureState.windRotorDiameterM,
+    downwindSpacingD: areaMeasureState.windDownwindSpacingD,
+    crosswindSpacingD: areaMeasureState.windCrosswindSpacingD,
+    windSpeed80m: effectiveSpeed,
+    windSpeedSource: speedSource
+  });
+}
+
+function renderWindFarmResultsIntoPanel(panel, wf, polygonAreaM2, hasPolygon) {
+  if (!panel) return;
+  const resultsEl = panel.querySelector('[data-wind-results]');
+  const sourceEl = panel.querySelector('[data-wind-source]');
+
+  if (sourceEl) {
+    const manualRaw = typeof areaMeasureState.windManualArea === 'string' ? areaMeasureState.windManualArea.trim() : '';
+    const usingPolygon = hasPolygon && manualRaw === '';
+    sourceEl.textContent = usingPolygon
+      ? `Polígono desenhado (${formatAreaM2Display(polygonAreaM2)})`
+      : 'Entrada manual de terreno';
+  }
+
+  if (resultsEl) {
+    resultsEl.textContent = '';
+    if (!wf || !wf.available) {
+      const p = document.createElement('p');
+      p.className = 'map-area-hint';
+      p.textContent = 'Desenhe um polígono (mín. 3 vértices) ou informe a área manual acima (ha ou m²).';
+      resultsEl.appendChild(p);
+    } else if (wf.insufficientArea || wf.turbineCount <= 0) {
+      const warn = document.createElement('div');
+      warn.className = 'map-area-wind-warn';
+      warn.setAttribute('role', 'status');
+      const minHaFmt = wf.minAreaHa.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      warn.textContent = `⚠️ Área insuficiente para 1 aerogerador — mínimo necessário: ${minHaFmt} ha (D = ${wf.rotorDiameterM} m, ${wf.downwindSpacingD}D×${wf.crosswindSpacingD}D).`;
+      resultsEl.appendChild(warn);
+    } else {
+      const hero = document.createElement('div');
+      hero.className = 'map-area-wind-hero';
+      const hLabel = document.createElement('span');
+      hLabel.className = 'map-area-wind-hero-label';
+      hLabel.textContent = `🌬️ Parque Eólico • ${wf.iecClass && wf.iecClass.label ? wf.iecClass.label : 'IEC 61400-1'}`;
+      const capText = wf.totalCapacityKw >= 1000
+        ? `${wf.totalCapacityMw.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MW`
+        : `${wf.totalCapacityKw.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kW`;
+      const unitText = wf.unitRatedKw >= 1000
+        ? `${(wf.unitRatedKw / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MW`
+        : `${wf.unitRatedKw.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} kW`;
+      const hVal = document.createElement('span');
+      hVal.className = 'map-area-wind-hero-val';
+      hVal.textContent = `${wf.turbineCount} ${wf.turbineCount === 1 ? 'aerogerador' : 'aerogeradores'} • ${capText}`;
+      const hSub = document.createElement('span');
+      hSub.className = 'map-area-wind-hero-sub';
+      hSub.textContent = `Unitário ~${unitText} (D = ${wf.rotorDiameterM} m) • Malha ${wf.downwindSpacingD}D×${wf.crosswindSpacingD}D • Vento ${wf.windSpeed80m.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m/s`;
+      hero.appendChild(hLabel);
+      hero.appendChild(hVal);
+      hero.appendChild(hSub);
+      resultsEl.appendChild(hero);
+
+      const grid = document.createElement('div');
+      grid.className = 'map-area-metrics';
+
+      const wakeText = wf.turbineCount <= 1
+        ? '0% (turbina isolada)'
+        : `-${wf.wakeLossPct.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+
+      const items = [
+        { label: 'Densidade potência', value: `${wf.powerDensityMwKm2.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MW/km²`, accent: false },
+        { label: 'Perda por esteira', value: wakeText, accent: false },
+        { label: 'Geração líq. est.', value: `${wf.netAnnualMwh.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MWh/ano`, accent: true },
+        { label: 'CO₂ evitado (SIN)', value: `${wf.avoidedCo2TonsYear.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} tCO₂/ano`, accent: false }
+      ];
+
+      for (const item of items) {
+        const box = document.createElement('div');
+        box.className = 'map-area-metric';
+        const lbl = document.createElement('span');
+        lbl.className = 'map-area-metric-label';
+        lbl.textContent = item.label;
+        const val = document.createElement('span');
+        val.className = 'map-area-metric-value' + (item.accent ? ' is-accent' : '');
+        val.textContent = item.value;
+        box.appendChild(lbl);
+        box.appendChild(val);
+        grid.appendChild(box);
+      }
+      resultsEl.appendChild(grid);
+    }
+  }
+
+  const clearBtn = panel.querySelector('[data-area-action="clear"]');
+  if (clearBtn) {
+    const hasManual = typeof areaMeasureState.windManualArea === 'string' && areaMeasureState.windManualArea.trim() !== '';
+    clearBtn.disabled = areaMeasureState.points.length === 0 && !hasManual;
+  }
+}
+
+function handleAreaPanelInput(ev) {
+  const target = ev.target;
+  if (!target || !target.getAttribute) return;
+
+  if (areaMeasureState.mode === 'fpv') {
+    const field = target.getAttribute('data-fpv-input');
+    if (!field) return;
+
+    const raw = String(target.value ?? '').trim();
+    if (field === 'manualArea') {
+      areaMeasureState.fpvManualArea = String(target.value || '');
+    } else if (field === 'areaUnit') {
+      areaMeasureState.fpvAreaUnit = target.value === 'ha' ? 'ha' : 'm2';
+    } else if (field === 'coveragePct') {
+      const val = raw !== '' ? Number(raw) : NaN;
+      areaMeasureState.fpvCoveragePct = Number.isFinite(val) ? val : FPV_COVERAGE_DEFAULT_PCT;
+    } else if (field === 'evaporationMmYear') {
+      const val = raw !== '' ? Number(raw) : NaN;
+      areaMeasureState.fpvEvaporationMmYear = Number.isFinite(val) ? val : FPV_EVAP_DEFAULT_MM_YEAR;
+    } else if (field === 'suppressionPct') {
+      const val = raw !== '' ? Number(raw) : NaN;
+      areaMeasureState.fpvSuppressionPct = Number.isFinite(val) ? val : Math.round(FPV_SUPPRESSION_DEFAULT * 100);
+    } else if (field === 'coolingGainPct') {
+      const val = raw !== '' ? Number(raw) : NaN;
+      areaMeasureState.fpvCoolingGainPct = Number.isFinite(val) ? val : FPV_COOLING_GAIN_DEFAULT_PCT;
+    }
+
+    const hasPolygon = areaMeasureState.points.length >= 3;
+    const polygonAreaM2 = hasPolygon ? computeGeodesicPolygonAreaM2(areaMeasureState.points) : 0;
+    const fpvMetrics = computeCurrentFpvMetrics(polygonAreaM2, hasPolygon);
+    areaMeasureState.fpvLastMetrics = fpvMetrics;
+    renderFpvResultsIntoPanel(areaMeasureState.panelEl, fpvMetrics, polygonAreaM2, hasPolygon);
+    return;
+  }
+
+  if (areaMeasureState.mode === 'wind') {
+    const field = target.getAttribute('data-wind-input');
+    if (!field) return;
+
+    const raw = String(target.value ?? '').trim();
+    if (field === 'manualArea') {
+      areaMeasureState.windManualArea = String(target.value || '');
+    } else if (field === 'areaUnit') {
+      areaMeasureState.windAreaUnit = target.value === 'm2' ? 'm2' : 'ha';
+    } else if (field === 'rotorDiameterM') {
+      const val = raw !== '' ? Number(raw) : NaN;
+      areaMeasureState.windRotorDiameterM = Number.isFinite(val) ? val : WIND_FARM_ROTOR_DEFAULT_M;
+    } else if (field === 'downwindSpacingD') {
+      const val = raw !== '' ? Number(raw) : NaN;
+      areaMeasureState.windDownwindSpacingD = Number.isFinite(val) ? val : WIND_FARM_DOWNWIND_DEFAULT_D;
+    } else if (field === 'crosswindSpacingD') {
+      const val = raw !== '' ? Number(raw) : NaN;
+      areaMeasureState.windCrosswindSpacingD = Number.isFinite(val) ? val : WIND_FARM_CROSSWIND_DEFAULT_D;
+    } else if (field === 'windSpeed80m') {
+      areaMeasureState.windSpeed80mManual = raw;
+    }
+
+    const hasPolygon = areaMeasureState.points.length >= 3;
+    const polygonAreaM2 = hasPolygon ? computeGeodesicPolygonAreaM2(areaMeasureState.points) : 0;
+    const windMetrics = computeCurrentWindFarmMetrics(polygonAreaM2, hasPolygon);
+    areaMeasureState.windFarmLastMetrics = windMetrics;
+    renderWindFarmResultsIntoPanel(areaMeasureState.panelEl, windMetrics, polygonAreaM2, hasPolygon);
+  }
 }
 
 function clearAreaMeasurePolygon() {
@@ -9726,6 +10250,8 @@ function clearAreaMeasurePolygon() {
   areaMeasureState.polygonName = '';
   areaMeasureState.fpvManualArea = '';
   areaMeasureState.fpvLastMetrics = null;
+  areaMeasureState.windManualArea = '';
+  areaMeasureState.windFarmLastMetrics = null;
   setAreaImportNotice('', 'info');
   resetAreaTerrainState();
   if (areaMeasureState.layerGroup) {
@@ -9760,6 +10286,9 @@ function exitAreaMeasureMode() {
   areaMeasureState.polygonName = '';
   areaMeasureState.fpvManualArea = '';
   areaMeasureState.fpvLastMetrics = null;
+  areaMeasureState.windManualArea = '';
+  areaMeasureState.windSpeed80mManual = '';
+  areaMeasureState.windFarmLastMetrics = null;
   setAreaImportNotice('', 'info');
   resetAreaTerrainState();
   if (areaMeasureState.layerGroup) {
@@ -9781,8 +10310,8 @@ function handleAreaPanelClick(ev) {
   const modeBtn = ev.target && ev.target.closest ? ev.target.closest('[data-area-mode]') : null;
   if (modeBtn) {
     const modeId = modeBtn.getAttribute('data-area-mode');
-    if (modeId === 'fpv') {
-      areaMeasureState.mode = 'fpv';
+    if (modeId === 'fpv' || modeId === 'wind') {
+      areaMeasureState.mode = modeId;
       renderAreaMeasurePanel();
     }
     return;
@@ -11813,6 +12342,7 @@ function getRenewHubState() {
     nearestSubstation: currentMetrics.nearestSubstation,
     viabilityScore: currentMetrics.viabilityScore,
     fpv: (areaMeasureState.active && areaMeasureState.mode === 'fpv') ? areaMeasureState.fpvLastMetrics : null,
+    windFarm: (areaMeasureState.active && areaMeasureState.mode === 'wind') ? areaMeasureState.windFarmLastMetrics : null,
     metrics: { ...currentMetrics },
     calc: currentCalc ? { ...currentCalc } : null
   };
@@ -11983,6 +12513,11 @@ window.RenewHubContext = Object.defineProperties(window.RenewHubContext || {}, {
     enumerable: true,
     configurable: true,
     get() { return (areaMeasureState.active && areaMeasureState.mode === 'fpv') ? (areaMeasureState.fpvLastMetrics || null) : null; }
+  },
+  windFarm: {
+    enumerable: true,
+    configurable: true,
+    get() { return (areaMeasureState.active && areaMeasureState.mode === 'wind') ? (areaMeasureState.windFarmLastMetrics || null) : null; }
   },
   getState: {
     enumerable: true,
