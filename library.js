@@ -11478,6 +11478,549 @@
     render();
   }
 
+
+  const SOLID_BIOMASS_PRESETS = {
+    bagaco: {
+      label: "Bagaço de Cana (50% umidade, editável)",
+      pciKwhKg: 2.13,
+      defaultMass: 1500,
+      defaultUnit: "t_mes",
+      defaultCostBrlT: 90
+    },
+    cavaco: {
+      label: "Cavaco de Eucalipto (30% umidade, editável)",
+      pciKwhKg: 3.10,
+      defaultMass: 600,
+      defaultUnit: "t_mes",
+      defaultCostBrlT: 220
+    },
+    casca_arroz: {
+      label: "Casca de Arroz (12% umidade, editável)",
+      pciKwhKg: 3.70,
+      defaultMass: 400,
+      defaultUnit: "t_mes",
+      defaultCostBrlT: 140
+    },
+    pellets: {
+      label: "Pellets de Madeira Certificados (editável)",
+      pciKwhKg: 4.80,
+      defaultMass: 250,
+      defaultUnit: "t_mes",
+      defaultCostBrlT: 680
+    }
+  };
+
+  const SOLID_BIOMASS_FOSSIL_PROFILES = {
+    bpf: {
+      label: "Óleo Combustível BPF (caldeira)",
+      unit: "kg",
+      pciKwhPerUnit: 11.1,
+      boilerEff: 0.85,
+      co2KgPerUnit: 3.15,
+      defaultPriceBrl: 4.80
+    },
+    gn: {
+      label: "Gás Natural Industrial (caldeira)",
+      unit: "m³",
+      pciKwhPerUnit: 9.4,
+      boilerEff: 0.88,
+      co2KgPerUnit: 2.02,
+      defaultPriceBrl: 3.90
+    }
+  };
+
+  function calculateSolidBiomassCogen(input) {
+    const raw = input && typeof input === "object" ? input : {};
+    const parseOptNum = (val, fallback) => {
+      if (val === undefined || val === "") return fallback;
+      if (val === null || typeof val === "boolean") return NaN;
+      return Number(val);
+    };
+
+    const biomassType =
+      raw.biomassType === undefined || raw.biomassType === ""
+        ? "bagaco"
+        : String(raw.biomassType).trim();
+    const preset = SOLID_BIOMASS_PRESETS[biomassType];
+    if (!preset) {
+      return {
+        ok: false,
+        error: "Tipo de biomassa inválido. Utilize bagaco, cavaco, casca_arroz ou pellets."
+      };
+    }
+
+    const fossilFuel =
+      raw.fossilFuel === undefined || raw.fossilFuel === ""
+        ? "bpf"
+        : String(raw.fossilFuel).trim();
+    const fossil = SOLID_BIOMASS_FOSSIL_PROFILES[fossilFuel];
+    if (!fossil) {
+      return {
+        ok: false,
+        error: "Combustível fóssil substituído inválido. Utilize bpf ou gn."
+      };
+    }
+
+    const massUnit =
+      raw.massUnit === undefined || raw.massUnit === ""
+        ? preset.defaultUnit
+        : String(raw.massUnit).trim();
+    if (massUnit !== "t_mes" && massUnit !== "t_ano") {
+      return {
+        ok: false,
+        error: "Unidade de massa inválida. Utilize t_mes (t/mês) ou t_ano (t/ano)."
+      };
+    }
+
+    const pciKwhKg = parseOptNum(raw.pciKwhKg, preset.pciKwhKg);
+    if (!Number.isFinite(pciKwhKg) || pciKwhKg < 1.0 || pciKwhKg > 6.5) {
+      return {
+        ok: false,
+        error: "PCI da biomassa deve estar entre 1,0 e 6,5 kWh/kg."
+      };
+    }
+
+    const massValue = parseOptNum(raw.massValue, preset.defaultMass);
+    if (!Number.isFinite(massValue) || massValue <= 0 || massValue > 10000000) {
+      return {
+        ok: false,
+        error: "Massa disponível deve ser maior que 0 e no máximo 10.000.000 t."
+      };
+    }
+
+    const opHoursYear = parseOptNum(raw.opHoursYear, 6000);
+    if (!Number.isFinite(opHoursYear) || opHoursYear < 500 || opHoursYear > 8760) {
+      return {
+        ok: false,
+        error: "Horas de operação/ano devem estar entre 500 e 8.760 h/ano."
+      };
+    }
+
+    const elecEffPct = parseOptNum(raw.elecEffPct, 24);
+    if (!Number.isFinite(elecEffPct) || elecEffPct < 0 || elecEffPct > 40) {
+      return {
+        ok: false,
+        error: "Eficiência elétrica Rankine deve estar entre 0% e 40%."
+      };
+    }
+
+    const thermalEffPct = parseOptNum(raw.thermalEffPct, 56);
+    if (!Number.isFinite(thermalEffPct) || thermalEffPct < 0 || thermalEffPct > 85) {
+      return {
+        ok: false,
+        error: "Eficiência térmica útil deve estar entre 0% e 85%."
+      };
+    }
+
+    const totalCogenEffPct = elecEffPct + thermalEffPct;
+    if (!Number.isFinite(totalCogenEffPct) || totalCogenEffPct <= 0) {
+      return {
+        ok: false,
+        error: "A soma das eficiências (η_elétrica + η_térmica_útil) deve ser maior que 0%."
+      };
+    }
+    if (totalCogenEffPct > 90) {
+      return {
+        ok: false,
+        error:
+          "Trava termodinâmica violada: η_elétrica + η_térmica_útil (" +
+          totalCogenEffPct.toFixed(1) +
+          "%) não pode exceder 90% (limite físico de cogeração)."
+      };
+    }
+
+    const fossilPriceBrl = parseOptNum(raw.fossilPriceBrl, fossil.defaultPriceBrl);
+    if (!Number.isFinite(fossilPriceBrl) || fossilPriceBrl <= 0) {
+      return {
+        ok: false,
+        error: "Preço do combustível fóssil substituído deve ser maior que zero."
+      };
+    }
+
+    const elecTariffBrlKwh = parseOptNum(raw.elecTariffBrlKwh, 0.62);
+    if (!Number.isFinite(elecTariffBrlKwh) || elecTariffBrlKwh <= 0) {
+      return {
+        ok: false,
+        error: "Tarifa de energia elétrica (R$/kWh) deve ser maior que zero."
+      };
+    }
+
+    const biomassCostBrlT = parseOptNum(raw.biomassCostBrlT, preset.defaultCostBrlT);
+    if (!Number.isFinite(biomassCostBrlT) || biomassCostBrlT < 0) {
+      return {
+        ok: false,
+        error: "Custo da biomassa (R$/t) deve ser maior ou igual a zero."
+      };
+    }
+
+    const massTonYear = massUnit === "t_mes" ? massValue * 12 : massValue;
+    const massKgYear = massTonYear * 1000;
+    const primaryEnergyMwhYear = (massKgYear * pciKwhKg) / 1000;
+
+    const elecMwhYear = primaryEnergyMwhYear * (elecEffPct / 100);
+    const elecKwhYear = elecMwhYear * 1000;
+    const powerKw = elecKwhYear / opHoursYear;
+    const powerMw = powerKw / 1000;
+
+    const heatMwhYear = primaryEnergyMwhYear * (thermalEffPct / 100);
+    const heatKwhYear = heatMwhYear * 1000;
+
+    const fossilSavedUnitsYear = heatKwhYear / (fossil.pciKwhPerUnit * fossil.boilerEff);
+    const heatSavingsYearBrl = fossilSavedUnitsYear * fossilPriceBrl;
+    const elecSavingsYearBrl = elecKwhYear * elecTariffBrlKwh;
+    const grossSavingsYearBrl = elecSavingsYearBrl + heatSavingsYearBrl;
+    const biomassAnnualCostBrl = massTonYear * biomassCostBrlT;
+    const netSavingsYearBrl = grossSavingsYearBrl - biomassAnnualCostBrl;
+
+    const gridFactorTco2Mwh =
+      typeof window !== "undefined" &&
+      window.RenewHubBenchmarks &&
+      typeof window.RenewHubBenchmarks.getBrazilCo2Factor === "function"
+        ? window.RenewHubBenchmarks.getBrazilCo2Factor("avoided")
+        : 0.2870;
+
+    const avoidedTco2ElecYear = elecMwhYear * gridFactorTco2Mwh;
+    const avoidedTco2HeatYear = (fossilSavedUnitsYear * fossil.co2KgPerUnit) / 1000;
+    const avoidedTco2TotalYear = avoidedTco2ElecYear + avoidedTco2HeatYear;
+
+    const sustainabilityNote =
+      "Nota de sustentabilidade (EPE BEN / IPCC): a neutralidade de carbono biogênico da biomassa sólida (emissões líquidas evitadas de " +
+      avoidedTco2TotalYear.toFixed(1) +
+      " tCO₂/ano) aplica-se apenas a resíduos agroindustriais ou madeira de florestas plantadas/manejo sustentável certificado (FSC/CERFLOR), sem conversão de vegetação nativa.";
+
+    return {
+      ok: true,
+      inputs: {
+        biomassType,
+        biomassLabel: preset.label,
+        pciKwhKg,
+        massValue,
+        massUnit,
+        massTonYear,
+        opHoursYear,
+        elecEffPct,
+        thermalEffPct,
+        totalCogenEffPct,
+        fossilFuel,
+        fossilLabel: fossil.label,
+        fossilUnit: fossil.unit,
+        fossilPriceBrl,
+        elecTariffBrlKwh,
+        biomassCostBrlT
+      },
+      massTonYear,
+      massKgYear,
+      primaryEnergyMwhYear,
+      elecMwhYear,
+      elecKwhYear,
+      powerKw,
+      powerMw,
+      heatMwhYear,
+      heatKwhYear,
+      totalCogenEffPct,
+      fossilSavedUnitsYear,
+      heatSavingsYearBrl,
+      elecSavingsYearBrl,
+      grossSavingsYearBrl,
+      biomassAnnualCostBrl,
+      netSavingsYearBrl,
+      gridFactorTco2Mwh,
+      avoidedTco2ElecYear,
+      avoidedTco2HeatYear,
+      avoidedTco2TotalYear,
+      sustainabilityNote
+    };
+  }
+
+  function initSolidBiomassCogenCalculator() {
+    const root = document.querySelector("[data-biomass-cogen-calc]");
+    if (!root) return;
+
+    const form = root.querySelector("#biomass-cogen-form");
+    const biomassSelect = root.querySelector("#biomass-type");
+    const pciInput = root.querySelector("#biomass-pci");
+    const massInput = root.querySelector("#biomass-mass");
+    const unitSelect = root.querySelector("#biomass-unit");
+    const hoursInput = root.querySelector("#biomass-hours");
+    const elecEffInput = root.querySelector("#biomass-elec-eff");
+    const thermalEffInput = root.querySelector("#biomass-thermal-eff");
+    const fossilSelect = root.querySelector("#biomass-fossil");
+    const fossilPriceLabel = root.querySelector("[data-biomass-fossil-price-label]");
+    const fossilPriceInput = root.querySelector("#biomass-fossil-price");
+    const elecTariffInput = root.querySelector("#biomass-elec-tariff");
+    const biomassCostInput = root.querySelector("#biomass-cost");
+
+    const statusEl = root.querySelector("[data-biomass-status]");
+    const alertEl = root.querySelector("[data-biomass-alert]");
+    const kpiPower = root.querySelector("[data-biomass-kpi-power]");
+    const kpiPowerSub = root.querySelector("[data-biomass-kpi-power-sub]");
+    const kpiHeat = root.querySelector("[data-biomass-kpi-heat]");
+    const kpiHeatSub = root.querySelector("[data-biomass-kpi-heat-sub]");
+    const kpiSavings = root.querySelector("[data-biomass-kpi-savings]");
+    const kpiSavingsSub = root.querySelector("[data-biomass-kpi-savings-sub]");
+    const kpiCo2 = root.querySelector("[data-biomass-kpi-co2]");
+    const kpiCo2Sub = root.querySelector("[data-biomass-kpi-co2-sub]");
+    const tbodyEl = root.querySelector("[data-biomass-tbody]");
+    const noteEl = root.querySelector("[data-biomass-note]");
+
+    function setAlert(msg, show) {
+      if (!alertEl) return;
+      alertEl.textContent = msg || "";
+      if (show) alertEl.classList.remove("hidden");
+      else alertEl.classList.add("hidden");
+    }
+
+    function updateFossilDefaults(applyPrice) {
+      const key = fossilSelect ? fossilSelect.value : "bpf";
+      const profile = SOLID_BIOMASS_FOSSIL_PROFILES[key] || SOLID_BIOMASS_FOSSIL_PROFILES.bpf;
+      if (fossilPriceLabel) {
+        fossilPriceLabel.textContent = "Preço do Combustível Fóssil (R$/" + profile.unit + ")";
+      }
+      if (applyPrice && fossilPriceInput) {
+        fossilPriceInput.value = String(profile.defaultPriceBrl);
+      }
+    }
+
+    function applyBiomassDefaults() {
+      const key = biomassSelect ? biomassSelect.value : "bagaco";
+      const preset = SOLID_BIOMASS_PRESETS[key] || SOLID_BIOMASS_PRESETS.bagaco;
+      if (pciInput) pciInput.value = String(preset.pciKwhKg);
+      if (massInput) massInput.value = String(preset.defaultMass);
+      if (unitSelect) unitSelect.value = preset.defaultUnit;
+      if (biomassCostInput) biomassCostInput.value = String(preset.defaultCostBrlT);
+    }
+
+    function render() {
+      const res = calculateSolidBiomassCogen({
+        biomassType: biomassSelect ? biomassSelect.value : "bagaco",
+        pciKwhKg: pciInput ? pciInput.value : 2.13,
+        massValue: massInput ? massInput.value : 1500,
+        massUnit: unitSelect ? unitSelect.value : "t_mes",
+        opHoursYear: hoursInput ? hoursInput.value : 6000,
+        elecEffPct: elecEffInput ? elecEffInput.value : 24,
+        thermalEffPct: thermalEffInput ? thermalEffInput.value : 56,
+        fossilFuel: fossilSelect ? fossilSelect.value : "bpf",
+        fossilPriceBrl: fossilPriceInput ? fossilPriceInput.value : 4.80,
+        elecTariffBrlKwh: elecTariffInput ? elecTariffInput.value : 0.62,
+        biomassCostBrlT: biomassCostInput ? biomassCostInput.value : 90
+      });
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Parâmetro inválido";
+          statusEl.className = "calc-status-badge calc-status-err";
+        }
+        setAlert(res.error, true);
+        if (kpiPower) kpiPower.textContent = "—";
+        if (kpiPowerSub) kpiPowerSub.textContent = "";
+        if (kpiHeat) kpiHeat.textContent = "—";
+        if (kpiHeatSub) kpiHeatSub.textContent = "";
+        if (kpiSavings) kpiSavings.textContent = "—";
+        if (kpiSavingsSub) kpiSavingsSub.textContent = "";
+        if (kpiCo2) kpiCo2.textContent = "—";
+        if (kpiCo2Sub) kpiCo2Sub.textContent = "";
+        if (noteEl) noteEl.textContent = "";
+        if (tbodyEl) {
+          tbodyEl.textContent = "";
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = "Corrija os campos";
+          const td = document.createElement("td");
+          td.setAttribute("colspan", "2");
+          td.textContent = res.error;
+          tr.appendChild(th);
+          tr.appendChild(td);
+          tbodyEl.appendChild(tr);
+        }
+        return;
+      }
+
+      if (statusEl) {
+        statusEl.textContent =
+          "Cogeração válida · η total " +
+          fmtNumBr(res.totalCogenEffPct, 1) +
+          "% · " +
+          fmtNumBr(res.powerKw, 0) +
+          " kW";
+        statusEl.className = "calc-status-badge calc-status-ok";
+      }
+      setAlert("", false);
+
+      if (kpiPower) {
+        kpiPower.textContent = fmtNumBr(res.powerKw, 1) + " kW";
+      }
+      if (kpiPowerSub) {
+        kpiPowerSub.textContent =
+          fmtNumBr(res.elecMwhYear, 1) +
+          " MWh_e/ano (" +
+          fmtNumBr(res.powerMw, 2) +
+          " MW · " +
+          fmtNumBr(res.inputs.opHoursYear, 0) +
+          " h/ano)";
+      }
+
+      if (kpiHeat) {
+        kpiHeat.textContent = fmtNumBr(res.heatMwhYear, 1) + " MWh_t/ano";
+      }
+      if (kpiHeatSub) {
+        kpiHeatSub.textContent =
+          "η_t " +
+          fmtNumBr(res.inputs.thermalEffPct, 1) +
+          "% · η total " +
+          fmtNumBr(res.totalCogenEffPct, 1) +
+          "% (≤ 90%)";
+      }
+
+      if (kpiSavings) {
+        kpiSavings.textContent = fmtBrl(res.netSavingsYearBrl) + "/ano";
+      }
+      if (kpiSavingsSub) {
+        kpiSavingsSub.textContent =
+          "Bruta " +
+          fmtBrl(res.grossSavingsYearBrl) +
+          " − Biomassa " +
+          fmtBrl(res.biomassAnnualCostBrl);
+      }
+
+      if (kpiCo2) {
+        kpiCo2.textContent = fmtNumBr(res.avoidedTco2TotalYear, 1) + " tCO₂/ano";
+      }
+      if (kpiCo2Sub) {
+        kpiCo2Sub.textContent =
+          "SIN: " +
+          fmtNumBr(res.avoidedTco2ElecYear, 1) +
+          " + Fóssil: " +
+          fmtNumBr(res.avoidedTco2HeatYear, 1) +
+          " tCO₂";
+      }
+
+      if (noteEl) {
+        noteEl.textContent = res.sustainabilityNote;
+      }
+
+      if (tbodyEl) {
+        tbodyEl.textContent = "";
+        const rows = [
+          [
+            "Biomassa & Energia Primária",
+            fmtNumBr(res.primaryEnergyMwhYear, 1) + " MWh/ano",
+            fmtNumBr(res.massTonYear, 0) +
+              " t/ano × PCI " +
+              fmtNumBr(res.inputs.pciKwhKg, 2) +
+              " kWh/kg (" +
+              res.inputs.biomassLabel +
+              ")"
+          ],
+          [
+            "Geração Elétrica (Ciclo Rankine)",
+            fmtNumBr(res.elecMwhYear, 1) + " MWh_e/ano (" + fmtNumBr(res.powerKw, 1) + " kW)",
+            "η_elétrica " +
+              fmtNumBr(res.inputs.elecEffPct, 1) +
+              "% em " +
+              fmtNumBr(res.inputs.opHoursYear, 0) +
+              " h/ano · economia " +
+              fmtBrl(res.elecSavingsYearBrl) +
+              "/ano"
+          ],
+          [
+            "Calor Útil Industrial (Vapor / Processo)",
+            fmtNumBr(res.heatMwhYear, 1) + " MWh_t/ano",
+            "η_térmica " +
+              fmtNumBr(res.inputs.thermalEffPct, 1) +
+              "% · η global " +
+              fmtNumBr(res.totalCogenEffPct, 1) +
+              "% (trava ≤ 90%)"
+          ],
+          [
+            "Combustível Fóssil Substituído",
+            fmtNumBr(res.fossilSavedUnitsYear, 0) + " " + res.inputs.fossilUnit + "/ano",
+            res.inputs.fossilLabel +
+              " · economia térmica " +
+              fmtBrl(res.heatSavingsYearBrl) +
+              "/ano"
+          ],
+          [
+            "Balanço Financeiro Anual",
+            fmtBrl(res.netSavingsYearBrl) + "/ano",
+            "Bruta " +
+              fmtBrl(res.grossSavingsYearBrl) +
+              "/ano − Custo biomassa " +
+              fmtBrl(res.biomassAnnualCostBrl) +
+              "/ano (" +
+              fmtBrl(res.inputs.biomassCostBrlT) +
+              "/t)"
+          ],
+          [
+            "Emissões Evitadas — Eletricidade (SIN)",
+            fmtNumBr(res.avoidedTco2ElecYear, 1) + " tCO₂/ano",
+            "Fator SIN evitado: " + fmtNumBr(res.gridFactorTco2Mwh, 4) + " tCO₂/MWh (benchmarks.js)"
+          ],
+          [
+            "Emissões Evitadas — Calor Fóssil",
+            fmtNumBr(res.avoidedTco2HeatYear, 1) + " tCO₂/ano",
+            "Substituição de " + res.inputs.fossilLabel + " · Total: " + fmtNumBr(res.avoidedTco2TotalYear, 1) + " tCO₂/ano"
+          ]
+        ];
+        rows.forEach(([label, val, note]) => {
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = label;
+          const tdVal = document.createElement("td");
+          tdVal.className = "num";
+          tdVal.textContent = val;
+          const tdNote = document.createElement("td");
+          tdNote.textContent = note;
+          tr.appendChild(th);
+          tr.appendChild(tdVal);
+          tr.appendChild(tdNote);
+          tbodyEl.appendChild(tr);
+        });
+      }
+    }
+
+    if (biomassSelect) {
+      biomassSelect.addEventListener("change", () => {
+        applyBiomassDefaults();
+        render();
+      });
+    }
+
+    if (fossilSelect) {
+      fossilSelect.addEventListener("change", () => {
+        updateFossilDefaults(true);
+        render();
+      });
+    }
+
+    if (form) {
+      form.addEventListener("input", render);
+      form.addEventListener("change", render);
+    }
+
+    root.querySelectorAll("[data-biomass-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const parts = (btn.getAttribute("data-biomass-preset") || "").split(",");
+        if (parts.length < 9) return;
+        if (biomassSelect) biomassSelect.value = parts[0];
+        if (pciInput) pciInput.value = parts[1];
+        if (massInput) massInput.value = parts[2];
+        if (unitSelect) unitSelect.value = parts[3];
+        if (hoursInput) hoursInput.value = parts[4];
+        if (elecEffInput) elecEffInput.value = parts[5];
+        if (thermalEffInput) thermalEffInput.value = parts[6];
+        if (fossilSelect) fossilSelect.value = parts[7];
+        if (biomassCostInput) biomassCostInput.value = parts[8];
+        updateFossilDefaults(true);
+        render();
+      });
+    });
+
+    updateFossilDefaults(false);
+    render();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -11511,7 +12054,8 @@
       calculateStringBoxProtection,
       calculateSolarDesalinationRo,
       calculateRowSpacingAndBifacial,
-      calculateSolarAgroDrying
+      calculateSolarAgroDrying,
+      calculateSolidBiomassCogen
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -11547,7 +12091,8 @@
       calculateStringBoxProtection,
       calculateSolarDesalinationRo,
       calculateRowSpacingAndBifacial,
-      calculateSolarAgroDrying
+      calculateSolarAgroDrying,
+      calculateSolidBiomassCogen
     };
   }
 
@@ -11585,6 +12130,7 @@
       initSolarDesalinationRoCalculator();
       initRowSpacingAndBifacialCalculator();
       initSolarAgroDryingCalculator();
+      initSolidBiomassCogenCalculator();
       initEsgMctiTable();
       initComparator(catalog);
     });
