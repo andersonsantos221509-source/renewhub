@@ -54,6 +54,14 @@ const SITE_RANKING_DEDUP_DEG = 0.01;
 const SITE_RANKING_SOLAR_PR = 0.85;
 const NASA_MONTH_KEYS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const MONTHLY_LABELS_PT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+const MONTHLY_LABELS_UPPER_PT = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+const CLIMATOLOGY_CACHE_NAMESPACE = 'climatology|clim2';
+const PV_SOILING_DRY_THRESHOLD_MM_DAY = 1.0;
+const PV_SOILING_RAIN_THRESHOLD_MM_DAY = 2.5;
+const PV_SOILING_BASELINE_PCT = 0.3;
+const PV_SOILING_INTERMEDIATE_MIN_PCT = 0.5;
+const PV_SOILING_MAX_PCT = 12.0;
+const PV_THERMAL_STRESS_THRESHOLD_C = 35.0;
 const SEASONALITY_MONTH_CODES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
 const SEASONALITY_SHORT_LABELS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const WGS84_RADIUS_M = 6378137;
@@ -216,7 +224,10 @@ let currentMetrics = {
   climatologyGhi: null,
   monthlyGhi: null,
   monthlyWind: null,
+  monthlyPrecip: null,
+  monthlyT2mMax: null,
   seasonality: null,
+  pvMaintenance: null,
   clearnessIndex: null,
   tempAnnual: null,
   windDir50m: null,
@@ -2066,7 +2077,10 @@ async function fetchLocationData(lat, lon) {
     climatologyGhi: null,
     monthlyGhi: null,
     monthlyWind: null,
+    monthlyPrecip: null,
+    monthlyT2mMax: null,
     seasonality: null,
+    pvMaintenance: null,
     clearnessIndex: null,
     tempAnnual: null,
     windDir50m: null,
@@ -2125,6 +2139,7 @@ async function fetchLocationData(lat, lon) {
       wind80m: null,
       windProfile: null,
       seasonality: null,
+      pvMaintenance: null,
       viabilityScore: null,
       hourly: null
     };
@@ -2148,6 +2163,8 @@ async function fetchLocationData(lat, lon) {
   currentMetrics.windProfile = computedWindProfile && computedWindProfile.available ? computedWindProfile : null;
   const computedSeasonality = computeSeasonalComplementarity(currentMetrics.monthlyGhi, currentMetrics.monthlyWind);
   currentMetrics.seasonality = computedSeasonality && computedSeasonality.available ? computedSeasonality : null;
+  const computedPvMaintenance = computePvCleaningAndThermalCalendar(currentMetrics.monthlyPrecip, currentMetrics.monthlyT2mMax);
+  currentMetrics.pvMaintenance = computedPvMaintenance && computedPvMaintenance.available ? computedPvMaintenance : null;
   const computedViability = buildCurrentSiteViabilityScore();
   currentMetrics.viabilityScore = computedViability && computedViability.available ? computedViability : null;
   saveLocationToStorage();
@@ -2186,19 +2203,193 @@ function saveLocationToStorage() {
 }
 
 function parseNasaClimatologyValue(value, max = Infinity, min = 0) {
-  if (typeof value === 'number' && Number.isFinite(value) && value > -900 && value >= min && value < max) {
+  if (typeof value === 'number' && Number.isFinite(value) && value > -900 && value >= min && value <= max) {
     return value;
   }
   return null;
 }
 
-function extractMonthlyClimatology(paramObj, max = 100) {
+function extractMonthlyClimatology(paramObj, max = 100, min = 0, decimals = 2) {
   if (!paramObj || typeof paramObj !== 'object') return null;
   const values = NASA_MONTH_KEYS.map((key) => {
-    const parsed = parseNasaClimatologyValue(paramObj[key], max);
-    return parsed !== null ? parseFloat(parsed.toFixed(2)) : null;
+    const parsed = parseNasaClimatologyValue(paramObj[key], max, min);
+    return parsed !== null ? parseFloat(parsed.toFixed(decimals)) : null;
   });
   return values.some((v) => v !== null) ? values : null;
+}
+
+function computePvCleaningAndThermalCalendar(monthlyPrecip, monthlyT2mMax) {
+  const cleanPrecip = Array.from({ length: 12 }, (_, idx) => {
+    if (!Array.isArray(monthlyPrecip) || idx >= monthlyPrecip.length) return null;
+    const v = parseNasaClimatologyValue(monthlyPrecip[idx], 500, 0);
+    return v !== null ? parseFloat(v.toFixed(2)) : null;
+  });
+  const cleanT2mMax = Array.from({ length: 12 }, (_, idx) => {
+    if (!Array.isArray(monthlyT2mMax) || idx >= monthlyT2mMax.length) return null;
+    const v = parseNasaClimatologyValue(monthlyT2mMax[idx], 70, -90);
+    return v !== null ? parseFloat(v.toFixed(1)) : null;
+  });
+
+  const validPrecipCount = cleanPrecip.filter((v) => v !== null).length;
+  const validTempCount = cleanT2mMax.filter((v) => v !== null).length;
+
+  if (validPrecipCount === 0 && validTempCount === 0) {
+    return {
+      available: false,
+      hasSoilingData: false,
+      hasThermalData: false,
+      monthlySoilingPct: null,
+      annualMeanSoilingPct: null,
+      peakSoilingPct: null,
+      dryMonths: [],
+      dryMonthIndices: [],
+      recommendedCleaningMonths: [],
+      recommendedCleaningIndices: [],
+      thermalStressMonths: [],
+      thermalStressIndices: [],
+      peakMaxTempC: null,
+      peakMaxTempMonth: null,
+      peakMaxTempIndex: null,
+      thermalStressWarning: null,
+      months: [],
+      summary: null
+    };
+  }
+
+  let monthlySoilingPct = null;
+  let annualMeanSoilingPct = null;
+  let peakSoilingPct = null;
+  const dryMonthIndices = [];
+  let recommendedCleaningIndices = [];
+
+  if (validPrecipCount > 0) {
+    // Spin-up de 2 ciclos (24 meses) para continuidade sazonal DEZ -> JAN
+    let acc = PV_SOILING_BASELINE_PCT;
+    const recorded = new Array(12).fill(PV_SOILING_BASELINE_PCT);
+    for (let step = 0; step < 36; step++) {
+      const m = step % 12;
+      const p = cleanPrecip[m];
+      if (p !== null) {
+        if (p < PV_SOILING_DRY_THRESHOLD_MM_DAY) {
+          const aridityRatio = Math.max(0, Math.min(1, (PV_SOILING_DRY_THRESHOLD_MM_DAY - p) / PV_SOILING_DRY_THRESHOLD_MM_DAY));
+          const increment = 1.8 + aridityRatio * 0.7;
+          acc = Math.min(PV_SOILING_MAX_PCT, acc + increment);
+        } else if (p < PV_SOILING_RAIN_THRESHOLD_MM_DAY) {
+          acc = Math.max(PV_SOILING_INTERMEDIATE_MIN_PCT, acc * 0.5);
+        } else {
+          acc = PV_SOILING_BASELINE_PCT;
+        }
+      }
+      if (step >= 24) {
+        recorded[m] = parseFloat(Math.max(PV_SOILING_BASELINE_PCT, Math.min(PV_SOILING_MAX_PCT, acc)).toFixed(1));
+      }
+    }
+
+    monthlySoilingPct = recorded;
+    const soilingSum = recorded.reduce((s, v) => s + v, 0);
+    annualMeanSoilingPct = parseFloat((soilingSum / 12).toFixed(1));
+    peakSoilingPct = parseFloat(Math.max(...recorded).toFixed(1));
+
+    for (let i = 0; i < 12; i++) {
+      if (cleanPrecip[i] !== null && cleanPrecip[i] < PV_SOILING_DRY_THRESHOLD_MM_DAY) {
+        dryMonthIndices.push(i);
+      }
+    }
+
+    if (dryMonthIndices.length >= 10) {
+      // Clima árido quase o ano todo: limpeza preventiva trimestral nos meses secos
+      const quarterly = [2, 5, 8, 11].filter((idx) => dryMonthIndices.includes(idx));
+      recommendedCleaningIndices = quarterly.length > 0 ? quarterly : dryMonthIndices.slice(0, 4);
+    } else if (dryMonthIndices.length > 0) {
+      const highDry = dryMonthIndices.filter((idx) => monthlySoilingPct[idx] >= 3.0);
+      const candidates = highDry.length > 0 ? highDry : dryMonthIndices.slice();
+      if (candidates.length > 4) {
+        recommendedCleaningIndices = candidates
+          .slice()
+          .sort((a, b) => (monthlySoilingPct[b] - monthlySoilingPct[a]) || (a - b))
+          .slice(0, 4)
+          .sort((a, b) => a - b);
+      } else {
+        recommendedCleaningIndices = candidates;
+      }
+    }
+  }
+
+  const dryMonths = dryMonthIndices.map((idx) => MONTHLY_LABELS_UPPER_PT[idx]);
+  const recommendedCleaningMonths = recommendedCleaningIndices.map((idx) => MONTHLY_LABELS_UPPER_PT[idx]);
+
+  const thermalStressIndices = [];
+  let peakMaxTempC = null;
+  let peakMaxTempIndex = null;
+  if (validTempCount > 0) {
+    for (let i = 0; i < 12; i++) {
+      const t = cleanT2mMax[i];
+      if (t === null) continue;
+      if (peakMaxTempC === null || t > peakMaxTempC) {
+        peakMaxTempC = t;
+        peakMaxTempIndex = i;
+      }
+      if (t > PV_THERMAL_STRESS_THRESHOLD_C) {
+        thermalStressIndices.push(i);
+      }
+    }
+  }
+
+  const thermalStressMonths = thermalStressIndices.map((idx) => MONTHLY_LABELS_UPPER_PT[idx]);
+  const peakMaxTempMonth = peakMaxTempIndex !== null ? MONTHLY_LABELS_UPPER_PT[peakMaxTempIndex] : null;
+  const thermalStressWarning = thermalStressMonths.length > 0 && peakMaxTempC !== null
+    ? `Estresse térmico (>35 °C) em ${thermalStressMonths.join(', ')} (pico ${peakMaxTempC.toFixed(1)} °C em ${peakMaxTempMonth}) — possível queda de rendimento FV.`
+    : null;
+
+  const drySet = new Set(dryMonthIndices);
+  const cleaningSet = new Set(recommendedCleaningIndices);
+  const thermalSet = new Set(thermalStressIndices);
+
+  const months = MONTHLY_LABELS_UPPER_PT.map((label, index) => ({
+    index,
+    label,
+    precipMmDay: cleanPrecip[index],
+    soilingPct: monthlySoilingPct ? monthlySoilingPct[index] : null,
+    t2mMaxC: cleanT2mMax[index],
+    isDry: drySet.has(index),
+    isCleaningRecommended: cleaningSet.has(index),
+    isThermalStress: thermalSet.has(index)
+  }));
+
+  const summaryParts = [];
+  if (annualMeanSoilingPct !== null) {
+    if (recommendedCleaningMonths.length > 0) {
+      summaryParts.push(`Sujidade média ${annualMeanSoilingPct.toFixed(1)}%/ano; limpeza sugerida em ${recommendedCleaningMonths.join(', ')}.`);
+    } else {
+      summaryParts.push(`Sujidade média baixa (${annualMeanSoilingPct.toFixed(1)}%/ano) com autolimpeza pela chuva.`);
+    }
+  }
+  if (thermalStressMonths.length > 0) {
+    summaryParts.push(`Estresse térmico >35 °C em ${thermalStressMonths.join(', ')}.`);
+  } else if (peakMaxTempC !== null) {
+    summaryParts.push(`Sem meses >35 °C (pico ${peakMaxTempC.toFixed(1)} °C em ${peakMaxTempMonth}).`);
+  }
+
+  return {
+    available: true,
+    hasSoilingData: validPrecipCount > 0,
+    hasThermalData: validTempCount > 0,
+    monthlySoilingPct,
+    annualMeanSoilingPct,
+    peakSoilingPct,
+    dryMonths,
+    dryMonthIndices,
+    recommendedCleaningMonths,
+    recommendedCleaningIndices,
+    thermalStressMonths,
+    thermalStressIndices,
+    peakMaxTempC,
+    peakMaxTempMonth,
+    peakMaxTempIndex,
+    thermalStressWarning,
+    months,
+    summary: summaryParts.join(' ')
+  };
 }
 
 function computeSolarPotential(climatologyGhi, avgGhi30d) {
@@ -2243,10 +2434,14 @@ function applyClimatologyMetrics(lat, lon, parsed) {
   currentMetrics.tempAnnual = parsed.tempAnnual;
   currentMetrics.windDir50m = parsed.windDir50m;
   currentMetrics.windDir50mCardinal = parsed.windDir50mCardinal;
-  currentMetrics.monthlyGhi = parsed.monthlyGhi ? parsed.monthlyGhi.slice() : null;
-  currentMetrics.monthlyWind = parsed.monthlyWind ? parsed.monthlyWind.slice() : null;
+  currentMetrics.monthlyGhi = Array.isArray(parsed.monthlyGhi) ? parsed.monthlyGhi.slice() : null;
+  currentMetrics.monthlyWind = Array.isArray(parsed.monthlyWind) ? parsed.monthlyWind.slice() : null;
+  currentMetrics.monthlyPrecip = Array.isArray(parsed.monthlyPrecip) ? parsed.monthlyPrecip.slice() : null;
+  currentMetrics.monthlyT2mMax = Array.isArray(parsed.monthlyT2mMax) ? parsed.monthlyT2mMax.slice() : null;
   const computedSeasonality = computeSeasonalComplementarity(currentMetrics.monthlyGhi, currentMetrics.monthlyWind);
   currentMetrics.seasonality = computedSeasonality && computedSeasonality.available ? computedSeasonality : null;
+  const computedPvMaintenance = computePvCleaningAndThermalCalendar(currentMetrics.monthlyPrecip, currentMetrics.monthlyT2mMax);
+  currentMetrics.pvMaintenance = computedPvMaintenance && computedPvMaintenance.available ? computedPvMaintenance : null;
 
   window.dispatchEvent(new CustomEvent('renewhub:climatology', {
     detail: {
@@ -2262,21 +2457,24 @@ function applyClimatologyMetrics(lat, lon, parsed) {
       windDir50mCardinal: currentMetrics.windDir50mCardinal,
       monthlyGhi: currentMetrics.monthlyGhi,
       monthlyWind: currentMetrics.monthlyWind,
+      monthlyPrecip: currentMetrics.monthlyPrecip,
+      monthlyT2mMax: currentMetrics.monthlyT2mMax,
       seasonality: currentMetrics.seasonality,
+      pvMaintenance: currentMetrics.pvMaintenance,
       monthlyLabels: MONTHLY_LABELS_PT.slice()
     }
   }));
 }
 
 async function fetchClimatologyData(lat, lon, requestId, signal) {
-  const cached = getCachedCoordData('climatology', lat, lon);
+  const cached = getCachedCoordData(CLIMATOLOGY_CACHE_NAMESPACE, lat, lon);
   if (cached) {
     if (requestId !== activeRequestId) return;
     applyClimatologyMetrics(lat, lon, cached);
     return;
   }
 
-  const url = `https://power.larc.nasa.gov/api/temporal/climatology/point?parameters=ALLSKY_SFC_SW_DWN,WS10M,WS50M,ALLSKY_KT,T2M,WD50M&community=RE&longitude=${encodeURIComponent(lon)}&latitude=${encodeURIComponent(lat)}&format=JSON`;
+  const url = `https://power.larc.nasa.gov/api/temporal/climatology/point?parameters=ALLSKY_SFC_SW_DWN,WS10M,WS50M,ALLSKY_KT,T2M,WD50M,PRECTOTCORR,T2M_MAX&community=RE&longitude=${encodeURIComponent(lon)}&latitude=${encodeURIComponent(lat)}&format=JSON`;
 
   try {
     const data = await fetchJsonWithTimeout(url, signal, LOCATION_FETCH_TIMEOUT_MS, 'NASA POWER Climatology');
@@ -2290,8 +2488,10 @@ async function fetchClimatologyData(lat, lon, requestId, signal) {
     const annT2m = parseNasaClimatologyValue(props.T2M?.ANN, 70, -90);
     const annWd50m = parseNasaClimatologyValue(props.WD50M?.ANN, 360.01, 0);
 
-    const monthlyGhi = extractMonthlyClimatology(props.ALLSKY_SFC_SW_DWN, 100);
-    const monthlyWind = extractMonthlyClimatology(props.WS50M, 100);
+    const monthlyGhi = extractMonthlyClimatology(props.ALLSKY_SFC_SW_DWN, 100, 0, 2);
+    const monthlyWind = extractMonthlyClimatology(props.WS50M, 100, 0, 2);
+    const monthlyPrecip = extractMonthlyClimatology(props.PRECTOTCORR, 500, 0, 2);
+    const monthlyT2mMax = extractMonthlyClimatology(props.T2M_MAX, 70, -90, 1);
 
     const windDir50m = annWd50m !== null ? Math.round(annWd50m) % 360 : null;
     const parsed = {
@@ -2303,13 +2503,16 @@ async function fetchClimatologyData(lat, lon, requestId, signal) {
       windDir50m,
       windDir50mCardinal: windDir50m !== null ? degToCardinal(windDir50m) : null,
       monthlyGhi,
-      monthlyWind
+      monthlyWind,
+      monthlyPrecip,
+      monthlyT2mMax
     };
 
     const hasAnyClimatology = parsed.climatologyGhi !== null || parsed.ws10m !== null || parsed.ws50m !== null ||
-      parsed.clearnessIndex !== null || parsed.tempAnnual !== null || parsed.windDir50m !== null;
+      parsed.clearnessIndex !== null || parsed.tempAnnual !== null || parsed.windDir50m !== null ||
+      parsed.monthlyPrecip !== null || parsed.monthlyT2mMax !== null;
     if (hasAnyClimatology) {
-      setCachedCoordData('climatology', lat, lon, parsed);
+      setCachedCoordData(CLIMATOLOGY_CACHE_NAMESPACE, lat, lon, parsed);
     }
 
     applyClimatologyMetrics(lat, lon, parsed);
@@ -2326,8 +2529,14 @@ async function fetchClimatologyData(lat, lon, requestId, signal) {
     currentMetrics.windDir50mCardinal = null;
     currentMetrics.monthlyGhi = null;
     currentMetrics.monthlyWind = null;
+    currentMetrics.monthlyPrecip = null;
+    currentMetrics.monthlyT2mMax = null;
     currentMetrics.seasonality = null;
-    if (window.renewHubLatestData) window.renewHubLatestData.seasonality = null;
+    currentMetrics.pvMaintenance = null;
+    if (window.renewHubLatestData) {
+      window.renewHubLatestData.seasonality = null;
+      window.renewHubLatestData.pvMaintenance = null;
+    }
     console.error('Erro NASA POWER Climatology:', err);
   }
 }
@@ -4151,6 +4360,70 @@ function renderViabilityScorePopupHtml(viability) {
   `;
 }
 
+function renderPvMaintenancePopupHtml(pvMaintenance) {
+  if (!pvMaintenance || !pvMaintenance.available) return '';
+
+  const soilingRow = pvMaintenance.hasSoilingData && pvMaintenance.annualMeanSoilingPct !== null
+    ? `<div class="map-popup-row"><span>Perda média anual (sujidade)</span><b class="map-popup-pv-val">${pvMaintenance.annualMeanSoilingPct.toFixed(1)}%</b></div>`
+    : '';
+
+  let cleaningLine = '';
+  if (pvMaintenance.hasSoilingData) {
+    if (pvMaintenance.recommendedCleaningMonths.length > 0) {
+      cleaningLine = `<div class="map-popup-pv-alert is-dry"><span class="map-popup-pv-tag is-dry">Seco</span><span>🧹 Limpeza: <b>${escapeHtml(pvMaintenance.recommendedCleaningMonths.join(', '))}</b></span></div>`;
+    } else {
+      cleaningLine = `<div class="map-popup-pv-alert is-ok"><span class="map-popup-pv-tag is-ok">Chuva</span><span>🌧️ Autolimpeza natural pela chuva (sem mês seco crítico)</span></div>`;
+    }
+  }
+
+  let thermalLine = '';
+  if (pvMaintenance.hasThermalData) {
+    if (pvMaintenance.thermalStressMonths.length > 0 && pvMaintenance.peakMaxTempC !== null) {
+      thermalLine = `<div class="map-popup-pv-alert is-hot"><span class="map-popup-pv-tag is-hot">&gt;35°C</span><span>🌡️ Estresse &gt;35°C: <b>${escapeHtml(pvMaintenance.thermalStressMonths.join(', '))}</b> (pico ${pvMaintenance.peakMaxTempC.toFixed(1)} °C)</span></div>`;
+    } else if (pvMaintenance.peakMaxTempC !== null) {
+      thermalLine = `<div class="map-popup-pv-alert is-ok"><span class="map-popup-pv-tag is-ok">OK</span><span>🌡️ Sem meses &gt;35°C (pico ${pvMaintenance.peakMaxTempC.toFixed(1)} °C em ${escapeHtml(pvMaintenance.peakMaxTempMonth || '—')})</span></div>`;
+    }
+  }
+
+  const cellsHtml = pvMaintenance.months.map((m) => {
+    const classes = ['map-popup-pv-cell'];
+    if (m.isCleaningRecommended) classes.push('is-clean');
+    else if (m.isDry) classes.push('is-dry');
+    if (m.isThermalStress) classes.push('is-hot');
+
+    const badges = [];
+    if (m.isCleaningRecommended) badges.push('🧹 Seco');
+    else if (m.isDry) badges.push('Seco');
+    if (m.isThermalStress) badges.push('🌡️ &gt;35°C');
+
+    const soilingLabel = m.soilingPct !== null ? `${m.soilingPct.toFixed(1)}%` : '—';
+    const ariaParts = [
+      `${m.label}`,
+      m.soilingPct !== null ? `sujidade ${m.soilingPct.toFixed(1)}%` : 'sujidade indisponível',
+      m.isCleaningRecommended ? 'mês seco recomendado para limpeza' : (m.isDry ? 'mês seco' : 'chuva regular'),
+      m.isThermalStress && m.t2mMaxC !== null ? `estresse térmico ${m.t2mMaxC.toFixed(1)} °C acima de 35 °C` : (m.t2mMaxC !== null ? `máxima ${m.t2mMaxC.toFixed(1)} °C` : 'temperatura indisponível')
+    ];
+
+    return `<div class="${classes.join(' ')}" role="listitem" aria-label="${escapeHtml(ariaParts.join(', '))}">
+      <span class="map-popup-pv-m">${escapeHtml(m.label)}</span>
+      <span class="map-popup-pv-s">${soilingLabel}</span>
+      ${badges.length > 0 ? `<span class="map-popup-pv-b">${badges.join(' ')}</span>` : '<span class="map-popup-pv-b is-muted">OK</span>'}
+    </div>`;
+  }).join('');
+
+  return `
+    <div class="map-popup-pv-maint" aria-label="Calendário de Limpeza FV e Estresse Térmico">
+      <div class="map-popup-pv-title">Limpeza FV &amp; Estresse Térmico (12m)</div>
+      ${soilingRow}
+      ${cleaningLine}
+      ${thermalLine}
+      <div class="map-popup-pv-grid" role="list" aria-label="Grade mensal de sujidade e estresse térmico de janeiro a dezembro">
+        ${cellsHtml}
+      </div>
+    </div>
+  `;
+}
+
 function updateMarkerPopup() {
   if (!marker) return;
   const title = currentLocationLabel ? escapeHtml(currentLocationLabel) : 'Ponto analisado';
@@ -4244,6 +4517,11 @@ function updateMarkerPopup() {
     currentMetrics.seasonality = seasonality;
   }
   const seasonalityHtml = renderSeasonalityPopupHtml(currentMetrics.seasonality, currentMetrics.monthlyGhi, currentMetrics.monthlyWind);
+  const pvMaintenance = currentMetrics.pvMaintenance || computePvCleaningAndThermalCalendar(currentMetrics.monthlyPrecip, currentMetrics.monthlyT2mMax);
+  if (pvMaintenance && pvMaintenance.available) {
+    currentMetrics.pvMaintenance = pvMaintenance;
+  }
+  const pvMaintenanceHtml = renderPvMaintenancePopupHtml(currentMetrics.pvMaintenance);
   const horizonHtml = renderHorizonPopupHtml();
   const computedViability = buildCurrentSiteViabilityScore();
   currentMetrics.viabilityScore = computedViability && computedViability.available ? computedViability : null;
@@ -4259,6 +4537,7 @@ function updateMarkerPopup() {
     ${viabilityHtml}
     ${windProfileHtml}
     ${seasonalityHtml}
+    ${pvMaintenanceHtml}
     ${astroHtml}
     ${horizonHtml}
     <div class="map-popup-actions">
@@ -6138,6 +6417,77 @@ function injectMapCoreStyles() {
       .map-ranking-site-btn {
         max-width: 120px;
       }
+    }
+    .map-popup-pv-maint {
+      margin-top: 8px;
+      padding: 8px 9px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      color: #f1f5f9;
+      font-size: 11px;
+      line-height: 1.35;
+    }
+    .map-popup-pv-title {
+      font-weight: 700;
+      font-size: 11.5px;
+      color: #38bdf8;
+      margin-bottom: 5px;
+      letter-spacing: 0.01em;
+    }
+    .map-popup-pv-val { color: #f1f5f9; }
+    .map-popup-pv-alert {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      margin-top: 4px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      background: rgba(30, 41, 59, 0.85);
+      color: #f1f5f9;
+      font-size: 10.5px;
+    }
+    .map-popup-pv-alert.is-dry { border-left: 3px solid #fbbf24; }
+    .map-popup-pv-alert.is-hot { border-left: 3px solid #fda4af; }
+    .map-popup-pv-alert.is-ok { border-left: 3px solid #34d399; color: #cbd5e1; }
+    .map-popup-pv-tag {
+      flex-shrink: 0;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .map-popup-pv-tag.is-dry { background: rgba(251, 191, 36, 0.22); color: #fbbf24; }
+    .map-popup-pv-tag.is-hot { background: rgba(244, 63, 94, 0.26); color: #fda4af; }
+    .map-popup-pv-tag.is-ok { background: rgba(52, 211, 153, 0.2); color: #34d399; }
+    .map-popup-pv-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 4px;
+      margin-top: 6px;
+    }
+    .map-popup-pv-cell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 4px 2px;
+      border-radius: 5px;
+      background: rgba(30, 41, 59, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      color: #f1f5f9;
+      text-align: center;
+    }
+    .map-popup-pv-cell.is-dry { border-color: rgba(251, 191, 36, 0.55); background: rgba(251, 191, 36, 0.12); }
+    .map-popup-pv-cell.is-clean { border-color: #fbbf24; background: rgba(251, 191, 36, 0.18); }
+    .map-popup-pv-cell.is-hot { box-shadow: inset 0 -2px 0 #fda4af; }
+    .map-popup-pv-m { font-size: 9.5px; font-weight: 700; color: #cbd5e1; }
+    .map-popup-pv-s { font-size: 10px; font-weight: 700; color: #f1f5f9; }
+    .map-popup-pv-b { font-size: 8.5px; font-weight: 600; color: #fbbf24; line-height: 1.15; margin-top: 1px; }
+    .map-popup-pv-b.is-muted { color: #94a3b8; }
+    @media (max-width: 640px) {
+      .map-popup-pv-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .map-popup-pv-maint { padding: 7px 7px; font-size: 10.5px; }
     }
   `;
   document.head.appendChild(style);
@@ -9920,7 +10270,10 @@ function getRenewHubState() {
     windProfile: currentMetrics.windProfile,
     monthlyGhi: currentMetrics.monthlyGhi,
     monthlyWind: currentMetrics.monthlyWind,
+    monthlyPrecip: currentMetrics.monthlyPrecip,
+    monthlyT2mMax: currentMetrics.monthlyT2mMax,
     seasonality: currentMetrics.seasonality,
+    pvMaintenance: currentMetrics.pvMaintenance,
     monthlyLabels: MONTHLY_LABELS_PT.slice(),
     astronomy: currentMetrics.astronomy,
     horizon: currentMetrics.horizon,
@@ -9941,6 +10294,7 @@ function emitRenewHubUpdate(eventName) {
     wind80m: window.renewHubWindData || null,
     windProfile: currentMetrics.windProfile,
     seasonality: currentMetrics.seasonality,
+    pvMaintenance: currentMetrics.pvMaintenance,
     horizon: currentMetrics.horizon,
     viabilityScore: currentMetrics.viabilityScore,
     hourly: latestOpenMeteoHourly
@@ -10063,6 +10417,21 @@ window.RenewHubContext = Object.defineProperties(window.RenewHubContext || {}, {
     enumerable: true,
     configurable: true,
     get() { return currentMetrics.horizon || null; }
+  },
+  monthlyPrecip: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.monthlyPrecip; }
+  },
+  monthlyT2mMax: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.monthlyT2mMax; }
+  },
+  pvMaintenance: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.pvMaintenance || null; }
   },
   viabilityScore: {
     enumerable: true,
