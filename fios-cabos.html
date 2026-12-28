@@ -139,6 +139,111 @@
         </div>
       </section>
 
+
+      <section class="section" id="eletroduto-aterramento" aria-labelledby="eletroduto-title">
+        <div class="section-head">
+          <h2 id="eletroduto-title">Calculadora de Eletroduto (NBR 5410) e Aterramento PE</h2>
+          <p class="section-sub">Taxa máxima de ocupação (53% para 1 cabo · 31% para 2 · 40% para ≥ 3), fator de agrupamento (Tabela 42) e condutor terra PE (Tabela 58 NBR 5410 / ABNT NBR 16690).</p>
+        </div>
+        <div class="cable-calc-grid" data-conduit-calc>
+          <form class="cable-calc-form" id="conduit-calc-form" novalidate>
+            <div class="calc-field calc-field-full">
+              <label for="cg-type">Tipo de cabo / isolação</label>
+              <select id="cg-type" name="cableType">
+                <option value="solar_cc" selected>Cabo Solar CC 1,5/1,8 kV (Dupla isolação XLPE · NBR 16612)</option>
+                <option value="ca_hepr">Cabo CA 0,6/1 kV HEPR/XLPE 90 °C (NBR 5410)</option>
+                <option value="ca_pvc">Cabo CA 450/750 V PVC 70 °C (NBR NM 247-3)</option>
+              </select>
+            </div>
+            <div class="calc-field">
+              <label for="cg-count">Nº total de cabos no eletroduto</label>
+              <input type="number" id="cg-count" name="cableCount" value="4" min="1" max="40" step="1" inputmode="numeric">
+            </div>
+            <div class="calc-field">
+              <label for="cg-section">Seção nominal dos cabos (mm²)</label>
+              <select id="cg-section" name="sectionMm2">
+                <option value="1.5">1,5 mm²</option>
+                <option value="2.5">2,5 mm²</option>
+                <option value="4">4 mm²</option>
+                <option value="6" selected>6 mm²</option>
+                <option value="10">10 mm²</option>
+                <option value="16">16 mm²</option>
+                <option value="25">25 mm²</option>
+                <option value="35">35 mm²</option>
+                <option value="50">50 mm²</option>
+                <option value="70">70 mm²</option>
+                <option value="95">95 mm²</option>
+                <option value="120">120 mm²</option>
+              </select>
+            </div>
+            <div class="calc-field">
+              <label for="cg-circuits">Circuitos agrupados (Tabela 42)</label>
+              <input type="number" id="cg-circuits" name="circuitsGrouped" value="2" min="1" max="20" step="1" inputmode="numeric">
+            </div>
+            <div class="calc-field">
+              <label for="cg-mech">Proteção mecânica do condutor PE</label>
+              <select id="cg-mech" name="mechanicalProtection">
+                <option value="yes" selected>Sim — em eletroduto/calha (mín. 2,5 mm² CA / 6 mm² FV)</option>
+                <option value="no">Não — exposto (mín. 4,0 mm² CA / 6 mm² FV)</option>
+              </select>
+            </div>
+            <div class="calc-presets calc-field-full" role="group" aria-label="Exemplos rápidos de eletroduto">
+              <span class="calc-presets-label">Exemplos:</span>
+              <button type="button" class="filter-btn calc-preset-btn" data-cg-preset="solar_cc,4,6,2,yes">2 Strings FV (4× 6 mm² CC)</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-cg-preset="solar_cc,8,6,4,yes">4 Strings FV (8× 6 mm² CC)</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-cg-preset="ca_hepr,4,16,1,yes">Ramal CA 3F (4× 16 mm² HEPR)</button>
+            </div>
+          </form>
+
+          <div class="cable-calc-result" id="conduit-calc-result" aria-live="polite">
+            <div class="calc-status-row">
+              <span class="calc-status-badge" data-cg-status>Calculando...</span>
+              <span class="calc-norm-tag">ABNT NBR 5410 · NBR 16690</span>
+            </div>
+            <p class="calc-error" data-cg-error role="alert" style="display:none"></p>
+            <div class="calc-kpi-grid">
+              <div class="calc-kpi calc-kpi-primary">
+                <span>Eletroduto mínimo (mm / pol)</span>
+                <strong data-cg-conduit>—</strong>
+                <small data-cg-conduit-sub></small>
+              </div>
+              <div class="calc-kpi">
+                <span>Taxa de ocupação</span>
+                <strong data-cg-fill>—</strong>
+                <small data-cg-fill-sub></small>
+              </div>
+              <div class="calc-kpi">
+                <span>Condutor Terra PE mínimo</span>
+                <strong data-cg-pe>—</strong>
+                <small data-cg-pe-sub></small>
+              </div>
+              <div class="calc-kpi">
+                <span>Fator de agrupamento</span>
+                <strong data-cg-group>—</strong>
+                <small data-cg-group-sub></small>
+              </div>
+            </div>
+            <p class="calc-formula-note" data-cg-note></p>
+            <div class="table-wrap compare-table-wrap">
+              <table class="spec-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Eletroduto</th>
+                    <th scope="col" class="num">DI interno</th>
+                    <th scope="col" class="num">Área interna</th>
+                    <th scope="col" class="num">Ocupação / Limite</th>
+                    <th scope="col">Conformidade</th>
+                  </tr>
+                </thead>
+                <tbody data-cg-table-body>
+                  <tr><td colspan="5">Calculando comparativo de eletrodutos...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="section">
         <div class="section-head">
           <h2>Tabela prática: Bitola × Distância × Corrente (Lado CC)</h2>

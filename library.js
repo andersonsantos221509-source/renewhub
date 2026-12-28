@@ -4993,6 +4993,340 @@
     render();
   }
 
+
+  /* =========================================================
+     CALCULADORA DE ELETRODUTO (NBR 5410) + ATERRAMENTO PE (TABELA 58 / NBR 16690)
+     ========================================================= */
+  const CONDUIT_CABLE_OD_MM = {
+    solar_cc: {
+      1.5: 4.5, 2.5: 5.0, 4: 5.6, 6: 6.2, 10: 7.4, 16: 8.8,
+      25: 10.6, 35: 12.1, 50: 14.2, 70: 16.5, 95: 18.8, 120: 20.9
+    },
+    ca_hepr: {
+      1.5: 4.7, 2.5: 5.2, 4: 5.7, 6: 6.3, 10: 7.6, 16: 8.9,
+      25: 10.8, 35: 12.2, 50: 14.1, 70: 16.2, 95: 18.6, 120: 20.6
+    },
+    ca_pvc: {
+      1.5: 2.9, 2.5: 3.5, 4: 4.1, 6: 4.7, 10: 6.1, 16: 7.1,
+      25: 8.9, 35: 10.0, 50: 11.9, 70: 14.0, 95: 16.5, 120: 18.4
+    }
+  };
+
+  const STANDARD_CONDUITS = [
+    { nominalMm: 20, inchLabel: '1/2"', internalDiameterMm: 15.8 },
+    { nominalMm: 25, inchLabel: '3/4"', internalDiameterMm: 21.0 },
+    { nominalMm: 32, inchLabel: '1"', internalDiameterMm: 27.0 },
+    { nominalMm: 40, inchLabel: '1 1/4"', internalDiameterMm: 35.0 },
+    { nominalMm: 50, inchLabel: '1 1/2"', internalDiameterMm: 43.0 },
+    { nominalMm: 60, inchLabel: '2"', internalDiameterMm: 53.0 },
+    { nominalMm: 75, inchLabel: '2 1/2"', internalDiameterMm: 68.0 },
+    { nominalMm: 85, inchLabel: '3"', internalDiameterMm: 78.0 },
+    { nominalMm: 110, inchLabel: '4"', internalDiameterMm: 101.0 }
+  ];
+
+  const STANDARD_PE_SECTIONS = [1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95, 120, 150, 185, 240];
+
+  function interpolateCableOdMm(cableType, sectionMm2) {
+    const table = CONDUIT_CABLE_OD_MM[cableType] || CONDUIT_CABLE_OD_MM.solar_cc;
+    if (Object.prototype.hasOwnProperty.call(table, sectionMm2)) {
+      return table[sectionMm2];
+    }
+    const keys = Object.keys(table).map(Number).sort((a, b) => a - b);
+    if (sectionMm2 <= keys[0]) {
+      return round2(table[keys[0]] * Math.sqrt(sectionMm2 / keys[0]));
+    }
+    const lastKey = keys[keys.length - 1];
+    if (sectionMm2 >= lastKey) {
+      return round2(table[lastKey] * Math.sqrt(sectionMm2 / lastKey));
+    }
+    for (let i = 0; i < keys.length - 1; i++) {
+      const k0 = keys[i];
+      const k1 = keys[i + 1];
+      if (sectionMm2 >= k0 && sectionMm2 <= k1) {
+        const t = (sectionMm2 - k0) / (k1 - k0);
+        return round2(table[k0] + t * (table[k1] - table[k0]));
+      }
+    }
+    return table[6];
+  }
+
+  function nextStandardPeSection(valMm2) {
+    for (let i = 0; i < STANDARD_PE_SECTIONS.length; i++) {
+      if (STANDARD_PE_SECTIONS[i] >= valMm2 - 1e-9) {
+        return STANDARD_PE_SECTIONS[i];
+      }
+    }
+    return Math.ceil(valMm2);
+  }
+
+  function getNbr5410GroupingFactor(circuitsGrouped) {
+    const n = Math.floor(circuitsGrouped);
+    if (n <= 1) return 1.00;
+    if (n === 2) return 0.80;
+    if (n === 3) return 0.70;
+    if (n === 4) return 0.65;
+    if (n === 5) return 0.60;
+    if (n === 6) return 0.57;
+    if (n === 7) return 0.54;
+    if (n === 8) return 0.52;
+    if (n <= 11) return 0.50;
+    if (n <= 15) return 0.45;
+    if (n <= 19) return 0.41;
+    return 0.38;
+  }
+
+  function calculateConduitAndGrounding(input) {
+    const opts = input || {};
+    const rawCount = opts.cableCount === undefined ? 4 : opts.cableCount;
+    const rawSection = opts.sectionMm2 === undefined ? 6 : opts.sectionMm2;
+    const rawCircuits = opts.circuitsGrouped === undefined ? 2 : opts.circuitsGrouped;
+    const cableType = ["solar_cc", "ca_hepr", "ca_pvc"].includes(opts.cableType)
+      ? opts.cableType
+      : "solar_cc";
+    const mechanicalProtection = opts.mechanicalProtection === undefined
+      ? true
+      : Boolean(opts.mechanicalProtection);
+
+    const cableCount = rawCount === null || rawCount === "" ? NaN : Number(rawCount);
+    const sectionMm2 = rawSection === null || rawSection === "" ? NaN : Number(rawSection);
+    const circuitsGrouped = rawCircuits === null || rawCircuits === "" ? NaN : Number(rawCircuits);
+
+    if (!Number.isFinite(cableCount) || cableCount < 1 || !Number.isInteger(cableCount)) {
+      return { ok: false, error: "Informe um número inteiro de cabos maior ou igual a 1." };
+    }
+    if (!Number.isFinite(sectionMm2) || sectionMm2 <= 0) {
+      return { ok: false, error: "Informe uma seção nominal de condutor (mm²) maior que zero." };
+    }
+    if (!Number.isFinite(circuitsGrouped) || circuitsGrouped < 1 || !Number.isInteger(circuitsGrouped)) {
+      return { ok: false, error: "Informe um número inteiro de circuitos agrupados maior ou igual a 1." };
+    }
+
+    const outerDiameterMm = interpolateCableOdMm(cableType, sectionMm2);
+    const singleCableAreaMm2 = (Math.PI / 4) * outerDiameterMm * outerDiameterMm;
+    const totalCableAreaMm2 = cableCount * singleCableAreaMm2;
+
+    // NBR 5410 item 6.2.11.1.6: 53% (1 condutor), 31% (2 condutores), 40% (3 ou mais)
+    const maxFillPct = cableCount === 1 ? 53 : (cableCount === 2 ? 31 : 40);
+    const minConduitAreaMm2 = totalCableAreaMm2 / (maxFillPct / 100);
+
+    const evaluated = STANDARD_CONDUITS.map((c) => {
+      const areaMm2 = (Math.PI / 4) * c.internalDiameterMm * c.internalDiameterMm;
+      const actualFillPct = (totalCableAreaMm2 / areaMm2) * 100;
+      return {
+        nominalMm: c.nominalMm,
+        inchLabel: c.inchLabel,
+        internalDiameterMm: c.internalDiameterMm,
+        areaMm2: round2(areaMm2),
+        actualFillPct: round2(actualFillPct),
+        maxFillPct,
+        compliant: actualFillPct <= maxFillPct + 1e-9
+      };
+    });
+
+    const recIndex = evaluated.findIndex((c) => c.compliant);
+    let recommended = null;
+    let parallelConduitsNeeded = 1;
+    let comparisonRows = [];
+
+    if (recIndex !== -1) {
+      recommended = Object.assign({}, evaluated[recIndex], {
+        parallelConduits: 1,
+        label: evaluated[recIndex].nominalMm + " mm (" + evaluated[recIndex].inchLabel + ")"
+      });
+      const startIdx = Math.max(0, recIndex - 1);
+      const endIdx = Math.min(evaluated.length - 1, recIndex + 1);
+      for (let i = startIdx; i <= endIdx; i++) {
+        comparisonRows.push(Object.assign({}, evaluated[i], { isRecommended: i === recIndex }));
+      }
+    } else {
+      const largest = evaluated[evaluated.length - 1];
+      const maxUsableArea = largest.areaMm2 * (maxFillPct / 100);
+      parallelConduitsNeeded = Math.max(2, Math.ceil(totalCableAreaMm2 / maxUsableArea));
+      const effectiveFillPct = round2((totalCableAreaMm2 / (parallelConduitsNeeded * largest.areaMm2)) * 100);
+      recommended = Object.assign({}, largest, {
+        parallelConduits: parallelConduitsNeeded,
+        actualFillPct: effectiveFillPct,
+        compliant: effectiveFillPct <= maxFillPct + 1e-9,
+        label: parallelConduitsNeeded + "× " + largest.nominalMm + " mm (" + largest.inchLabel + ")"
+      });
+      comparisonRows = evaluated.slice(-3).map((row, idx, arr) =>
+        Object.assign({}, row, { isRecommended: idx === arr.length - 1 })
+      );
+    }
+
+    // Tabela 58 NBR 5410 + piso NBR 16690 (6 mm² cobre para equipotencialização FV)
+    let peTable58Raw;
+    if (sectionMm2 <= 16) {
+      peTable58Raw = sectionMm2;
+    } else if (sectionMm2 <= 35) {
+      peTable58Raw = 16;
+    } else {
+      peTable58Raw = sectionMm2 / 2;
+    }
+    const peTable58Mm2 = nextStandardPeSection(peTable58Raw);
+    const peFloorMm2 = cableType === "solar_cc" ? 6 : (mechanicalProtection ? 2.5 : 4);
+    const minPeSectionMm2 = Math.max(peTable58Mm2, peFloorMm2);
+    const peRuleNote = cableType === "solar_cc"
+      ? "ABNT NBR 16690 (equipotencialização FV mín. 6 mm² Cu) + Tabela 58 NBR 5410"
+      : ("Tabela 58 NBR 5410 (mín. " + peFloorMm2.toFixed(1).replace(".", ",") + " mm² " + (mechanicalProtection ? "com" : "sem") + " proteção mecânica)");
+
+    const groupingFactor = getNbr5410GroupingFactor(circuitsGrouped);
+
+    return {
+      ok: true,
+      inputs: {
+        cableCount,
+        sectionMm2,
+        cableType,
+        circuitsGrouped,
+        mechanicalProtection
+      },
+      outerDiameterMm: round2(outerDiameterMm),
+      singleCableAreaMm2: round2(singleCableAreaMm2),
+      totalCableAreaMm2: round2(totalCableAreaMm2),
+      maxFillPct,
+      minConduitAreaMm2: round2(minConduitAreaMm2),
+      recommendedConduit: recommended,
+      parallelConduitsNeeded,
+      minPeSectionMm2,
+      peTable58Mm2,
+      peRuleNote,
+      groupingFactor,
+      comparisonRows
+    };
+  }
+
+  function initConduitAndGroundingCalculator() {
+    const root = document.querySelector("[data-conduit-calc]");
+    if (!root) return;
+    const form = root.querySelector("#conduit-calc-form");
+    if (!form) return;
+
+    const statusEl = root.querySelector("[data-cg-status]");
+    const errorEl = root.querySelector("[data-cg-error]");
+    const conduitEl = root.querySelector("[data-cg-conduit]");
+    const conduitSubEl = root.querySelector("[data-cg-conduit-sub]");
+    const fillEl = root.querySelector("[data-cg-fill]");
+    const fillSubEl = root.querySelector("[data-cg-fill-sub]");
+    const peEl = root.querySelector("[data-cg-pe]");
+    const peSubEl = root.querySelector("[data-cg-pe-sub]");
+    const groupEl = root.querySelector("[data-cg-group]");
+    const groupSubEl = root.querySelector("[data-cg-group-sub]");
+    const noteEl = root.querySelector("[data-cg-note]");
+    const tbody = root.querySelector("[data-cg-table-body]");
+
+    const getVal = (id) => {
+      const el = form.querySelector("#" + id);
+      return el ? el.value : "";
+    };
+
+    const render = () => {
+      const mechEl = form.querySelector("#cg-mech");
+      const res = calculateConduitAndGrounding({
+        cableType: getVal("cg-type"),
+        cableCount: getVal("cg-count"),
+        sectionMm2: getVal("cg-section"),
+        circuitsGrouped: getVal("cg-circuits"),
+        mechanicalProtection: mechEl ? mechEl.value === "yes" : true
+      });
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Verifique os parâmetros";
+          statusEl.className = "calc-status-badge status-warn";
+        }
+        if (errorEl) {
+          errorEl.textContent = res.error;
+          errorEl.style.display = "block";
+        }
+        [conduitEl, fillEl, peEl, groupEl].forEach((el) => { if (el) el.textContent = "—"; });
+        [conduitSubEl, fillSubEl, peSubEl, groupSubEl].forEach((el) => { if (el) el.textContent = ""; });
+        if (noteEl) noteEl.textContent = "";
+        if (tbody) {
+          tbody.innerHTML = '<tr><td colspan="5">Corrija os campos inválidos acima para calcular o eletroduto e o aterramento PE.</td></tr>';
+        }
+        return;
+      }
+
+      if (errorEl) {
+        errorEl.textContent = "";
+        errorEl.style.display = "none";
+      }
+
+      const rec = res.recommendedConduit;
+      if (statusEl) {
+        if (res.parallelConduitsNeeded > 1) {
+          statusEl.textContent = "Requer " + res.parallelConduitsNeeded + " eletrodutos paralelos";
+          statusEl.className = "calc-status-badge status-warn";
+        } else {
+          statusEl.textContent = "Conforme NBR 5410 (≤ " + res.maxFillPct + "%)";
+          statusEl.className = "calc-status-badge status-ok";
+        }
+      }
+
+      if (conduitEl) conduitEl.textContent = rec.label;
+      if (conduitSubEl) {
+        conduitSubEl.textContent = "DI " + fmt(rec.internalDiameterMm, 1) + " mm · Área útil " + fmt(rec.areaMm2, 0) + " mm²";
+      }
+      if (fillEl) fillEl.textContent = fmt(rec.actualFillPct, 1) + "%";
+      if (fillSubEl) {
+        fillSubEl.textContent = "Limite NBR 5410: ≤ " + res.maxFillPct + "% (" + res.inputs.cableCount + (res.inputs.cableCount === 1 ? " cabo)" : " cabos)");
+      }
+      if (peEl) peEl.textContent = fmt(res.minPeSectionMm2, res.minPeSectionMm2 % 1 === 0 ? 0 : 1) + " mm² Cu";
+      if (peSubEl) {
+        peSubEl.textContent = res.inputs.cableType === "solar_cc"
+          ? "NBR 16690 (mín. 6 mm² FV)"
+          : "Tabela 58 NBR 5410";
+      }
+      if (groupEl) groupEl.textContent = "× " + fmt(res.groupingFactor, 2);
+      if (groupSubEl) {
+        groupSubEl.textContent = "Tabela 42 (" + res.inputs.circuitsGrouped + (res.inputs.circuitsGrouped === 1 ? " circuito)" : " circuitos)");
+      }
+      if (noteEl) {
+        noteEl.textContent =
+          "Ø ext. estimado: " + fmt(res.outerDiameterMm, 1) + " mm/cabo · Área total dos cabos: " +
+          fmt(res.totalCableAreaMm2, 1) + " mm² · Área interna mín. exigida: " +
+          fmt(res.minConduitAreaMm2, 1) + " mm². " + res.peRuleNote + ".";
+      }
+      if (tbody) {
+        tbody.innerHTML = res.comparisonRows.map((row) => {
+          const badgeClass = row.compliant ? "tag-ok" : "tag-warn";
+          const statusLabel = row.isRecommended && res.parallelConduitsNeeded === 1
+            ? "Recomendado (OK)"
+            : (row.compliant ? "Conforme (folga)" : "Excede limite");
+          return (
+            "<tr>" +
+            '<th scope="row">Ø ' + row.nominalMm + " mm (" + row.inchLabel + ")</th>" +
+            '<td class="num">' + fmt(row.internalDiameterMm, 1) + " mm</td>" +
+            '<td class="num">' + fmt(row.areaMm2, 0) + " mm²</td>" +
+            '<td class="num ' + badgeClass + '">' + fmt(row.actualFillPct, 1) + "% / " + row.maxFillPct + "%</td>" +
+            '<td class="' + badgeClass + '">' + statusLabel + "</td>" +
+            "</tr>"
+          );
+        }).join("");
+      }
+    };
+
+    form.querySelectorAll("[data-cg-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const parts = (btn.getAttribute("data-cg-preset") || "").split(",");
+        if (parts.length < 5) return;
+        const [type, count, section, circuits, mech] = parts;
+        const set = (id, v) => { const el = form.querySelector("#" + id); if (el) el.value = v; };
+        set("cg-type", type);
+        set("cg-count", count);
+        set("cg-section", section);
+        set("cg-circuits", circuits);
+        set("cg-mech", mech);
+        render();
+      });
+    });
+
+    form.addEventListener("input", render);
+    form.addEventListener("change", render);
+    render();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -5010,7 +5344,8 @@
       calculateWindWeibullAep,
       calculateWindGeneration,
       calculateSolarWaterPumping,
-      calculateSolarThermal
+      calculateSolarThermal,
+      calculateConduitAndGrounding
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -5030,7 +5365,8 @@
       calculateWindWeibullAep,
       calculateWindGeneration,
       calculateSolarWaterPumping,
-      calculateSolarThermal
+      calculateSolarThermal,
+      calculateConduitAndGrounding
     };
   }
 
@@ -5052,6 +5388,7 @@
       initWindWeibullCalculator(catalog);
       initSolarWaterPumpingCalculator(catalog);
       initSolarThermalCalculator();
+      initConduitAndGroundingCalculator();
       initEsgMctiTable();
       initComparator(catalog);
     });
