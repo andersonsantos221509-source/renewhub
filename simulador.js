@@ -1665,7 +1665,8 @@ const SHARE_PARAM_KEYS = [
   'pspk', 'pssh', 'pshr', 'psdt', 'pssp', 'pscx',
   'cmu', 'cms', 'cmp',
   'ppat', 'ppay', 'ppae', 'ppax',
-  'omsi', 'omsl', 'omsd', 'omso'
+  'omsi', 'omsl', 'omsd', 'omso',
+  'crte', 'crtm', 'crts'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1889,6 +1890,15 @@ function serializeSimulationParams(state) {
   if (state.omso != null && state.omso !== '' && Number.isFinite(Number(state.omso))) {
     params.set('omso', Math.max(0, Math.min(5, Number(state.omso))).toFixed(2));
   }
+  if (state.crte != null && state.crte !== '' && Number.isFinite(Number(state.crte))) {
+    params.set('crte', String(Math.max(0, Math.min(100, Math.round(Number(state.crte))))));
+  }
+  if (state.crtm != null && state.crtm !== '' && Number.isFinite(Number(state.crtm))) {
+    params.set('crtm', String(Math.max(0, Math.min(50, Math.round(Number(state.crtm))))));
+  }
+  if (state.crts != null && state.crts !== '' && Number.isFinite(Number(state.crts))) {
+    params.set('crts', String(Math.max(20, Math.min(95, Math.round(Number(state.crts))))));
+  }
   return params;
 }
 
@@ -1989,6 +1999,9 @@ function parseSimulationParams(search) {
   const rawOmsl = numOrNull('omsl');
   const rawOmsd = numOrNull('omsd');
   const rawOmso = numOrNull('omso');
+  const rawCrte = numOrNull('crte');
+  const rawCrtm = numOrNull('crtm');
+  const rawCrts = numOrNull('crts');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -2094,7 +2107,10 @@ function parseSimulationParams(search) {
     omsi: rawOmsi !== null ? Math.max(0, Math.min(5, rawOmsi)) : null,
     omsl: rawOmsl !== null ? Math.max(80, Math.min(100, rawOmsl)) : null,
     omsd: rawOmsd !== null ? Math.max(0, Math.min(180, Math.round(rawOmsd))) : null,
-    omso: rawOmso !== null ? Math.max(0, Math.min(5, rawOmso)) : null
+    omso: rawOmso !== null ? Math.max(0, Math.min(5, rawOmso)) : null,
+    crte: rawCrte !== null ? Math.max(0, Math.min(100, Math.round(rawCrte))) : null,
+    crtm: rawCrtm !== null ? Math.max(0, Math.min(50, Math.round(rawCrtm))) : null,
+    crts: rawCrts !== null ? Math.max(20, Math.min(95, Math.round(rawCrts))) : null
   };
 }
 
@@ -3934,6 +3950,215 @@ function computeInsuranceAndOmSla(params) {
   };
 }
 
+const CURTAILMENT_DEFAULTS = {
+  exportLimitPct: 50,
+  monthlyCutPct: 10,
+  selfConsumptionPct: 45,
+  dod: 0.85
+};
+
+function computeCurtailmentAndZeroGrid(params) {
+  const p = params && typeof params === 'object' ? params : {};
+  const safeNum = (v, fallback) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  };
+
+  const exportLimitPct = Math.max(0, Math.min(100, Math.round(safeNum(p.exportLimitPct, CURTAILMENT_DEFAULTS.exportLimitPct))));
+  const monthlyCutPct = Math.max(0, Math.min(50, Math.round(safeNum(p.monthlyCutPct, CURTAILMENT_DEFAULTS.monthlyCutPct))));
+  const selfConsumptionPct = Math.max(20, Math.min(95, Math.round(safeNum(p.selfConsumptionPct, CURTAILMENT_DEFAULTS.selfConsumptionPct))));
+  const dod = Math.max(0.5, Math.min(0.98, safeNum(p.dod, CURTAILMENT_DEFAULTS.dod)));
+
+  const baseParamsIn = p.cashflowBaseParams && typeof p.cashflowBaseParams === 'object' ? p.cashflowBaseParams : {};
+  const annualKwh = Math.max(0, safeNum(p.annualKwh !== undefined ? p.annualKwh : baseParamsIn.annualKwh, 0));
+  const tariffBrlPerKwh = Math.max(0, safeNum(p.tariffBrlPerKwh !== undefined ? p.tariffBrlPerKwh : baseParamsIn.tariff, 0.85));
+
+  const baseCfInput = p.baseCashflow && typeof p.baseCashflow === 'object' ? p.baseCashflow : null;
+  const cfCapexFromBase = (baseCfInput && Array.isArray(baseCfInput.years) && baseCfInput.years[0] && Number.isFinite(Number(baseCfInput.years[0].cfBrl)))
+    ? Math.max(0, -Number(baseCfInput.years[0].cfBrl))
+    : 0;
+  const capexBrl = Math.max(
+    0,
+    safeNum(
+      p.totalCapex !== undefined
+        ? p.totalCapex
+        : (baseParamsIn.capexBrl !== undefined ? baseParamsIn.capexBrl : cfCapexFromBase),
+      0
+    )
+  );
+
+  const selfConsShare = selfConsumptionPct / 100;
+  const selfConsumedKwh = annualKwh * selfConsShare;
+  const surplusKwh = Math.max(0, annualKwh - selfConsumedKwh);
+
+  const exportCapShare = exportLimitPct / 100;
+  const exportedBeforeCutKwh = surplusKwh * exportCapShare;
+  const curtailedByExportLimitKwh = Math.max(0, surplusKwh - exportedBeforeCutKwh);
+
+  const usableBeforeMonthlyCutKwh = selfConsumedKwh + exportedBeforeCutKwh;
+  const curtailedByMonthlyCutKwh = usableBeforeMonthlyCutKwh * (monthlyCutPct / 100);
+
+  const curtailedAnnualKwh = curtailedByExportLimitKwh + curtailedByMonthlyCutKwh;
+  const effectiveAnnualKwh = Math.max(0, annualKwh - curtailedAnnualKwh);
+  const curtailedPctOfGen = annualKwh > 0 ? Math.min(100, (curtailedAnnualKwh / annualKwh) * 100) : 0;
+  const effectiveSelfConsPct = effectiveAnnualKwh > 0
+    ? Math.min(100, ((selfConsumedKwh * (1 - monthlyCutPct / 100)) / effectiveAnnualKwh) * 100)
+    : 0;
+
+  const cfCommon = {
+    tariff: tariffBrlPerKwh,
+    capexBrl,
+    fioBYear: baseParamsIn.fioBYear || '2026',
+    fioBSharePct: baseParamsIn.fioBSharePct != null ? baseParamsIn.fioBSharePct : 28,
+    degradationAnnualPct: baseParamsIn.degradationAnnualPct != null
+      ? baseParamsIn.degradationAnnualPct
+      : (baseCfInput && baseCfInput.degradationAnnualPct != null ? baseCfInput.degradationAnnualPct : DEFAULT_DEGRADATION_ANNUAL_PCT),
+    waccPct: baseParamsIn.waccPct != null
+      ? baseParamsIn.waccPct
+      : (baseCfInput && baseCfInput.waccPct != null ? baseCfInput.waccPct : 8.0),
+    omPct: baseParamsIn.omPct != null
+      ? baseParamsIn.omPct
+      : (baseCfInput && baseCfInput.omPct != null ? baseCfInput.omPct : 1.0),
+    fxBrlUsd: baseParamsIn.fxBrlUsd != null
+      ? baseParamsIn.fxBrlUsd
+      : (baseCfInput && baseCfInput.fxBrlUsd != null ? baseCfInput.fxBrlUsd : 5.50),
+    tariffEscalationPct: baseParamsIn.tariffEscalationPct != null
+      ? baseParamsIn.tariffEscalationPct
+      : (baseCfInput && baseCfInput.tariffEscalationPct != null ? baseCfInput.tariffEscalationPct : 0.0),
+    invRepEnabled: baseParamsIn.invRepEnabled != null
+      ? Boolean(baseParamsIn.invRepEnabled)
+      : Boolean(baseCfInput && baseCfInput.invRepEnabled),
+    invRepYear: baseParamsIn.invRepYear != null
+      ? baseParamsIn.invRepYear
+      : (baseCfInput && baseCfInput.invRepYear != null ? baseCfInput.invRepYear : 12),
+    invRepPct: baseParamsIn.invRepPct != null
+      ? baseParamsIn.invRepPct
+      : (baseCfInput && baseCfInput.invRepPct != null ? baseCfInput.invRepPct : 15),
+    horizonYears: baseParamsIn.horizonYears != null
+      ? baseParamsIn.horizonYears
+      : (baseCfInput && baseCfInput.horizonYears != null ? baseCfInput.horizonYears : CASHFLOW_HORIZON_YEARS)
+  };
+
+  const baseCashflow = computeCashflow25y({
+    ...cfCommon,
+    annualKwh,
+    simultaneityPct: selfConsumptionPct
+  });
+  const curtailedCashflow = curtailedAnnualKwh <= 0
+    ? baseCashflow
+    : computeCashflow25y({
+        ...cfCommon,
+        annualKwh: effectiveAnnualKwh,
+        simultaneityPct: effectiveSelfConsPct
+      });
+
+  const baseYear1SavingsBrl = (baseCashflow.years && baseCashflow.years[1] && Number.isFinite(Number(baseCashflow.years[1].netSavingsBrl)))
+    ? Math.max(0, Number(baseCashflow.years[1].netSavingsBrl))
+    : 0;
+  const curtailedYear1SavingsBrl = (curtailedCashflow.years && curtailedCashflow.years[1] && Number.isFinite(Number(curtailedCashflow.years[1].netSavingsBrl)))
+    ? Math.max(0, Number(curtailedCashflow.years[1].netSavingsBrl))
+    : 0;
+  const annualFinancialLossBrl = Math.max(0, baseYear1SavingsBrl - curtailedYear1SavingsBrl);
+
+  const baseNpv25yBrl = Number.isFinite(Number(baseCashflow.npv25yBrl)) ? Number(baseCashflow.npv25yBrl) : 0;
+  const curtailedNpv25yBrl = Number.isFinite(Number(curtailedCashflow.npv25yBrl)) ? Number(curtailedCashflow.npv25yBrl) : 0;
+  const npvDelta25yBrl = curtailedAnnualKwh <= 0 ? 0 : Math.min(0, curtailedNpv25yBrl - baseNpv25yBrl);
+
+  const basePaybackYears = (baseCashflow.nominalPaybackYears != null && Number.isFinite(Number(baseCashflow.nominalPaybackYears)))
+    ? Number(baseCashflow.nominalPaybackYears)
+    : null;
+  const curtailedPaybackYears = (curtailedCashflow.nominalPaybackYears != null && Number.isFinite(Number(curtailedCashflow.nominalPaybackYears)))
+    ? Number(curtailedCashflow.nominalPaybackYears)
+    : null;
+  const paybackDelayYears = (basePaybackYears !== null && curtailedPaybackYears !== null)
+    ? Math.max(0, curtailedPaybackYears - basePaybackYears)
+    : null;
+
+  const dailyCurtailedKwh = curtailedAnnualKwh / 365;
+  const bessUsefulKwh = dailyCurtailedKwh;
+  const bessNominalKwh = dailyCurtailedKwh / dod;
+
+  let modeKey;
+  let modeLabel;
+  if (exportLimitPct === 0) {
+    modeKey = 'zero-grid';
+    modeLabel = 'Zero-Grid (0% injeção)';
+  } else if (exportLimitPct < 100) {
+    modeKey = 'limited-export';
+    modeLabel = 'Injeção limitada (' + fmtInt(exportLimitPct) + '% CA)';
+  } else if (monthlyCutPct > 0) {
+    modeKey = 'free-export-curtailment';
+    modeLabel = 'Injeção livre + curtailment ' + fmtInt(monthlyCutPct) + '%';
+  } else {
+    modeKey = 'unrestricted';
+    modeLabel = 'Sem restrição de fluxo';
+  }
+
+  let recommendationKey;
+  let recommendationTitle;
+  let recommendationText;
+  if (annualKwh <= 0) {
+    recommendationKey = 'no-generation';
+    recommendationTitle = 'Sem geração ativa para avaliar curtailment';
+    recommendationText =
+      'Configure uma usina com geração anual positiva para dimensionar perdas por inversão de fluxo, impacto no VPL/Payback em 25 anos e o BESS necessário.';
+  } else if (curtailedPctOfGen <= 0) {
+    recommendationKey = 'no-curtailment';
+    recommendationTitle = 'Sem perdas por inversão de fluxo';
+    recommendationText =
+      'Com injeção liberada (100% CA) e corte mensal zerado, 100% da geração estimada (' + fmtInt(annualKwh) +
+      ' kWh/ano) é aproveitada sem impacto no VPL ou payback.';
+  } else if (curtailedPctOfGen <= 10) {
+    recommendationKey = 'moderate';
+    recommendationTitle = 'Impacto moderado — otimizar deslocamento de cargas diurnas';
+    recommendationText =
+      'O corte estimado de ' + fmtDec(curtailedPctOfGen, 1) + '% (' + fmtInt(curtailedAnnualKwh) +
+      ' kWh/ano; ' + fmtBrl(annualFinancialLossBrl) + '/ano) pode ser mitigado priorizando cargas diurnas (climatização, bombeamento, recarga EV) antes de investir em baterias.';
+  } else {
+    recommendationKey = 'relevant';
+    recommendationTitle = 'Impacto relevante — considerar BESS ou redimensionamento (REN 1000/1059 Art. 73)';
+    recommendationText =
+      'O corte de ' + fmtDec(curtailedPctOfGen, 1) + '% (' + fmtInt(curtailedAnnualKwh) +
+      ' kWh/ano; ' + fmtBrl(annualFinancialLossBrl) + '/ano; ΔVPL ' + fmtBrl(npvDelta25yBrl) +
+      ') justifica avaliar um BESS de ~' + fmtDec(bessNominalKwh, 1) +
+      ' kWh nominais (DoD ' + fmtInt(dod * 100) + '%) ou redimensionamento/Zero-Grid conforme alternativas da ANEEL REN 1000/2021 Art. 73 e REN 1059/2023.';
+  }
+
+  return {
+    exportLimitPct,
+    monthlyCutPct,
+    selfConsumptionPct,
+    dod,
+    annualKwh,
+    selfConsumedKwh,
+    surplusKwh,
+    exportedBeforeCutKwh,
+    curtailedByExportLimitKwh,
+    curtailedByMonthlyCutKwh,
+    curtailedAnnualKwh,
+    effectiveAnnualKwh,
+    curtailedPctOfGen,
+    effectiveSelfConsPct,
+    baseYear1SavingsBrl,
+    curtailedYear1SavingsBrl,
+    annualFinancialLossBrl,
+    baseNpv25yBrl,
+    curtailedNpv25yBrl,
+    npvDelta25yBrl,
+    basePaybackYears,
+    curtailedPaybackYears,
+    paybackDelayYears,
+    dailyCurtailedKwh,
+    bessUsefulKwh,
+    bessNominalKwh,
+    modeKey,
+    modeLabel,
+    recommendationKey,
+    recommendationTitle,
+    recommendationText
+  };
+}
+
 function buildExecutiveSummary(sim, sel, location, shareUrl) {
   if (!sim || !sel) return '';
   const loc = location || { label: 'Localização personalizada', lat: null, lon: null };
@@ -4277,6 +4502,23 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
     'Proteção anual: ' + fmtBrl(omSla.annualProtectionTotalBrl) + '/ano | ' +
     'Breakeven: ' + omSlaBeText
   );
+  const curt = sim.curtailmentZeroGrid || computeCurtailmentAndZeroGrid({
+    annualKwh: sim.totalAnnualKwh,
+    totalCapex: sim.totalCostBrl,
+    tariffBrlPerKwh: sim.tariff,
+    baseCashflow: sim.cashflow25y,
+    cashflowBaseParams: sim.cashflowBaseParams || null,
+    exportLimitPct: sel && sel.curtExportLimitPct != null ? sel.curtExportLimitPct : CURTAILMENT_DEFAULTS.exportLimitPct,
+    monthlyCutPct: sel && sel.curtMonthlyCutPct != null ? sel.curtMonthlyCutPct : CURTAILMENT_DEFAULTS.monthlyCutPct,
+    selfConsumptionPct: sel && sel.curtSelfConsPct != null ? sel.curtSelfConsPct : CURTAILMENT_DEFAULTS.selfConsumptionPct
+  });
+  lines.push(
+    'Curtailment / Zero-Grid (' + curt.modeLabel + '): ' +
+    fmtInt(curt.curtailedAnnualKwh) + ' kWh/ano cortados (' + fmtDec(curt.curtailedPctOfGen, 1) + '%) | ' +
+    'Perda Ano 1: ' + fmtBrl(curt.annualFinancialLossBrl) + '/ano | ' +
+    'ΔVPL 25a: ' + fmtBrl(curt.npvDelta25yBrl) + ' | ' +
+    'BESS est.: ' + fmtDec(curt.bessNominalKwh, 1) + ' kWh nom.'
+  );
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
   }
@@ -4480,6 +4722,15 @@ function buildProjectJsonPayload(state, exportedAt) {
   }
   if (s.omso != null && s.omso !== '' && Number.isFinite(Number(s.omso))) {
     params.omso = Number(Math.max(0, Math.min(5, Number(s.omso))).toFixed(2));
+  }
+  if (s.crte != null && s.crte !== '' && Number.isFinite(Number(s.crte))) {
+    params.crte = Math.max(0, Math.min(100, Math.round(Number(s.crte))));
+  }
+  if (s.crtm != null && s.crtm !== '' && Number.isFinite(Number(s.crtm))) {
+    params.crtm = Math.max(0, Math.min(50, Math.round(Number(s.crtm))));
+  }
+  if (s.crts != null && s.crts !== '' && Number.isFinite(Number(s.crts))) {
+    params.crts = Math.max(20, Math.min(95, Math.round(Number(s.crts))));
   }
   return {
     schema: PROJECT_JSON_SCHEMA,
@@ -4705,7 +4956,10 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     omsi: clampNum('omsi', 0, 5, false),
     omsl: clampNum('omsl', 80, 100, false),
     omsd: clampNum('omsd', 0, 180, true),
-    omso: clampNum('omso', 0, 5, false)
+    omso: clampNum('omso', 0, 5, false),
+    crte: clampNum('crte', 0, 100, true),
+    crtm: clampNum('crtm', 0, 50, true),
+    crts: clampNum('crts', 20, 95, true)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -5855,7 +6109,7 @@ function runSimulationMath(input) {
   const lossUnavailPct = input.lossUnavailPct != null ? input.lossUnavailPct : 1.0;
   const trackerCapexPct = input.trackerCapexPct != null ? input.trackerCapexPct : 14;
 
-  const cashflow25y = computeCashflow25y({
+  const cashflowBaseParams = {
     annualKwh: totalAnnualKwh,
     tariff,
     capexBrl: totalCostBrl,
@@ -5870,7 +6124,8 @@ function runSimulationMath(input) {
     invRepEnabled,
     invRepYear,
     invRepPct
-  });
+  };
+  const cashflow25y = computeCashflow25y(cashflowBaseParams);
   const financingInput = {
     enabled: Boolean(input.finEnabled),
     system: input.finSystem || 'price',
@@ -6190,6 +6445,17 @@ function runSimulationMath(input) {
       slaPct: input.omSlaSlaPct !== undefined ? input.omSlaSlaPct : OM_SLA_DEFAULTS.slaPct,
       downtimeDays: input.omSlaDowntimeDays !== undefined ? input.omSlaDowntimeDays : OM_SLA_DEFAULTS.downtimeDays,
       omPct: input.omSlaOmPct !== undefined ? input.omSlaOmPct : OM_SLA_DEFAULTS.omPct
+    }),
+    cashflowBaseParams,
+    curtailmentZeroGrid: computeCurtailmentAndZeroGrid({
+      annualKwh: totalAnnualKwh,
+      totalCapex: totalCostBrl,
+      tariffBrlPerKwh: tariff,
+      baseCashflow: cashflow25y,
+      cashflowBaseParams,
+      exportLimitPct: input.curtExportLimitPct !== undefined ? input.curtExportLimitPct : CURTAILMENT_DEFAULTS.exportLimitPct,
+      monthlyCutPct: input.curtMonthlyCutPct !== undefined ? input.curtMonthlyCutPct : CURTAILMENT_DEFAULTS.monthlyCutPct,
+      selfConsumptionPct: input.curtSelfConsPct !== undefined ? input.curtSelfConsPct : CURTAILMENT_DEFAULTS.selfConsumptionPct
     }),
     monthlySolar,
     monthlyWind,
@@ -6548,6 +6814,9 @@ function initSimulatorPage() {
   const omSlaSlaInput = document.getElementById('sim-omsla-sla-pct');
   const omSlaDowntimeInput = document.getElementById('sim-omsla-downtime-days');
   const omSlaOmInput = document.getElementById('sim-omsla-om-pct');
+  const curtExportLimitInput = document.getElementById('sim-curt-export-limit-pct');
+  const curtMonthlyCutInput = document.getElementById('sim-curt-monthly-cut-pct');
+  const curtSelfConsInput = document.getElementById('sim-curt-self-cons-pct');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -6913,6 +7182,9 @@ function initSimulatorPage() {
     if (omSlaSlaInput && urlState.omsl != null) omSlaSlaInput.value = Math.max(80, Math.min(100, Number(urlState.omsl))).toFixed(1);
     if (omSlaDowntimeInput && urlState.omsd != null) omSlaDowntimeInput.value = String(Math.max(0, Math.min(180, Math.round(Number(urlState.omsd)))));
     if (omSlaOmInput && urlState.omso != null) omSlaOmInput.value = Math.max(0, Math.min(5, Number(urlState.omso))).toFixed(1);
+    if (curtExportLimitInput && urlState.crte != null) curtExportLimitInput.value = String(Math.max(0, Math.min(100, Math.round(Number(urlState.crte)))));
+    if (curtMonthlyCutInput && urlState.crtm != null) curtMonthlyCutInput.value = String(Math.max(0, Math.min(50, Math.round(Number(urlState.crtm)))));
+    if (curtSelfConsInput && urlState.crts != null) curtSelfConsInput.value = String(Math.max(20, Math.min(95, Math.round(Number(urlState.crts)))));
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -6987,7 +7259,8 @@ function initSimulatorPage() {
     psPeakKwInput, psShavePctInput, psPeakHoursInput, psDemandTariffInput, psSpreadInput, psBessCapexInput,
     commUnitKwhInput, commSharePctInput, commSponsorsInput,
     ppaTariffInput, ppaTermInput, ppaEscalationInput, ppaTransferInput,
-    omSlaInsuranceInput, omSlaSlaInput, omSlaDowntimeInput, omSlaOmInput
+    omSlaInsuranceInput, omSlaSlaInput, omSlaDowntimeInput, omSlaOmInput,
+    curtExportLimitInput, curtMonthlyCutInput, curtSelfConsInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -7279,7 +7552,10 @@ function initSimulatorPage() {
       omsi: omSlaInsuranceInput ? omSlaInsuranceInput.value : OM_SLA_DEFAULTS.insurancePct.toFixed(2),
       omsl: omSlaSlaInput ? omSlaSlaInput.value : OM_SLA_DEFAULTS.slaPct.toFixed(1),
       omsd: omSlaDowntimeInput ? omSlaDowntimeInput.value : String(OM_SLA_DEFAULTS.downtimeDays),
-      omso: omSlaOmInput ? omSlaOmInput.value : OM_SLA_DEFAULTS.omPct.toFixed(1)
+      omso: omSlaOmInput ? omSlaOmInput.value : OM_SLA_DEFAULTS.omPct.toFixed(1),
+      crte: curtExportLimitInput ? curtExportLimitInput.value : String(CURTAILMENT_DEFAULTS.exportLimitPct),
+      crtm: curtMonthlyCutInput ? curtMonthlyCutInput.value : String(CURTAILMENT_DEFAULTS.monthlyCutPct),
+      crts: curtSelfConsInput ? curtSelfConsInput.value : String(CURTAILMENT_DEFAULTS.selfConsumptionPct)
     };
   }
 
@@ -7510,6 +7786,9 @@ function initSimulatorPage() {
       if (omSlaSlaInput) omSlaSlaInput.value = OM_SLA_DEFAULTS.slaPct.toFixed(1);
       if (omSlaDowntimeInput) omSlaDowntimeInput.value = String(OM_SLA_DEFAULTS.downtimeDays);
       if (omSlaOmInput) omSlaOmInput.value = OM_SLA_DEFAULTS.omPct.toFixed(1);
+      if (curtExportLimitInput) curtExportLimitInput.value = String(CURTAILMENT_DEFAULTS.exportLimitPct);
+      if (curtMonthlyCutInput) curtMonthlyCutInput.value = String(CURTAILMENT_DEFAULTS.monthlyCutPct);
+      if (curtSelfConsInput) curtSelfConsInput.value = String(CURTAILMENT_DEFAULTS.selfConsumptionPct);
     applyPreset('residencial-5kwp');
   });
 
@@ -7980,7 +8259,16 @@ function initSimulatorPage() {
         : OM_SLA_DEFAULTS.downtimeDays,
       omSlaOmPct: (omSlaOmInput && omSlaOmInput.value !== '' && Number.isFinite(Number(omSlaOmInput.value)))
         ? Math.max(0, Math.min(5, Number(omSlaOmInput.value)))
-        : OM_SLA_DEFAULTS.omPct
+        : OM_SLA_DEFAULTS.omPct,
+      curtExportLimitPct: (curtExportLimitInput && curtExportLimitInput.value !== '' && Number.isFinite(Number(curtExportLimitInput.value)))
+        ? Math.max(0, Math.min(100, Math.round(Number(curtExportLimitInput.value))))
+        : CURTAILMENT_DEFAULTS.exportLimitPct,
+      curtMonthlyCutPct: (curtMonthlyCutInput && curtMonthlyCutInput.value !== '' && Number.isFinite(Number(curtMonthlyCutInput.value)))
+        ? Math.max(0, Math.min(50, Math.round(Number(curtMonthlyCutInput.value))))
+        : CURTAILMENT_DEFAULTS.monthlyCutPct,
+      curtSelfConsPct: (curtSelfConsInput && curtSelfConsInput.value !== '' && Number.isFinite(Number(curtSelfConsInput.value)))
+        ? Math.max(20, Math.min(95, Math.round(Number(curtSelfConsInput.value))))
+        : CURTAILMENT_DEFAULTS.selfConsumptionPct
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -8179,6 +8467,7 @@ function initSimulatorPage() {
     renderCommunitySection(sim);
     renderPpaSection(sim);
     renderOmSlaSection(sim);
+    renderCurtailmentSection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -10606,6 +10895,134 @@ if (typeof document !== 'undefined') {
       '%) são referências editáveis de mercado. O custo de parada usa a economia bruta de energia (líquida de Fio B Lei 14.300) do Ano 1 e o acumulado de 25 anos com degradação anual.'
     );
   }
+
+  function renderCurtailmentSection(sim) {
+    if (!sim) return;
+    const c = computeCurtailmentAndZeroGrid({
+      annualKwh: sim.totalAnnualKwh,
+      totalCapex: sim.totalCostBrl,
+      tariffBrlPerKwh: sim.tariff,
+      baseCashflow: sim.cashflow25y,
+      cashflowBaseParams: sim.cashflowBaseParams || null,
+      exportLimitPct: (curtExportLimitInput && curtExportLimitInput.value !== '') ? Number(curtExportLimitInput.value) : CURTAILMENT_DEFAULTS.exportLimitPct,
+      monthlyCutPct: (curtMonthlyCutInput && curtMonthlyCutInput.value !== '') ? Number(curtMonthlyCutInput.value) : CURTAILMENT_DEFAULTS.monthlyCutPct,
+      selfConsumptionPct: (curtSelfConsInput && curtSelfConsInput.value !== '') ? Number(curtSelfConsInput.value) : CURTAILMENT_DEFAULTS.selfConsumptionPct
+    });
+
+    const fmtPb = (yr) => (yr !== null ? (fmtDec(yr, 1) + ' anos') : '> 25 anos');
+    const pbDelayText = c.paybackDelayYears !== null
+      ? (c.paybackDelayYears > 0 ? ('+' + fmtDec(c.paybackDelayYears, 1) + ' anos') : 'Sem atraso')
+      : (c.basePaybackYears !== null && c.curtailedPaybackYears === null ? 'Excede 25 anos' : 'N/D');
+
+    setTxt(
+      'res-curt-summary-badge',
+      c.modeLabel + ' · Corte ' + fmtDec(c.curtailedPctOfGen, 1) + '% · ' + fmtBrl(c.annualFinancialLossBrl) + '/ano'
+    );
+
+    setTxt('res-curt-energy', fmtInt(c.curtailedAnnualKwh) + ' kWh/ano');
+    setTxt(
+      'res-curt-energy-sub',
+      fmtDec(c.curtailedPctOfGen, 1) + '% da geração · Aproveitada: ' + fmtInt(c.effectiveAnnualKwh) + ' kWh/ano'
+    );
+
+    setTxt('res-curt-loss-yr1', fmtBrl(c.annualFinancialLossBrl) + '/ano');
+    setTxt(
+      'res-curt-loss-yr1-sub',
+      'Receita Ano 1: ' + fmtBrl(c.curtailedYear1SavingsBrl) + ' vs. ' + fmtBrl(c.baseYear1SavingsBrl)
+    );
+
+    setTxt('res-curt-npv-delta', fmtBrl(c.npvDelta25yBrl));
+    setTxt(
+      'res-curt-npv-delta-sub',
+      'Payback: ' + fmtPb(c.basePaybackYears) + ' → ' + fmtPb(c.curtailedPaybackYears) + ' (' + pbDelayText + ')'
+    );
+
+    setTxt('res-curt-bess', fmtDec(c.bessNominalKwh, 1) + ' kWh nom.');
+    setTxt(
+      'res-curt-bess-sub',
+      'Útil: ' + fmtDec(c.bessUsefulKwh, 1) + ' kWh/dia · DoD ' + fmtInt(c.dod * 100) + '%'
+    );
+
+    const tbody = document.getElementById('res-curt-table-body');
+    if (tbody) {
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      const rows = [
+        {
+          label: 'Modo de Operação / Limite de Injeção',
+          val: c.modeLabel,
+          ref: 'Autoconsumo simultâneo base: ' + fmtInt(c.selfConsumptionPct) + '% (efetivo: ' + fmtDec(c.effectiveSelfConsPct, 1) + '%)'
+        },
+        {
+          label: 'Geração Total vs. Aproveitada (kWh/ano)',
+          val: fmtInt(c.effectiveAnnualKwh) + ' kWh/ano',
+          ref: 'Base sem corte: ' + fmtInt(c.annualKwh) + ' kWh/ano'
+        },
+        {
+          label: 'Corte por Limite de Injeção / Zero-Grid (kWh/ano)',
+          val: fmtInt(c.curtailedByExportLimitKwh) + ' kWh/ano',
+          ref: 'Excedente candidato: ' + fmtInt(c.surplusKwh) + ' kWh/ano · Limite CA: ' + fmtInt(c.exportLimitPct) + '%'
+        },
+        {
+          label: 'Corte Mensal Adicional / Operacional (kWh/ano)',
+          val: fmtInt(c.curtailedByMonthlyCutKwh) + ' kWh/ano',
+          ref: fmtInt(c.monthlyCutPct) + '% sobre geração aproveitável pós-limite'
+        },
+        {
+          label: 'Energia Cortada Total (kWh/ano e %)',
+          val: fmtInt(c.curtailedAnnualKwh) + ' kWh/ano (' + fmtDec(c.curtailedPctOfGen, 1) + '%)',
+          ref: 'Média diária cortada: ' + fmtDec(c.dailyCurtailedKwh, 1) + ' kWh/dia'
+        },
+        {
+          label: 'Perda Financeira (Ano 1)',
+          val: fmtBrl(c.annualFinancialLossBrl) + '/ano',
+          ref: 'Economia Ano 1: ' + fmtBrl(c.baseYear1SavingsBrl) + ' (base) → ' + fmtBrl(c.curtailedYear1SavingsBrl) + ' (com corte)'
+        },
+        {
+          label: 'VPL 25 anos (Base vs. Com Corte / ΔVPL)',
+          val: fmtBrl(c.npvDelta25yBrl),
+          ref: 'Base: ' + fmtBrl(c.baseNpv25yBrl) + ' → Com corte: ' + fmtBrl(c.curtailedNpv25yBrl)
+        },
+        {
+          label: 'Payback Nominal (Base vs. Com Corte)',
+          val: fmtPb(c.basePaybackYears) + ' → ' + fmtPb(c.curtailedPaybackYears),
+          ref: 'Atraso estimado: ' + pbDelayText
+        },
+        {
+          label: 'BESS para Absorção Diária (Útil / Nominal DoD ' + fmtInt(c.dod * 100) + '%)',
+          val: fmtDec(c.bessUsefulKwh, 1) + ' / ' + fmtDec(c.bessNominalKwh, 1) + ' kWh',
+          ref: 'Capacidade diária para deslocar o excedente cortado para consumo noturno'
+        }
+      ];
+      rows.forEach((r) => {
+        const tr = document.createElement('tr');
+        const th = document.createElement('th');
+        th.setAttribute('scope', 'row');
+        th.textContent = r.label;
+        const tdVal = document.createElement('td');
+        tdVal.textContent = r.val;
+        const tdRef = document.createElement('td');
+        tdRef.textContent = r.ref;
+        tr.appendChild(th);
+        tr.appendChild(tdVal);
+        tr.appendChild(tdRef);
+        tbody.appendChild(tr);
+      });
+    }
+
+    const recNoteEl = document.getElementById('res-curt-rec-note');
+    if (recNoteEl) {
+      while (recNoteEl.firstChild) recNoteEl.removeChild(recNoteEl.firstChild);
+      const strong = document.createElement('strong');
+      strong.textContent = 'Recomendação (' + c.recommendationTitle + '): ';
+      recNoteEl.appendChild(strong);
+      recNoteEl.appendChild(document.createTextNode(c.recommendationText));
+    }
+
+    setTxt(
+      'res-curt-footnote',
+      'Nota regulatória (ANEEL REN 1000/2021 Art. 73 & REN 1059/2023): quando a distribuidora aponta inversão de fluxo de potência no orçamento de conexão, o consumidor pode optar por redução de potência injetável, modo Zero-Grid (Grid-Zero), deslocamento de cargas ou sistema de armazenamento (BESS). O fluxo de 25 anos reutiliza integralmente computeCashflow25y (degradação, WACC, O&M e Fio B).'
+    );
+  }
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -10670,6 +11087,8 @@ if (typeof module !== 'undefined' && module.exports) {
     computeCorporatePpaVsCapex,
     OM_SLA_DEFAULTS,
     computeInsuranceAndOmSla,
+    CURTAILMENT_DEFAULTS,
+    computeCurtailmentAndZeroGrid,
     slugifyProjectName,
     computeTiltFactor,
     computeIrrPct,

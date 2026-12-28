@@ -1439,7 +1439,8 @@
       #sim-peakshaving-details,
       #sim-community-details,
       #sim-ppa-details,
-      #sim-om-sla-details {
+      #sim-om-sla-details,
+      #sim-curtailment-details {
         break-inside: avoid;
         page-break-inside: avoid;
       }
@@ -3546,6 +3547,74 @@
               <div class="sim-bess-scope" role="note" id="res-omsla-rec-note"></div>
 
               <p id="res-omsla-footnote" class="sim-prop-tier-note"></p>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-curtailment-details" aria-label="Curtailment, Inversão de Fluxo e Zero-Grid (ANEEL REN 1000/1059)">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Curtailment / Inversão de Fluxo &amp; Zero-Grid (ANEEL REN 1000/1059)</span>
+              <span id="res-curt-summary-badge" class="sim-cat-count">—</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div class="sim-bess-scope" role="note">
+                <strong>Escopo (ANEEL REN 1000/2021 Art. 73 &amp; REN 1059/2023):</strong>
+                simula restrições de <strong>inversão de fluxo de potência</strong> na rede da distribuidora — incluindo modo <strong>Zero-Grid (0% injeção)</strong>, limite parcial de potência CA e corte mensal operacional (<em>curtailment</em>). Reutiliza o fluxo de caixa de 25 anos (<code>computeCashflow25y</code>) para calcular energia cortada, perda financeira, impacto no VPL/Payback e o <strong>BESS estimado</strong> para absorver o excedente diário.
+              </div>
+
+              <div class="sim-fin-inputs-grid sim-curt-inputs-grid">
+                <div class="sim-field">
+                  <label for="sim-curt-export-limit-pct">Limite de injeção na rede (% da potência CA — 0% = Zero-Grid)</label>
+                  <input type="number" id="sim-curt-export-limit-pct" min="0" max="100" step="5" value="50" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-curt-monthly-cut-pct">Corte mensal médio adicional / curtailment operacional (%)</label>
+                  <input type="number" id="sim-curt-monthly-cut-pct" min="0" max="50" step="1" value="10" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-curt-self-cons-pct">Autoconsumo simultâneo diurno (% da geração consumida na hora)</label>
+                  <input type="number" id="sim-curt-self-cons-pct" min="20" max="95" step="5" value="45" />
+                </div>
+              </div>
+
+              <div class="sim-subgrid-4" style="margin-bottom: 0.85rem;">
+                <div class="sim-metric-box">
+                  <span>Energia Cortada</span>
+                  <strong id="res-curt-energy">—</strong>
+                  <small id="res-curt-energy-sub">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Perda Financeira (Ano 1)</span>
+                  <strong id="res-curt-loss-yr1">—</strong>
+                  <small id="res-curt-loss-yr1-sub">—</small>
+                </div>
+                <div class="sim-metric-box accent-eco">
+                  <span>Impacto no VPL 25a &amp; Payback</span>
+                  <strong id="res-curt-npv-delta">—</strong>
+                  <small id="res-curt-npv-delta-sub">—</small>
+                </div>
+                <div class="sim-metric-box accent-eco">
+                  <span>BESS p/ Absorver Excedente</span>
+                  <strong id="res-curt-bess">—</strong>
+                  <small id="res-curt-bess-sub">—</small>
+                </div>
+              </div>
+
+              <div class="sim-table-wrap" style="margin-bottom: 0.75rem;">
+                <table class="sim-table" id="sim-curt-table" aria-label="Detalhamento de Curtailment, Inversão de Fluxo e Zero-Grid">
+                  <thead>
+                    <tr>
+                      <th scope="col">Indicador de Fluxo &amp; Curtailment</th>
+                      <th scope="col">Valor / Impacto</th>
+                      <th scope="col">Referência / Cenário</th>
+                    </tr>
+                  </thead>
+                  <tbody id="res-curt-table-body"></tbody>
+                </table>
+              </div>
+
+              <div class="sim-bess-scope" role="note" id="res-curt-rec-note"></div>
+
+              <p id="res-curt-footnote" class="sim-prop-tier-note"></p>
             </div>
           </details>
 
