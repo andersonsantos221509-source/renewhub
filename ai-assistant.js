@@ -352,6 +352,30 @@
       title: 'Seguro FV (All Risks) & SLA O&M',
       tags: ['seguro', 'allrisks', 'vendaval', 'granizo', 'incendio', 'roubo', 'lucros', 'cessantes', 'sla', 'om', 'oem', 'manutencao', 'disponibilidade', 'mttr', 'termografia', 'garantia', 'pr'],
       content: 'Seguro FV All Risks cobre vendaval, granizo, incêndio, roubo e lucros cessantes (perda de receita). O SLA de O&M formaliza disponibilidade >= 98–99%, MTTR, limpeza, inspeção por termografia e garantia contratual de PR.'
+    },
+    {
+      id: 'curtailment-zero-grid-ren1000-1059',
+      title: 'Curtailment e Zero-Grid (REN 1000 / REN 1059 ANEEL)',
+      tags: ['curtailment', 'zerogrid', 'zero', 'grid', 'inversao', 'fluxo', 'ren1000', 'ren1059', '1059', 'export', 'limit', 'smartmeter', 'bess', 'injecao', 'distribuidora'],
+      content: 'Na inversão de fluxo (REN 1000/1059 ANEEL), a distribuidora pode impor curtailment (limitação de injeção). O modo Zero-Grid usa smart meter com export limit 0 kW; BESS e deslocamento de cargas diurnas preservam a geração sem desperdício.'
+    },
+    {
+      id: 'stringbox-cc-dps-gpv-afci-nbr16690',
+      title: 'String-Box CC (ABNT NBR 16690: DPS, gPV, AFCI)',
+      tags: ['stringbox', 'cc', '16690', 'nbr16690', 'dps', 'tipo2', 'ucpv', 'voc', 'gpv', 'fusivel', 'isc', 'seccionadora', 'afci', 'arco', 'protecao'],
+      content: 'String-Box CC (NBR 16690) exige DPS Tipo II com U_cpv >= 1,25 × V_oc frio, fusível gPV (1,5 × I_sc <= I_n <= 2,4 × I_sc para >= 3 strings paralelas), seccionadora sob carga CC e detecção de arco elétrico AFCI contra falhas série/paralelo.'
+    },
+    {
+      id: 'dessalinizacao-pv-ro',
+      title: 'Dessalinização PV-RO (Osmose Reversa Solar)',
+      tags: ['dessalinizacao', 'pvro', 'ro', 'osmose', 'reversa', 'agua', 'salobra', 'salina', 'salmoura', 'sec', 'lcow', 'pipa', 'caminhao', 'membrana', 'bess'],
+      content: 'Dessalinização PV-RO acopla FV (+ BESS ou tanque elevado) a membranas de osmose reversa para água salobra/salina (SEC ~1,5–4 kWh/m³). Compare R$/m³ (LCOW) frente a caminhão-pipa e planeje descarte/manejo ambiental da salmoura.'
+    },
+    {
+      id: 'lucro-real-icms-convenio-16-15',
+      title: 'Lucro Real e ICMS (Convênio CONFAZ 16/2015)',
+      tags: ['lucroreal', 'lucro', 'real', 'icms', 'confaz', 'convenio', '16', 'irpj', 'csll', 'escudo', 'fiscal', 'depreciacao', 'tributario', 'fiob', 'tusd', 'compensada'],
+      content: 'No Lucro Real, depreciação acelerada e O&M geram escudo fiscal de até 34% (IRPJ 25% + CSLL 9%), elevando VPL/TIR. O Convênio CONFAZ 16/2015 isenta ICMS sobre energia compensada (TE) nos estados aderentes, mantendo incidência sobre TUSD Fio B.'
     }
   ];
 
@@ -402,6 +426,10 @@
     'comunitaria', 'comunitario', 'fpv', 'flutuante', 'flutuantes', 'reservatorio', 'acude', 'lagoa', 'hdpe', 'ancoragem', 'ip68',
     'compliance', 'conformidade', 'normativo', 'diagnostico',
     'ppa', 'leasing', 'ipca', 'depreciacao', 'opex',
+    'curtailment', 'zerogrid', 'inversao', 'fluxo', 'ren1059', '1059', 'afci', 'arco', 'ucpv',
+    'dessalinizacao', 'pvro', 'osmose', 'reversa', 'salobra', 'salmoura', 'lcow', 'pipa',
+    'lucroreal', 'irpj', 'csll', 'escudo', 'fiscal', 'icms', 'confaz', 'convenio',
+    'cenario', 'cenarios', 'comparar',
     'transformador', 'trafo', 'elevador', '5356', '5440', 'nbr5356', 'nbr5440', 'fatork', 'harmonicas', 'onan', 'religamento', 'subestacao',
     'camara', 'fria', 'refrigeracao', 'gelo', 'pcm', 'poscolheita', 'laticinio', 'compressor',
     'seguro', 'allrisks', 'vendaval', 'granizo', 'incendio', 'roubo', 'cessantes', 'sla', 'oem', 'mttr', 'termografia',
@@ -3931,6 +3959,260 @@
     return hasAny ? out : null;
   }
 
+  function extractCurtailmentZeroGridContext(state) {
+    try {
+      const st = state && typeof state === 'object' ? state : {};
+      const winCtx = (typeof window !== 'undefined' && window.RenewHubContext && typeof window.RenewHubContext.getState === 'function')
+        ? window.RenewHubContext.getState()
+        : null;
+      const raw = st.curtailment || st.zeroGrid || (winCtx && (winCtx.curtailment || winCtx.zeroGrid)) || null;
+      const out = {
+        exportLimitPct: null,
+        monthlyCutPct: null,
+        selfConsumptionPct: null,
+        curtailedKwhYear: null,
+        revenueLossYear1: null,
+        npvDelta: null,
+        bessShiftRecommendation: null,
+        summaryBadge: null
+      };
+      if (raw && typeof raw === 'object') {
+        out.exportLimitPct = readNumericInputOrField(raw.exportLimitPct ?? raw.limiteExportacaoPct, 0, 100);
+        out.monthlyCutPct = readNumericInputOrField(raw.monthlyCutPct ?? raw.corteMensalPct, 0, 100);
+        out.selfConsumptionPct = readNumericInputOrField(raw.selfConsumptionPct ?? raw.autoconsumoPct, 0, 100);
+        out.curtailedKwhYear = readNumericInputOrField(raw.curtailedKwhYear ?? raw.energiaCortadaKwh, 0);
+        out.revenueLossYear1 = cleanTextSnippet(raw.revenueLossYear1 ?? raw.perdaAno1, 60) || null;
+        out.npvDelta = cleanTextSnippet(raw.npvDelta ?? raw.impactoVpl, 60) || null;
+        out.bessShiftRecommendation = cleanTextSnippet(raw.bessShiftRecommendation ?? raw.bessRecomendado, 120) || null;
+        out.summaryBadge = cleanTextSnippet(raw.summaryBadge ?? raw.resumo, 80) || null;
+      }
+      if (typeof document !== 'undefined') {
+        const panel = document.getElementById('sim-curtailment-details');
+        if (panel) {
+          const readText = (id) => {
+            const el = document.getElementById(id);
+            const t = el && typeof el.textContent === 'string' ? el.textContent.trim() : '';
+            return t && t !== '—' && t !== '-' && t !== 'N/D' ? t : null;
+          };
+          const badge = readText('res-curt-summary-badge');
+          const energyTxt = readText('res-curt-energy');
+          const lossTxt = readText('res-curt-loss-yr1');
+          const npvTxt = readText('res-curt-npv-delta');
+          const bessTxt = readText('res-curt-bess');
+          const recTxt = readText('res-curt-rec-note');
+          if (!out.summaryBadge && badge) out.summaryBadge = cleanTextSnippet(badge, 80);
+          if (out.curtailedKwhYear === null && energyTxt) {
+            const m = energyTxt.replace(/\./g, '').match(/(\d+(?:,\d+)?)/);
+            if (m) out.curtailedKwhYear = readNumericInputOrField(m[1].replace(',', '.'), 0);
+          }
+          if (!out.revenueLossYear1 && lossTxt) out.revenueLossYear1 = cleanTextSnippet(lossTxt, 60);
+          if (!out.npvDelta && npvTxt) out.npvDelta = cleanTextSnippet(npvTxt, 60);
+          if (!out.bessShiftRecommendation && (bessTxt || recTxt)) {
+            out.bessShiftRecommendation = cleanTextSnippet(bessTxt || recTxt, 120);
+          }
+          const hasResult = Boolean(badge || energyTxt || lossTxt || npvTxt || bessTxt);
+          if (hasResult) {
+            const expEl = document.getElementById('sim-curt-export-limit-pct');
+            const cutEl = document.getElementById('sim-curt-monthly-cut-pct');
+            const scEl = document.getElementById('sim-curt-self-cons-pct');
+            if (out.exportLimitPct === null && expEl) out.exportLimitPct = readNumericInputOrField(expEl.value, 0, 100);
+            if (out.monthlyCutPct === null && cutEl) out.monthlyCutPct = readNumericInputOrField(cutEl.value, 0, 100);
+            if (out.selfConsumptionPct === null && scEl) out.selfConsumptionPct = readNumericInputOrField(scEl.value, 0, 100);
+          }
+        }
+      }
+      const hasAny = Object.values(out).some((v) => v !== null && v !== '');
+      return hasAny ? out : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function extractStringBoxCcContext(state) {
+    try {
+      const st = state && typeof state === 'object' ? state : {};
+      const winCtx = (typeof window !== 'undefined' && window.RenewHubContext && typeof window.RenewHubContext.getState === 'function')
+        ? window.RenewHubContext.getState()
+        : null;
+      const raw = st.stringBoxCc || st.stringBoxNbr16690 || (winCtx && (winCtx.stringBoxCc || winCtx.stringBoxNbr16690)) || null;
+      const out = {
+        vocColdText: null,
+        fuseGpvText: null,
+        dpsType2Text: null,
+        dcIsolatorText: null,
+        afciRequired: null,
+        stringsParallel: null,
+        statusText: null,
+        fuseAlert: null
+      };
+      if (raw && typeof raw === 'object') {
+        out.vocColdText = cleanTextSnippet(raw.vocColdText ?? raw.vocFrio, 60) || null;
+        out.fuseGpvText = cleanTextSnippet(raw.fuseGpvText ?? raw.fusivelGpv, 60) || null;
+        out.dpsType2Text = cleanTextSnippet(raw.dpsType2Text ?? raw.dpsCc, 60) || null;
+        out.dcIsolatorText = cleanTextSnippet(raw.dcIsolatorText ?? raw.seccionadoraCc, 60) || null;
+        if (typeof raw.afciRequired === 'boolean') out.afciRequired = raw.afciRequired;
+        out.stringsParallel = readNumericInputOrField(raw.stringsParallel ?? raw.strings, 1);
+        out.statusText = cleanTextSnippet(raw.statusText ?? raw.status, 90) || null;
+        out.fuseAlert = cleanTextSnippet(raw.fuseAlert ?? raw.alerta, 120) || null;
+      }
+      if (typeof document !== 'undefined') {
+        const root = document.getElementById('string-box-cc-nbr16690') || document.querySelector('[data-stringbox-calc]');
+        if (root) {
+          const readSel = (sel) => {
+            const el = root.querySelector(sel);
+            const t = el && typeof el.textContent === 'string' ? el.textContent.trim() : '';
+            return t && t !== '—' && t !== '-' && t !== 'N/D' && !/^calculando/i.test(t) ? t : null;
+          };
+          const voc = readSel('[data-sb-kpi-voc]');
+          const fuse = readSel('[data-sb-kpi-fuse]');
+          const dps = readSel('[data-sb-kpi-dps]');
+          const iso = readSel('[data-sb-kpi-iso]');
+          const status = readSel('[data-sb-status]');
+          const alertEl = root.querySelector('[data-sb-fuse-alert]');
+          const alertTxt = alertEl && !alertEl.classList.contains('hidden') ? cleanTextSnippet(alertEl.textContent, 120) : null;
+          if (!out.vocColdText && voc) out.vocColdText = cleanTextSnippet(voc, 60);
+          if (!out.fuseGpvText && fuse) out.fuseGpvText = cleanTextSnippet(fuse, 60);
+          if (!out.dpsType2Text && dps) out.dpsType2Text = cleanTextSnippet(dps, 60);
+          if (!out.dcIsolatorText && iso) out.dcIsolatorText = cleanTextSnippet(iso, 60);
+          if (!out.statusText && status) out.statusText = cleanTextSnippet(status, 90);
+          if (!out.fuseAlert && alertTxt) out.fuseAlert = alertTxt;
+          if (out.stringsParallel === null && (voc || fuse || dps || iso)) {
+            const strEl = document.getElementById('sb-strings');
+            if (strEl) out.stringsParallel = readNumericInputOrField(strEl.value, 1);
+          }
+        }
+      }
+      const hasAny = Object.values(out).some((v) => v !== null && v !== '');
+      return hasAny ? out : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function extractPvRoDesalinationContext(state) {
+    try {
+      const st = state && typeof state === 'object' ? state : {};
+      const winCtx = (typeof window !== 'undefined' && window.RenewHubContext && typeof window.RenewHubContext.getState === 'function')
+        ? window.RenewHubContext.getState()
+        : null;
+      const raw = st.pvRo || st.desalination || (winCtx && (winCtx.pvRo || winCtx.desalination)) || null;
+      const out = {
+        demandM3Day: null,
+        secKwhM3: null,
+        pvKwpText: null,
+        lcowText: null,
+        brineText: null,
+        savingsVsTruckText: null,
+        statusText: null,
+        alertText: null
+      };
+      if (raw && typeof raw === 'object') {
+        out.demandM3Day = readNumericInputOrField(raw.demandM3Day ?? raw.demandaM3Dia, 0.1);
+        out.secKwhM3 = readNumericInputOrField(raw.secKwhM3 ?? raw.sec, 0.2, 20);
+        out.pvKwpText = cleanTextSnippet(raw.pvKwpText ?? raw.energiaFv, 60) || null;
+        out.lcowText = cleanTextSnippet(raw.lcowText ?? raw.lcow, 60) || null;
+        out.brineText = cleanTextSnippet(raw.brineText ?? raw.salmoura, 60) || null;
+        out.savingsVsTruckText = cleanTextSnippet(raw.savingsVsTruckText ?? raw.economiaPipa, 70) || null;
+        out.statusText = cleanTextSnippet(raw.statusText ?? raw.status, 90) || null;
+        out.alertText = cleanTextSnippet(raw.alertText ?? raw.alerta, 120) || null;
+      }
+      if (typeof document !== 'undefined') {
+        const root = document.getElementById('dessalinizacao-solar-ro') || document.querySelector('[data-pvro-calc]');
+        if (root) {
+          const readSel = (sel) => {
+            const el = root.querySelector(sel);
+            const t = el && typeof el.textContent === 'string' ? el.textContent.trim() : '';
+            return t && t !== '—' && t !== '-' && t !== 'N/D' && !/^calculando/i.test(t) ? t : null;
+          };
+          const energy = readSel('[data-pvro-kpi-energy]');
+          const brine = readSel('[data-pvro-kpi-brine]');
+          const lcow = readSel('[data-pvro-kpi-lcow]');
+          const savings = readSel('[data-pvro-kpi-savings]');
+          const status = readSel('[data-pvro-status]');
+          const alertEl = root.querySelector('[data-pvro-alert]');
+          const alertTxt = alertEl && !alertEl.classList.contains('hidden') ? cleanTextSnippet(alertEl.textContent, 120) : null;
+          if (!out.pvKwpText && energy) out.pvKwpText = cleanTextSnippet(energy, 60);
+          if (!out.brineText && brine) out.brineText = cleanTextSnippet(brine, 60);
+          if (!out.lcowText && lcow) out.lcowText = cleanTextSnippet(lcow, 60);
+          if (!out.savingsVsTruckText && savings) out.savingsVsTruckText = cleanTextSnippet(savings, 70);
+          if (!out.statusText && status) out.statusText = cleanTextSnippet(status, 90);
+          if (!out.alertText && alertTxt) out.alertText = alertTxt;
+          if (energy || lcow || brine || savings) {
+            const demEl = document.getElementById('pvro-demand');
+            const secEl = document.getElementById('pvro-energy');
+            if (out.demandM3Day === null && demEl) out.demandM3Day = readNumericInputOrField(demEl.value, 0.1);
+            if (out.secKwhM3 === null && secEl) out.secKwhM3 = readNumericInputOrField(secEl.value, 0.2, 20);
+          }
+        }
+      }
+      const hasAny = Object.values(out).some((v) => v !== null && v !== '');
+      return hasAny ? out : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function extractLucroRealIcmsContext(state) {
+    try {
+      const st = state && typeof state === 'object' ? state : {};
+      const winCtx = (typeof window !== 'undefined' && window.RenewHubContext && typeof window.RenewHubContext.getState === 'function')
+        ? window.RenewHubContext.getState()
+        : null;
+      const raw = st.lucroRealIcms || st.taxShield || st.fiscal || (winCtx && (winCtx.lucroRealIcms || winCtx.taxShield || winCtx.fiscal)) || null;
+      const out = {
+        taxRegime: null,
+        effectiveRatePct: null,
+        taxShieldBrl: null,
+        icmsExemptionActive: null,
+        icmsStateUf: null,
+        icmsSavingsAnnualBrl: null,
+        fioBImpactText: null
+      };
+      if (raw && typeof raw === 'object') {
+        out.taxRegime = cleanTextSnippet(raw.taxRegime ?? raw.regimeTributario, 40) || null;
+        out.effectiveRatePct = readNumericInputOrField(raw.effectiveRatePct ?? raw.aliquotaEfetivaPct, 0, 60);
+        out.taxShieldBrl = readNumericInputOrField(raw.taxShieldBrl ?? raw.escudoFiscalBrl, 0);
+        if (typeof raw.icmsExemptionActive === 'boolean') out.icmsExemptionActive = raw.icmsExemptionActive;
+        else if (typeof raw.convenio16Ativo === 'boolean') out.icmsExemptionActive = raw.convenio16Ativo;
+        out.icmsStateUf = cleanTextSnippet(raw.icmsStateUf ?? raw.uf, 8) || null;
+        out.icmsSavingsAnnualBrl = readNumericInputOrField(raw.icmsSavingsAnnualBrl ?? raw.economiaIcmsAnoBrl, 0);
+        out.fioBImpactText = cleanTextSnippet(raw.fioBImpactText ?? raw.impactoFioB, 90) || null;
+      }
+      if (typeof document !== 'undefined') {
+        const panel = document.getElementById('sim-tax-details') || document.getElementById('sim-lucro-real-details');
+        if (panel) {
+          const readText = (id) => {
+            const el = document.getElementById(id);
+            const t = el && typeof el.textContent === 'string' ? el.textContent.trim() : '';
+            return t && t !== '—' && t !== '-' && t !== 'N/D' ? t : null;
+          };
+          const shieldTxt = readText('res-tax-shield');
+          const icmsTxt = readText('res-icms-exemption');
+          const fiobTxt = readText('res-tax-fiob');
+          if (out.taxShieldBrl === null && shieldTxt) {
+            const m = shieldTxt.replace(/\./g, '').match(/(\d+(?:,\d+)?)/);
+            if (m) out.taxShieldBrl = readNumericInputOrField(m[1].replace(',', '.'), 0);
+          }
+          if (out.icmsSavingsAnnualBrl === null && icmsTxt) {
+            const m = icmsTxt.replace(/\./g, '').match(/(\d+(?:,\d+)?)/);
+            if (m) out.icmsSavingsAnnualBrl = readNumericInputOrField(m[1].replace(',', '.'), 0);
+          }
+          if (!out.fioBImpactText && fiobTxt) out.fioBImpactText = cleanTextSnippet(fiobTxt, 90);
+          if (shieldTxt || icmsTxt || fiobTxt) {
+            const regEl = document.getElementById('sim-tax-regime');
+            const ufEl = document.getElementById('sim-icms-uf');
+            if (!out.taxRegime && regEl && regEl.value) out.taxRegime = cleanTextSnippet(regEl.value, 40);
+            if (!out.icmsStateUf && ufEl && ufEl.value) out.icmsStateUf = cleanTextSnippet(ufEl.value, 8);
+          }
+        }
+      }
+      const hasAny = Object.values(out).some((v) => v !== null && v !== '');
+      return hasAny ? out : null;
+    } catch {
+      return null;
+    }
+  }
+
   function buildCompactSnapshot(state) {
     const m = state.metrics || {};
     const rec = computeRecommendations(state);
@@ -4366,6 +4648,47 @@
       if (Object.keys(is).length > 0) snapshot.seguroFvSlaOm = is;
     }
 
+    const curtCtx = extractCurtailmentZeroGridContext(state);
+    if (curtCtx) {
+      const c = {};
+      if (curtCtx.exportLimitPct !== null) c.limiteExportacaoPct = curtCtx.exportLimitPct;
+      if (curtCtx.curtailedKwhYear !== null) c.energiaCortadaKwhAno = curtCtx.curtailedKwhYear;
+      if (curtCtx.revenueLossYear1) c.perdaReceitaAno1 = curtCtx.revenueLossYear1;
+      if (curtCtx.npvDelta) c.impactoVpl = curtCtx.npvDelta;
+      if (Object.keys(c).length > 0) snapshot.curtailmentZeroGrid = c;
+    }
+
+    const sbCc = extractStringBoxCcContext(state);
+    if (sbCc) {
+      const s = {};
+      if (sbCc.vocColdText) s.vocFrio = sbCc.vocColdText;
+      if (sbCc.fuseGpvText) s.fusivelGpv = sbCc.fuseGpvText;
+      if (sbCc.dpsType2Text) s.dpsTipo2 = sbCc.dpsType2Text;
+      if (sbCc.dcIsolatorText) s.seccionadoraCc = sbCc.dcIsolatorText;
+      if (Object.keys(s).length > 0) snapshot.stringBoxCcNbr16690 = s;
+    }
+
+    const pvRo = extractPvRoDesalinationContext(state);
+    if (pvRo) {
+      const p = {};
+      if (pvRo.demandM3Day !== null) p.demandaM3Dia = pvRo.demandM3Day;
+      if (pvRo.secKwhM3 !== null) p.secKwhM3 = pvRo.secKwhM3;
+      if (pvRo.lcowText) p.lcow = pvRo.lcowText;
+      if (pvRo.brineText) p.salmoura = pvRo.brineText;
+      if (Object.keys(p).length > 0) snapshot.dessalinizacaoPvRo = p;
+    }
+
+    const taxCtx = extractLucroRealIcmsContext(state);
+    if (taxCtx) {
+      const t = {};
+      if (taxCtx.taxRegime) t.regime = taxCtx.taxRegime;
+      if (taxCtx.effectiveRatePct !== null) t.aliquotaEfetivaPct = taxCtx.effectiveRatePct;
+      if (taxCtx.taxShieldBrl !== null) t.escudoFiscalBrl = taxCtx.taxShieldBrl;
+      if (taxCtx.icmsStateUf) t.uf = taxCtx.icmsStateUf;
+      if (taxCtx.icmsSavingsAnnualBrl !== null) t.economiaIcmsAnoBrl = taxCtx.icmsSavingsAnnualBrl;
+      if (Object.keys(t).length > 0) snapshot.lucroRealIcms = t;
+    }
+
     snapshot.fatorCo2KgKwh = getDynamicCo2Factor('avoided');
     return snapshot;
   }
@@ -4418,7 +4741,11 @@
     const hasMvTrafo = Boolean(extractMvTransformerContext(st));
     const hasColdRoom = Boolean(extractColdRoomIceBankContext(st));
     const hasInsSla = Boolean(extractInsuranceSlaOmContext(st));
-    return hasMetrics || hasCalc || hasPins || hasSim || hasBess || hasArea || hasFinancing || hasEv || hasStringBox || hasBetz || hasGrupoA || hasSharedGen || hasWindIec || hasWeibull || hasP90 || hasHorizonRuler || hasPumping || hasThermal || hasConduit || hasMicrogrid || hasWaterfall || hasViabilityOsm || hasBatteryTco || hasBom || hasPpa || hasMvTrafo || hasColdRoom || hasInsSla;
+    const hasCurtailment = Boolean(extractCurtailmentZeroGridContext(st));
+    const hasStringBoxCc = Boolean(extractStringBoxCcContext(st));
+    const hasPvRo = Boolean(extractPvRoDesalinationContext(st));
+    const hasLucroRealIcms = Boolean(extractLucroRealIcmsContext(st));
+    return hasMetrics || hasCalc || hasPins || hasSim || hasBess || hasArea || hasFinancing || hasEv || hasStringBox || hasBetz || hasGrupoA || hasSharedGen || hasWindIec || hasWeibull || hasP90 || hasHorizonRuler || hasPumping || hasThermal || hasConduit || hasMicrogrid || hasWaterfall || hasViabilityOsm || hasBatteryTco || hasBom || hasPpa || hasMvTrafo || hasColdRoom || hasInsSla || hasCurtailment || hasStringBoxCc || hasPvRo || hasLucroRealIcms;
   }
 
   function isExplainNumbersQuery(normalizedQuery) {
@@ -5049,6 +5376,67 @@
       }
     }
 
+    const curtCtx = extractCurtailmentZeroGridContext(state);
+    if (curtCtx) {
+      const p = [];
+      if (curtCtx.exportLimitPct !== null) p.push('limite de injeção ' + curtCtx.exportLimitPct + '%');
+      if (curtCtx.curtailedKwhYear !== null) p.push('corte ' + Math.round(curtCtx.curtailedKwhYear).toLocaleString('pt-BR') + ' kWh/ano');
+      if (curtCtx.revenueLossYear1) p.push('perda Ano 1 ' + curtCtx.revenueLossYear1);
+      if (curtCtx.npvDelta) p.push('VPL ' + curtCtx.npvDelta);
+      if (p.length) {
+        bullets.push(didactic
+          ? ('- **Curtailment / Zero-Grid:** ' + p.join(' · ') + '. Mostra quanta energia deixaria de ser injetada na rede e como baterias ou uso diurno evitam desperdício.')
+          : ('- **Curtailment / Zero-Grid (REN 1000/1059):** ' + p.join(' · ') + ' — avalie smart meter com export limit 0 kW, BESS ou deslocamento de cargas diurnas.')
+        );
+      }
+    }
+
+    const sbCc = extractStringBoxCcContext(state);
+    if (sbCc) {
+      const p = [];
+      if (sbCc.vocColdText) p.push('Voc frio ' + sbCc.vocColdText);
+      if (sbCc.fuseGpvText) p.push('gPV ' + sbCc.fuseGpvText);
+      if (sbCc.dpsType2Text) p.push('DPS ' + sbCc.dpsType2Text);
+      if (sbCc.dcIsolatorText) p.push('Seccionadora ' + sbCc.dcIsolatorText);
+      if (p.length) {
+        bullets.push(didactic
+          ? ('- **String-Box CC (NBR 16690):** ' + p.join(' · ') + '. Protege os painéis contra surtos, curto-circuito e arco elétrico no lado CC.')
+          : ('- **String-Box CC (ABNT NBR 16690):** ' + p.join(' · ') + ' — valide DPS Tipo II (U_cpv >= 1,25 × Voc), fusível gPV (1,5–2,4 × Isc para >= 3 strings) e AFCI.')
+        );
+      }
+    }
+
+    const pvRo = extractPvRoDesalinationContext(state);
+    if (pvRo) {
+      const p = [];
+      if (pvRo.demandM3Day !== null) p.push(pvRo.demandM3Day + ' m³/dia');
+      if (pvRo.secKwhM3 !== null) p.push('SEC ' + pvRo.secKwhM3 + ' kWh/m³');
+      if (pvRo.lcowText) p.push('LCOW ' + pvRo.lcowText);
+      if (pvRo.brineText) p.push('Salmoura ' + pvRo.brineText);
+      if (p.length) {
+        bullets.push(didactic
+          ? ('- **Dessalinização Solar PV-RO:** ' + p.join(' · ') + '. Usa energia solar para dessalinizar água salobra mais barato que caminhão-pipa.')
+          : ('- **Dessalinização PV-RO (Osmose Reversa):** ' + p.join(' · ') + ' — verifique SEC (1,5–4 kWh/m³), tanque elevado/BESS e manejo ambiental da salmoura.')
+        );
+      }
+    }
+
+    const taxCtx = extractLucroRealIcmsContext(state);
+    if (taxCtx) {
+      const p = [];
+      if (taxCtx.taxRegime) p.push(taxCtx.taxRegime);
+      if (taxCtx.effectiveRatePct !== null) p.push('alíquota ' + taxCtx.effectiveRatePct + '%');
+      if (taxCtx.taxShieldBrl !== null) p.push('escudo fiscal R$ ' + Math.round(taxCtx.taxShieldBrl).toLocaleString('pt-BR'));
+      if (taxCtx.icmsStateUf) p.push('UF ' + taxCtx.icmsStateUf);
+      if (taxCtx.icmsSavingsAnnualBrl !== null) p.push('ICMS Conv. 16/15 R$ ' + Math.round(taxCtx.icmsSavingsAnnualBrl).toLocaleString('pt-BR') + '/ano');
+      if (p.length) {
+        bullets.push(didactic
+          ? ('- **Lucro Real & ICMS (Convênio 16/15):** ' + p.join(' · ') + '. Mostra a economia extra em impostos pela depreciação da usina e isenção de ICMS na energia compensada.')
+          : ('- **Lucro Real / ICMS Convênio 16/15:** ' + p.join(' · ') + ' — escudo fiscal até 34% (IRPJ 25% + CSLL 9%) e isenção ICMS sobre TE compensada (mantendo incidência sobre Fio B).')
+        );
+      }
+    }
+
     return bullets.join('\n');
   }
 
@@ -5062,7 +5450,9 @@
       'fator-potencia-prodist-mod8', 'agrivoltaico-apv-ler', 'usina-comunitaria-esg',
       'solar-flutuante-fpv',
       'ppa-corporativo-vs-capex', 'transformador-elevador-mt-nbr5356',
-      'camara-fria-solar-banco-gelo', 'seguro-fv-sla-om'
+      'camara-fria-solar-banco-gelo', 'seguro-fv-sla-om',
+      'curtailment-zero-grid-ren1000-1059', 'stringbox-cc-dps-gpv-afci-nbr16690',
+      'dessalinizacao-pv-ro', 'lucro-real-icms-convenio-16-15'
     ]);
     const relevant = (ragChunks || []).filter(
       (c) => c.source === 'catalog' || c.source === 'benchmark' || libIds.has(c.id)
@@ -6247,6 +6637,472 @@
       lines.push('- **SLA de O&M:** formaliza disponibilidade >= 98–99%, MTTR contratual, cronograma de limpeza, inspeção por termografia infravermelha e garantia de Performance Ratio (PR).');
     }
     return lines.join('\n');
+  }
+
+  function buildCurtailmentZeroGridResponse(state) {
+    const didactic = currentTone === 'didatico';
+    const curt = extractCurtailmentZeroGridContext(state);
+    const lines = [];
+    if (curt) {
+      const p = [];
+      if (curt.exportLimitPct !== null) p.push('Limite exportação **' + curt.exportLimitPct + '%**');
+      if (curt.curtailedKwhYear !== null) p.push('Corte **' + Math.round(curt.curtailedKwhYear).toLocaleString('pt-BR') + ' kWh/ano**');
+      if (curt.revenueLossYear1) p.push('Perda Ano 1 **' + curt.revenueLossYear1 + '**');
+      if (curt.npvDelta) p.push('Impacto VPL **' + curt.npvDelta + '**');
+      if (curt.bessShiftRecommendation) p.push('Mitigação: ' + curt.bessShiftRecommendation);
+      if (p.length) lines.push('- **Simulação de Curtailment ativa:** ' + p.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **Curtailment / Inversão de Fluxo (REN 1000/1059):** quando a rede local já tem muita energia solar, a distribuidora pode limitar quanto você injeta.');
+      lines.push('- **Zero-Grid e BESS:** um medidor inteligente (smart meter) limita a exportação a 0 kW; usar baterias ou ligar cargas de dia evita desperdiçar sol.');
+    } else {
+      lines.push('- **Curtailment / Inversão de Fluxo (ANEEL REN 1000 Art. 73 / REN 1059):** exige estudo de inversão de fluxo da distribuidora; pode restringir injeção horária ou impor opção sem injeção.');
+      lines.push('- **Zero-Grid & Mitigação:** configure smart meter + controle de export limit (0 kW) no inversor e avalie BESS ou deslocamento de cargas diurnas para preservar VPL/PR.');
+    }
+    return lines.join('\n');
+  }
+
+  function buildStringBoxCcResponse(state) {
+    const didactic = currentTone === 'didatico';
+    const sb = extractStringBoxCcContext(state);
+    const lines = [];
+    if (sb) {
+      const p = [];
+      if (sb.vocColdText) p.push('Voc frio **' + sb.vocColdText + '**');
+      if (sb.fuseGpvText) p.push('Fusível gPV **' + sb.fuseGpvText + '**');
+      if (sb.dpsType2Text) p.push('DPS **' + sb.dpsType2Text + '**');
+      if (sb.dcIsolatorText) p.push('Seccionadora **' + sb.dcIsolatorText + '**');
+      if (sb.stringsParallel !== null) p.push(sb.stringsParallel + ' strings paralelas');
+      if (p.length) lines.push('- **String-Box CC calculada na página:** ' + p.join(' · ') + '.');
+      if (sb.fuseAlert) lines.push('- **Alerta técnico:** ' + sb.fuseAlert);
+    }
+    if (didactic) {
+      lines.push('- **String-Box CC (ABNT NBR 16690):** quadro de proteção entre os painéis e o inversor com DPS contra raios/surtos, fusíveis gPV, chave seccionadora CC e proteção AFCI contra arco elétrico.');
+    } else {
+      lines.push('- **String-Box CC (ABNT NBR 16690):** DPS Tipo II com **U_cpv >= 1,25 × V_oc frio**, fusível gPV (**1,5 × I_sc <= I_n <= 2,4 × I_sc** para >= 3 strings em paralelo), seccionadora sob carga CC e detecção de arco **AFCI**.');
+    }
+    return lines.join('\n');
+  }
+
+  function buildPvRoDesalinationResponse(state) {
+    const didactic = currentTone === 'didatico';
+    const pvRo = extractPvRoDesalinationContext(state);
+    const lines = [];
+    if (pvRo) {
+      const p = [];
+      if (pvRo.demandM3Day !== null) p.push('Demanda **' + pvRo.demandM3Day + ' m³/dia**');
+      if (pvRo.secKwhM3 !== null) p.push('SEC **' + pvRo.secKwhM3 + ' kWh/m³**');
+      if (pvRo.pvKwpText) p.push('FV **' + pvRo.pvKwpText + '**');
+      if (pvRo.lcowText) p.push('LCOW **' + pvRo.lcowText + '**');
+      if (pvRo.brineText) p.push('Salmoura **' + pvRo.brineText + '**');
+      if (pvRo.savingsVsTruckText) p.push('Economia vs. pipa **' + pvRo.savingsVsTruckText + '**');
+      if (p.length) lines.push('- **Dessalinização PV-RO ativa:** ' + p.join(' · ') + '.');
+      if (pvRo.alertText) lines.push('- **Atenção:** ' + pvRo.alertText);
+    }
+    if (didactic) {
+      lines.push('- **Dessalinização Solar PV-RO:** usa painéis solares (e tanque elevado ou bateria) para purificar água salobra por osmose reversa, reduzindo o custo por m³ frente ao caminhão-pipa.');
+      lines.push('- **Salmoura:** planeje tanque de evaporação ou manejo ambiental adequado para o concentrado salino.');
+    } else {
+      lines.push('- **Dessalinização PV-RO (Osmose Reversa Solar):** acoplamento FV (+ BESS/reservatório elevado) com consumo específico **SEC ~1,5–4 kWh/m³**; compare o **LCOW (R$/m³)** frente a caminhão-pipa.');
+      lines.push('- **Gestão Ambiental:** dimensione a taxa de recuperação da membrana e o descarte/reúso ambiental da salmoura conforme diretrizes do Programa Água Doce (MMA).');
+    }
+    return lines.join('\n');
+  }
+
+  function buildLucroRealIcmsResponse(state) {
+    const didactic = currentTone === 'didatico';
+    const tax = extractLucroRealIcmsContext(state);
+    const lines = [];
+    if (tax) {
+      const p = [];
+      if (tax.taxRegime) p.push('Regime **' + tax.taxRegime + '**');
+      if (tax.effectiveRatePct !== null) p.push('Alíquota **' + tax.effectiveRatePct + '%**');
+      if (tax.taxShieldBrl !== null) p.push('Escudo fiscal **R$ ' + Math.round(tax.taxShieldBrl).toLocaleString('pt-BR') + '**');
+      if (tax.icmsStateUf) p.push('UF **' + tax.icmsStateUf + '**');
+      if (tax.icmsSavingsAnnualBrl !== null) p.push('Isenção ICMS **R$ ' + Math.round(tax.icmsSavingsAnnualBrl).toLocaleString('pt-BR') + '/ano**');
+      if (tax.fioBImpactText) p.push('Fio B: ' + tax.fioBImpactText);
+      if (p.length) lines.push('- **Parâmetros tributários ativos:** ' + p.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **Lucro Real (escudo fiscal):** empresas no Lucro Real podem abater a depreciação da usina e custos de O&M do IRPJ (25%) e CSLL (9%), recuperando até **34%** em impostos.');
+      lines.push('- **ICMS Convênio 16/2015:** isenta ICMS sobre a energia compensada nos estados aderentes, mas a parcela de TUSD Fio B continua sofrendo cobrança conforme a regra estadual.');
+    } else {
+      lines.push('- **Lucro Real (IRPJ 25% + CSLL 9% = 34%):** depreciação acelerada do ativo FV e despesas de O&M reduzem a base tributável, elevando VPL e TIR após impostos.');
+      lines.push('- **ICMS Convênio CONFAZ 16/2015:** garante isenção de ICMS sobre a energia ativa compensada (TE) nos estados signatários, mantendo incidência de ICMS sobre TUSD Fio B / encargos conforme legislação estadual.');
+    }
+    return lines.join('\n');
+  }
+
+  // ==================== COMPARADOR DETERMINÍSTICO DE CENÁRIOS SALVOS (MAX 3) ====================
+  const SAVED_SCENARIOS_STORAGE_KEY = 'renewhub_ai_saved_scenarios_v1';
+  const MAX_SAVED_SCENARIOS = 3;
+  let memorySavedScenarios = [];
+
+  function parseBrlOrNum(val) {
+    if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+    if (typeof val !== 'string') return null;
+    const cleaned = val.trim();
+    if (!cleaned || cleaned === '—' || cleaned === '-' || cleaned === 'N/D') return null;
+    const neg = /-/.test(cleaned) ? -1 : 1;
+    const m = cleaned.match(/(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:[.,]\d+)?)/);
+    if (!m) return null;
+    let numStr = m[1];
+    if (numStr.includes('.') && numStr.includes(',')) {
+      numStr = numStr.replace(/\./g, '').replace(',', '.');
+    } else if (numStr.includes(',')) {
+      numStr = numStr.replace(',', '.');
+    } else if (/^\d{1,3}(?:\.\d{3})+$/.test(numStr)) {
+      numStr = numStr.replace(/\./g, '');
+    }
+    const n = parseFloat(numStr);
+    return Number.isFinite(n) ? n * neg : null;
+  }
+
+  function sanitizeScenarioRecord(rec, idx = 0) {
+    if (!rec || typeof rec !== 'object') return null;
+    const safeName = redactSecretsFromText(cleanTextSnippet(redactSecretsFromText(String(rec.name || ('Cenário ' + (idx + 1)))), 60) || ('Cenário ' + (idx + 1)))
+      .replace(/[\r\n|]+/g, ' ')
+      .trim();
+    const numOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    return {
+      id: cleanTextSnippet(rec.id || ('sc-' + Date.now() + '-' + idx), 40),
+      name: safeName || ('Cenário ' + (idx + 1)),
+      savedAt: cleanTextSnippet(rec.savedAt || new Date().toISOString(), 40),
+      kwp: numOrNull(rec.kwp),
+      capexBrl: numOrNull(rec.capexBrl),
+      annualKwh: numOrNull(rec.annualKwh),
+      monthlyKwh: numOrNull(rec.monthlyKwh),
+      npvBrl: numOrNull(rec.npvBrl),
+      paybackYears: numOrNull(rec.paybackYears),
+      irrPct: numOrNull(rec.irrPct),
+      co2TonsYear: numOrNull(rec.co2TonsYear)
+    };
+  }
+
+  function readSavedScenariosStore() {
+    try {
+      if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+        const raw = localStorage.getItem(SAVED_SCENARIOS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            const clean = parsed
+              .map((item, i) => sanitizeScenarioRecord(item, i))
+              .filter(Boolean)
+              .slice(-MAX_SAVED_SCENARIOS);
+            memorySavedScenarios = clean.slice();
+            return clean;
+          }
+        }
+      }
+    } catch {
+      // Fallback seguro em memória se localStorage estiver bloqueado/indisponível
+    }
+    return memorySavedScenarios.slice(-MAX_SAVED_SCENARIOS);
+  }
+
+  function writeSavedScenariosStore(list) {
+    const clean = (Array.isArray(list) ? list : [])
+      .map((item, i) => sanitizeScenarioRecord(item, i))
+      .filter(Boolean)
+      .slice(-MAX_SAVED_SCENARIOS);
+    memorySavedScenarios = clean.slice();
+    try {
+      if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+        localStorage.setItem(SAVED_SCENARIOS_STORAGE_KEY, JSON.stringify(clean));
+        return { list: clean, storageMode: 'localStorage' };
+      }
+    } catch {
+      // QuotaExceededError ou privacidade restrita -> mantém em memória
+    }
+    return { list: clean, storageMode: 'memory' };
+  }
+
+  function getSavedScenarios() {
+    return readSavedScenariosStore().map((s) => ({ ...s }));
+  }
+
+  function clearSavedScenarios() {
+    memorySavedScenarios = [];
+    try {
+      if (typeof localStorage !== 'undefined' && typeof localStorage.removeItem === 'function') {
+        localStorage.removeItem(SAVED_SCENARIOS_STORAGE_KEY);
+      }
+    } catch {
+      // Ignora erro de localStorage indisponível
+    }
+    updateScenarioCompareCountBadge();
+    return { cleared: true, count: 0 };
+  }
+
+  function saveCurrentScenario(options = {}) {
+    const opts = options && typeof options === 'object' ? options : {};
+    const state = opts.state && typeof opts.state === 'object' ? opts.state : getState();
+    const sim = getSimulatorLiveContext(state) || {};
+    const existing = readSavedScenariosStore();
+
+    const readDomText = (id) => {
+      if (typeof document === 'undefined') return '';
+      const el = document.getElementById(id);
+      return el && typeof el.textContent === 'string' ? el.textContent.trim() : '';
+    };
+    const readDomVal = (id) => {
+      if (typeof document === 'undefined') return '';
+      const el = document.getElementById(id);
+      return el && typeof el.value === 'string' ? el.value.trim() : '';
+    };
+
+    const stSim = (state && (state.simulator || state.simulador)) || {};
+    const calc = (state && state.calc) || {};
+
+    const kwp = parseBrlOrNum(opts.kwp) ??
+      parseBrlOrNum(stSim.kwp ?? stSim.powerKwp ?? calc.size) ??
+      parseBrlOrNum(readDomVal('sim-kwp') || readDomVal('sim-solar-kwp') || readDomText('res-kwp'));
+
+    const capexBrl = parseBrlOrNum(opts.capexBrl ?? opts.capex) ??
+      parseBrlOrNum(stSim.capexBrl ?? stSim.capex ?? calc.cost) ??
+      parseBrlOrNum(readDomVal('sim-capex') || readDomText('res-capex') || readDomText('res-total-capex'));
+
+    let annualKwh = parseBrlOrNum(opts.annualKwh) ??
+      parseBrlOrNum(stSim.annualKwh ?? stSim.totalAnnualKwh) ??
+      parseBrlOrNum(sim.totalAnnual || readDomText('res-total-annual'));
+
+    let monthlyKwh = parseBrlOrNum(opts.monthlyKwh) ??
+      parseBrlOrNum(stSim.monthlyKwh ?? calc.monthlyKwh);
+
+    if (annualKwh === null && monthlyKwh !== null) annualKwh = Math.round(monthlyKwh * 12);
+    if (monthlyKwh === null && annualKwh !== null) monthlyKwh = Math.round(annualKwh / 12);
+
+    const npvBrl = parseBrlOrNum(opts.npvBrl ?? opts.vpl) ??
+      parseBrlOrNum(stSim.npv25yBrl ?? stSim.vpl25y ?? stSim.npv) ??
+      parseBrlOrNum(sim.npv25y || readDomText('res-npv-25y'));
+
+    const paybackYears = parseBrlOrNum(opts.paybackYears ?? opts.payback) ??
+      parseBrlOrNum(stSim.discountedPaybackYears ?? stSim.paybackYears ?? stSim.payback) ??
+      parseBrlOrNum(sim.discountedPayback || sim.payback || readDomText('res-disc-payback') || readDomText('res-payback'));
+
+    const irrPct = parseBrlOrNum(opts.irrPct ?? opts.tir) ??
+      parseBrlOrNum(stSim.irrPct ?? stSim.tirPct ?? stSim.irr ?? stSim.tir) ??
+      parseBrlOrNum(readDomText('res-irr') || readDomText('res-tir'));
+
+    let co2TonsYear = parseBrlOrNum(opts.co2TonsYear ?? opts.co2) ??
+      parseBrlOrNum(stSim.co2TonsYear ?? stSim.co2AvoidedTonsYear) ??
+      parseBrlOrNum(readDomText('res-co2-annual') || readDomText('res-co2'));
+    if (co2TonsYear === null && annualKwh !== null && annualKwh > 0) {
+      const co2Factor = getDynamicCo2Factor('avoided');
+      if (Number.isFinite(co2Factor) && co2Factor > 0) {
+        co2TonsYear = Number(((annualKwh * co2Factor) / 1000).toFixed(2));
+      }
+    }
+
+    const defaultLabel = sim.location ||
+      (state && state.locationName) ||
+      (Number.isFinite(state && state.lat) && Number.isFinite(state && state.lon)
+        ? ('Ponto ' + state.lat.toFixed(2) + ', ' + state.lon.toFixed(2))
+        : ('Cenário ' + (existing.length + 1)));
+
+    const rawName = opts.name || defaultLabel;
+    const scenario = sanitizeScenarioRecord({
+      id: 'sc-' + Date.now() + '-' + (existing.length + 1),
+      name: rawName,
+      savedAt: new Date().toISOString(),
+      kwp,
+      capexBrl,
+      annualKwh,
+      monthlyKwh,
+      npvBrl,
+      paybackYears,
+      irrPct,
+      co2TonsYear
+    }, existing.length);
+
+    const nextList = existing.concat([scenario]).slice(-MAX_SAVED_SCENARIOS);
+    const saved = writeSavedScenariosStore(nextList);
+    updateScenarioCompareCountBadge();
+
+    return {
+      scenario,
+      scenarios: saved.list.map((s) => ({ ...s })),
+      count: saved.list.length,
+      maxCount: MAX_SAVED_SCENARIOS,
+      storageMode: saved.storageMode
+    };
+  }
+
+  function formatScenarioBrl(val) {
+    if (typeof val !== 'number' || !Number.isFinite(val)) return '—';
+    return 'R$ ' + Math.round(val).toLocaleString('pt-BR');
+  }
+
+  function formatScenarioKwh(annual, monthly) {
+    const hasA = typeof annual === 'number' && Number.isFinite(annual);
+    const hasM = typeof monthly === 'number' && Number.isFinite(monthly);
+    if (hasA && hasM) {
+      return Math.round(annual).toLocaleString('pt-BR') + ' kWh/ano (' + Math.round(monthly).toLocaleString('pt-BR') + '/mês)';
+    }
+    if (hasA) return Math.round(annual).toLocaleString('pt-BR') + ' kWh/ano';
+    if (hasM) return Math.round(monthly).toLocaleString('pt-BR') + ' kWh/mês';
+    return '—';
+  }
+
+  function formatScenarioNum(val, suffix, decimals = 1) {
+    if (typeof val !== 'number' || !Number.isFinite(val)) return '—';
+    return val.toFixed(decimals).replace('.', ',') + (suffix ? ' ' + suffix : '');
+  }
+
+  function compareSavedScenarios(options = {}) {
+    const opts = options && typeof options === 'object' ? options : {};
+    const tone = opts.tone || currentTone;
+    const didactic = tone === 'didatico';
+    const rawList = Array.isArray(opts.scenarios)
+      ? opts.scenarios.map((s, i) => sanitizeScenarioRecord(s, i)).filter(Boolean).slice(-MAX_SAVED_SCENARIOS)
+      : readSavedScenariosStore();
+
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const filename = 'renewhub-comparacao-cenarios-' + dateStr + '.md';
+
+    if (rawList.length === 0) {
+      const md = didactic
+        ? [
+          '### Comparador de Cenários Salvos (0/3)',
+          '- Nenhum cenário foi salvo ainda.',
+          '- **Como usar:** rode uma simulação na página, clique em **"Salvar cenário atual"** no painel **Comparar Cenários** (ou digite "salvar cenário"), altere os parâmetros e salve até **3 cenários** para comparar lado a lado.'
+        ].join('\n')
+        : [
+          '### Comparador Determinístico de Cenários Salvos (0/3)',
+          '- **Status:** 0 cenários armazenados em ' + SAVED_SCENARIOS_STORAGE_KEY + '.',
+          '- **Ação:** salve até 3 snapshots (botão **Salvar cenário atual** ou comando "salvar cenário") para gerar tabela comparativa de CAPEX, Geração, VPL, Payback, TIR e CO₂ evitado.'
+        ].join('\n');
+      return { count: 0, scenarios: [], bestScenario: null, tone, markdown: redactSecretsFromText(md), filename };
+    }
+
+    if (rawList.length === 1) {
+      const s = rawList[0];
+      const md = [
+        '### Comparador de Cenários Salvos (1/3)',
+        '- **Cenário salvo:** **' + s.name + '**' + (s.kwp !== null ? (' (' + formatScenarioNum(s.kwp, 'kWp', 1) + ')') : ''),
+        '- **CAPEX:** ' + formatScenarioBrl(s.capexBrl) + ' · **Geração:** ' + formatScenarioKwh(s.annualKwh, s.monthlyKwh) + ' · **VPL:** ' + formatScenarioBrl(s.npvBrl) + ' · **Payback:** ' + formatScenarioNum(s.paybackYears, 'anos', 1) + ' · **TIR:** ' + formatScenarioNum(s.irrPct, '%', 1) + ' · **CO₂:** ' + formatScenarioNum(s.co2TonsYear, 't/ano', 2),
+        didactic
+          ? '- **Próximo passo:** altere a potência, tarifa ou equipamento na página e salve um **2º cenário** (até 3) para ver a tabela comparativa lado a lado.'
+          : '- **Próximo passo:** registre ao menos mais 1 snapshot (máx. 3) para habilitar a tabela comparativa e o destaque automático do melhor cenário.'
+      ].join('\n');
+      return { count: 1, scenarios: rawList, bestScenario: null, tone, markdown: redactSecretsFromText(md), filename };
+    }
+
+    let bestScenario = null;
+    let bestCriterion = '';
+    const withNpv = rawList.filter((s) => s.npvBrl !== null);
+    if (withNpv.length >= 2) {
+      bestScenario = withNpv.reduce((a, b) => (b.npvBrl > a.npvBrl ? b : a));
+      bestCriterion = 'maior VPL (' + formatScenarioBrl(bestScenario.npvBrl) + ')';
+    } else {
+      const withPb = rawList.filter((s) => s.paybackYears !== null && s.paybackYears > 0);
+      if (withPb.length >= 2) {
+        bestScenario = withPb.reduce((a, b) => (b.paybackYears < a.paybackYears ? b : a));
+        bestCriterion = 'menor Payback (' + formatScenarioNum(bestScenario.paybackYears, 'anos', 1) + ')';
+      } else {
+        const withIrr = rawList.filter((s) => s.irrPct !== null);
+        if (withIrr.length >= 2) {
+          bestScenario = withIrr.reduce((a, b) => (b.irrPct > a.irrPct ? b : a));
+          bestCriterion = 'maior TIR (' + formatScenarioNum(bestScenario.irrPct, '%', 1) + ')';
+        }
+      }
+    }
+
+    const headers = ['Métrica'].concat(rawList.map((s) => s.name));
+    const sep = headers.map(() => '---');
+    const row = (label, fn) => '| ' + label + ' | ' + rawList.map(fn).join(' | ') + ' |';
+
+    const lines = [
+      '### Comparador de Cenários Salvos (' + rawList.length + '/' + MAX_SAVED_SCENARIOS + ')',
+      '',
+      '| ' + headers.join(' | ') + ' |',
+      '| ' + sep.join(' | ') + ' |',
+      row('Potência (kWp)', (s) => formatScenarioNum(s.kwp, 'kWp', 1)),
+      row('CAPEX (R$)', (s) => formatScenarioBrl(s.capexBrl)),
+      row('Geração', (s) => formatScenarioKwh(s.annualKwh, s.monthlyKwh)),
+      row('VPL (R$)', (s) => formatScenarioBrl(s.npvBrl)),
+      row('Payback (anos)', (s) => formatScenarioNum(s.paybackYears, 'anos', 1)),
+      row('TIR (%)', (s) => formatScenarioNum(s.irrPct, '%', 1)),
+      row('CO₂ evitado (t/ano)', (s) => formatScenarioNum(s.co2TonsYear, 't/ano', 2)),
+      ''
+    ];
+
+    if (bestScenario) {
+      lines.push(didactic
+        ? ('- **Destaque objetivo:** **' + bestScenario.name + '** se destaca pelo ' + bestCriterion + '. Avalie também o CAPEX inicial e o prazo de retorno conforme seu caixa.')
+        : ('- **Melhor cenário (critério econômico objetivo):** **' + bestScenario.name + '** — ' + bestCriterion + '. Valide sensibilidade a WACC, Fio B e fluxo de caixa antes da decisão final.')
+      );
+    } else {
+      lines.push('- **Nota:** preencha os cálculos financeiros no Simulador para habilitar o destaque automático por VPL, Payback ou TIR.');
+    }
+
+    const markdown = redactSecretsFromText(lines.join('\n'));
+    return {
+      count: rawList.length,
+      scenarios: rawList,
+      bestScenario: bestScenario ? { ...bestScenario, criterion: bestCriterion } : null,
+      tone,
+      markdown,
+      filename
+    };
+  }
+
+  function exportComparedScenariosMarkdown(options = {}, triggerBtn) {
+    const isElem = options && typeof options === 'object' && typeof options.nodeType === 'number';
+    const opts = isElem ? {} : (options && typeof options === 'object' ? options : {});
+    const btn = triggerBtn || (isElem ? options : (typeof document !== 'undefined' ? document.getElementById('ai-scenario-export-btn') : null));
+    let objectUrl = '';
+    try {
+      const result = compareSavedScenarios(opts);
+      const safeMd = redactSecretsFromText(result.markdown || '');
+      if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof document !== 'undefined') {
+        const blob = new Blob([safeMd], { type: 'text/markdown;charset=utf-8' });
+        objectUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = objectUrl;
+        a.download = result.filename;
+        a.rel = 'noopener';
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        if (typeof URL.revokeObjectURL === 'function') {
+          const urlToRevoke = objectUrl;
+          setTimeout(() => {
+            try { URL.revokeObjectURL(urlToRevoke); } catch {}
+          }, 1000);
+        }
+      }
+      if (btn && typeof btn.textContent === 'string') {
+        const orig = btn.textContent;
+        btn.textContent = 'Exportado!';
+        setTimeout(() => { btn.textContent = orig; }, 1600);
+      }
+      return { exported: true, filename: result.filename, markdown: safeMd, count: result.count };
+    } catch {
+      return { exported: false, filename: '', markdown: '', count: 0 };
+    }
+  }
+
+  function parseScenarioCompareQuery(query) {
+    const q = normalizeText(query);
+    if (!q) return null;
+    if (/\b(limpar|apagar|zerar|remover)\b/.test(q) && /\b(cenario|cenarios)\b/.test(q)) {
+      return { action: 'clear' };
+    }
+    if (/\b(exportar|baixar|download)\b/.test(q) && /\b(cenario|cenarios|comparacao)\b/.test(q)) {
+      return { action: 'export' };
+    }
+    if (/\b(salvar|guardar|registrar|snapshot)\b/.test(q) && /\b(cenario|cenarios)\b/.test(q)) {
+      const m = String(query || '').match(/(?:cen[aá]rio)\s*(?:como|:|-)?\s*["']?([^"'\n]{2,50})["']?/i);
+      const customName = m && m[1] && !/^(atual|da\s+pagina|agora)$/i.test(m[1].trim()) ? m[1].trim() : null;
+      return { action: 'save', name: customName };
+    }
+    if (/\b(comparar|comparacao|tabela)\b/.test(q) && /\b(cenario|cenarios)\b/.test(q)) {
+      return { action: 'compare' };
+    }
+    return null;
   }
 
   function parseLicensingChecklistQuery(query) {
@@ -7681,6 +8537,10 @@
     const mvTrafo = extractMvTransformerContext(st);
     const coldRoom = extractColdRoomIceBankContext(st);
     const insSla = extractInsuranceSlaOmContext(st);
+    const curtCtx = extractCurtailmentZeroGridContext(st);
+    const sbCc = extractStringBoxCcContext(st);
+    const pvRo = extractPvRoDesalinationContext(st);
+    const taxCtx = extractLucroRealIcmsContext(st);
 
     const hasCoords = Number.isFinite(st && st.lat) && Number.isFinite(st && st.lon);
     const locationLabel = hasCoords
@@ -8330,6 +9190,39 @@
       if (insSla.prGuaranteePct !== null) p.push('Garantia PR ' + insSla.prGuaranteePct + '%');
       if (p.length) mdLines.push('- **Seguro FV (All Risks) & SLA O&M:** ' + p.join(' · '));
     }
+    if (curtCtx) {
+      const p = [];
+      if (curtCtx.exportLimitPct !== null) p.push('Limite exportação ' + curtCtx.exportLimitPct + '%');
+      if (curtCtx.curtailedKwhYear !== null) p.push('Corte ' + Math.round(curtCtx.curtailedKwhYear).toLocaleString('pt-BR') + ' kWh/ano');
+      if (curtCtx.revenueLossYear1) p.push('Perda Ano 1 ' + safeVal(curtCtx.revenueLossYear1));
+      if (curtCtx.npvDelta) p.push('Impacto VPL ' + safeVal(curtCtx.npvDelta));
+      if (p.length) mdLines.push('- **Curtailment / Zero-Grid (REN 1000/1059):** ' + p.join(' · '));
+    }
+    if (sbCc) {
+      const p = [];
+      if (sbCc.vocColdText) p.push('Voc frio ' + safeVal(sbCc.vocColdText));
+      if (sbCc.fuseGpvText) p.push('Fusível gPV ' + safeVal(sbCc.fuseGpvText));
+      if (sbCc.dpsType2Text) p.push('DPS Tipo II ' + safeVal(sbCc.dpsType2Text));
+      if (sbCc.dcIsolatorText) p.push('Seccionadora CC ' + safeVal(sbCc.dcIsolatorText));
+      if (p.length) mdLines.push('- **String-Box CC (ABNT NBR 16690):** ' + p.join(' · '));
+    }
+    if (pvRo) {
+      const p = [];
+      if (pvRo.demandM3Day !== null) p.push(pvRo.demandM3Day + ' m³/dia');
+      if (pvRo.secKwhM3 !== null) p.push('SEC ' + pvRo.secKwhM3 + ' kWh/m³');
+      if (pvRo.lcowText) p.push('LCOW ' + safeVal(pvRo.lcowText));
+      if (pvRo.brineText) p.push('Salmoura ' + safeVal(pvRo.brineText));
+      if (p.length) mdLines.push('- **Dessalinização PV-RO (Osmose Reversa):** ' + p.join(' · '));
+    }
+    if (taxCtx) {
+      const p = [];
+      if (taxCtx.taxRegime) p.push(safeVal(taxCtx.taxRegime));
+      if (taxCtx.effectiveRatePct !== null) p.push('Alíquota ' + taxCtx.effectiveRatePct + '%');
+      if (taxCtx.taxShieldBrl !== null) p.push('Escudo fiscal R$ ' + Math.round(taxCtx.taxShieldBrl).toLocaleString('pt-BR'));
+      if (taxCtx.icmsStateUf) p.push('UF ' + safeVal(taxCtx.icmsStateUf));
+      if (taxCtx.icmsSavingsAnnualBrl !== null) p.push('ICMS Conv. 16/15 R$ ' + Math.round(taxCtx.icmsSavingsAnnualBrl).toLocaleString('pt-BR') + '/ano');
+      if (p.length) mdLines.push('- **Lucro Real / ICMS Convênio 16/15:** ' + p.join(' · '));
+    }
 
     mdLines.push('', '## 3. Checklist de Pré-Vistoria Técnica');
     for (const c of checklist) {
@@ -8550,6 +9443,10 @@
     const rfpMvTrafo = extractMvTransformerContext(st);
     const rfpColdRoom = extractColdRoomIceBankContext(st);
     const rfpInsSla = extractInsuranceSlaOmContext(st);
+    const rfpCurt = extractCurtailmentZeroGridContext(st);
+    const rfpSbCc = extractStringBoxCcContext(st);
+    const rfpPvRo = extractPvRoDesalinationContext(st);
+    const rfpTax = extractLucroRealIcmsContext(st);
 
     const rfpExtraContextLines = [];
     const rfpSpecializedContext = {};
@@ -8655,6 +9552,46 @@
       if (p.length) {
         rfpExtraContextLines.push('- **Seguro FV (All Risks) & SLA O&M:** ' + p.join(' · '));
         rfpSpecializedContext.insuranceSlaOm = { availabilityPct: rfpInsSla.availabilityPct, mttrHours: rfpInsSla.mttrHours, prGuaranteePct: rfpInsSla.prGuaranteePct };
+      }
+    }
+    if (rfpCurt) {
+      const p = [];
+      if (rfpCurt.exportLimitPct !== null) p.push('Limite exportação ' + rfpCurt.exportLimitPct + '%');
+      if (rfpCurt.curtailedKwhYear !== null) p.push('Corte ' + Math.round(rfpCurt.curtailedKwhYear).toLocaleString('pt-BR') + ' kWh/ano');
+      if (rfpCurt.revenueLossYear1) p.push('Perda Ano 1 ' + rfpCurt.revenueLossYear1);
+      if (p.length) {
+        rfpExtraContextLines.push('- **Curtailment / Zero-Grid (REN 1000/1059):** ' + p.join(' · '));
+        rfpSpecializedContext.curtailmentZeroGrid = { exportLimitPct: rfpCurt.exportLimitPct, curtailedKwhYear: rfpCurt.curtailedKwhYear };
+      }
+    }
+    if (rfpSbCc) {
+      const p = [];
+      if (rfpSbCc.vocColdText) p.push('Voc frio ' + rfpSbCc.vocColdText);
+      if (rfpSbCc.fuseGpvText) p.push('gPV ' + rfpSbCc.fuseGpvText);
+      if (rfpSbCc.dpsType2Text) p.push('DPS ' + rfpSbCc.dpsType2Text);
+      if (p.length) {
+        rfpExtraContextLines.push('- **String-Box CC (ABNT NBR 16690):** ' + p.join(' · '));
+        rfpSpecializedContext.stringBoxCcNbr16690 = { vocColdText: rfpSbCc.vocColdText, fuseGpvText: rfpSbCc.fuseGpvText, dpsType2Text: rfpSbCc.dpsType2Text };
+      }
+    }
+    if (rfpPvRo) {
+      const p = [];
+      if (rfpPvRo.demandM3Day !== null) p.push(rfpPvRo.demandM3Day + ' m³/dia');
+      if (rfpPvRo.secKwhM3 !== null) p.push('SEC ' + rfpPvRo.secKwhM3 + ' kWh/m³');
+      if (rfpPvRo.lcowText) p.push('LCOW ' + rfpPvRo.lcowText);
+      if (p.length) {
+        rfpExtraContextLines.push('- **Dessalinização PV-RO:** ' + p.join(' · '));
+        rfpSpecializedContext.pvRoDesalination = { demandM3Day: rfpPvRo.demandM3Day, secKwhM3: rfpPvRo.secKwhM3, lcowText: rfpPvRo.lcowText };
+      }
+    }
+    if (rfpTax) {
+      const p = [];
+      if (rfpTax.taxRegime) p.push(rfpTax.taxRegime);
+      if (rfpTax.taxShieldBrl !== null) p.push('Escudo fiscal R$ ' + Math.round(rfpTax.taxShieldBrl).toLocaleString('pt-BR'));
+      if (rfpTax.icmsStateUf) p.push('UF ' + rfpTax.icmsStateUf);
+      if (p.length) {
+        rfpExtraContextLines.push('- **Lucro Real / ICMS Convênio 16/15:** ' + p.join(' · '));
+        rfpSpecializedContext.lucroRealIcms = { taxRegime: rfpTax.taxRegime, taxShieldBrl: rfpTax.taxShieldBrl, icmsStateUf: rfpTax.icmsStateUf };
       }
     }
 
@@ -9393,6 +10330,23 @@
       return runLicensingChecklist({ overrideContext: parsedLicensing, state }).markdown;
     }
 
+    const parsedScenarioCmd = parseScenarioCompareQuery(query);
+    if (parsedScenarioCmd) {
+      if (parsedScenarioCmd.action === 'clear') {
+        clearSavedScenarios();
+        return '- **Cenários limpos:** todos os snapshots salvos foram removidos (0/' + MAX_SAVED_SCENARIOS + ').';
+      }
+      if (parsedScenarioCmd.action === 'save') {
+        const res = saveCurrentScenario({ name: parsedScenarioCmd.name || undefined, state });
+        return '- **Cenário salvo (' + res.count + '/' + res.maxCount + '):** **' + res.scenario.name + '** (CAPEX ' + formatScenarioBrl(res.scenario.capexBrl) + ' · VPL ' + formatScenarioBrl(res.scenario.npvBrl) + ' · Payback ' + formatScenarioNum(res.scenario.paybackYears, 'anos', 1) + '). Use "comparar cenários" para ver a tabela lado a lado.';
+      }
+      if (parsedScenarioCmd.action === 'export') {
+        const exp = exportComparedScenariosMarkdown();
+        return exp.markdown;
+      }
+      return compareSavedScenarios().markdown;
+    }
+
     const asksMemorialChecklist = /\b(memorial\s*tecnico|memorial|pre[\s-]*vistoria|checklist)\b/.test(q);
     const asksFinancing = /\b(price|sac|cet|amortizacao|parcela|parcelas|financiamento)\b/.test(q);
     const asksEvWallbox = /\b(wallbox|veiculo\s+eletrico|carro\s+eletrico|recarga\s+ev)\b/.test(q) ||
@@ -9477,6 +10431,18 @@
     }
     if (/\b(all\s*risks|lucros\s+cessantes|sla\s+o&m|sla\s+de\s+o&m|seguro\s+fv|seguro\s+solar)\b/.test(q) || (/\b(seguro|sla|mttr|termografia)\b/.test(q) && /\b(solar|fv|usina|o&m|oem|granizo|vendaval|pr)\b/.test(q))) {
       return buildInsuranceSlaOmResponse(state);
+    }
+    if (/\b(curtailment|zero[\s-]*grid|inversao\s+de\s+fluxo|ren\s*1059|1059|export\s+limit)\b/.test(q)) {
+      return buildCurtailmentZeroGridResponse(state);
+    }
+    if (/\b(afci|arco\s+eletrico|u_?cpv)\b/.test(q) || (/\bstring[\s-]*box\s+cc\b/.test(q) && /\b(16690|dps|gpv|fusivel|seccionadora|afci)\b/.test(q))) {
+      return buildStringBoxCcResponse(state);
+    }
+    if (/\b(dessalinizacao|pv[\s-]*ro|osmose\s+reversa|salmoura|lcow)\b/.test(q) || (/\b(salobra|caminhao[\s-]*pipa)\b/.test(q) && /\b(solar|agua|dessalin|osmose|fv)\b/.test(q))) {
+      return buildPvRoDesalinationResponse(state);
+    }
+    if (/\b(lucro\s+real|escudo\s+fiscal|convenio\s+16|confaz\s+16|irpj|csll)\b/.test(q) || (/\bicms\b/.test(q) && /\b(16\/15|16\/2015|convenio|confaz|compensad|fio\s*b|solar|fv)\b/.test(q))) {
+      return buildLucroRealIcmsResponse(state);
     }
     if (asksFinancing) {
       return buildFinancingResponse(state);
@@ -9979,7 +10945,15 @@
       '.rh-ai-drawer .ai-chat-form input{flex:1 1 auto;min-width:0;padding:0.48rem 0.65rem;border-radius:8px;border:1px solid rgba(148,163,184,0.35);background:#0f172a;color:#f8fafc;font-size:0.84rem;}' +
       '.rh-ai-drawer .ai-chat-form input:focus-visible{border-color:#22d3ee;outline:none;}' +
       '.rh-ai-drawer .ai-chat-form button[type="submit"]{padding:0.48rem 0.85rem;border-radius:8px;border:1px solid rgba(16,185,129,0.5);background:#0f766e;color:#f8fafc;font-size:0.84rem;font-weight:600;cursor:pointer;}' +
-      '@media (max-width: 480px) { .ai-credit-triage-grid { grid-template-columns: 1fr; } .ai-quote-auditor-grid, .ai-kit-suggester-grid, .ai-rfp-panel-grid { grid-template-columns: 1fr; } }' +
+      '.ai-compare-panel{margin:0.45rem 0;padding:0.55rem 0.65rem;border-radius:10px;border:1px solid rgba(34,211,238,0.28);background:rgba(15,23,42,0.85);display:flex;flex-direction:column;gap:0.45rem;}' +
+      '.ai-compare-panel.hidden{display:none;}' +
+      '.ai-compare-panel-head{display:flex;align-items:center;justify-content:space-between;gap:0.4rem;font-size:0.78rem;font-weight:600;color:#e2e8f0;}' +
+      '.ai-compare-count-badge{padding:0.12rem 0.42rem;border-radius:999px;background:rgba(34,211,238,0.16);border:1px solid rgba(34,211,238,0.35);color:#67e8f9;font-size:0.7rem;font-weight:700;}' +
+      '.ai-compare-name-input{width:100%;box-sizing:border-box;padding:0.35rem 0.5rem;border-radius:7px;border:1px solid rgba(148,163,184,0.32);background:#0f172a;color:#f8fafc;font-size:0.78rem;}' +
+      '.ai-compare-panel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.35rem;}' +
+      '.ai-compare-panel-grid button{padding:0.34rem 0.5rem;border-radius:7px;border:1px solid rgba(148,163,184,0.32);background:rgba(30,41,59,0.9);color:#f1f5f9;font-size:0.75rem;font-weight:600;cursor:pointer;}' +
+      '.ai-compare-panel-grid button:hover,.ai-compare-panel-grid button:focus-visible{border-color:#22d3ee;outline:none;}' +
+      '@media (max-width: 480px) { .ai-credit-triage-grid { grid-template-columns: 1fr; } .ai-quote-auditor-grid, .ai-kit-suggester-grid, .ai-rfp-panel-grid, .ai-compare-panel-grid { grid-template-columns: 1fr; } }' +
       '@media (prefers-reduced-motion: reduce){.rh-typing-avatar,.ai-typing-mascot,.rh-mascot-eyes,.rh-mascot-spark,.rh-typing-dots span,.ai-typing-dot{animation:none;}.rh-typing-dots span,.ai-typing-dot{opacity:0.85;}}';
     document.head.appendChild(style);
   }
@@ -11863,6 +12837,157 @@
     return licBtn;
   }
 
+  function updateScenarioCompareCountBadge() {
+    if (typeof document === 'undefined') return null;
+    const badge = document.getElementById('ai-scenario-count');
+    if (!badge) return null;
+    const count = readSavedScenariosStore().length;
+    badge.textContent = count + '/' + MAX_SAVED_SCENARIOS;
+    return badge;
+  }
+
+  function mountScenarioComparator() {
+    if (typeof document === 'undefined') return null;
+    const chatRoot = document.getElementById('ai-assistant') || document.getElementById('ai-drawer') || document.getElementById('ai-assistant-panel') || document.querySelector('.ai-card');
+    const messagesBox = document.getElementById('ai-messages') || document.getElementById('ai-chat-messages');
+    if (!chatRoot && !messagesBox) return null;
+
+    let toggleBtn = document.getElementById('ai-compare-btn');
+    if (!toggleBtn) {
+      const licBtn = document.getElementById('ai-licensing-btn');
+      const headerActions =
+        (licBtn && licBtn.parentNode) ||
+        (chatRoot && chatRoot.querySelector('.ai-header-actions')) ||
+        document.querySelector('.ai-header-actions') ||
+        (chatRoot && chatRoot.querySelector('.ai-card-header')) ||
+        document.querySelector('.ai-quick-prompts');
+
+      toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.id = 'ai-compare-btn';
+      toggleBtn.className = 'ai-btn-ghost ai-compare-btn';
+      toggleBtn.title = 'Salvar e comparar até 3 cenários lado a lado (.md)';
+      toggleBtn.setAttribute('aria-label', 'Comparar cenários salvos');
+      toggleBtn.setAttribute('aria-expanded', 'false');
+      toggleBtn.setAttribute('aria-controls', 'ai-compare-panel');
+      toggleBtn.textContent = 'Comparar Cenários';
+
+      if (licBtn && licBtn.parentNode) {
+        licBtn.parentNode.insertBefore(toggleBtn, licBtn.nextSibling);
+      } else if (headerActions) {
+        headerActions.appendChild(toggleBtn);
+      } else if (messagesBox && messagesBox.parentNode) {
+        messagesBox.parentNode.insertBefore(toggleBtn, messagesBox);
+      }
+    }
+
+    let panel = document.getElementById('ai-compare-panel');
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = 'ai-compare-panel';
+      panel.className = 'ai-compare-panel hidden';
+      panel.setAttribute('role', 'region');
+      panel.setAttribute('aria-label', 'Comparador Determinístico de Cenários Salvos');
+      panel.setAttribute('aria-hidden', 'true');
+
+      const head = document.createElement('div');
+      head.className = 'ai-compare-panel-head';
+      const titleSpan = document.createElement('span');
+      titleSpan.textContent = 'Comparador de Cenários Salvos (local)';
+      const countBadge = document.createElement('span');
+      countBadge.id = 'ai-scenario-count';
+      countBadge.className = 'ai-compare-count-badge';
+      countBadge.textContent = readSavedScenariosStore().length + '/' + MAX_SAVED_SCENARIOS;
+      head.appendChild(titleSpan);
+      head.appendChild(countBadge);
+
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.id = 'ai-scenario-name-input';
+      nameInput.className = 'ai-compare-name-input';
+      nameInput.maxLength = 60;
+      nameInput.placeholder = 'Nome opcional do cenário (ex.: 10 kWp TOPCon)';
+      nameInput.setAttribute('aria-label', 'Nome opcional do cenário');
+
+      const grid = document.createElement('div');
+      grid.className = 'ai-compare-panel-grid';
+
+      const makeBtn = (id, label, aria) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.id = id;
+        b.textContent = label;
+        b.setAttribute('aria-label', aria);
+        return b;
+      };
+
+      const saveBtn = makeBtn('ai-scenario-save-btn', 'Salvar cenário atual', 'Salvar snapshot do cenário atual');
+      const compareBtn = makeBtn('ai-scenario-compare-btn', 'Comparar', 'Comparar cenários salvos em tabela Markdown');
+      const exportBtn = makeBtn('ai-scenario-export-btn', 'Exportar (.md)', 'Baixar comparação de cenários em Markdown');
+      const clearBtn = makeBtn('ai-scenario-clear-btn', 'Limpar', 'Limpar cenários salvos');
+
+      grid.appendChild(saveBtn);
+      grid.appendChild(compareBtn);
+      grid.appendChild(exportBtn);
+      grid.appendChild(clearBtn);
+
+      panel.appendChild(head);
+      panel.appendChild(nameInput);
+      panel.appendChild(grid);
+
+      if (messagesBox && messagesBox.parentNode) {
+        messagesBox.parentNode.insertBefore(panel, messagesBox);
+      } else if (chatRoot) {
+        chatRoot.appendChild(panel);
+      }
+
+      saveBtn.addEventListener('click', () => {
+        const customName = nameInput.value ? nameInput.value.trim() : '';
+        const res = saveCurrentScenario({ name: customName || undefined });
+        nameInput.value = '';
+        const msg = '- **Cenário salvo (' + res.count + '/' + res.maxCount + '):** **' + res.scenario.name + '** · CAPEX ' + formatScenarioBrl(res.scenario.capexBrl) + ' · VPL ' + formatScenarioBrl(res.scenario.npvBrl) + ' · Payback ' + formatScenarioNum(res.scenario.paybackYears, 'anos', 1) + '.';
+        appendMessage('assistant', msg);
+        pushHistory('model', msg);
+        saveHistoryToSession();
+      });
+
+      compareBtn.addEventListener('click', () => {
+        const res = compareSavedScenarios();
+        const userLabel = 'Comparar cenários salvos';
+        appendMessage('user', userLabel);
+        pushHistory('user', userLabel);
+        appendMessage('assistant', res.markdown);
+        pushHistory('model', res.markdown);
+        saveHistoryToSession();
+      });
+
+      exportBtn.addEventListener('click', () => {
+        exportComparedScenariosMarkdown({}, exportBtn);
+      });
+
+      clearBtn.addEventListener('click', () => {
+        clearSavedScenarios();
+        const msg = '- **Cenários salvos limpos** (0/' + MAX_SAVED_SCENARIOS + ').';
+        appendMessage('assistant', msg);
+        pushHistory('model', msg);
+        saveHistoryToSession();
+      });
+    }
+
+    if (!toggleBtn.dataset.rhBound) {
+      toggleBtn.dataset.rhBound = 'true';
+      toggleBtn.addEventListener('click', () => {
+        const isHidden = panel.classList.toggle('hidden');
+        panel.setAttribute('aria-hidden', isHidden ? 'true' : 'false');
+        toggleBtn.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
+        updateScenarioCompareCountBadge();
+      });
+    }
+
+    updateScenarioCompareCountBadge();
+    return toggleBtn;
+  }
+
   function updateOfflineBadge() {
     if (typeof document === 'undefined') return null;
     const badge = document.getElementById('ai-offline-badge');
@@ -11935,6 +13060,7 @@
     mountRfpGenerator();
     mountComplianceButton();
     mountLicensingButton();
+    mountScenarioComparator();
     mountOfflineBadge();
     if (restoredLocationState) {
       renderRecommendations(getState());
@@ -12260,6 +13386,16 @@
       extractMvTransformerContext,
       extractColdRoomIceBankContext,
       extractInsuranceSlaOmContext,
+      extractCurtailmentZeroGridContext,
+      extractStringBoxCcContext,
+      extractPvRoDesalinationContext,
+      extractLucroRealIcmsContext,
+      saveCurrentScenario,
+      getSavedScenarios,
+      clearSavedScenarios,
+      compareSavedScenarios,
+      exportComparedScenariosMarkdown,
+      parseScenarioCompareQuery,
       runPageComplianceCheck,
       parseComplianceCheckQuery,
       runLicensingChecklist,
