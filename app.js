@@ -127,6 +127,14 @@ const savedLocationsState = {
   notice: ''
 };
 
+const WIND_PROFILE_HUB_HEIGHTS = [18, 50, 80, 100];
+const WIND_PROFILE_DEFAULT_HUB_HEIGHT = 80;
+const WIND_SHEAR_ALPHA_MIN = 0.05;
+const WIND_SHEAR_ALPHA_MAX = 0.45;
+const WIND_SHEAR_ALPHA_FALLBACK = 0.143;
+const AIR_DENSITY_ISA_SEA_LEVEL = 1.225;
+let currentWindHubHeight = WIND_PROFILE_DEFAULT_HUB_HEIGHT;
+
 let currentMetrics = {
   ghi: null,
   ghiMin: null,
@@ -140,7 +148,9 @@ let currentMetrics = {
   windDir50m: null,
   windDir50mCardinal: null,
   wind: null,
+  ws10m: null,
   ws50m: null,
+  windProfile: null,
   dustAvg24h: null,
   dustMax24h: null,
   aodAvg24h: null,
@@ -253,11 +263,14 @@ function createBaseLayers() {
 
 function getSavedMapLayer() {
   try {
-    const saved =
-      localStorage.getItem(MAP_BASE_LAYER_STORAGE_KEY) ||
-      localStorage.getItem(MAP_LAYER_STORAGE_KEY);
-    if (saved && Object.prototype.hasOwnProperty.call(baseLayers, saved)) {
-      return saved;
+    const candidates = [
+      localStorage.getItem(MAP_BASE_LAYER_STORAGE_KEY),
+      localStorage.getItem(MAP_LAYER_STORAGE_KEY)
+    ];
+    for (const saved of candidates) {
+      if (saved && Object.prototype.hasOwnProperty.call(baseLayers, saved)) {
+        return saved;
+      }
     }
   } catch (_) {}
   return 'Escuro';
@@ -556,6 +569,16 @@ function initMap() {
   const mapElForLinks = document.getElementById('map');
   if (mapElForLinks) {
     mapElForLinks.addEventListener('click', (ev) => {
+      const hubBtn = ev.target && ev.target.closest ? ev.target.closest('[data-wind-hub-height]') : null;
+      if (hubBtn) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const nextHeight = parseInt(hubBtn.getAttribute('data-wind-hub-height'), 10);
+        if (WIND_PROFILE_HUB_HEIGHTS.includes(nextHeight)) {
+          updatePopupWindProfileHubHeight(nextHeight, hubBtn);
+        }
+        return;
+      }
       const btn = ev.target && ev.target.closest ? ev.target.closest('[data-copy-point-link]') : null;
       if (!btn) return;
       ev.preventDefault();
@@ -1490,7 +1513,9 @@ async function fetchLocationData(lat, lon) {
     windDir50m: null,
     windDir50mCardinal: null,
     wind: null,
+    ws10m: null,
     ws50m: null,
+    windProfile: null,
     dustAvg24h: null,
     dustMax24h: null,
     aodAvg24h: null,
@@ -1537,6 +1562,7 @@ async function fetchLocationData(lat, lon) {
       azimuth: null,
       gti24h: null,
       wind80m: null,
+      windProfile: null,
       hourly: null
     };
   }
@@ -1555,6 +1581,8 @@ async function fetchLocationData(lat, lon) {
   if (requestId !== activeRequestId) return;
 
   applySolarPotential();
+  const computedWindProfile = buildCurrentWindProfile();
+  currentMetrics.windProfile = computedWindProfile && computedWindProfile.available ? computedWindProfile : null;
   saveLocationToStorage();
 
   if (loading) loading.classList.add('hidden');
@@ -1574,6 +1602,7 @@ function saveLocationToStorage() {
       ghi: currentMetrics.ghi,
       climatologyGhi: currentMetrics.climatologyGhi,
       wind: currentMetrics.wind,
+      ws10m: currentMetrics.ws10m,
       ws50m: currentMetrics.ws50m,
       monthlyGhi: currentMetrics.monthlyGhi,
       monthlyWind: currentMetrics.monthlyWind,
@@ -1641,6 +1670,7 @@ function applySolarPotential() {
 function applyClimatologyMetrics(lat, lon, parsed) {
   currentMetrics.climatologyError = false;
   currentMetrics.climatologyGhi = parsed.climatologyGhi;
+  currentMetrics.ws10m = typeof parsed.ws10m === 'number' && Number.isFinite(parsed.ws10m) ? parsed.ws10m : null;
   currentMetrics.ws50m = parsed.ws50m;
   currentMetrics.clearnessIndex = parsed.clearnessIndex;
   currentMetrics.tempAnnual = parsed.tempAnnual;
@@ -1655,6 +1685,7 @@ function applyClimatologyMetrics(lat, lon, parsed) {
       lon,
       label: currentLocationLabel || `${lat.toFixed(4)}, ${lon.toFixed(4)}`,
       climatologyGhi: currentMetrics.climatologyGhi,
+      ws10m: currentMetrics.ws10m,
       ws50m: currentMetrics.ws50m,
       clearnessIndex: currentMetrics.clearnessIndex,
       tempAnnual: currentMetrics.tempAnnual,
@@ -1675,7 +1706,7 @@ async function fetchClimatologyData(lat, lon, requestId, signal) {
     return;
   }
 
-  const url = `https://power.larc.nasa.gov/api/temporal/climatology/point?parameters=ALLSKY_SFC_SW_DWN,WS50M,ALLSKY_KT,T2M,WD50M&community=RE&longitude=${encodeURIComponent(lon)}&latitude=${encodeURIComponent(lat)}&format=JSON`;
+  const url = `https://power.larc.nasa.gov/api/temporal/climatology/point?parameters=ALLSKY_SFC_SW_DWN,WS10M,WS50M,ALLSKY_KT,T2M,WD50M&community=RE&longitude=${encodeURIComponent(lon)}&latitude=${encodeURIComponent(lat)}&format=JSON`;
 
   try {
     const data = await fetchJsonWithTimeout(url, signal, LOCATION_FETCH_TIMEOUT_MS, 'NASA POWER Climatology');
@@ -1683,6 +1714,7 @@ async function fetchClimatologyData(lat, lon, requestId, signal) {
 
     const props = data?.properties?.parameter || {};
     const annGhi = parseNasaClimatologyValue(props.ALLSKY_SFC_SW_DWN?.ANN, 100, 0);
+    const annWs10m = parseNasaClimatologyValue(props.WS10M?.ANN, 100, 0);
     const annWs50m = parseNasaClimatologyValue(props.WS50M?.ANN, 100, 0);
     const annKt = parseNasaClimatologyValue(props.ALLSKY_KT?.ANN, 1.05, 0);
     const annT2m = parseNasaClimatologyValue(props.T2M?.ANN, 70, -90);
@@ -1694,6 +1726,7 @@ async function fetchClimatologyData(lat, lon, requestId, signal) {
     const windDir50m = annWd50m !== null ? Math.round(annWd50m) % 360 : null;
     const parsed = {
       climatologyGhi: annGhi !== null ? parseFloat(annGhi.toFixed(2)) : null,
+      ws10m: annWs10m !== null ? parseFloat(annWs10m.toFixed(2)) : null,
       ws50m: annWs50m !== null ? parseFloat(annWs50m.toFixed(2)) : null,
       clearnessIndex: annKt !== null ? parseFloat(annKt.toFixed(2)) : null,
       tempAnnual: annT2m !== null ? parseFloat(annT2m.toFixed(1)) : null,
@@ -1703,7 +1736,7 @@ async function fetchClimatologyData(lat, lon, requestId, signal) {
       monthlyWind
     };
 
-    const hasAnyClimatology = parsed.climatologyGhi !== null || parsed.ws50m !== null ||
+    const hasAnyClimatology = parsed.climatologyGhi !== null || parsed.ws10m !== null || parsed.ws50m !== null ||
       parsed.clearnessIndex !== null || parsed.tempAnnual !== null || parsed.windDir50m !== null;
     if (hasAnyClimatology) {
       setCachedCoordData('climatology', lat, lon, parsed);
@@ -1714,7 +1747,9 @@ async function fetchClimatologyData(lat, lon, requestId, signal) {
     if (requestId !== activeRequestId || (err && err.name === 'AbortError' && err.isSuperseded)) return;
     currentMetrics.climatologyError = true;
     currentMetrics.climatologyGhi = null;
+    currentMetrics.ws10m = null;
     currentMetrics.ws50m = null;
+    currentMetrics.windProfile = null;
     currentMetrics.clearnessIndex = null;
     currentMetrics.tempAnnual = null;
     currentMetrics.windDir50m = null;
@@ -1843,6 +1878,7 @@ async function fetchPowerData(lat, lon, requestId, signal) {
   } catch (err) {
     if (requestId !== activeRequestId || (err && err.name === 'AbortError' && err.isSuperseded)) return;
     currentMetrics.nasaError = true;
+    currentMetrics.windProfile = null;
     destroyChart();
     console.error('Erro NASA POWER:', err);
     document.getElementById('ghi-value').textContent = 'Erro';
@@ -2145,6 +2181,7 @@ async function fetchForecastData(lat, lon, requestId, signal) {
     currentMetrics.windSpeed80mMax = null;
     currentMetrics.windDirection80mDominant = null;
     currentMetrics.windDirection80mCardinal = null;
+    currentMetrics.windProfile = null;
     latestOpenMeteoHourly = null;
     window.renewHubWindData = null;
     if (window.renewHubLatestData) window.renewHubLatestData.hourly = null;
@@ -2286,6 +2323,254 @@ function processPowerData(data) {
   });
 }
 
+function computePowerLawAlpha(z1, v1, z2, v2) {
+  if (
+    typeof z1 !== 'number' || !Number.isFinite(z1) || z1 <= 0 ||
+    typeof z2 !== 'number' || !Number.isFinite(z2) || z2 <= z1 ||
+    typeof v1 !== 'number' || !Number.isFinite(v1) || v1 <= 0 ||
+    typeof v2 !== 'number' || !Number.isFinite(v2) || v2 <= 0
+  ) {
+    return null;
+  }
+  const denom = Math.log(z2 / z1);
+  const ratio = v2 / v1;
+  if (!Number.isFinite(denom) || denom <= 0 || !Number.isFinite(ratio) || ratio <= 0) {
+    return null;
+  }
+  const alpha = Math.log(ratio) / denom;
+  return Number.isFinite(alpha) ? alpha : null;
+}
+
+function computeAirDensityRho(elevation, tempC) {
+  const fmtRho = (val) => val.toFixed(3).replace('.', ',');
+  const hasElevation = typeof elevation === 'number' && Number.isFinite(elevation);
+  const hasTemp = typeof tempC === 'number' && Number.isFinite(tempC);
+
+  if (hasElevation) {
+    const h = clampNumber(elevation, -500, 6000);
+    const factor = 1 - 2.25577e-5 * h;
+    if (factor > 0) {
+      const pressurePa = 101325 * Math.pow(factor, 5.25588);
+      if (hasTemp) {
+        const t = clampNumber(tempC, -50, 55);
+        const rho = pressurePa / (287.05 * (t + 273.15));
+        if (Number.isFinite(rho) && rho > 0) {
+          return {
+            rho,
+            rhoSource: 'isa-alt-temp',
+            rhoLabel: `${fmtRho(rho)} kg/m³ (ISA alt./temp.)`
+          };
+        }
+      } else {
+        const rho = AIR_DENSITY_ISA_SEA_LEVEL * Math.pow(factor, 4.25588);
+        if (Number.isFinite(rho) && rho > 0) {
+          return {
+            rho,
+            rhoSource: 'isa-alt',
+            rhoLabel: `${fmtRho(rho)} kg/m³ (ISA alt.)`
+          };
+        }
+      }
+    }
+  } else if (hasTemp) {
+    const t = clampNumber(tempC, -50, 55);
+    const rho = 101325 / (287.05 * (t + 273.15));
+    if (Number.isFinite(rho) && rho > 0) {
+      return {
+        rho,
+        rhoSource: 'isa-temp',
+        rhoLabel: `${fmtRho(rho)} kg/m³ (ISA temp.)`
+      };
+    }
+  }
+
+  return {
+    rho: AIR_DENSITY_ISA_SEA_LEVEL,
+    rhoSource: 'isa-sea-level',
+    rhoLabel: '1,225 kg/m³ (ISA)'
+  };
+}
+
+function classifyIecWindClass(vHub) {
+  if (typeof vHub !== 'number' || !Number.isFinite(vHub) || vHub < 0) {
+    return { code: null, label: null };
+  }
+  if (vHub >= 10.0) return { code: 'I', label: 'Classe I (Vento Alto)' };
+  if (vHub >= 8.5) return { code: 'II', label: 'Classe II (Vento Médio)' };
+  if (vHub >= 7.5) return { code: 'III', label: 'Classe III (Vento Moderado)' };
+  return { code: 'below-III', label: 'Abaixo da Classe III (Baixo Vento)' };
+}
+
+function computeVerticalWindProfile({ ws10m, ws50m, ws80m, elevation, tempC, hubHeightM } = {}) {
+  const isPos = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+  const z = isPos(hubHeightM) ? hubHeightM : WIND_PROFILE_DEFAULT_HUB_HEIGHT;
+  const rhoInfo = computeAirDensityRho(elevation, tempC);
+
+  let rawAlpha = computePowerLawAlpha(10, ws10m, 50, ws50m);
+  let alphaPair = rawAlpha !== null ? 'WS10M/WS50M' : null;
+  if (rawAlpha === null) {
+    rawAlpha = computePowerLawAlpha(50, ws50m, 80, ws80m);
+    if (rawAlpha !== null) alphaPair = 'WS50M/80m';
+  }
+
+  let alpha = WIND_SHEAR_ALPHA_FALLBACK;
+  let alphaSource = 'fallback';
+  if (rawAlpha !== null) {
+    if (rawAlpha < WIND_SHEAR_ALPHA_MIN) {
+      alpha = WIND_SHEAR_ALPHA_MIN;
+      alphaSource = 'clamped';
+    } else if (rawAlpha > WIND_SHEAR_ALPHA_MAX) {
+      alpha = WIND_SHEAR_ALPHA_MAX;
+      alphaSource = 'clamped';
+    } else {
+      alpha = rawAlpha;
+      alphaSource = 'calculated';
+    }
+  }
+
+  let zRef = null;
+  let vRef = null;
+  let refSource = null;
+  if (isPos(ws50m)) {
+    zRef = 50;
+    vRef = ws50m;
+    refSource = 'WS50M';
+  } else if (isPos(ws80m)) {
+    zRef = 80;
+    vRef = ws80m;
+    refSource = 'Open-Meteo 80m';
+  } else if (isPos(ws10m)) {
+    zRef = 10;
+    vRef = ws10m;
+    refSource = 'WS10M';
+  }
+
+  if (vRef === null || zRef === null) {
+    return {
+      available: false,
+      hubHeightM: z,
+      hubHeights: WIND_PROFILE_HUB_HEIGHTS.slice(),
+      alpha,
+      rawAlpha,
+      alphaSource,
+      alphaPair,
+      refHeightM: null,
+      refSpeedMs: null,
+      refSource: null,
+      speedMs: null,
+      powerDensityWm2: null,
+      rho: rhoInfo.rho,
+      rhoLabel: rhoInfo.rhoLabel,
+      rhoSource: rhoInfo.rhoSource,
+      iecClass: null,
+      iecLabel: null
+    };
+  }
+
+  const speedMs = vRef * Math.pow(z / zRef, alpha);
+  if (!Number.isFinite(speedMs) || speedMs < 0) {
+    return {
+      available: false,
+      hubHeightM: z,
+      hubHeights: WIND_PROFILE_HUB_HEIGHTS.slice(),
+      alpha,
+      rawAlpha,
+      alphaSource,
+      alphaPair,
+      refHeightM: null,
+      refSpeedMs: null,
+      refSource: null,
+      speedMs: null,
+      powerDensityWm2: null,
+      rho: rhoInfo.rho,
+      rhoLabel: rhoInfo.rhoLabel,
+      rhoSource: rhoInfo.rhoSource,
+      iecClass: null,
+      iecLabel: null
+    };
+  }
+
+  const powerDensityWm2 = 0.5 * rhoInfo.rho * Math.pow(speedMs, 3);
+  const iec = classifyIecWindClass(speedMs);
+
+  return {
+    available: true,
+    hubHeightM: z,
+    hubHeights: WIND_PROFILE_HUB_HEIGHTS.slice(),
+    alpha,
+    rawAlpha,
+    alphaSource,
+    alphaPair,
+    refHeightM: zRef,
+    refSpeedMs: vRef,
+    refSource,
+    speedMs,
+    powerDensityWm2: Number.isFinite(powerDensityWm2) ? powerDensityWm2 : null,
+    rho: rhoInfo.rho,
+    rhoLabel: rhoInfo.rhoLabel,
+    rhoSource: rhoInfo.rhoSource,
+    iecClass: iec.code,
+    iecLabel: iec.label
+  };
+}
+
+function buildCurrentWindProfile(hubHeightM = currentWindHubHeight) {
+  const ws10m = currentMetrics.ws10m !== null ? currentMetrics.ws10m : currentMetrics.wind;
+  return computeVerticalWindProfile({
+    ws10m,
+    ws50m: currentMetrics.ws50m,
+    ws80m: currentMetrics.windSpeed80mAvg,
+    elevation: currentMetrics.elevation,
+    tempC: currentMetrics.tempAnnual,
+    hubHeightM
+  });
+}
+
+function renderWindProfilePopupHtml(profile) {
+  if (!profile || !profile.available) return '';
+  const speedText = `${profile.speedMs.toFixed(2).replace('.', ',')} m/s`;
+  const alphaValText = profile.alpha.toFixed(3).replace('.', ',');
+  let alphaMeta = 'padrão 1/7';
+  if (profile.alphaSource === 'calculated') {
+    alphaMeta = profile.alphaPair || 'calculado';
+  } else if (profile.alphaSource === 'clamped') {
+    alphaMeta = 'limitado 0,05–0,45';
+  }
+  const powerText = profile.powerDensityWm2 !== null
+    ? `${Math.round(profile.powerDensityWm2).toLocaleString('pt-BR')} W/m²`
+    : '—';
+  const buttonsHtml = WIND_PROFILE_HUB_HEIGHTS.map((h) => {
+    const active = h === profile.hubHeightM;
+    return `<button type="button" class="map-popup-wind-btn${active ? ' is-active' : ''}" data-wind-hub-height="${h}" aria-pressed="${active ? 'true' : 'false'}">${h} m</button>`;
+  }).join('');
+
+  return `
+    <div class="map-popup-wind" data-wind-profile-block>
+      <div class="map-popup-wind-header">
+        <div class="map-popup-wind-title">Perfil Vertical de Vento</div>
+        <div class="map-popup-wind-selector" role="group" aria-label="Altura do cubo eólico">${buttonsHtml}</div>
+      </div>
+      <div class="map-popup-row"><span>Velocidade v(${profile.hubHeightM} m)</span><b>${speedText}</b></div>
+      <div class="map-popup-row"><span>Cisalhamento (α)</span><b>${alphaValText} (${escapeHtml(alphaMeta)})</b></div>
+      <div class="map-popup-row"><span>Densidade de potência</span><b>${powerText}</b></div>
+      <div class="map-popup-row"><span>Densidade do ar (ρ)</span><b>ρ = ${escapeHtml(profile.rhoLabel)}</b></div>
+      <div class="map-popup-row"><span>IEC 61400-1</span><b class="map-popup-wind-iec">${escapeHtml(profile.iecLabel || '—')}</b></div>
+    </div>
+  `;
+}
+
+function updatePopupWindProfileHubHeight(hubHeightM, triggerEl) {
+  currentWindHubHeight = hubHeightM;
+  const nextProfile = buildCurrentWindProfile(hubHeightM);
+  currentMetrics.windProfile = nextProfile && nextProfile.available ? nextProfile : null;
+
+  const block = triggerEl && triggerEl.closest ? triggerEl.closest('[data-wind-profile-block]') : null;
+  if (block && currentMetrics.windProfile) {
+    block.outerHTML = renderWindProfilePopupHtml(currentMetrics.windProfile);
+  }
+  emitRenewHubUpdate('renewhub:data-updated');
+}
+
 function updateMarkerPopup() {
   if (!marker) return;
   const title = currentLocationLabel ? escapeHtml(currentLocationLabel) : 'Ponto analisado';
@@ -2369,6 +2654,12 @@ function updateMarkerPopup() {
     `;
   }
 
+  const windProfile = currentMetrics.windProfile || buildCurrentWindProfile();
+  if (windProfile && windProfile.available) {
+    currentMetrics.windProfile = windProfile;
+  }
+  const windProfileHtml = renderWindProfilePopupHtml(currentMetrics.windProfile);
+
   const html = `<div class="map-popup">
     <div class="map-popup-header">
       <strong>${title}</strong>
@@ -2376,6 +2667,7 @@ function updateMarkerPopup() {
     </div>
     ${coordsLine ? `<div class="map-popup-coords">${coordsLine}</div>` : ''}
     <div class="map-popup-grid">${rows.join('')}</div>
+    ${windProfileHtml}
     ${astroHtml}
     <div class="map-popup-actions">
       <button type="button" class="map-popup-copy-link-btn" data-copy-point-link aria-label="Copiar link deste ponto no mapa">Copiar link</button>
@@ -2945,6 +3237,60 @@ function injectMapCoreStyles() {
       background: rgba(15, 23, 42, 0.7);
       color: #94a3b8;
     }
+    .map-popup-wind {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(148, 163, 184, 0.24);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .map-popup-wind-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 3px;
+    }
+    .map-popup-wind-title {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: #34d399;
+    }
+    .map-popup-wind-selector {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .map-popup-wind-btn {
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(15, 23, 42, 0.88);
+      color: #cbd5e1;
+      font: 600 10px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .map-popup-wind-btn:hover {
+      border-color: #34d399;
+      color: #ffffff;
+    }
+    .map-popup-wind-btn.is-active {
+      border-color: #34d399;
+      background: rgba(16, 185, 129, 0.24);
+      color: #ecfdf5;
+    }
+    .map-popup-wind-btn:focus-visible {
+      outline: 2px solid #00d4ff;
+      outline-offset: 1px;
+    }
+    .map-popup-wind-iec {
+      color: #7dd3fc;
+    }
     .map-popup-astro {
       margin-top: 8px;
       padding-top: 7px;
@@ -3233,6 +3579,20 @@ function injectMapCoreStyles() {
       .map-favs-save-btn {
         font-size: 11px;
         padding: 4px 7px;
+      }
+      .map-popup-wind-header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .map-popup-wind-selector {
+        width: 100%;
+        justify-content: space-between;
+      }
+      .map-popup-wind-btn {
+        flex: 1 1 auto;
+        text-align: center;
+        padding: 4px 4px;
+        font-size: 10px;
       }
     }
   `;
@@ -3862,18 +4222,27 @@ function computePolygonCentroid(points) {
   if (!Array.isArray(points) || points.length === 0) return null;
   let latSum = 0;
   let lonSum = 0;
+  let sinSum = 0;
+  let cosSum = 0;
   let validCount = 0;
   for (const p of points) {
     if (p && Number.isFinite(p.lat) && Number.isFinite(p.lon)) {
+      const lonNorm = normalizeLon180(p.lon);
+      const rad = (lonNorm * Math.PI) / 180;
       latSum += p.lat;
-      lonSum += normalizeLon180(p.lon);
+      lonSum += lonNorm;
+      sinSum += Math.sin(rad);
+      cosSum += Math.cos(rad);
       validCount += 1;
     }
   }
   if (validCount === 0) return null;
+  const lonAvg = (Math.abs(sinSum) < 1e-12 && Math.abs(cosSum) < 1e-12)
+    ? (lonSum / validCount)
+    : ((Math.atan2(sinSum, cosSum) * 180) / Math.PI);
   return {
     lat: clampNumber(latSum / validCount, -90, 90),
-    lon: clampNumber(normalizeLon180(lonSum / validCount), -180, 180)
+    lon: clampNumber(normalizeLon180(lonAvg), -180, 180)
   };
 }
 
@@ -4808,7 +5177,9 @@ function getRenewHubState() {
     lon: currentLon,
     locationLabel: currentLocationLabel,
     climatologyGhi: currentMetrics.climatologyGhi,
+    ws10m: currentMetrics.ws10m,
     ws50m: currentMetrics.ws50m,
+    windProfile: currentMetrics.windProfile,
     monthlyGhi: currentMetrics.monthlyGhi,
     monthlyWind: currentMetrics.monthlyWind,
     monthlyLabels: MONTHLY_LABELS_PT.slice(),
@@ -4827,6 +5198,7 @@ function emitRenewHubUpdate(eventName) {
     azimuth: currentMetrics.azimuthAngle,
     gti24h: currentMetrics.forecastGti24h,
     wind80m: window.renewHubWindData || null,
+    windProfile: currentMetrics.windProfile,
     hourly: latestOpenMeteoHourly
   };
   window.dispatchEvent(new CustomEvent(eventName, { detail: state }));
@@ -4838,10 +5210,20 @@ window.RenewHubContext = Object.defineProperties(window.RenewHubContext || {}, {
     configurable: true,
     get() { return currentMetrics.climatologyGhi; }
   },
+  ws10m: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.ws10m; }
+  },
   ws50m: {
     enumerable: true,
     configurable: true,
     get() { return currentMetrics.ws50m; }
+  },
+  windProfile: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.windProfile; }
   },
   monthlyGhi: {
     enumerable: true,
