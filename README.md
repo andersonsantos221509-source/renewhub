@@ -28,3 +28,13 @@ Abra `index.html` em um navegador moderno. A aplicação é 100% client-side.
 - Nominatim (OpenStreetMap) para geocoding
 
 Ideal para triagem de sites por empresas e análise de potencial por qualquer pessoa.
+
+## Assistente IA e Recomendações
+
+- **Recomendações automáticas**: sugere tamanho de sistema (kWp), geração mensal, inclinação/orientação por latitude, viabilidade eólica e alertas da previsão Open-Meteo 24h, com botão para aplicar na calculadora.
+- **Chat IA restrito ao RenewHub**: utiliza RAG local com filtro de relevância, memória curta (últimas 6 mensagens) e respostas concisas.
+- **Modo Local (padrão sem chave)**: funciona 100% no navegador sem precisar de API key.
+- **Modo Gemini (opcional e seguro)**:
+  1. Gere sua chave em [Google AI Studio](https://aistudio.google.com/apikey).
+  2. Copie `.env.example` para `.env` (ou configure nas variáveis de ambiente da Vercel/servidor) e defina `GEMINI_API_KEY`.
+  3. O front-end chama `/api/ai-chat` (`api/ai-chat.js`), mantendo a chave fora do navegador e do repositório.

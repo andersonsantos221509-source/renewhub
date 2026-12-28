@@ -14,10 +14,17 @@ let activeRequestId = 0;
 
 let currentMetrics = {
   ghi: null,
+  ghiMin: null,
+  ghiMax: null,
+  validGhiDays: 0,
   wind: null,
   solarPotential: null,
   score: null,
-  forecastGhi24h: null
+  forecastGhi24h: null,
+  forecastTemp24h: null,
+  forecastMaxTemp24h: null,
+  nasaError: false,
+  openMeteoError: false
 };
 
 let currentCalc = null;
@@ -101,10 +108,17 @@ async function fetchLocationData(lat, lon) {
   // Reseta estado para a nova localização
   currentMetrics = {
     ghi: null,
+    ghiMin: null,
+    ghiMax: null,
+    validGhiDays: 0,
     wind: null,
     solarPotential: null,
     score: null,
-    forecastGhi24h: null
+    forecastGhi24h: null,
+    forecastTemp24h: null,
+    forecastMaxTemp24h: null,
+    nasaError: false,
+    openMeteoError: false
   };
   document.getElementById('ghi-value').textContent = '—';
   document.getElementById('wind-value').textContent = '—';
@@ -127,6 +141,7 @@ async function fetchLocationData(lat, lon) {
   if (loading) loading.classList.add('hidden');
   updateMarkerPopup();
   calculateEconomy();
+  emitRenewHubUpdate('renewhub:data-updated');
 }
 
 async function fetchPowerData(lat, lon, requestId) {
@@ -145,6 +160,7 @@ async function fetchPowerData(lat, lon, requestId) {
     processPowerData(data);
   } catch (err) {
     if (requestId !== activeRequestId) return;
+    currentMetrics.nasaError = true;
     console.error('Erro NASA POWER:', err);
     document.getElementById('ghi-value').textContent = 'Erro';
     document.getElementById('wind-value').textContent = '—';
@@ -156,7 +172,7 @@ async function fetchPowerData(lat, lon, requestId) {
 
 async function fetchForecastData(lat, lon, requestId) {
   const forecastEl = document.getElementById('forecast-ghi');
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&hourly=shortwave_radiation&forecast_days=2&timezone=auto`;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&hourly=shortwave_radiation,temperature_2m&forecast_days=2&timezone=auto`;
 
   try {
     const res = await fetch(url);
@@ -170,6 +186,9 @@ async function fetchForecastData(lat, lon, requestId) {
     }
 
     currentMetrics.forecastGhi24h = forecastKwh;
+    const tempStats = computeNext24hTempStats(data);
+    currentMetrics.forecastTemp24h = tempStats.avg;
+    currentMetrics.forecastMaxTemp24h = tempStats.max;
     if (forecastEl) {
       forecastEl.textContent = forecastKwh.toFixed(2);
       forecastEl.title = 'Soma de shortwave_radiation nas próximas 24 horas (Open-Meteo)';
@@ -177,7 +196,10 @@ async function fetchForecastData(lat, lon, requestId) {
   } catch (err) {
     if (requestId !== activeRequestId) return;
     console.error('Erro Open-Meteo:', err);
+    currentMetrics.openMeteoError = true;
     currentMetrics.forecastGhi24h = null;
+    currentMetrics.forecastTemp24h = null;
+    currentMetrics.forecastMaxTemp24h = null;
     if (forecastEl) {
       forecastEl.textContent = 'N/D';
       forecastEl.title = 'Não foi possível obter a previsão do Open-Meteo';
@@ -213,6 +235,28 @@ function computeNext24hGhiKwh(data, nowMs = Date.now()) {
   return totalWhPerM2 / 1000;
 }
 
+function computeNext24hTempStats(data, nowMs = Date.now()) {
+  const times = data?.hourly?.time;
+  const temps = data?.hourly?.temperature_2m;
+  if (!Array.isArray(times) || !Array.isArray(temps) || temps.length === 0) {
+    return { avg: null, max: null };
+  }
+  const offsetSeconds = typeof data.utc_offset_seconds === 'number' ? data.utc_offset_seconds : 0;
+  const localNow = new Date(nowMs + offsetSeconds * 1000);
+  const currentHourIso = localNow.toISOString().slice(0, 13) + ':00';
+  let startIdx = times.findIndex((t) => t >= currentHourIso);
+  if (startIdx === -1 || startIdx > temps.length - 24) {
+    startIdx = Math.max(0, temps.length - 24);
+  }
+  const next24 = temps
+    .slice(startIdx, startIdx + 24)
+    .filter((v) => typeof v === 'number' && Number.isFinite(v));
+  if (next24.length === 0) return { avg: null, max: null };
+  const avg = next24.reduce((s, v) => s + v, 0) / next24.length;
+  const max = Math.max(...next24);
+  return { avg: parseFloat(avg.toFixed(1)), max: parseFloat(max.toFixed(1)) };
+}
+
 function processPowerData(data) {
   const props = data.properties?.parameter || {};
   const ghi = props.ALLSKY_SFC_SW_DWN || {};
@@ -242,6 +286,9 @@ function processPowerData(data) {
     : null;
 
   currentMetrics.ghi = avgGhiNum !== null ? parseFloat(avgGhi) : null;
+  currentMetrics.ghiMin = ghiValues.length ? parseFloat(Math.min(...ghiValues).toFixed(2)) : null;
+  currentMetrics.ghiMax = ghiValues.length ? parseFloat(Math.max(...ghiValues).toFixed(2)) : null;
+  currentMetrics.validGhiDays = ghiValues.length;
   currentMetrics.wind = avgWindNum !== null ? parseFloat(avgWind) : null;
   currentMetrics.solarPotential = solarPotentialNum;
   currentMetrics.score = finalScore;
@@ -382,6 +429,7 @@ function calculateEconomy() {
     <div class="calc-row calc-eco"><strong>Economia de CO₂ (~0,45 kg/kWh):</strong> <span>${fmtInt(co2SavingsKg)} kg/ano (${fmtDec(co2SavingsTons, 2)} t/ano)</span></div>
     <div class="calc-row"><strong>Fator de capacidade (Capacity Factor):</strong> <span>${fmtDec(capacityFactor, 1)}%</span></div>
   `;
+  emitRenewHubUpdate('renewhub:calc-updated');
 }
 
 function escapeCsvField(value) {
@@ -449,3 +497,28 @@ function exportCsv() {
 
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+function getRenewHubState() {
+  return {
+    lat: currentLat,
+    lon: currentLon,
+    locationLabel: currentLocationLabel,
+    metrics: { ...currentMetrics },
+    calc: currentCalc ? { ...currentCalc } : null
+  };
+}
+
+function emitRenewHubUpdate(eventName) {
+  window.dispatchEvent(new CustomEvent(eventName, { detail: getRenewHubState() }));
+}
+
+window.RenewHubContext = {
+  getState: getRenewHubState,
+  applySystemSize(kwp) {
+    const input = document.getElementById('system-size');
+    if (!input || !Number.isFinite(kwp) || kwp <= 0) return false;
+    input.value = String(kwp);
+    calculateEconomy();
+    return true;
+  }
+};

@@ -65,6 +65,20 @@
 
         <div id="loading" class="hidden">Buscando dados de satélite e previsão...</div>
 
+<section id="ai-recommendations" class="ai-card hidden" aria-live="polite">
+          <div class="ai-card-header">
+            <h3>Recomendações IA</h3>
+            <div class="ai-badges" id="ai-rating-badges"></div>
+          </div>
+          <div class="ai-sizing-row">
+            <label for="ai-monthly-consumption">Consumo ref. (kWh/mês):
+              <input type="number" id="ai-monthly-consumption" value="350" min="50" max="50000" step="50">
+            </label>
+            <button type="button" id="ai-apply-size-btn" class="ai-btn-secondary">Aplicar na calculadora</button>
+          </div>
+          <div id="ai-recs-body" class="ai-recs-body"></div>
+        </section>
+
         <div class="calculator">
           <h3>Calculadora Rápida de Sistema Solar</h3>
           <label>Tamanho do sistema (kWp): <input type="number" id="system-size" value="5" min="1" max="1000" step="0.5"></label>
@@ -78,14 +92,59 @@
         </div>
 
         <canvas id="irradiance-chart"></canvas>
+
+        <section id="ai-assistant" class="ai-card ai-chat-panel" aria-label="Assistente IA RenewHub">
+          <div class="ai-card-header">
+            <div class="ai-title-wrap">
+              <h3>Assistente IA RenewHub</h3>
+              <span id="ai-mode-badge" class="ai-mode-badge">Modo Local</span>
+            </div>
+            <div class="ai-header-actions">
+              <button type="button" id="ai-clear-btn" class="ai-btn-ghost" title="Limpar conversa">Limpar</button>
+              <button type="button" id="ai-settings-toggle" class="ai-btn-ghost" title="Configurar API (opcional)">⚙ API</button>
+            </div>
+          </div>
+
+          <div id="ai-settings-panel" class="ai-settings-panel hidden">
+            <p class="ai-settings-note">
+              Em produção (Vercel/Node), configure <code>GEMINI_API_KEY</code> no servidor (<code>/api/ai-chat</code>).
+              Para testes estáticos locais, você pode informar uma chave temporária (apenas <code>sessionStorage</code>):
+            </p>
+            <div class="ai-settings-row">
+              <input type="password" id="ai-api-key-input" placeholder="Cole sua Gemini API Key (opcional/dev)" autocomplete="off">
+              <button type="button" id="ai-save-key-btn" class="ai-btn-secondary">Usar</button>
+              <button type="button" id="ai-remove-key-btn" class="ai-btn-ghost">Remover</button>
+            </div>
+            <p class="ai-settings-link">
+              Chave gratuita: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> · Sem chave, funciona 100% no modo local.
+            </p>
+          </div>
+
+          <div class="ai-quick-prompts" role="group" aria-label="Perguntas rápidas">
+            <button type="button" class="ai-chip" data-prompt="Analise o potencial solar deste local">☀️ Potencial Solar</button>
+            <button type="button" class="ai-chip" data-prompt="Avalie o potencial eólico e híbrido aqui">💨 Potencial Eólico</button>
+            <button type="button" class="ai-chip" data-prompt="Qual tamanho de sistema solar você sugere?">📐 Dimensionar</button>
+            <button type="button" class="ai-chip" data-prompt="Quais otimizações técnicas você recomenda para este local?">⚙️ Otimizações</button>
+          </div>
+
+          <div id="ai-messages" class="ai-messages" aria-live="polite"></div>
+
+          <form id="ai-chat-form" class="ai-chat-form">
+            <input type="text" id="ai-chat-input" placeholder="Pergunte sobre solar, vento, kWp ou otimizações..." autocomplete="off">
+            <button type="submit" id="ai-send-btn">Enviar</button>
+          </form>
+        </section>
       </aside>
     </div>
   </main>
+
+  <button type="button" id="ai-fab" class="ai-fab" title="Abrir Assistente IA RenewHub">✦ Assistente IA</button>
 
   <footer>
     <p>Dados: NASA POWER (histórico satélite) + Open-Meteo (previsão). Ideal para triagem de sites por empresas e análise de potencial por qualquer pessoa. Uso não comercial gratuito.</p>
   </footer>
 
   <script src="app.js"></script>
+  <script src="ai-assistant.js"></script>
 </body>
 </html>
