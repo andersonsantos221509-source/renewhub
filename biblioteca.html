@@ -1984,6 +1984,174 @@
       </section>
 
 
+
+      <section class="section" aria-labelledby="street-lighting-title">
+        <details class="rh-tool-collapsible calc-collapsible" id="iluminacao-publica-solar" style="border:1px solid rgba(148,163,184,0.22);border-radius:14px;padding:1rem 1.15rem;background:rgba(15,23,42,0.45);">
+          <summary id="street-lighting-title" style="cursor:pointer;font-size:1.18rem;font-weight:700;list-style-position:outside;">
+            Calculadora de Iluminação Pública &amp; Condominial Solar Off-Grid (Postes LED + LiFePO4 — ABNT NBR 5101 / IEC 62124)
+          </summary>
+          <p class="section-sub" style="margin-top:0.5rem;">Dimensione postes solares autônomos para prefeituras, condomínios, fazendas e vias: nº de postes (arranjo unilateral), módulo FV (Wp) e bateria LiFePO4 (Wh/Ah) com DoD útil e eficiência de controlador, dimerização pós-meia-noite explícita, comparativo CAPEX+OPEX em 10 anos vs. rede cabeada (com vala/cabo) e emissões evitadas (tCO₂/ano SIN).</p>
+
+          <div class="cable-calc-grid calc-grid" id="rh-street-lighting-calc" style="margin-top:0.9rem;">
+            <form class="cable-calc-form" id="street-lighting-form" novalidate>
+              <div class="calc-field calc-field-full">
+                <span style="font-size:0.82rem;font-weight:600;display:block;margin-bottom:0.35rem;">Perfis rápidos (ABNT NBR 5101 — editáveis)</span>
+                <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-sl-preset="road,600,30,40,12,6,40,3">Via Local / Fazenda (40 W, 600 m)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-sl-preset="road,1000,30,60,12,6,50,3">Condomínio / Coletora (60 W, 1 km)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-sl-preset="road,1500,25,100,12,7,60,3">Via Arterial Urbana (100 W, 1,5 km)</button>
+                </div>
+              </div>
+
+              <div class="calc-field">
+                <label for="sl-input-mode">Modo de Entrada</label>
+                <select id="sl-input-mode" name="inputMode">
+                  <option value="road" selected>Extensão da via (m) + espaçamento</option>
+                  <option value="poles">Número direto de postes</option>
+                </select>
+              </div>
+              <div class="calc-field" data-sl-road-field>
+                <label for="sl-road-length">Extensão da Via (m, arranjo unilateral)</label>
+                <input type="number" id="sl-road-length" name="roadLengthM" value="1000" min="10" max="500000" step="10" inputmode="decimal">
+              </div>
+              <div class="calc-field hidden" data-sl-poles-field>
+                <label for="sl-pole-count">Número de Postes (unid.)</label>
+                <input type="number" id="sl-pole-count" name="poleCount" value="35" min="1" max="50000" step="1" inputmode="numeric" disabled>
+              </div>
+
+              <div class="calc-field">
+                <label for="sl-spacing" data-sl-spacing-label>Espaçamento entre Postes (10–60 m)</label>
+                <input type="number" id="sl-spacing" name="spacingM" value="30" min="10" max="60" step="1" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="sl-led-power">Potência da Luminária LED (W)</label>
+                <input type="number" id="sl-led-power" name="ledPowerW" value="60" min="5" max="1000" step="5" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="sl-night-hours">Horas por Noite (10–13 h)</label>
+                <input type="number" id="sl-night-hours" name="nightHours" value="12" min="10" max="13" step="0.5" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="sl-full-hours">Horas em Potência Plena 100% (ex.: 18h–00h)</label>
+                <input type="number" id="sl-full-hours" name="fullPowerHours" value="6" min="0" max="13" step="0.5" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="sl-dim-pct">Dimerização Pós-Meia-Noite (10–100%)</label>
+                <input type="number" id="sl-dim-pct" name="dimmedPowerPct" value="50" min="10" max="100" step="5" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="sl-autonomy">Autonomia Nublada (1–5 dias)</label>
+                <input type="number" id="sl-autonomy" name="autonomyDays" value="3" min="1" max="5" step="0.5" inputmode="decimal">
+              </div>
+
+              <div class="calc-field calc-field-full">
+                <small data-sl-dimming-summary style="color:#94a3b8;font-size:0.82rem;">Regime noturno: 6,0 h a 100% + 6,0 h a 50% = 12,0 h/noite.</small>
+              </div>
+
+              <div class="calc-field">
+                <label for="sl-hsp">Irradiação Solar — HSP (2,0–7,5 kWh/m²·dia)</label>
+                <input type="number" id="sl-hsp" name="hsp" value="5.0" min="2.0" max="7.5" step="0.1" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="sl-batt-v">Tensão Nominal LiFePO4 (V)</label>
+                <select id="sl-batt-v" name="batteryVoltageV">
+                  <option value="12.8" selected>12,8 V (4S LiFePO4)</option>
+                  <option value="25.6">25,6 V (8S LiFePO4)</option>
+                </select>
+              </div>
+
+              <div class="calc-field">
+                <label for="sl-dod">DoD Útil LiFePO4 (60–90%)</label>
+                <input type="number" id="sl-dod" name="dodPct" value="85" min="60" max="90" step="1" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="sl-sys-eff">Eficiência Controlador/Sistema (70–95%)</label>
+                <input type="number" id="sl-sys-eff" name="systemEffPct" value="88" min="70" max="95" step="1" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="sl-solar-capex">CAPEX Poste Solar Completo (R$/poste)</label>
+                <input type="number" id="sl-solar-capex" name="solarPoleCapexBrl" value="4800" min="0" step="100" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="sl-solar-opex">OPEX Poste Solar (R$/poste·ano)</label>
+                <input type="number" id="sl-solar-opex" name="solarOpexAnnualPerPoleBrl" value="120" min="0" step="10" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="sl-grid-capex">CAPEX Poste Convencional LED (R$/poste)</label>
+                <input type="number" id="sl-grid-capex" name="gridPoleCapexBrl" value="2600" min="0" step="100" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="sl-trench-m">Vala + Eletroduto + Cabo (R$/m)</label>
+                <input type="number" id="sl-trench-m" name="trenchCablePerMeterBrl" value="140" min="0" step="10" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="sl-tariff">Tarifa Elétrica B4/Condomínio (R$/kWh)</label>
+                <input type="number" id="sl-tariff" name="tariffBrlKwh" value="0.72" min="0" step="0.02" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="sl-grid-opex">OPEX Poste Convencional (R$/poste·ano)</label>
+                <input type="number" id="sl-grid-opex" name="gridOpexAnnualPerPoleBrl" value="110" min="0" step="10" inputmode="decimal">
+              </div>
+            </form>
+
+            <div class="cable-calc-result" id="street-lighting-result" aria-live="polite">
+              <div class="calc-status-row">
+                <span class="calc-status-badge calc-status-ok" data-sl-status>Calculando iluminação solar...</span>
+                <span class="calc-norm-tag">ABNT NBR 5101 · IEC 62124 · LiFePO4</span>
+              </div>
+
+              <p class="calc-warn-note hidden" role="alert" data-sl-alert></p>
+
+              <div class="calc-kpi-grid calc-kpi-grid-4">
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>Postes &amp; Energia/Noite</span>
+                  <strong data-sl-kpi-poles>—</strong>
+                  <small data-sl-kpi-poles-sub></small>
+                </div>
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>Kit por Poste (FV + LiFePO4)</span>
+                  <strong data-sl-kpi-kit>—</strong>
+                  <small data-sl-kpi-kit-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>Balanço 10 Anos vs. Rede</span>
+                  <strong data-sl-kpi-tco>—</strong>
+                  <small data-sl-kpi-tco-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>Emissões Evitadas (SIN)</span>
+                  <strong data-sl-kpi-co2>—</strong>
+                  <small data-sl-kpi-co2-sub></small>
+                </div>
+              </div>
+
+              <div class="compare-table-wrap" style="margin-top:0.85rem;">
+                <table class="spec-table compare-table calc-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Parâmetro Técnico / CAPEX+OPEX 10 Anos / ESG</th>
+                      <th scope="col" class="num">Resultado</th>
+                      <th scope="col">Premissa / Detalhamento</th>
+                    </tr>
+                  </thead>
+                  <tbody data-sl-tbody>
+                    <tr><th scope="row">Carregando...</th><td colspan="2">—</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <p class="calc-formula-note" data-sl-note></p>
+            </div>
+          </div>
+        </details>
+      </section>
+
+
       <section class="section" id="normas-certificacoes" aria-labelledby="normas-title">
         <div class="section-head">
           <h2 id="normas-title">Normas e Certificações Aplicáveis</h2>

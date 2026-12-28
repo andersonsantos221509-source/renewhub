@@ -12021,6 +12021,541 @@
     render();
   }
 
+
+  /* ==========================================================================
+   * Rodada 17: Calculadora de Iluminação Pública & Condominial Solar Off-Grid
+   * (Postes LED + LiFePO4 — ABNT NBR 5101 / IEC 62124)
+   * ========================================================================== */
+  function calculateSolarStreetLighting(opts) {
+    const raw = opts && typeof opts === "object" ? opts : {};
+    function readNum(key, fallback) {
+      if (!Object.prototype.hasOwnProperty.call(raw, key) || raw[key] === undefined) {
+        return fallback;
+      }
+      if (raw[key] === null || raw[key] === "" || typeof raw[key] === "boolean") {
+        return NaN;
+      }
+      return Number(raw[key]);
+    }
+
+    const inputMode = raw.inputMode === undefined ? "road" : raw.inputMode;
+    if (inputMode !== "road" && inputMode !== "poles") {
+      return { error: "Modo de entrada inválido. Utilize 'road' (extensão da via) ou 'poles' (nº de postes)." };
+    }
+
+    const roadLengthM = readNum("roadLengthM", 1000);
+    const spacingM = readNum("spacingM", 30);
+    const poleCount = readNum("poleCount", 35);
+    const ledPowerW = readNum("ledPowerW", 60);
+    const nightHours = readNum("nightHours", 12);
+    const fullPowerHours = readNum("fullPowerHours", 6);
+    const dimmedPowerPct = readNum("dimmedPowerPct", 50);
+    const autonomyDays = readNum("autonomyDays", 3);
+    const hsp = readNum("hsp", 5.0);
+    const batteryVoltageV = readNum("batteryVoltageV", 12.8);
+    const dodPct = readNum("dodPct", 85);
+    const systemEffPct = readNum("systemEffPct", 88);
+
+    const solarPoleCapexBrl = readNum("solarPoleCapexBrl", 4800);
+    const solarOpexAnnualPerPoleBrl = readNum("solarOpexAnnualPerPoleBrl", 120);
+    const gridPoleCapexBrl = readNum("gridPoleCapexBrl", 2600);
+    const trenchCablePerMeterBrl = readNum("trenchCablePerMeterBrl", 140);
+    const tariffBrlKwh = readNum("tariffBrlKwh", 0.72);
+    const gridOpexAnnualPerPoleBrl = readNum("gridOpexAnnualPerPoleBrl", 110);
+
+    if (!Number.isFinite(spacingM) || spacingM < 10 || spacingM > 60) {
+      return { error: "O espaçamento entre postes deve estar entre 10 m e 60 m (ABNT NBR 5101)." };
+    }
+    if (inputMode === "road") {
+      if (!Number.isFinite(roadLengthM) || roadLengthM <= 0) {
+        return { error: "A extensão da via (m) deve ser um número positivo maior que zero." };
+      }
+    } else {
+      if (!Number.isFinite(poleCount) || !Number.isInteger(poleCount) || poleCount < 1) {
+        return { error: "O número de postes deve ser um inteiro maior ou igual a 1." };
+      }
+    }
+    if (!Number.isFinite(ledPowerW) || ledPowerW <= 0 || ledPowerW > 1000) {
+      return { error: "A potência da luminária LED deve ser maior que 0 W e no máximo 1.000 W." };
+    }
+    if (!Number.isFinite(nightHours) || nightHours < 10 || nightHours > 13) {
+      return { error: "As horas de operação por noite devem estar entre 10 h e 13 h." };
+    }
+    if (!Number.isFinite(fullPowerHours) || fullPowerHours < 0 || fullPowerHours > nightHours) {
+      return { error: "As horas em potência plena (100%) devem estar entre 0 h e o total de horas/noite." };
+    }
+    if (!Number.isFinite(dimmedPowerPct) || dimmedPowerPct < 10 || dimmedPowerPct > 100) {
+      return { error: "O nível de dimerização pós-meia-noite deve estar entre 10% e 100%." };
+    }
+    if (!Number.isFinite(autonomyDays) || autonomyDays < 1 || autonomyDays > 5) {
+      return { error: "A autonomia nublada deve estar entre 1 e 5 dias (IEC 62124)." };
+    }
+    if (!Number.isFinite(hsp) || hsp < 2.0 || hsp > 7.5) {
+      return { error: "A irradiação solar (HSP) deve estar entre 2,0 e 7,5 kWh/m²·dia." };
+    }
+    if (!Number.isFinite(batteryVoltageV) || batteryVoltageV <= 0 || batteryVoltageV > 96) {
+      return { error: "A tensão nominal do banco LiFePO4 deve ser maior que 0 V e até 96 V (ex.: 12,8 V ou 25,6 V)." };
+    }
+    if (!Number.isFinite(dodPct) || dodPct < 60 || dodPct > 90) {
+      return { error: "A profundidade de descarga útil (DoD) LiFePO4 deve estar entre 60% e 90%." };
+    }
+    if (!Number.isFinite(systemEffPct) || systemEffPct < 70 || systemEffPct > 95) {
+      return { error: "A eficiência global do controlador/sistema deve estar entre 70% e 95%." };
+    }
+
+    const costFields = [
+      ["CAPEX por poste solar", solarPoleCapexBrl],
+      ["OPEX anual por poste solar", solarOpexAnnualPerPoleBrl],
+      ["CAPEX por poste convencional", gridPoleCapexBrl],
+      ["Custo de vala/cabo por metro", trenchCablePerMeterBrl],
+      ["Tarifa elétrica", tariffBrlKwh],
+      ["OPEX anual por poste convencional", gridOpexAnnualPerPoleBrl]
+    ];
+    for (let i = 0; i < costFields.length; i += 1) {
+      if (!Number.isFinite(costFields[i][1]) || costFields[i][1] < 0) {
+        return { error: costFields[i][0] + " deve ser um valor numérico finito maior ou igual a zero." };
+      }
+    }
+
+    const poles = inputMode === "road" ? Math.ceil(roadLengthM / spacingM) + 1 : poleCount;
+    const effectiveRoadLengthM = inputMode === "road" ? roadLengthM : Math.max(0, poles - 1) * spacingM;
+    const dimmedHours = nightHours - fullPowerHours;
+
+    const dailyEnergyPerPoleWh =
+      ledPowerW * fullPowerHours + ledPowerW * (dimmedPowerPct / 100) * dimmedHours;
+    const avgPowerPerPoleW = dailyEnergyPerPoleWh / nightHours;
+
+    const dod = dodPct / 100;
+    const sysEff = systemEffPct / 100;
+
+    const batteryUsefulWhPerPole = dailyEnergyPerPoleWh * autonomyDays;
+    const batteryNominalWhPerPole = batteryUsefulWhPerPole / (dod * sysEff);
+    const batteryNominalAhPerPole = batteryNominalWhPerPole / batteryVoltageV;
+
+    const pvMinWpPerPole = (dailyEnergyPerPoleWh / sysEff) / hsp;
+    const pvSuggestedWpPerPole = Math.ceil(pvMinWpPerPole / 10) * 10;
+
+    const totalPvKwp = (pvMinWpPerPole * poles) / 1000;
+    const totalPvSuggestedKwp = (pvSuggestedWpPerPole * poles) / 1000;
+    const totalBatteryKwh = (batteryNominalWhPerPole * poles) / 1000;
+    const annualEnergyKwh = (dailyEnergyPerPoleWh * poles * 365) / 1000;
+    const annualEnergyMwh = annualEnergyKwh / 1000;
+
+    const solarCapexTotalBrl = poles * solarPoleCapexBrl;
+    const solarOpex10yBrl = poles * solarOpexAnnualPerPoleBrl * 10;
+    const solarTco10yBrl = solarCapexTotalBrl + solarOpex10yBrl;
+
+    const gridTrenchTotalBrl = effectiveRoadLengthM * trenchCablePerMeterBrl;
+    const gridCapexTotalBrl = poles * gridPoleCapexBrl + gridTrenchTotalBrl;
+    const gridEnergyAnnualBrl = annualEnergyKwh * tariffBrlKwh;
+    const gridEnergy10yBrl = gridEnergyAnnualBrl * 10;
+    const gridOpex10yBrl = poles * gridOpexAnnualPerPoleBrl * 10;
+    const gridTco10yBrl = gridCapexTotalBrl + gridEnergy10yBrl + gridOpex10yBrl;
+
+    const savings10yBrl = gridTco10yBrl - solarTco10yBrl;
+    const annualOperatingSavingsBrl =
+      gridEnergyAnnualBrl + poles * gridOpexAnnualPerPoleBrl - poles * solarOpexAnnualPerPoleBrl;
+    const capexDeltaBrl = solarCapexTotalBrl - gridCapexTotalBrl;
+    const solarCheaperUpfront = capexDeltaBrl <= 0;
+
+    let paybackYears = null;
+    if (solarCheaperUpfront) {
+      paybackYears = 0;
+    } else if (annualOperatingSavingsBrl > 0) {
+      paybackYears = capexDeltaBrl / annualOperatingSavingsBrl;
+    }
+
+    let co2FactorAvoided = 0.2870;
+    if (
+      typeof window !== "undefined" &&
+      window.RenewHubBenchmarks &&
+      typeof window.RenewHubBenchmarks.getBrazilCo2Factor === "function"
+    ) {
+      const f = Number(window.RenewHubBenchmarks.getBrazilCo2Factor("avoided"));
+      if (Number.isFinite(f) && f > 0) co2FactorAvoided = f;
+    } else if (
+      typeof window !== "undefined" &&
+      window.RenewHubCatalog &&
+      window.RenewHubCatalog.benchmarks &&
+      typeof window.RenewHubCatalog.benchmarks.getBrazilCo2Factor === "function"
+    ) {
+      const f = Number(window.RenewHubCatalog.benchmarks.getBrazilCo2Factor("avoided"));
+      if (Number.isFinite(f) && f > 0) co2FactorAvoided = f;
+    }
+    const co2AvoidedTonYr = annualEnergyMwh * co2FactorAvoided;
+
+    const normativeNote =
+      "Referências técnicas: ABNT NBR 5101 (requisitos de iluminância média e uniformidade por classe de via; estimativa de arranjo unilateral ao longo da via) e IEC 62124 (verificação de projeto de sistemas FV autônomos — DoD útil LiFePO4 " +
+      dodPct.toFixed(0) +
+      "% e eficiência de controlador/sistema " +
+      systemEffPct.toFixed(0) +
+      "% aplicados ao dimensionamento de bateria e módulo). Validar projeto luminotécnico (altura de montagem, fotometria IES e sombreamento) antes da aquisição.";
+
+    return {
+      inputMode,
+      poles,
+      effectiveRoadLengthM,
+      spacingM,
+      ledPowerW,
+      nightHours,
+      fullPowerHours,
+      dimmedHours,
+      dimmedPowerPct,
+      autonomyDays,
+      hsp,
+      batteryVoltageV,
+      dodPct,
+      systemEffPct,
+      dailyEnergyPerPoleWh,
+      avgPowerPerPoleW,
+      batteryUsefulWhPerPole,
+      batteryNominalWhPerPole,
+      batteryNominalAhPerPole,
+      pvMinWpPerPole,
+      pvSuggestedWpPerPole,
+      totalPvKwp,
+      totalPvSuggestedKwp,
+      totalBatteryKwh,
+      annualEnergyKwh,
+      annualEnergyMwh,
+      solarCapexTotalBrl,
+      solarOpex10yBrl,
+      solarTco10yBrl,
+      gridTrenchTotalBrl,
+      gridCapexTotalBrl,
+      gridEnergyAnnualBrl,
+      gridEnergy10yBrl,
+      gridOpex10yBrl,
+      gridTco10yBrl,
+      savings10yBrl,
+      annualOperatingSavingsBrl,
+      capexDeltaBrl,
+      solarCheaperUpfront,
+      paybackYears,
+      co2FactorAvoided,
+      co2AvoidedTonYr,
+      normativeNote
+    };
+  }
+
+  function initSolarStreetLightingCalculator() {
+    const root = document.getElementById("rh-street-lighting-calc");
+    if (!root) return;
+    const form = root.querySelector("#street-lighting-form");
+    if (!form) return;
+
+    const modeEl = form.querySelector("#sl-input-mode");
+    const roadFieldEl = form.querySelector("[data-sl-road-field]");
+    const polesFieldEl = form.querySelector("[data-sl-poles-field]");
+    const roadInputEl = form.querySelector("#sl-road-length");
+    const polesInputEl = form.querySelector("#sl-pole-count");
+    const spacingInputEl = form.querySelector("#sl-spacing");
+    const spacingLabelEl = form.querySelector("[data-sl-spacing-label]");
+    const dimmingSummaryEl = form.querySelector("[data-sl-dimming-summary]");
+
+    const statusEl = root.querySelector("[data-sl-status]");
+    const alertEl = root.querySelector("[data-sl-alert]");
+    const kpiPoles = root.querySelector("[data-sl-kpi-poles]");
+    const kpiPolesSub = root.querySelector("[data-sl-kpi-poles-sub]");
+    const kpiKit = root.querySelector("[data-sl-kpi-kit]");
+    const kpiKitSub = root.querySelector("[data-sl-kpi-kit-sub]");
+    const kpiTco = root.querySelector("[data-sl-kpi-tco]");
+    const kpiTcoSub = root.querySelector("[data-sl-kpi-tco-sub]");
+    const kpiCo2 = root.querySelector("[data-sl-kpi-co2]");
+    const kpiCo2Sub = root.querySelector("[data-sl-kpi-co2-sub]");
+    const tbodyEl = root.querySelector("[data-sl-tbody]");
+    const noteEl = root.querySelector("[data-sl-note]");
+
+    function syncModeVisibility() {
+      const mode = modeEl ? modeEl.value : "road";
+      const isRoad = mode === "road";
+      if (roadFieldEl) roadFieldEl.classList.toggle("hidden", !isRoad);
+      if (polesFieldEl) polesFieldEl.classList.toggle("hidden", isRoad);
+      if (roadInputEl) roadInputEl.disabled = !isRoad;
+      if (polesInputEl) polesInputEl.disabled = isRoad;
+      if (spacingLabelEl) {
+        spacingLabelEl.textContent = isRoad
+          ? "Espaçamento entre Postes (10–60 m)"
+          : "Espaçamento Médio p/ Ref. de Vala/Cabo (10–60 m)";
+      }
+    }
+
+    function setAlert(msg) {
+      if (!alertEl) return;
+      if (msg) {
+        alertEl.textContent = msg;
+        alertEl.classList.remove("hidden");
+      } else {
+        alertEl.textContent = "";
+        alertEl.classList.add("hidden");
+      }
+    }
+
+    function update() {
+      syncModeVisibility();
+      const getVal = (id) => {
+        const el = form.querySelector("#" + id);
+        return el ? el.value : "";
+      };
+
+      const nightH = Number(getVal("sl-night-hours"));
+      const fullH = Number(getVal("sl-full-hours"));
+      const dimPct = Number(getVal("sl-dim-pct"));
+      if (dimmingSummaryEl) {
+        if (Number.isFinite(nightH) && Number.isFinite(fullH) && Number.isFinite(dimPct) && fullH >= 0 && fullH <= nightH) {
+          const dimH = nightH - fullH;
+          dimmingSummaryEl.textContent =
+            "Regime noturno: " +
+            fmtNumBr(fullH, 1) +
+            " h a 100% + " +
+            fmtNumBr(dimH, 1) +
+            " h a " +
+            fmtNumBr(dimPct, 0) +
+            "% = " +
+            fmtNumBr(nightH, 1) +
+            " h/noite.";
+        } else {
+          dimmingSummaryEl.textContent = "Ajuste as horas em potência plena para não exceder as horas/noite.";
+        }
+      }
+
+      const res = calculateSolarStreetLighting({
+        inputMode: modeEl ? modeEl.value : "road",
+        roadLengthM: getVal("sl-road-length"),
+        spacingM: getVal("sl-spacing"),
+        poleCount: getVal("sl-pole-count"),
+        ledPowerW: getVal("sl-led-power"),
+        nightHours: getVal("sl-night-hours"),
+        fullPowerHours: getVal("sl-full-hours"),
+        dimmedPowerPct: getVal("sl-dim-pct"),
+        autonomyDays: getVal("sl-autonomy"),
+        hsp: getVal("sl-hsp"),
+        batteryVoltageV: getVal("sl-batt-v"),
+        dodPct: getVal("sl-dod"),
+        systemEffPct: getVal("sl-sys-eff"),
+        solarPoleCapexBrl: getVal("sl-solar-capex"),
+        solarOpexAnnualPerPoleBrl: getVal("sl-solar-opex"),
+        gridPoleCapexBrl: getVal("sl-grid-capex"),
+        trenchCablePerMeterBrl: getVal("sl-trench-m"),
+        tariffBrlKwh: getVal("sl-tariff"),
+        gridOpexAnnualPerPoleBrl: getVal("sl-grid-opex")
+      });
+
+      if (res.error) {
+        setAlert(res.error);
+        if (statusEl) {
+          statusEl.textContent = "Parâmetro inválido";
+          statusEl.className = "calc-status-badge calc-status-warn";
+        }
+        [kpiPoles, kpiKit, kpiTco, kpiCo2].forEach((el) => { if (el) el.textContent = "—"; });
+        [kpiPolesSub, kpiKitSub, kpiTcoSub, kpiCo2Sub, noteEl].forEach((el) => { if (el) el.textContent = ""; });
+        if (tbodyEl) {
+          tbodyEl.textContent = "";
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.scope = "row";
+          th.textContent = "Corrija os parâmetros";
+          const td = document.createElement("td");
+          td.colSpan = 2;
+          td.textContent = res.error;
+          tr.appendChild(th);
+          tr.appendChild(td);
+          tbodyEl.appendChild(tr);
+        }
+        return;
+      }
+
+      setAlert("");
+      if (statusEl) {
+        const advantageous = res.savings10yBrl >= 0;
+        statusEl.textContent = res.solarCheaperUpfront
+          ? "Solar Off-Grid mais barato já no CAPEX"
+          : advantageous
+          ? "Solar Off-Grid vantajoso em 10 anos"
+          : "Rede cabeada com menor TCO em 10 anos";
+        statusEl.className = advantageous
+          ? "calc-status-badge calc-status-ok"
+          : "calc-status-badge calc-status-warn";
+      }
+
+      if (kpiPoles) kpiPoles.textContent = fmtNumBr(res.poles, 0) + " postes";
+      if (kpiPolesSub) {
+        kpiPolesSub.textContent =
+          "Via ref.: " +
+          fmtNumBr(res.effectiveRoadLengthM, 0) +
+          " m (unilateral, " +
+          fmtNumBr(res.spacingM, 0) +
+          " m) · " +
+          fmtNumBr(res.dailyEnergyPerPoleWh, 0) +
+          " Wh/noite·poste";
+      }
+
+      if (kpiKit) {
+        kpiKit.textContent =
+          fmtNumBr(res.pvSuggestedWpPerPole, 0) +
+          " Wp · " +
+          fmtNumBr(res.batteryNominalAhPerPole, 1) +
+          " Ah";
+      }
+      if (kpiKitSub) {
+        kpiKitSub.textContent =
+          "Mín. FV " +
+          fmtNumBr(res.pvMinWpPerPole, 0) +
+          " Wp · LiFePO4 " +
+          fmtNumBr(res.batteryNominalWhPerPole, 0) +
+          " Wh (" +
+          fmtNumBr(res.batteryVoltageV, 1) +
+          " V, " +
+          fmtNumBr(res.autonomyDays, 1) +
+          " d)";
+      }
+
+      if (kpiTco) {
+        kpiTco.textContent =
+          (res.savings10yBrl >= 0 ? "+" : "−") + fmtBrl(Math.abs(res.savings10yBrl));
+      }
+      if (kpiTcoSub) {
+        const pbText = res.solarCheaperUpfront
+          ? "CAPEX solar já menor (payback imediato)"
+          : res.paybackYears !== null
+          ? "Payback simples: " + fmtNumBr(res.paybackYears, 1) + " anos"
+          : "Sem retorno no horizonte (OPEX/tarifa)";
+        kpiTcoSub.textContent =
+          (res.savings10yBrl >= 0 ? "Economia 10 anos vs. rede · " : "Sobrecusto 10 anos vs. rede · ") +
+          pbText;
+      }
+
+      if (kpiCo2) kpiCo2.textContent = fmtNumBr(res.co2AvoidedTonYr, 2) + " tCO₂/ano";
+      if (kpiCo2Sub) {
+        kpiCo2Sub.textContent =
+          fmtNumBr(res.annualEnergyMwh, 2) +
+          " MWh/ano · Fator SIN " +
+          fmtNumBr(res.co2FactorAvoided, 4) +
+          " tCO₂/MWh";
+      }
+
+      if (noteEl) noteEl.textContent = res.normativeNote;
+
+      if (tbodyEl) {
+        tbodyEl.textContent = "";
+        const rows = [
+          [
+            "Regime noturno & energia/poste",
+            fmtNumBr(res.dailyEnergyPerPoleWh, 1) + " Wh/noite",
+            fmtNumBr(res.fullPowerHours, 1) +
+              " h a 100% + " +
+              fmtNumBr(res.dimmedHours, 1) +
+              " h a " +
+              fmtNumBr(res.dimmedPowerPct, 0) +
+              "% (média " +
+              fmtNumBr(res.avgPowerPerPoleW, 1) +
+              " W)"
+          ],
+          [
+            "Módulo FV por poste (mín. / comercial)",
+            fmtNumBr(res.pvMinWpPerPole, 1) + " / " + fmtNumBr(res.pvSuggestedWpPerPole, 0) + " Wp",
+            "HSP " +
+              fmtNumBr(res.hsp, 1) +
+              " kWh/m²·d · η sist. " +
+              fmtNumBr(res.systemEffPct, 0) +
+              "% · Total parque: " +
+              fmtNumBr(res.totalPvSuggestedKwp, 2) +
+              " kWp"
+          ],
+          [
+            "Bateria LiFePO4 por poste (útil / nominal)",
+            fmtNumBr(res.batteryNominalWhPerPole, 0) + " Wh (" + fmtNumBr(res.batteryNominalAhPerPole, 1) + " Ah)",
+            "Útil " +
+              fmtNumBr(res.batteryUsefulWhPerPole, 0) +
+              " Wh p/ " +
+              fmtNumBr(res.autonomyDays, 1) +
+              " d · DoD " +
+              fmtNumBr(res.dodPct, 0) +
+              "% · η " +
+              fmtNumBr(res.systemEffPct, 0) +
+              "% · Banco total: " +
+              fmtNumBr(res.totalBatteryKwh, 2) +
+              " kWh"
+          ],
+          [
+            "Solar Off-Grid — CAPEX + OPEX 10 anos",
+            fmtBrl(res.solarTco10yBrl),
+            "CAPEX " +
+              fmtBrl(res.solarCapexTotalBrl) +
+              " + OPEX 10 anos " +
+              fmtBrl(res.solarOpex10yBrl)
+          ],
+          [
+            "Rede Cabeada — CAPEX (postes + vala/cabo)",
+            fmtBrl(res.gridCapexTotalBrl),
+            "Postes " +
+              fmtBrl(res.gridCapexTotalBrl - res.gridTrenchTotalBrl) +
+              " + Vala/cabo (" +
+              fmtNumBr(res.effectiveRoadLengthM, 0) +
+              " m) " +
+              fmtBrl(res.gridTrenchTotalBrl)
+          ],
+          [
+            "Rede Cabeada — TCO total 10 anos",
+            fmtBrl(res.gridTco10yBrl),
+            "CAPEX + Energia 10 anos (" +
+              fmtBrl(res.gridEnergy10yBrl) +
+              ") + OPEX 10 anos (" +
+              fmtBrl(res.gridOpex10yBrl) +
+              ")"
+          ],
+          [
+            "Diferença TCO 10 anos & Emissões SIN",
+            (res.savings10yBrl >= 0 ? "Economia " : "Sobrecusto ") + fmtBrl(Math.abs(res.savings10yBrl)),
+            fmtNumBr(res.annualEnergyKwh, 0) +
+              " kWh/ano · " +
+              fmtNumBr(res.co2AvoidedTonYr, 2) +
+              " tCO₂/ano evitadas (MCTI/SIRENE)"
+          ]
+        ];
+        rows.forEach((row) => {
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.scope = "row";
+          th.textContent = row[0];
+          const tdVal = document.createElement("td");
+          tdVal.className = "num";
+          tdVal.textContent = row[1];
+          const tdNote = document.createElement("td");
+          tdNote.textContent = row[2];
+          tr.appendChild(th);
+          tr.appendChild(tdVal);
+          tr.appendChild(tdNote);
+          tbodyEl.appendChild(tr);
+        });
+      }
+    }
+
+    form.querySelectorAll("[data-sl-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const parts = String(btn.getAttribute("data-sl-preset") || "").split(",");
+        if (parts.length < 8) return;
+        const setVal = (id, v) => {
+          const el = form.querySelector("#" + id);
+          if (el) el.value = v;
+        };
+        setVal("sl-input-mode", parts[0]);
+        setVal("sl-road-length", parts[1]);
+        setVal("sl-spacing", parts[2]);
+        setVal("sl-led-power", parts[3]);
+        setVal("sl-night-hours", parts[4]);
+        setVal("sl-full-hours", parts[5]);
+        setVal("sl-dim-pct", parts[6]);
+        setVal("sl-autonomy", parts[7]);
+        update();
+      });
+    });
+
+    form.addEventListener("input", update);
+    form.addEventListener("change", update);
+    update();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -12055,7 +12590,8 @@
       calculateSolarDesalinationRo,
       calculateRowSpacingAndBifacial,
       calculateSolarAgroDrying,
-      calculateSolidBiomassCogen
+      calculateSolidBiomassCogen,
+      calculateSolarStreetLighting
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -12092,7 +12628,8 @@
       calculateSolarDesalinationRo,
       calculateRowSpacingAndBifacial,
       calculateSolarAgroDrying,
-      calculateSolidBiomassCogen
+      calculateSolidBiomassCogen,
+      calculateSolarStreetLighting
     };
   }
 
@@ -12131,6 +12668,7 @@
       initRowSpacingAndBifacialCalculator();
       initSolarAgroDryingCalculator();
       initSolidBiomassCogenCalculator();
+      initSolarStreetLightingCalculator();
       initEsgMctiTable();
       initComparator(catalog);
     });
