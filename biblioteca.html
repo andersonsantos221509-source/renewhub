@@ -2152,6 +2152,135 @@
       </section>
 
 
+      <section class="section" aria-labelledby="spda-grounding-title">
+        <details class="rh-tool-collapsible calc-collapsible" id="spda-aterramento-nbr5419" style="border:1px solid rgba(148,163,184,0.22);border-radius:14px;padding:1rem 1.15rem;background:rgba(15,23,42,0.45);">
+          <summary id="spda-grounding-title" style="cursor:pointer;font-size:1.18rem;font-weight:700;list-style-position:outside;">
+            Calculadora de SPDA (Distância de Separação s — ABNT NBR 5419-3) &amp; Resistência de Aterramento (Dwight)
+          </summary>
+          <p class="section-sub" style="margin-top:0.5rem;">Verifique a distância de separação <code>s = (kᵢ · kᶜ / kₘ) · l</code> entre arranjos fotovoltaicos/estruturas metálicas e o SPDA (ABNT NBR 5419-3, Tabelas 10–12) para definir isolamento (DPS Tipo II) vs. equipotencialização direta + DPS Tipo I, e estime a resistência de aterramento via fórmula de Dwight com acoplamento mútuo de hastes em paralelo.</p>
+
+          <div class="cable-calc-grid calc-grid" id="rh-spda-grounding-calc" style="margin-top:0.9rem;">
+            <form class="cable-calc-form" id="spda-grounding-form" novalidate>
+              <div class="calc-field calc-field-full">
+                <span style="font-size:0.82rem;font-weight:600;display:block;margin-bottom:0.35rem;">Perfis rápidos de resistividade do solo ρ (editáveis)</span>
+                <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-spda-soil-preset="100">Solo argiloso úmido (100 Ω·m)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-spda-soil-preset="250">Solo misto (250 Ω·m)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-spda-soil-preset="800">Arenoso seco (800 Ω·m)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-spda-soil-preset="2000">Rochoso (2000 Ω·m)</button>
+                </div>
+              </div>
+
+              <div class="calc-field">
+                <label for="spda-class">Classe do SPDA (NBR 5419-3, Tab. 10)</label>
+                <select id="spda-class" name="spdaClass">
+                  <option value="I">Classe I (kᵢ = 0,08)</option>
+                  <option value="II">Classe II (kᵢ = 0,06)</option>
+                  <option value="III" selected>Classe III (kᵢ = 0,04)</option>
+                  <option value="IV">Classe IV (kᵢ = 0,04)</option>
+                </select>
+              </div>
+              <div class="calc-field">
+                <label for="spda-down-conductors">Nº de Descidas do SPDA (1–64, Tab. 12)</label>
+                <input type="number" id="spda-down-conductors" name="downConductors" value="4" min="1" max="64" step="1" inputmode="numeric">
+              </div>
+
+              <div class="calc-field">
+                <label for="spda-medium">Meio de Isolação (Tab. 11)</label>
+                <select id="spda-medium" name="insulationMedium">
+                  <option value="air" selected>Ar (kₘ = 1,0)</option>
+                  <option value="solid">Sólido — concreto/tijolo/madeira (kₘ = 0,5)</option>
+                </select>
+              </div>
+              <div class="calc-field">
+                <label for="spda-length-l">Comprimento l na Descida/Captor (0,5–100 m)</label>
+                <input type="number" id="spda-length-l" name="conductorLengthM" value="12" min="0.5" max="100" step="0.5" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="spda-actual-d">Distância Física Real d FV–SPDA (0–50 m)</label>
+                <input type="number" id="spda-actual-d" name="actualDistanceM" value="0.60" min="0" max="50" step="0.05" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="spda-soil-rho">Resistividade do Solo ρ (10–10.000 Ω·m)</label>
+                <input type="number" id="spda-soil-rho" name="soilResistivityOhmM" value="150" min="10" max="10000" step="10" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="spda-rod-length">Comprimento da Haste L (1,5–6,0 m)</label>
+                <input type="number" id="spda-rod-length" name="rodLengthM" value="2.4" min="1.5" max="6.0" step="0.1" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="spda-rod-diam">Diâmetro da Haste (10–50 mm; 5/8" ≈ 16 mm)</label>
+                <input type="number" id="spda-rod-diam" name="rodDiameterMm" value="16" min="10" max="50" step="1" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="spda-rod-count">Nº de Hastes em Paralelo (1–20)</label>
+                <input type="number" id="spda-rod-count" name="rodCount" value="3" min="1" max="20" step="1" inputmode="numeric">
+              </div>
+              <div class="calc-field">
+                <label for="spda-rod-spacing">Espaçamento D entre Hastes (≥ L até 50 m; rec. ≥ 2·L)</label>
+                <input type="number" id="spda-rod-spacing" name="rodSpacingM" value="4.8" min="1.5" max="50" step="0.2" inputmode="decimal">
+              </div>
+            </form>
+
+            <div class="cable-calc-result" id="spda-grounding-result" aria-live="polite">
+              <div class="calc-status-row">
+                <span class="calc-status-badge calc-status-ok" data-spda-status>Calculando SPDA &amp; aterramento...</span>
+                <span class="calc-status-badge calc-status-ok" data-spda-spacing-badge>Espaçamento D ≥ 2L</span>
+                <span class="calc-norm-tag">ABNT NBR 5419-3 · Dwight (1936) · NBR 7117</span>
+              </div>
+
+              <p class="calc-warn-note hidden" role="alert" data-spda-alert></p>
+
+              <div class="calc-kpi-grid calc-kpi-grid-4">
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>Distância de Separação s</span>
+                  <strong data-spda-kpi-s>—</strong>
+                  <small data-spda-kpi-s-sub></small>
+                </div>
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>Condição SPDA (d vs. s)</span>
+                  <strong data-spda-kpi-iso>—</strong>
+                  <small data-spda-kpi-iso-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>Haste Única (Dwight)</span>
+                  <strong data-spda-kpi-r1>—</strong>
+                  <small data-spda-kpi-r1-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>Malha Paralela (n hastes)</span>
+                  <strong data-spda-kpi-rn>—</strong>
+                  <small data-spda-kpi-rn-sub></small>
+                </div>
+              </div>
+
+              <div class="compare-table-wrap" style="margin-top:0.85rem;">
+                <table class="spec-table compare-table calc-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Parâmetro SPDA (NBR 5419-3) / Aterramento (Dwight)</th>
+                      <th scope="col" class="num">Resultado</th>
+                      <th scope="col">Premissa / Detalhamento Técnico</th>
+                    </tr>
+                  </thead>
+                  <tbody data-spda-tbody>
+                    <tr><th scope="row">Carregando...</th><td colspan="2">—</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <p class="calc-formula-note" data-spda-rec-note></p>
+              <p class="calc-formula-note" data-spda-spacing-note></p>
+              <p class="calc-formula-note" data-spda-disclaimer></p>
+            </div>
+          </div>
+        </details>
+      </section>
+
+
       <section class="section" id="normas-certificacoes" aria-labelledby="normas-title">
         <div class="section-head">
           <h2 id="normas-title">Normas e Certificações Aplicáveis</h2>

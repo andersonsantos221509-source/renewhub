@@ -12556,6 +12556,449 @@
     update();
   }
 
+
+  /* ==========================================================================
+   * CALCULADORA DE SPDA (DISTÂNCIA DE SEPARAÇÃO s — ABNT NBR 5419-3)
+   * & RESISTÊNCIA DE ATERRAMENTO (FÓRMULA DE DWIGHT + ACOPLAMENTO MÚTUO)
+   * ========================================================================== */
+  function calculateSpdaAndGrounding(opts) {
+    const raw = opts && typeof opts === "object" ? opts : {};
+    function readNum(key, fallback) {
+      if (!Object.prototype.hasOwnProperty.call(raw, key) || raw[key] === undefined) {
+        return fallback;
+      }
+      if (raw[key] === null || raw[key] === "" || typeof raw[key] === "boolean") {
+        return NaN;
+      }
+      return Number(raw[key]);
+    }
+
+    // Parte A — ABNT NBR 5419-3:2015, Seção 6.3 (Tabelas 10, 11 e 12)
+    const kiTable = { I: 0.08, II: 0.06, III: 0.04, IV: 0.04 };
+    const kmTable = { air: 1.0, solid: 0.5 };
+
+    const spdaClassRaw =
+      !Object.prototype.hasOwnProperty.call(raw, "spdaClass") || raw.spdaClass === undefined
+        ? "III"
+        : typeof raw.spdaClass === "string"
+        ? raw.spdaClass.trim().toUpperCase()
+        : "";
+    if (!Object.prototype.hasOwnProperty.call(kiTable, spdaClassRaw)) {
+      return { error: "Classe de SPDA inválida. Selecione I, II, III ou IV (ABNT NBR 5419-3, Tabela 10)." };
+    }
+    const spdaClass = spdaClassRaw;
+    const ki = kiTable[spdaClass];
+
+    const downConductors = readNum("downConductors", 4);
+    if (!Number.isFinite(downConductors) || !Number.isInteger(downConductors) || downConductors < 1 || downConductors > 64) {
+      return { error: "Número de descidas do SPDA deve ser inteiro entre 1 e 64." };
+    }
+    const kc = downConductors === 1 ? 1.0 : downConductors === 2 ? 0.66 : 0.44;
+
+    const mediumRaw =
+      !Object.prototype.hasOwnProperty.call(raw, "insulationMedium") || raw.insulationMedium === undefined
+        ? "air"
+        : typeof raw.insulationMedium === "string"
+        ? raw.insulationMedium.trim().toLowerCase()
+        : "";
+    if (!Object.prototype.hasOwnProperty.call(kmTable, mediumRaw)) {
+      return { error: "Meio de isolação inválido. Selecione 'air' (ar) ou 'solid' (concreto/tijolo/madeira — NBR 5419-3, Tabela 11)." };
+    }
+    const insulationMedium = mediumRaw;
+    const km = kmTable[insulationMedium];
+
+    const conductorLengthM = readNum("conductorLengthM", 12);
+    if (!Number.isFinite(conductorLengthM) || conductorLengthM < 0.5 || conductorLengthM > 100) {
+      return { error: "Comprimento l ao longo da descida/captor deve estar entre 0,5 e 100 m." };
+    }
+
+    const actualDistanceM = readNum("actualDistanceM", 0.6);
+    if (!Number.isFinite(actualDistanceM) || actualDistanceM < 0 || actualDistanceM > 50) {
+      return { error: "Distância física real d entre o arranjo FV e o SPDA deve estar entre 0 e 50 m." };
+    }
+
+    const separationDistanceM = ((ki * kc) / km) * conductorLengthM;
+    const separationDistanceCm = separationDistanceM * 100;
+    const isIsolated = actualDistanceM >= separationDistanceM;
+    const marginM = actualDistanceM - separationDistanceM;
+    const marginCm = marginM * 100;
+    const spdaRecommendation = isIsolated
+      ? "Isolamento elétrico atendido (d ≥ s): manter arranjo FV eletricamente isolado do SPDA e instalar DPS Tipo II (8/20 µs) no lado CC/CA conforme ABNT NBR 16690 / NBR 5419-4."
+      : "Abaixo da distância de separação (d < s) — risco de centelhamento: executar equipotencialização direta ao SPDA (condutor Cu ≥ 16 mm²) e instalar DPS Tipo I (Classe I, 10/350 µs) nos condutores ativos CC/CA.";
+
+    // Parte B — Resistência de Aterramento (Dwight 1936 + acoplamento mútuo em paralelo)
+    const soilResistivityOhmM = readNum("soilResistivityOhmM", 150);
+    if (!Number.isFinite(soilResistivityOhmM) || soilResistivityOhmM < 10 || soilResistivityOhmM > 10000) {
+      return { error: "Resistividade do solo (ρ) deve estar entre 10 e 10.000 Ω·m." };
+    }
+
+    const rodLengthM = readNum("rodLengthM", 2.4);
+    if (!Number.isFinite(rodLengthM) || rodLengthM < 1.5 || rodLengthM > 6.0) {
+      return { error: "Comprimento da haste (L) deve estar entre 1,5 e 6,0 m (faixa válida da fórmula de Dwight)." };
+    }
+
+    const rodDiameterMm = readNum("rodDiameterMm", 16);
+    if (!Number.isFinite(rodDiameterMm) || rodDiameterMm < 10 || rodDiameterMm > 50) {
+      return { error: "Diâmetro da haste deve estar entre 10 e 50 mm." };
+    }
+    const rodRadiusM = (rodDiameterMm / 2) / 1000;
+
+    const rodCount = readNum("rodCount", 3);
+    if (!Number.isFinite(rodCount) || !Number.isInteger(rodCount) || rodCount < 1 || rodCount > 20) {
+      return { error: "Número de hastes em paralelo deve ser inteiro entre 1 e 20." };
+    }
+
+    const defaultSpacingM = Math.min(50, 2 * rodLengthM);
+    const rodSpacingM = readNum("rodSpacingM", defaultSpacingM);
+    if (!Number.isFinite(rodSpacingM) || rodSpacingM < rodLengthM || rodSpacingM > 50) {
+      return { error: "Espaçamento entre hastes (D) deve estar entre L (comprimento da haste) e 50 m." };
+    }
+
+    // Trava estrita do logaritmo de Dwight: ln(4L/a) - 1 > 0  <=>  4L/a > e
+    const ratio4La = (4 * rodLengthM) / rodRadiusM;
+    if (!Number.isFinite(ratio4La) || !(ratio4La > Math.E)) {
+      return { error: "Razão geométrica 4L/a inválida para a fórmula de Dwight (requer 4L/a > e)." };
+    }
+
+    const singleRodOhm = (soilResistivityOhmM / (2 * Math.PI * rodLengthM)) * (Math.log(ratio4La) - 1);
+    if (!Number.isFinite(singleRodOhm) || singleRodOhm <= 0) {
+      return { error: "Cálculo da resistência de haste única fora da faixa válida." };
+    }
+
+    let parallelResistanceOhm = singleRodOhm;
+    let idealParallelOhm = singleRodOhm;
+    let mutualTermOhm = 0;
+    let couplingFactor = 1;
+    let efficiencyPct = 100;
+
+    if (rodCount >= 2) {
+      let harmonicSum = 0;
+      for (let k = 1; k < rodCount; k++) {
+        harmonicSum += (rodCount - k) / k;
+      }
+      mutualTermOhm = (soilResistivityOhmM / (2 * Math.PI * rodSpacingM)) * (2 / rodCount) * harmonicSum;
+      const avgRodOhm = singleRodOhm + mutualTermOhm;
+      parallelResistanceOhm = avgRodOhm / rodCount;
+      idealParallelOhm = singleRodOhm / rodCount;
+      couplingFactor = parallelResistanceOhm / idealParallelOhm;
+      efficiencyPct = (idealParallelOhm / parallelResistanceOhm) * 100;
+    }
+
+    const recommendedMinSpacingM = 2 * rodLengthM;
+    const spacingMeets2L = rodSpacingM >= recommendedMinSpacingM;
+    const spacingNote =
+      rodCount === 1
+        ? "Haste única (n = 1): sem acoplamento mútuo. Ao adicionar hastes em paralelo, manter espaçamento mínimo D ≥ 2·L (" +
+          recommendedMinSpacingM.toFixed(1).replace(".", ",") +
+          " m) conforme ABNT NBR 5419 / IEEE 142."
+        : spacingMeets2L
+        ? "Espaçamento D ≥ 2·L atendido (" +
+          rodSpacingM.toFixed(2).replace(".", ",") +
+          " m ≥ " +
+          recommendedMinSpacingM.toFixed(2).replace(".", ",") +
+          " m): acoplamento mútuo controlado (fator " +
+          couplingFactor.toFixed(2).replace(".", ",") +
+          "×; eficiência " +
+          efficiencyPct.toFixed(1).replace(".", ",") +
+          "%)."
+        : "Atenção: espaçamento D < 2·L (" +
+          rodSpacingM.toFixed(2).replace(".", ",") +
+          " m < " +
+          recommendedMinSpacingM.toFixed(2).replace(".", ",") +
+          " m) eleva o acoplamento mútuo entre hastes (fator " +
+          couplingFactor.toFixed(2).replace(".", ",") +
+          "×; eficiência " +
+          efficiencyPct.toFixed(1).replace(".", ",") +
+          "%). ABNT NBR 5419 e IEEE 142 recomendam D ≥ 2·L.";
+
+    const meets10OhmRef = parallelResistanceOhm <= 10;
+    const resistanceRefNote =
+      "Referência prática ≤ 10 Ω " +
+      (meets10OhmRef ? "atendida" : "não atingida") +
+      " (" +
+      parallelResistanceOhm.toFixed(2).replace(".", ",") +
+      " Ω). Nota: a ABNT NBR 5419-3 prioriza a equipotencialização e a geometria do anel/malha de aterramento sobre um valor ôhmico fixo isolado.";
+
+    const disclaimer =
+      "Estimativa preliminar de referência. O projeto executivo de SPDA e aterramento exige ensaio de resistividade do solo pelo método de Wenner (ABNT NBR 7117) e projeto assinado por profissional habilitado com ART (CREA).";
+
+    return {
+      spdaClass,
+      ki,
+      downConductors,
+      kc,
+      insulationMedium,
+      km,
+      conductorLengthM,
+      actualDistanceM,
+      separationDistanceM,
+      separationDistanceCm,
+      isIsolated,
+      marginM,
+      marginCm,
+      spdaRecommendation,
+      soilResistivityOhmM,
+      rodLengthM,
+      rodDiameterMm,
+      rodRadiusM,
+      rodCount,
+      rodSpacingM,
+      ratio4La,
+      singleRodOhm,
+      idealParallelOhm,
+      mutualTermOhm,
+      parallelResistanceOhm,
+      couplingFactor,
+      efficiencyPct,
+      recommendedMinSpacingM,
+      spacingMeets2L,
+      spacingNote,
+      meets10OhmRef,
+      resistanceRefNote,
+      disclaimer
+    };
+  }
+
+  function initSpdaGroundingCalculator() {
+    const root = document.getElementById("rh-spda-grounding-calc");
+    if (!root) return;
+    const form = root.querySelector("#spda-grounding-form");
+    if (!form) return;
+
+    const statusEl = root.querySelector("[data-spda-status]");
+    const spacingBadgeEl = root.querySelector("[data-spda-spacing-badge]");
+    const alertEl = root.querySelector("[data-spda-alert]");
+    const kpiS = root.querySelector("[data-spda-kpi-s]");
+    const kpiSSub = root.querySelector("[data-spda-kpi-s-sub]");
+    const kpiIso = root.querySelector("[data-spda-kpi-iso]");
+    const kpiIsoSub = root.querySelector("[data-spda-kpi-iso-sub]");
+    const kpiR1 = root.querySelector("[data-spda-kpi-r1]");
+    const kpiR1Sub = root.querySelector("[data-spda-kpi-r1-sub]");
+    const kpiRn = root.querySelector("[data-spda-kpi-rn]");
+    const kpiRnSub = root.querySelector("[data-spda-kpi-rn-sub]");
+    const tbodyEl = root.querySelector("[data-spda-tbody]");
+    const recNoteEl = root.querySelector("[data-spda-rec-note]");
+    const spacingNoteEl = root.querySelector("[data-spda-spacing-note]");
+    const disclaimerEl = root.querySelector("[data-spda-disclaimer]");
+
+    function setAlert(msg) {
+      if (!alertEl) return;
+      if (msg) {
+        alertEl.textContent = msg;
+        alertEl.classList.remove("hidden");
+      } else {
+        alertEl.textContent = "";
+        alertEl.classList.add("hidden");
+      }
+    }
+
+    function update() {
+      const getVal = (id) => {
+        const el = form.querySelector("#" + id);
+        return el ? el.value : "";
+      };
+
+      const res = calculateSpdaAndGrounding({
+        spdaClass: getVal("spda-class"),
+        downConductors: getVal("spda-down-conductors"),
+        insulationMedium: getVal("spda-medium"),
+        conductorLengthM: getVal("spda-length-l"),
+        actualDistanceM: getVal("spda-actual-d"),
+        soilResistivityOhmM: getVal("spda-soil-rho"),
+        rodLengthM: getVal("spda-rod-length"),
+        rodDiameterMm: getVal("spda-rod-diam"),
+        rodCount: getVal("spda-rod-count"),
+        rodSpacingM: getVal("spda-rod-spacing")
+      });
+
+      if (res.error) {
+        setAlert(res.error);
+        if (statusEl) {
+          statusEl.textContent = "Parâmetro inválido";
+          statusEl.className = "calc-status-badge calc-status-warn";
+        }
+        if (spacingBadgeEl) {
+          spacingBadgeEl.textContent = "D vs 2L: —";
+          spacingBadgeEl.className = "calc-status-badge calc-status-warn";
+        }
+        [kpiS, kpiIso, kpiR1, kpiRn].forEach((el) => { if (el) el.textContent = "—"; });
+        [kpiSSub, kpiIsoSub, kpiR1Sub, kpiRnSub, recNoteEl, spacingNoteEl].forEach((el) => { if (el) el.textContent = ""; });
+        if (tbodyEl) {
+          tbodyEl.textContent = "";
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.scope = "row";
+          th.textContent = "Corrija os parâmetros";
+          const td = document.createElement("td");
+          td.colSpan = 2;
+          td.textContent = res.error;
+          tr.appendChild(th);
+          tr.appendChild(td);
+          tbodyEl.appendChild(tr);
+        }
+        return;
+      }
+
+      setAlert("");
+      if (statusEl) {
+        statusEl.textContent = res.isIsolated
+          ? "d ≥ s · Isolamento OK (DPS Tipo II)"
+          : "d < s · Equipotencializar + DPS Tipo I";
+        statusEl.className = res.isIsolated
+          ? "calc-status-badge calc-status-ok"
+          : "calc-status-badge calc-status-warn";
+      }
+
+      if (spacingBadgeEl) {
+        spacingBadgeEl.textContent =
+          res.rodCount === 1
+            ? "1 haste (sem acoplamento)"
+            : res.spacingMeets2L
+            ? "Espaçamento D ≥ 2L OK"
+            : "Espaçamento D < 2L (alto acoplamento)";
+        spacingBadgeEl.className =
+          res.rodCount === 1 || res.spacingMeets2L
+            ? "calc-status-badge calc-status-ok"
+            : "calc-status-badge calc-status-warn";
+      }
+
+      if (kpiS) kpiS.textContent = fmtNumBr(res.separationDistanceM, 2) + " m (" + fmtNumBr(res.separationDistanceCm, 1) + " cm)";
+      if (kpiSSub) {
+        kpiSSub.textContent =
+          "Classe " + res.spdaClass + " · kᵢ=" + fmtNumBr(res.ki, 2) + " · kᶜ=" + fmtNumBr(res.kc, 2) + " · kₘ=" + fmtNumBr(res.km, 1);
+      }
+
+      if (kpiIso) kpiIso.textContent = res.isIsolated ? "Isolado (d ≥ s)" : "Equipotencializar (d < s)";
+      if (kpiIsoSub) {
+        kpiIsoSub.textContent =
+          "Real d=" +
+          fmtNumBr(res.actualDistanceM, 2) +
+          " m · Margem " +
+          (res.marginM >= 0 ? "+" : "−") +
+          fmtNumBr(Math.abs(res.marginCm), 1) +
+          " cm";
+      }
+
+      if (kpiR1) kpiR1.textContent = fmtNumBr(res.singleRodOhm, 2) + " Ω";
+      if (kpiR1Sub) {
+        kpiR1Sub.textContent =
+          "ρ=" + fmtNumBr(res.soilResistivityOhmM, 0) + " Ω·m · L=" + fmtNumBr(res.rodLengthM, 1) + " m · Ø " + fmtNumBr(res.rodDiameterMm, 0) + " mm";
+      }
+
+      if (kpiRn) kpiRn.textContent = fmtNumBr(res.parallelResistanceOhm, 2) + " Ω";
+      if (kpiRnSub) {
+        kpiRnSub.textContent =
+          res.rodCount +
+          (res.rodCount === 1 ? " haste" : " hastes em linha") +
+          " · Acopl. " +
+          fmtNumBr(res.couplingFactor, 2) +
+          "× (η " +
+          fmtNumBr(res.efficiencyPct, 1) +
+          "%)";
+      }
+
+      if (recNoteEl) recNoteEl.textContent = res.spdaRecommendation;
+      if (spacingNoteEl) spacingNoteEl.textContent = res.spacingNote;
+      if (disclaimerEl) disclaimerEl.textContent = res.disclaimer;
+
+      if (tbodyEl) {
+        tbodyEl.textContent = "";
+        const rows = [
+          [
+            "Fatores NBR 5419-3 (kᵢ, kᶜ, kₘ)",
+            "kᵢ=" + fmtNumBr(res.ki, 2) + " · kᶜ=" + fmtNumBr(res.kc, 2) + " · kₘ=" + fmtNumBr(res.km, 1),
+            "Classe " +
+              res.spdaClass +
+              " · " +
+              res.downConductors +
+              (res.downConductors === 1 ? " descida" : " descidas") +
+              " · Meio: " +
+              (res.insulationMedium === "air" ? "Ar (kₘ=1,0)" : "Sólido — concreto/tijolo/madeira (kₘ=0,5)")
+          ],
+          [
+            "Distância de separação s vs. real d",
+            fmtNumBr(res.separationDistanceM, 3) + " m vs. " + fmtNumBr(res.actualDistanceM, 2) + " m",
+            "l = " +
+              fmtNumBr(res.conductorLengthM, 1) +
+              " m · " +
+              (res.isIsolated ? "Atende d ≥ s → DPS Tipo II" : "Não atende d < s → Equipotencialização direta + DPS Tipo I")
+          ],
+          [
+            "Haste única — Fórmula de Dwight (1936)",
+            fmtNumBr(res.singleRodOhm, 2) + " Ω",
+            "a = " +
+              fmtNumBr(res.rodRadiusM * 1000, 1) +
+              " mm (" +
+              fmtNumBr(res.rodRadiusM, 4) +
+              " m) · 4L/a = " +
+              fmtNumBr(res.ratio4La, 0) +
+              " (> e)"
+          ],
+          [
+            "Hastes paralelas em linha (com acoplamento)",
+            fmtNumBr(res.parallelResistanceOhm, 2) + " Ω",
+            "Ideal R₁/n = " +
+              fmtNumBr(res.idealParallelOhm, 2) +
+              " Ω · Fator acopl. " +
+              fmtNumBr(res.couplingFactor, 2) +
+              "× · Eficiência " +
+              fmtNumBr(res.efficiencyPct, 1) +
+              "%"
+          ],
+          [
+            "Espaçamento entre hastes (D vs. 2·L)",
+            fmtNumBr(res.rodSpacingM, 2) + " m (mín. rec. " + fmtNumBr(res.recommendedMinSpacingM, 2) + " m)",
+            res.rodCount === 1
+              ? "Haste única (sem acoplamento mútuo)"
+              : res.spacingMeets2L
+              ? "Conforme D ≥ 2·L (ABNT NBR 5419 / IEEE 142)"
+              : "Abaixo de 2·L — aumentar espaçamento reduz acoplamento"
+          ],
+          [
+            "Referência prática (≤ 10 Ω)",
+            res.meets10OhmRef ? "Atendida (≤ 10 Ω)" : "Acima de 10 Ω",
+            res.resistanceRefNote
+          ]
+        ];
+
+        rows.forEach((r) => {
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.scope = "row";
+          th.textContent = r[0];
+          const tdVal = document.createElement("td");
+          tdVal.className = "num";
+          tdVal.textContent = r[1];
+          const tdDet = document.createElement("td");
+          tdDet.textContent = r[2];
+          tr.appendChild(th);
+          tr.appendChild(tdVal);
+          tr.appendChild(tdDet);
+          tbodyEl.appendChild(tr);
+        });
+      }
+    }
+
+    form.querySelectorAll("[data-spda-soil-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rhoVal = btn.getAttribute("data-spda-soil-preset");
+        const rhoEl = form.querySelector("#spda-soil-rho");
+        if (rhoEl && rhoVal) {
+          rhoEl.value = rhoVal;
+          update();
+        }
+      });
+    });
+
+    form.addEventListener("input", update);
+    form.addEventListener("change", update);
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      update();
+    });
+    update();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -12591,7 +13034,8 @@
       calculateRowSpacingAndBifacial,
       calculateSolarAgroDrying,
       calculateSolidBiomassCogen,
-      calculateSolarStreetLighting
+      calculateSolarStreetLighting,
+      calculateSpdaAndGrounding
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -12629,7 +13073,8 @@
       calculateRowSpacingAndBifacial,
       calculateSolarAgroDrying,
       calculateSolidBiomassCogen,
-      calculateSolarStreetLighting
+      calculateSolarStreetLighting,
+      calculateSpdaAndGrounding
     };
   }
 
@@ -12669,6 +13114,7 @@
       initSolarAgroDryingCalculator();
       initSolidBiomassCogenCalculator();
       initSolarStreetLightingCalculator();
+      initSpdaGroundingCalculator();
       initEsgMctiTable();
       initComparator(catalog);
     });
