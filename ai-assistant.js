@@ -691,15 +691,58 @@
     badge.classList.toggle('is-live', Boolean(active));
   }
 
+  function isStaticHost() {
+    try {
+      const loc = typeof window !== 'undefined' ? window.location : null;
+      if (!loc) return false;
+      const protocol = String(loc.protocol || '').toLowerCase();
+      if (protocol === 'file:') return true;
+      const hostname = String(loc.hostname || '').toLowerCase();
+      return hostname === 'github.io' || hostname.endsWith('.github.io');
+    } catch {
+      return false;
+    }
+  }
+
+  function sanitizeHistory(rawHistory, maxMessages = AI_CONFIG.maxHistoryMessages) {
+    if (!Array.isArray(rawHistory)) return [];
+    const merged = [];
+    for (const m of rawHistory) {
+      if (!m || (m.role !== 'user' && m.role !== 'model') || typeof m.text !== 'string') continue;
+      const text = m.text.trim().slice(0, 600);
+      if (!text) continue;
+      if (merged.length === 0 && m.role !== 'user') continue;
+      const prev = merged[merged.length - 1];
+      if (prev && prev.role === m.role) {
+        prev.text = `${prev.text}\n${text}`.slice(0, 600);
+      } else {
+        merged.push({ role: m.role, text });
+      }
+    }
+    while (merged.length > 0 && merged[merged.length - 1].role !== 'model') {
+      merged.pop();
+    }
+    const limit = Math.max(0, Number(maxMessages) || 0);
+    const sliced = limit > 0 ? merged.slice(-limit) : [];
+    while (sliced.length > 0 && sliced[0].role !== 'user') {
+      sliced.shift();
+    }
+    return sliced;
+  }
+
   async function callServerProxy(message, snapshot, ragChunks) {
     if (proxyAvailable === false) return null;
+    if (isStaticHost()) {
+      proxyAvailable = false;
+      return null;
+    }
     try {
       const res = await fetch(AI_CONFIG.proxyEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message,
-          history: chatHistory.slice(-AI_CONFIG.maxHistoryMessages),
+          history: sanitizeHistory(chatHistory),
           context: snapshot,
           ragChunks
         })
@@ -732,6 +775,7 @@
     }
     parts.push('PERGUNTA_USUARIO: ' + message);
 
+    const safeHistory = sanitizeHistory(chatHistory);
     const url = `${AI_CONFIG.geminiEndpoint}/${encodeURIComponent(AI_CONFIG.geminiModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const res = await fetch(url, {
       method: 'POST',
@@ -739,7 +783,7 @@
       body: JSON.stringify({
         system_instruction: { parts: [{ text: STATIC_SYSTEM_INSTRUCTION }] },
         contents: [
-          ...chatHistory.slice(-AI_CONFIG.maxHistoryMessages).map((m) => ({
+          ...safeHistory.map((m) => ({
             role: m.role,
             parts: [{ text: m.text }]
           })),
@@ -916,9 +960,21 @@
   }
 
   function pushHistory(role, text) {
-    chatHistory.push({ role, text: String(text).slice(0, 600) });
+    if (role !== 'user' && role !== 'model') return;
+    const cleanText = String(text || '').trim().slice(0, 600);
+    if (!cleanText) return;
+    if (chatHistory.length === 0 && role !== 'user') return;
+    const prev = chatHistory[chatHistory.length - 1];
+    if (prev && prev.role === role) {
+      prev.text = `${prev.text}\n${cleanText}`.slice(0, 600);
+    } else {
+      chatHistory.push({ role, text: cleanText });
+    }
     if (chatHistory.length > AI_CONFIG.maxHistoryMessages) {
       chatHistory = chatHistory.slice(-AI_CONFIG.maxHistoryMessages);
+    }
+    while (chatHistory.length > 0 && chatHistory[0].role !== 'user') {
+      chatHistory.shift();
     }
   }
 
@@ -1006,9 +1062,7 @@
     const locKey = `${state.lat.toFixed(3)},${state.lon.toFixed(3)}`;
     if (locKey !== lastLocationKey) {
       lastLocationKey = locKey;
-      const locName = state.locationLabel ? state.locationLabel.split(',')[0] : locKey;
       const summary = generateLocalResponse('resumo', state, []);
-      pushHistory('model', `[Ponto atualizado: ${locName}] ${summary}`);
       appendMessage('bot', summary, 'Leitura automática do ponto');
     }
   }

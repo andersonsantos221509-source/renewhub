@@ -10,13 +10,30 @@ const STATIC_SYSTEM_INSTRUCTION = [
 
 function sanitizeHistory(history) {
   if (!Array.isArray(history)) return [];
-  return history
-    .slice(-6)
-    .filter((m) => m && (m.role === 'user' || m.role === 'model') && typeof m.text === 'string' && m.text.trim())
-    .map((m) => ({
-      role: m.role,
-      parts: [{ text: m.text.trim().slice(0, 600) }]
-    }));
+  const merged = [];
+  for (const m of history.slice(-24)) {
+    if (!m || (m.role !== 'user' && m.role !== 'model') || typeof m.text !== 'string') continue;
+    const text = m.text.trim().slice(0, 600);
+    if (!text) continue;
+    if (merged.length === 0 && m.role !== 'user') continue;
+    const prev = merged[merged.length - 1];
+    if (prev && prev.role === m.role) {
+      prev.text = `${prev.text}\n${text}`.slice(0, 600);
+    } else {
+      merged.push({ role: m.role, text });
+    }
+  }
+  while (merged.length > 0 && merged[merged.length - 1].role !== 'model') {
+    merged.pop();
+  }
+  const sliced = merged.slice(-6);
+  while (sliced.length > 0 && sliced[0].role !== 'user') {
+    sliced.shift();
+  }
+  return sliced.map((m) => ({
+    role: m.role,
+    parts: [{ text: m.text }]
+  }));
 }
 
 function sanitizeRagChunks(ragChunks) {
