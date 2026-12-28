@@ -38,7 +38,7 @@
           <div class="metric-card solar">
             <h3>Irradiação Solar (GHI)</h3>
             <p class="value" id="ghi-value">—</p>
-            <p class="unit">kWh/m²/dia (média)</p>
+            <p class="unit">kWh/m²/dia (média 30 dias)</p>
           </div>
           <div class="metric-card wind">
             <h3>Velocidade do Vento</h3>
@@ -46,11 +46,18 @@
             <p class="unit">m/s (média 10m)</p>
           </div>
           <div class="metric-card potential">
-            <h3>Potencial Solar Estimado</h3>
+            <h3>Potencial Solar</h3>
             <p class="value" id="solar-potential">—</p>
             <p class="unit">kWh/kWp/ano</p>
           </div>
+          <div class="metric-card score">
+            <h3>Score de Adequação</h3>
+            <p class="value" id="score-value">—</p>
+            <p class="unit">/ 100 (solar + vento)</p>
+          </div>
         </div>
+
+        <div id="loading" class="hidden">Buscando dados de satélite...</div>
 
         <div class="calculator">
           <h3>Calculadora Rápida de Sistema Solar</h3>
