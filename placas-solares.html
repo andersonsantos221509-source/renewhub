@@ -37,7 +37,7 @@
       <section class="page-head">
         <div>
           <span class="eyebrow">01 · Fotovoltaico · Módulos</span>
-          <h1>Placas Solares: PERC, TOPCon e Bifacial</h1>
+          <h1>Placas Solares: PERC, TOPCon, HJT, Bifacial e Filme Fino</h1>
           <p class="page-lead">Compare eficiência, perda por temperatura, área ocupada e garantia para escolher o módulo ideal para telhado residencial, galpão comercial ou usina de solo.</p>
         </div>
         <aside class="head-aside">
@@ -81,13 +81,29 @@
                 <td class="num">30 anos (87,4%)</td>
                 <td>Climas quentes, área limitada e menor degradação anual.</td>
               </tr>
+              <tr data-filter-row data-tag="hjt">
+                <td><strong class="tag-cyan">HJT / IBC (N-Type)</strong></td>
+                <td class="num">21,2 – 22,8%</td>
+                <td class="num">390 – 440 Wp</td>
+                <td class="num">-0,24 a -0,29 %/°C</td>
+                <td class="num">25–40 anos (88–93%)</td>
+                <td>Climas muito quentes, área mínima e máxima vida útil (baixa degradação 0,25%/ano).</td>
+              </tr>
               <tr data-filter-row data-tag="bifacial">
                 <td><strong class="tag-ok">Bifacial Vidro-Vidro</strong></td>
-                <td class="num">21,9 – 23,0%*</td>
-                <td class="num">570 – 700 Wp</td>
-                <td class="num">-0,29 %/°C</td>
+                <td class="num">21,4 – 23,2%*</td>
+                <td class="num">585 – 700 Wp</td>
+                <td class="num">-0,28 a -0,29 %/°C</td>
                 <td class="num">30 anos (87,4%)</td>
-                <td>Solo, carport ou laje clara elevada (+8% a +25% pelo verso).</td>
+                <td>Solo, tracker 1P, carport ou laje clara elevada (+8% a +25% pelo verso).</td>
+              </tr>
+              <tr data-filter-row data-tag="thinfilm">
+                <td><strong>Filme Fino CdTe</strong></td>
+                <td class="num">19,0 – 19,5%</td>
+                <td class="num">520 – 540 Wp</td>
+                <td class="num">-0,32 %/°C</td>
+                <td class="num">30 anos (91%)</td>
+                <td>Usinas utility em regiões quentes/úmidas; imune a LID/PID (IEC 61215 / 61730).</td>
               </tr>
             </tbody>
           </table>
@@ -101,13 +117,15 @@
         </div>
         <div class="toolbar">
           <div class="search-wrap">
-            <input type="search" class="search-input" data-search-input placeholder="Filtrar por potência (450, 550, 580, 600), TOPCon, bifacial..." aria-label="Buscar placas solares">
+            <input type="search" class="search-input" data-search-input placeholder="Filtrar por fabricante (Jinko, LONGi, Canadian, Trina, JA, Maxeon, First Solar), Wp, HJT..." aria-label="Buscar placas solares">
           </div>
           <div class="filter-group" role="group" aria-label="Filtrar tecnologia">
             <button type="button" class="filter-btn active" data-filter-btn="all">Todas</button>
             <button type="button" class="filter-btn" data-filter-btn="perc">Mono PERC</button>
             <button type="button" class="filter-btn" data-filter-btn="topcon">N-Type TOPCon</button>
+            <button type="button" class="filter-btn" data-filter-btn="hjt">HJT / IBC</button>
             <button type="button" class="filter-btn" data-filter-btn="bifacial">Bifacial</button>
+            <button type="button" class="filter-btn" data-filter-btn="thinfilm">Filme Fino CdTe</button>
           </div>
           <span class="result-count" data-result-count></span>
         </div>
