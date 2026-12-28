@@ -46,6 +46,7 @@ const AREA_ELEVATION_MAX_TOTAL_POINTS = 5;
 const POLYGON_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 const POLYGON_MAX_VERTICES = 500;
 const AREA_VERTEX_MARKER_MAX = 40;
+const DISTANCE_VERTEX_MARKER_MAX = 40;
 const AREA_ELEVATION_CACHE_TTL_MS = 15 * 60 * 1000;
 const AREA_ELEVATION_CACHE_MAX_ENTRIES = 60;
 const HORIZON_AZIMUTHS_DEG = [0, 45, 90, 135, 180, 225, 270, 315];
@@ -134,6 +135,14 @@ const areaMeasureState = {
   terrainDebounceTimer: null,
   terrainAbortController: null,
   terrainRequestSeq: 0
+};
+
+const distanceMeasureState = {
+  active: false,
+  points: [],
+  layerGroup: null,
+  controlBtn: null,
+  panelEl: null
 };
 
 const savedLocationsState = {
@@ -381,6 +390,29 @@ function initMap() {
   });
   new AreaMeasureControl().addTo(map);
 
+  distanceMeasureState.layerGroup = L.layerGroup().addTo(map);
+
+  const DistanceMeasureControl = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd() {
+      const container = L.DomUtil.create('div', 'leaflet-control map-distance-control');
+      const btn = L.DomUtil.create('button', 'map-distance-btn', container);
+      btn.type = 'button';
+      btn.id = 'map-distance-measure-btn';
+      btn.title = 'Medir distância geodésica e triagem de ramal (subestação / linha)';
+      btn.setAttribute('aria-pressed', 'false');
+      btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.3 8.7 15.3 2.7a1 1 0 0 0-1.4 0L2.7 13.9a1 1 0 0 0 0 1.4l6 6a1 1 0 0 0 1.4 0L21.3 10.1a1 1 0 0 0 0-1.4Z"/><path d="m7.5 10.5 2 2"/><path d="m10.5 7.5 2 2"/><path d="m13.5 4.5 2 2"/><path d="m4.5 13.5 2 2"/></svg><span>Medir distância</span>';
+      L.DomEvent.disableClickPropagation(container);
+      L.DomEvent.on(btn, 'click', (ev) => {
+        L.DomEvent.stop(ev);
+        toggleDistanceMeasureMode();
+      });
+      distanceMeasureState.controlBtn = btn;
+      return container;
+    }
+  });
+  new DistanceMeasureControl().addTo(map);
+
   savedLocationsState.items = loadSavedLocations();
 
   const SavedLocationsControl = L.Control.extend({
@@ -458,6 +490,18 @@ function initMap() {
     areaFileInput.addEventListener('change', handleAreaImportFileChange);
     mapContainer.appendChild(areaFileInput);
     areaMeasureState.fileInputEl = areaFileInput;
+
+    const distancePanel = document.createElement('div');
+    distancePanel.id = 'map-distance-panel';
+    distancePanel.className = 'map-distance-panel is-hidden';
+    distancePanel.setAttribute('role', 'region');
+    distancePanel.setAttribute('aria-label', 'Régua de distância geodésica e triagem de ramal');
+    distancePanel.setAttribute('tabindex', '-1');
+    L.DomEvent.disableClickPropagation(distancePanel);
+    L.DomEvent.disableScrollPropagation(distancePanel);
+    distancePanel.addEventListener('click', handleDistancePanelClick);
+    mapContainer.appendChild(distancePanel);
+    distanceMeasureState.panelEl = distancePanel;
 
     const favsPanel = document.createElement('div');
     favsPanel.id = 'map-favs-panel';
@@ -593,6 +637,10 @@ function initMap() {
       addAreaMeasureVertex(coords.lat, coords.lon);
       return;
     }
+    if (distanceMeasureState.active) {
+      addDistanceMeasurePoint(coords.lat, coords.lon);
+      return;
+    }
     currentLocationLabel = '';
     setLocation(coords.lat, coords.lon);
   });
@@ -696,6 +744,11 @@ function createRenewableHubsLayer() {
       if (areaMeasureState.active) {
         const coords = normalizeCoords(hub.lat, hub.lon);
         addAreaMeasureVertex(coords.lat, coords.lon);
+        return;
+      }
+      if (distanceMeasureState.active) {
+        const coords = normalizeCoords(hub.lat, hub.lon);
+        addDistanceMeasurePoint(coords.lat, coords.lon);
         return;
       }
       setLocation(hub.lat, hub.lon, hub.label, { zoom: hub.zoom || 8, fly: true });
@@ -3272,9 +3325,8 @@ function renderHorizonPopupHtml() {
 
   const status = horizonState.status;
   const data = horizonState.data;
-  const matchesCurrent = data
-    && Math.abs(data.lat - currentLat) < 0.0005
-    && Math.abs(data.lon - currentLon) < 0.0005;
+  const matchesCurrent = horizonState.lat === currentLat
+    && horizonState.lon === currentLon;
 
   if (status === 'loading') {
     return `
@@ -3288,7 +3340,7 @@ function renderHorizonPopupHtml() {
     `;
   }
 
-  if (status === 'ready' && matchesCurrent) {
+  if (status === 'ready' && matchesCurrent && Boolean(data && data.available)) {
     const svgHtml = buildHorizonPolarSvg(data);
     const badgeClass = data.classificationKey === 'free'
       ? 'is-free'
@@ -3339,6 +3391,7 @@ async function analyzeCurrentLocationHorizon() {
   if (currentLat === null || currentLon === null) return null;
   const lat = currentLat;
   const lon = currentLon;
+  cancelHorizonWork();
   const cacheKey = buildHorizonCacheKey(lat, lon);
   const cached = getCachedHorizonProfile(cacheKey);
   if (cached) {
@@ -3352,8 +3405,6 @@ async function analyzeCurrentLocationHorizon() {
     emitRenewHubUpdate('renewhub:horizon-updated');
     return cached;
   }
-
-  cancelHorizonWork();
   const reqSeq = horizonState.requestSeq;
   const controller = new AbortController();
   horizonState.abortController = controller;
@@ -4720,7 +4771,204 @@ function injectMapCoreStyles() {
     .map-popup-horizon-legend i.is-winter {
       background: #00d4ff;
     }
+    .map-distance-control {
+      margin-top: 6px;
+    }
+    .map-distance-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(52, 211, 153, 0.44);
+      background: rgba(7, 11, 20, 0.9);
+      color: #eef4fb;
+      font: 600 12px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .map-distance-btn:hover {
+      background: rgba(15, 23, 42, 0.96);
+      border-color: #34d399;
+      color: #34d399;
+    }
+    .map-distance-btn.is-active {
+      background: rgba(52, 211, 153, 0.18);
+      border-color: #34d399;
+      color: #34d399;
+    }
+    .map-distance-btn:focus-visible,
+    .map-distance-panel:focus-visible,
+    .map-distance-action-btn:focus-visible {
+      outline: 2px solid #00d4ff;
+      outline-offset: 2px;
+    }
+    #map.is-distance-measuring,
+    #map.is-distance-measuring .leaflet-grab {
+      cursor: crosshair;
+    }
+    .map-distance-vertex-icon {
+      background: transparent;
+      border: none;
+    }
+    .map-distance-vertex-dot {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      background: #070b14;
+      color: #34d399;
+      border: 2px solid #00d4ff;
+      font: 700 10.5px/1 system-ui, -apple-system, sans-serif;
+      box-shadow: 0 0 0 2px rgba(0, 212, 255, 0.25), 0 3px 8px rgba(0, 0, 0, 0.45);
+    }
+    .map-distance-panel {
+      position: absolute;
+      left: 12px;
+      bottom: 48px;
+      z-index: 645;
+      width: min(390px, calc(100% - 24px));
+      border-radius: 12px;
+      background: rgba(7, 11, 20, 0.95);
+      color: #eef4fb;
+      border: 1px solid rgba(52, 211, 153, 0.42);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.52);
+      backdrop-filter: blur(10px);
+      font: 400 12px/1.35 system-ui, -apple-system, sans-serif;
+      padding: 10px 12px;
+    }
+    .map-distance-panel.is-hidden {
+      display: none;
+    }
+    .map-distance-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .map-distance-title {
+      font-weight: 700;
+      font-size: 12.5px;
+      color: #34d399;
+    }
+    .map-distance-pts {
+      font-size: 11px;
+      color: #94a3b8;
+      font-weight: 600;
+    }
+    .map-distance-hint {
+      margin: 0 0 8px;
+      font-size: 11.5px;
+      color: #cbd5e1;
+    }
+    .map-distance-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .map-distance-stat {
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+    .map-distance-stat span {
+      display: block;
+      font-size: 10px;
+      color: #94a3b8;
+      margin-bottom: 2px;
+    }
+    .map-distance-stat strong {
+      display: block;
+      font-size: 12.5px;
+      color: #eef4fb;
+      font-weight: 700;
+    }
+    .map-distance-feeder {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      background: rgba(15, 23, 42, 0.8);
+      color: #cbd5e1;
+    }
+    .map-distance-feeder.is-low {
+      background: rgba(52, 211, 153, 0.14);
+      border-color: rgba(52, 211, 153, 0.45);
+      color: #6ee7b7;
+    }
+    .map-distance-feeder.is-medium {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+    }
+    .map-distance-feeder.is-high {
+      background: rgba(248, 113, 113, 0.14);
+      border-color: rgba(248, 113, 113, 0.45);
+      color: #fca5a5;
+    }
+    .map-distance-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .map-distance-action-btn {
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      background: rgba(15, 23, 42, 0.88);
+      color: #e2e8f0;
+      font: 600 11px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+    .map-distance-action-btn:hover:not(:disabled) {
+      border-color: #00d4ff;
+      color: #00d4ff;
+    }
+    .map-distance-action-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .map-distance-action-btn.is-pin {
+      border-color: rgba(52, 211, 153, 0.45);
+      color: #a7f3d0;
+    }
+    .map-distance-action-btn.is-pin:hover:not(:disabled) {
+      border-color: #34d399;
+      color: #34d399;
+      background: rgba(52, 211, 153, 0.12);
+    }
+    .map-distance-action-btn.is-close:hover:not(:disabled) {
+      border-color: #f87171;
+      color: #f87171;
+    }
     @media (max-width: 640px) {
+      .map-distance-panel {
+        left: 8px;
+        bottom: 44px;
+        width: calc(100% - 16px);
+      }
+      .map-distance-btn {
+        font-size: 11px;
+        padding: 5px 8px;
+      }
+      .map-distance-grid {
+        grid-template-columns: 1fr;
+      }
       .map-area-panel {
         left: 8px;
         bottom: 44px;
@@ -5009,6 +5257,9 @@ function toggleCompareMode() {
   }
   if (areaMeasureState.active) {
     exitAreaMeasureMode();
+  }
+  if (distanceMeasureState.active) {
+    exitDistanceMeasureMode();
   }
   pinCurrentAsLocationA();
 }
@@ -6426,6 +6677,7 @@ function applyImportedPolygon(parsed, fallbackFileName = '') {
   );
   if (!areaMeasureState.active) {
     if (compareState.active) clearCompareMode();
+    if (distanceMeasureState.active) exitDistanceMeasureMode();
     areaMeasureState.active = true;
     updateAreaMeasureButtonState();
   }
@@ -6485,6 +6737,9 @@ function clearAreaMeasurePolygon() {
 function enterAreaMeasureMode() {
   if (compareState.active) {
     clearCompareMode();
+  }
+  if (distanceMeasureState.active) {
+    exitDistanceMeasureMode();
   }
   areaMeasureState.active = true;
   updateAreaMeasureButtonState();
@@ -6561,6 +6816,302 @@ function handleAreaMeasureGlobalKeydown(ev) {
     ev.preventDefault();
     exitAreaMeasureMode();
     if (areaMeasureState.controlBtn) areaMeasureState.controlBtn.focus();
+    return;
+  }
+  if (distanceMeasureState.active) {
+    ev.preventDefault();
+    exitDistanceMeasureMode();
+    if (distanceMeasureState.controlBtn) distanceMeasureState.controlBtn.focus();
+  }
+}
+
+function computeInitialBearingDeg(lat1, lon1, lat2, lon2) {
+  const a1 = Number(lat1);
+  const o1 = Number(lon1);
+  const a2 = Number(lat2);
+  const o2 = Number(lon2);
+  if (
+    !Number.isFinite(a1) || !Number.isFinite(o1) ||
+    !Number.isFinite(a2) || !Number.isFinite(o2) ||
+    a1 < -90 || a1 > 90 || a2 < -90 || a2 > 90 ||
+    o1 < -180 || o1 > 180 || o2 < -180 || o2 > 180
+  ) {
+    return null;
+  }
+  const distM = haversineDistanceM(a1, o1, a2, o2);
+  if (!Number.isFinite(distM) || distM <= 0) {
+    return null;
+  }
+  const RAD = Math.PI / 180;
+  const phi1 = a1 * RAD;
+  const phi2 = a2 * RAD;
+  const dLon = normalizeLon180(o2 - o1) * RAD;
+  const y = Math.sin(dLon) * Math.cos(phi2);
+  const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLon);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || (Math.abs(x) < 1e-15 && Math.abs(y) < 1e-15)) {
+    return null;
+  }
+  const rawDeg = (Math.atan2(y, x) * 180) / Math.PI;
+  const normalized = ((rawDeg % 360) + 360) % 360;
+  if (!Number.isFinite(normalized)) return null;
+  return normalized >= 360 ? 0 : normalized;
+}
+
+function classifyFeederDistance(distanceM) {
+  const d = Number(distanceM);
+  if (!Number.isFinite(d) || d <= 0) {
+    return { level: 'none', label: 'Aguardando 2+ pontos' };
+  }
+  if (d <= 2000) {
+    return { level: 'low', label: 'Conexão próxima (<= 2 km) · baixa perda de ramal' };
+  }
+  if (d <= 10000) {
+    return { level: 'medium', label: 'Ramal MT viável (2–10 km) · avaliar queda de tensão' };
+  }
+  return { level: 'high', label: 'Ramal extenso (> 10 km) · buscar subestação mais próxima' };
+}
+
+function computeGeodesicPathMetrics(points) {
+  const valid = [];
+  if (Array.isArray(points)) {
+    for (const pt of points) {
+      if (!pt || typeof pt !== 'object') continue;
+      const lat = Number(pt.lat);
+      const lon = Number(pt.lon);
+      if (
+        Number.isFinite(lat) && Number.isFinite(lon) &&
+        lat >= -90 && lat <= 90 &&
+        lon >= -180 && lon <= 180
+      ) {
+        valid.push({ lat, lon });
+      }
+    }
+  }
+  const count = valid.length;
+  const segments = count >= 2 ? count - 1 : 0;
+  let totalDistanceM = 0;
+  let lastSegmentM = 0;
+  for (let i = 1; i < count; i++) {
+    const segM = haversineDistanceM(valid[i - 1].lat, valid[i - 1].lon, valid[i].lat, valid[i].lon);
+    const safeSeg = Number.isFinite(segM) && segM >= 0 ? segM : 0;
+    totalDistanceM += safeSeg;
+    lastSegmentM = safeSeg;
+  }
+  const straightDistanceM = count >= 2
+    ? haversineDistanceM(valid[0].lat, valid[0].lon, valid[count - 1].lat, valid[count - 1].lon)
+    : 0;
+  const safeStraightM = Number.isFinite(straightDistanceM) && straightDistanceM >= 0 ? straightDistanceM : 0;
+  const overallBearingDeg = count >= 2
+    ? computeInitialBearingDeg(valid[0].lat, valid[0].lon, valid[count - 1].lat, valid[count - 1].lon)
+    : null;
+  const overallCardinal = overallBearingDeg !== null ? degToCardinal(overallBearingDeg) : null;
+  const lastBearingDeg = count >= 2
+    ? computeInitialBearingDeg(valid[count - 2].lat, valid[count - 2].lon, valid[count - 1].lat, valid[count - 1].lon)
+    : null;
+  const lastCardinal = lastBearingDeg !== null ? degToCardinal(lastBearingDeg) : null;
+  const feeder = classifyFeederDistance(totalDistanceM);
+  return {
+    pointCount: count,
+    segments,
+    totalDistanceM,
+    straightDistanceM: safeStraightM,
+    lastSegmentM,
+    overallBearingDeg,
+    overallCardinal,
+    lastBearingDeg,
+    lastCardinal,
+    feeder
+  };
+}
+
+function formatGeodesicDistance(distanceM) {
+  const d = Number(distanceM);
+  if (!Number.isFinite(d) || d <= 0) return '0 m';
+  if (d < 1000) {
+    return Math.round(d).toLocaleString('pt-BR') + ' m';
+  }
+  const km = d / 1000;
+  const digits = km < 10 ? 2 : 1;
+  return km.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits }) + ' km';
+}
+
+function formatBearingText(deg, cardinal) {
+  if (typeof deg !== 'number' || !Number.isFinite(deg)) return '—';
+  const degStr = deg.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return cardinal ? (degStr + '° ' + cardinal) : (degStr + '°');
+}
+
+function updateDistanceMeasureButtonState() {
+  if (distanceMeasureState.controlBtn) {
+    distanceMeasureState.controlBtn.classList.toggle('is-active', distanceMeasureState.active);
+    distanceMeasureState.controlBtn.setAttribute('aria-pressed', distanceMeasureState.active ? 'true' : 'false');
+  }
+  if (map && map.getContainer()) {
+    map.getContainer().classList.toggle('is-distance-measuring', distanceMeasureState.active);
+  }
+}
+
+function renderDistanceMeasureGeometry() {
+  if (!distanceMeasureState.layerGroup) return;
+  distanceMeasureState.layerGroup.clearLayers();
+  const pts = distanceMeasureState.points;
+  if (!pts.length) return;
+
+  const latLngs = pts.map((p) => [p.lat, p.lon]);
+  if (pts.length >= 2) {
+    L.polyline(latLngs, {
+      color: '#00d4ff',
+      weight: 3,
+      dashArray: '8 5',
+      interactive: false
+    }).addTo(distanceMeasureState.layerGroup);
+  }
+
+  const indicesToRender = pts.length <= DISTANCE_VERTEX_MARKER_MAX
+    ? pts.map((_, idx) => idx)
+    : [0, pts.length - 1];
+
+  indicesToRender.forEach((idx) => {
+    const p = pts[idx];
+    L.marker([p.lat, p.lon], {
+      icon: L.divIcon({
+        className: 'map-distance-vertex-icon',
+        html: '<span class="map-distance-vertex-dot">' + (idx + 1) + '</span>',
+        iconSize: [22, 22],
+        iconAnchor: [11, 11]
+      }),
+      interactive: false,
+      keyboard: false
+    }).addTo(distanceMeasureState.layerGroup);
+  });
+}
+
+function renderDistanceMeasurePanel() {
+  const panel = distanceMeasureState.panelEl;
+  if (!panel) return;
+  if (!distanceMeasureState.active) {
+    panel.classList.add('is-hidden');
+    panel.innerHTML = '';
+    return;
+  }
+
+  panel.classList.remove('is-hidden');
+  const metrics = computeGeodesicPathMetrics(distanceMeasureState.points);
+  const count = metrics.pointCount;
+  const hasPin = typeof currentLat === 'number' && Number.isFinite(currentLat) &&
+    typeof currentLon === 'number' && Number.isFinite(currentLon);
+  const totalStr = count >= 2 ? formatGeodesicDistance(metrics.totalDistanceM) : '—';
+  const straightStr = count >= 2 ? formatGeodesicDistance(metrics.straightDistanceM) : '—';
+  const bearingStr = formatBearingText(metrics.overallBearingDeg, metrics.overallCardinal);
+  const lastSegStr = count >= 2
+    ? (formatGeodesicDistance(metrics.lastSegmentM) + ' (' + formatBearingText(metrics.lastBearingDeg, metrics.lastCardinal) + ')')
+    : '—';
+
+  const statusText = count === 0
+    ? 'Clique no mapa para marcar o ponto inicial ou use "Partir do pin atual" para medir até uma subestação/linha.'
+    : count === 1
+      ? '1 ponto marcado. Clique no próximo ponto (ex.: subestação ou linha da Rede Elétrica) para medir o ramal.'
+      : ('Traçado com ' + count + ' pontos (' + metrics.segments + ' ' + (metrics.segments === 1 ? 'trecho' : 'trechos') + '): ' + totalStr + ' total · linha reta ' + straightStr + ' · rumo ' + bearingStr + '.');
+
+  const feederToneClass = 'is-' + metrics.feeder.level;
+  const pinBtnHtml = hasPin
+    ? '<button type="button" class="map-distance-action-btn is-pin" data-distance-action="start-from-pin">Partir do pin atual</button>'
+    : '';
+
+  panel.innerHTML = [
+    '<div class="map-distance-header">',
+    '  <span class="map-distance-title">Régua Geodésica &amp; Ramal</span>',
+    '  <span class="map-distance-pts">' + count + ' ' + (count === 1 ? 'ponto' : 'pontos') + '</span>',
+    '</div>',
+    '<p class="map-distance-hint" role="status" aria-live="polite">' + escapeHtml(statusText) + '</p>',
+    '<div class="map-distance-grid">',
+    '  <div class="map-distance-stat"><span>Distância total</span><strong>' + escapeHtml(totalStr) + '</strong></div>',
+    '  <div class="map-distance-stat"><span>Linha reta</span><strong>' + escapeHtml(straightStr) + '</strong></div>',
+    '  <div class="map-distance-stat"><span>Rumo geral</span><strong>' + escapeHtml(bearingStr) + '</strong></div>',
+    '  <div class="map-distance-stat"><span>Último trecho</span><strong>' + escapeHtml(lastSegStr) + '</strong></div>',
+    '</div>',
+    '<div class="map-distance-feeder ' + feederToneClass + '"><span>' + escapeHtml(metrics.feeder.label) + '</span></div>',
+    '<div class="map-distance-actions">',
+    pinBtnHtml,
+    '  <button type="button" class="map-distance-action-btn" data-distance-action="undo"' + (count === 0 ? ' disabled' : '') + '>Desfazer</button>',
+    '  <button type="button" class="map-distance-action-btn" data-distance-action="clear"' + (count === 0 ? ' disabled' : '') + '>Limpar</button>',
+    '  <button type="button" class="map-distance-action-btn is-close" data-distance-action="close">Fechar</button>',
+    '</div>'
+  ].join('');
+}
+
+function addDistanceMeasurePoint(lat, lon) {
+  const coords = normalizeCoords(lat, lon);
+  distanceMeasureState.points.push({ lat: coords.lat, lon: coords.lon });
+  renderDistanceMeasureGeometry();
+  renderDistanceMeasurePanel();
+}
+
+function clearDistanceMeasurePath() {
+  distanceMeasureState.points = [];
+  if (distanceMeasureState.layerGroup) {
+    distanceMeasureState.layerGroup.clearLayers();
+  }
+  renderDistanceMeasurePanel();
+}
+
+function enterDistanceMeasureMode() {
+  if (compareState.active) {
+    clearCompareMode();
+  }
+  if (areaMeasureState.active) {
+    exitAreaMeasureMode();
+  }
+  if (savedLocationsState.open) {
+    closeSavedLocationsPanel();
+  }
+  distanceMeasureState.active = true;
+  updateDistanceMeasureButtonState();
+  renderDistanceMeasureGeometry();
+  renderDistanceMeasurePanel();
+}
+
+function exitDistanceMeasureMode() {
+  distanceMeasureState.active = false;
+  distanceMeasureState.points = [];
+  if (distanceMeasureState.layerGroup) {
+    distanceMeasureState.layerGroup.clearLayers();
+  }
+  updateDistanceMeasureButtonState();
+  renderDistanceMeasurePanel();
+}
+
+function toggleDistanceMeasureMode() {
+  if (distanceMeasureState.active) {
+    exitDistanceMeasureMode();
+  } else {
+    enterDistanceMeasureMode();
+  }
+}
+
+function handleDistancePanelClick(ev) {
+  const actionBtn = ev.target && ev.target.closest ? ev.target.closest('[data-distance-action]') : null;
+  if (!actionBtn) return;
+  const action = actionBtn.getAttribute('data-distance-action');
+  if (action === 'start-from-pin') {
+    if (typeof currentLat === 'number' && Number.isFinite(currentLat) &&
+        typeof currentLon === 'number' && Number.isFinite(currentLon)) {
+      const coords = normalizeCoords(currentLat, currentLon);
+      distanceMeasureState.points = [{ lat: coords.lat, lon: coords.lon }];
+      renderDistanceMeasureGeometry();
+      renderDistanceMeasurePanel();
+    }
+  } else if (action === 'undo') {
+    if (distanceMeasureState.points.length > 0) {
+      distanceMeasureState.points.pop();
+      renderDistanceMeasureGeometry();
+      renderDistanceMeasurePanel();
+    }
+  } else if (action === 'clear') {
+    clearDistanceMeasurePath();
+  } else if (action === 'close') {
+    exitDistanceMeasureMode();
+    if (distanceMeasureState.controlBtn) distanceMeasureState.controlBtn.focus();
   }
 }
 
@@ -6645,6 +7196,9 @@ function openSavedLocationsPanel() {
   if (areaMeasureState.active) {
     exitAreaMeasureMode();
   }
+  if (distanceMeasureState.active) {
+    exitDistanceMeasureMode();
+  }
   savedLocationsState.open = true;
   updateSavedLocationsControlState();
   renderSavedLocationsPanel();
@@ -6719,6 +7273,9 @@ function loadFavoriteIntoCompare(item, slot) {
   if (!item) return;
   if (areaMeasureState.active) {
     exitAreaMeasureMode();
+  }
+  if (distanceMeasureState.active) {
+    exitDistanceMeasureMode();
   }
   const snap = {
     lat: item.lat,
