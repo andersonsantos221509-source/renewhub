@@ -2262,7 +2262,7 @@ body.has-compare-bar {
   body {
     background: #ffffff !important;
     color: #0f172a !important;
-    font-size: 10.5pt !important;
+    font-size: 10pt !important;
     line-height: 1.45 !important;
     overflow: visible !important;
     -webkit-print-color-adjust: exact;
@@ -2275,8 +2275,10 @@ body.has-compare-bar {
   .nav-toggle,
   .pc-presets,
   .calc-presets,
+  .calc-preset-btn,
   .gs-pills,
   .gs-quick-chips,
+  .gs-input-row,
   .gs-row-actions,
   .pc-match-actions,
   .toolbar,
@@ -2290,6 +2292,7 @@ body.has-compare-bar {
   .cat-link-label,
   #ai-fab,
   .ai-fab,
+  .ai-fab.rh-ai-fab-auto,
   #ai-assistant,
   .ai-card,
   .ai-quick-prompts,
@@ -2337,6 +2340,12 @@ body.has-compare-bar {
     padding: 0 !important;
   }
 
+  canvas,
+  svg {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+
   .page-head-rich,
   .hero-stat,
   .cat-card,
@@ -2349,7 +2358,21 @@ body.has-compare-bar {
   .callout,
   .spec-list,
   .table-wrap,
-  .bench-table-wrap {
+  .bench-table-wrap,
+  .compare-table-wrap,
+  .cable-calc-grid,
+  .cable-calc-form,
+  .cable-calc-result,
+  .calc-kpi,
+  .calc-kpi-primary,
+  .pc-kpi,
+  .pc-card,
+  .gs-card,
+  .gs-result-card,
+  .gc-calc-box,
+  .shared-gen-card,
+  #geracao-compartilhada .calc-box,
+  .compat-card {
     background: #ffffff !important;
     background-image: none !important;
     color: #0f172a !important;
@@ -2361,13 +2384,17 @@ body.has-compare-bar {
   .item-title,
   .hero-stat strong,
   .spec-list dd,
-  .item-price strong {
+  .item-price strong,
+  .calc-kpi strong,
+  .calc-kpi-value,
+  .pc-kpi strong,
+  #normas-certificacoes .spec-table td strong {
     color: #0f172a !important;
     break-after: avoid;
     page-break-after: avoid;
   }
 
-  p, span, li, dt,
+  p, span, li, dt, label,
   .page-lead,
   .section-sub,
   .item-desc,
@@ -2380,7 +2407,12 @@ body.has-compare-bar {
   .bench-lead,
   .bench-note,
   .bench-card-meta,
-  .bench-source-foot {
+  .bench-source-foot,
+  .calc-kpi span,
+  .calc-kpi-label,
+  .calc-formula-note,
+  .calc-norm-tag,
+  .pc-kpi span {
     color: #334155 !important;
   }
 
@@ -2392,21 +2424,28 @@ body.has-compare-bar {
   .item-badge,
   .profile-badge,
   .bench-badge,
-  .bench-badge-em {
+  .bench-badge-em,
+  .calc-status-badge {
     background: #f1f5f9 !important;
     color: #0f172a !important;
     border: 1px solid #cbd5e1 !important;
   }
 
   .table-wrap,
-  .bench-table-wrap {
+  .bench-table-wrap,
+  .compare-table-wrap {
     overflow: visible !important;
+    background: #ffffff !important;
+    background-image: none !important;
   }
 
   table,
   .spec-table,
-  .bench-table {
+  .bench-table,
+  .compare-table,
+  #normas-certificacoes .spec-table {
     width: 100% !important;
+    min-width: 0 !important;
     border-collapse: collapse !important;
     color: #0f172a !important;
     font-size: 9pt !important;
@@ -2417,20 +2456,27 @@ body.has-compare-bar {
   }
 
   th,
-  td {
+  td,
+  #normas-certificacoes .spec-table th,
+  #normas-certificacoes .spec-table td {
     border-bottom: 1px solid #cbd5e1 !important;
     color: #0f172a !important;
     background: transparent !important;
     padding: 5pt 6pt !important;
   }
 
-  th {
+  th,
+  #normas-certificacoes .spec-table th {
     background: #f1f5f9 !important;
     color: #0f172a !important;
     font-weight: 700 !important;
   }
 
   tr,
+  table,
+  .table-wrap,
+  .bench-table-wrap,
+  .compare-table-wrap,
   .cat-card,
   .item-card,
   .profile-card,
@@ -2438,7 +2484,13 @@ body.has-compare-bar {
   .step-card,
   .bench-card,
   .bench-source-card,
-  .callout {
+  .callout,
+  .calc-kpi,
+  .cable-calc-result,
+  .gc-calc-box,
+  .shared-gen-card,
+  canvas,
+  svg {
     break-inside: avoid;
     page-break-inside: avoid;
   }
@@ -2464,7 +2516,6 @@ body.has-compare-bar {
     color: #334155 !important;
   }
 }
-
 
 /* Row-Spacing Calculator (PVLIB) & ESG MCTI/SIRENE Block */
 .rs-geo-strip {
@@ -4019,5 +4070,102 @@ body.has-compare-bar {
   .gc-calc-box,
   .shared-gen-card {
     transition: none !important;
+  }
+}
+
+/* --- Mobile Responsive Table Horizontal-Scroll Cue (<=768px) --- */
+@media (max-width: 768px) {
+  .table-wrap,
+  .bench-table-wrap,
+  .compare-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    background-image:
+      linear-gradient(to right, #0b111a 16%, rgba(11, 17, 26, 0)),
+      linear-gradient(to left, #0b111a 16%, rgba(11, 17, 26, 0)),
+      radial-gradient(farthest-side at 0 50%, rgba(34, 211, 238, 0.28), rgba(34, 211, 238, 0)),
+      radial-gradient(farthest-side at 100% 50%, rgba(34, 211, 238, 0.28), rgba(34, 211, 238, 0));
+    background-position: left center, right center, left center, right center;
+    background-repeat: no-repeat;
+    background-size: 20px 100%, 20px 100%, 12px 100%, 12px 100%;
+    background-attachment: local, local, scroll, scroll;
+  }
+
+  .table-wrap:focus-visible,
+  .bench-table-wrap:focus-visible,
+  .compare-table-wrap:focus-visible {
+    outline: 2px solid #22d3ee;
+    outline-offset: 2px;
+  }
+}
+
+/* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
+@media (prefers-contrast: more) {
+  :root {
+    --bg-base: #04070d;
+    --bg-header: #060a12;
+    --bg-surface: #080d17;
+    --bg-elevated: #0b1220;
+    --border: #64748b;
+    --border-strong: #94a3b8;
+    --border-hover: #cbd5e1;
+    --text-primary: #ffffff;
+    --text-secondary: #e2e8f0;
+    --text-muted: #cbd5e1;
+    --cyan: #22d3ee;
+    --green: #34d399;
+  }
+
+  body {
+    background: #04070d;
+    color: #ffffff;
+  }
+
+  .page-head-rich,
+  .hero-stat,
+  .cat-card,
+  .item-card,
+  .profile-card,
+  .guide-card,
+  .step-card,
+  .bench-card,
+  .bench-source-card,
+  .callout,
+  .table-wrap,
+  .bench-table-wrap,
+  .compare-table-wrap,
+  .cable-calc-form,
+  .cable-calc-result,
+  .calc-kpi,
+  .gc-calc-box,
+  .shared-gen-card,
+  #geracao-compartilhada .calc-box {
+    border-color: #94a3b8 !important;
+  }
+
+  .spec-table th,
+  .spec-table td,
+  .bench-table th,
+  .bench-table td,
+  .compare-table th,
+  .compare-table td {
+    color: #ffffff;
+    border-color: #64748b;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible,
+  .table-wrap:focus-visible,
+  .bench-table-wrap:focus-visible,
+  .compare-table-wrap:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid #22d3ee !important;
+    outline-offset: 2px !important;
   }
 }

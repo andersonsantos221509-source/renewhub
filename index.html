@@ -12,6 +12,7 @@
   <meta property="og:title" content="RenewHub — Triagem de Potencial Solar e Eólico">
   <meta property="og:description" content="Triagem técnica de potencial solar e eólico por coordenada com dados NASA POWER, previsão Open-Meteo, calculadora fotovoltaica e biblioteca de materiais.">
   <meta property="og:url" content="https://andersonsantos221509-source.github.io/renewhub/">
+  <meta property="og:image" content="https://andersonsantos221509-source.github.io/renewhub/logo.svg">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="RenewHub — Triagem de Potencial Solar e Eólico">
   <meta name="twitter:description" content="Triagem técnica de potencial solar e eólico por coordenada com dados NASA POWER, previsão Open-Meteo, calculadora fotovoltaica e biblioteca de materiais.">
@@ -922,10 +923,8 @@
         try {
           promptEvent.prompt();
           if (promptEvent.userChoice && typeof promptEvent.userChoice.then === "function") {
-            promptEvent.userChoice.then(function (choice) {
-              if (!choice || choice.outcome === "accepted") {
-                hideInstallBtn();
-              }
+            promptEvent.userChoice.then(function () {
+              hideInstallBtn();
             }).catch(function () {
               hideInstallBtn();
             });

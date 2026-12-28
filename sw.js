@@ -1,4 +1,4 @@
-const CACHE_NAME = 'renewhub-v1';
+const CACHE_NAME = 'renewhub-v2';
 const CORE_SHELL = [
   './',
   './index.html',
@@ -6,6 +6,25 @@ const CORE_SHELL = [
   './animations.css',
   './logo.svg',
   './manifest.webmanifest',
+  './app.js',
+  './data/benchmarks.js',
+  './simulador.html',
+  './simulador.js',
+  './simulador-24h.js',
+  './library.js',
+  './library.css',
+  './data/catalog.js',
+  './ai-assistant.js',
+  './biblioteca.html',
+  './materiais.html',
+  './placas-solares.html',
+  './geradores-eolicos.html',
+  './inversores.html',
+  './baterias.html',
+  './inversores-baterias.html',
+  './estruturas.html',
+  './estruturas-protecoes.html',
+  './fios-cabos.html',
 ];
 
 self.addEventListener('install', (event) => {
