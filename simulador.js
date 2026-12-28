@@ -28,7 +28,6 @@ const fmtBrl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency'
 
 let activeLocation = { ...DEFAULT_LOCATION };
 let simChart = null;
-let hourly24hChart = null;
 let cashflowChart = null;
 let sceeChart = null;
 let lastSimResult = null;
@@ -645,7 +644,7 @@ const SHARE_PARAM_KEYS = [
   'panel', 'pqty', 'turb', 'tqty', 'inv',
   'cable', 'cdist', 'bat', 'bqty', 'load',
   'str', 'prot', 'acc', 'tar', 'treg', 'fby', 'sim', 'fbs', 'wacc', 'fx', 'om',
-  'kwp', 'bprof', 'ckw', 'tbp', 'tbi', 'tbf', 'tbd'
+  'kwp', 'tilt', 'bprof', 'ckw', 'tbp', 'tbi', 'tbf', 'tbd'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -684,6 +683,7 @@ function serializeSimulationParams(state) {
   if (state.wacc != null && Number.isFinite(Number(state.wacc))) params.set('wacc', Number(state.wacc).toFixed(1));
   if (state.fx != null && Number.isFinite(Number(state.fx))) params.set('fx', Number(state.fx).toFixed(2));
   if (state.om != null && Number.isFinite(Number(state.om))) params.set('om', Number(state.om).toFixed(2));
+  if (state.tilt != null && state.tilt !== '' && Number.isFinite(Number(state.tilt))) params.set('tilt', String(Math.max(0, Math.min(90, Math.round(Number(state.tilt))))));
   if (state.bprof && ['residential', 'commercial', 'rural'].includes(String(state.bprof))) params.set('bprof', String(state.bprof));
   if (state.ckw != null && Number.isFinite(Number(state.ckw))) params.set('ckw', Number(state.ckw).toFixed(1));
   if (state.tbp != null && Number.isFinite(Number(state.tbp))) params.set('tbp', Number(state.tbp).toFixed(2));
@@ -714,6 +714,7 @@ function parseSimulationParams(search) {
   const rawLon = numOrNull('lon');
   const rawLoc = params.has('loc') ? String(params.get('loc')).slice(0, 120) : null;
   const rawKwp = numOrNull('kwp');
+  const rawTilt = numOrNull('tilt');
   const rawCkw = numOrNull('ckw');
   const rawTbp = numOrNull('tbp');
   const rawTbi = numOrNull('tbi');
@@ -749,6 +750,7 @@ function parseSimulationParams(search) {
     fx: numOrNull('fx'),
     om: numOrNull('om'),
     kwp: rawKwp !== null ? Math.max(0.5, Math.min(500, rawKwp)) : null,
+    tilt: rawTilt !== null ? Math.max(0, Math.min(90, rawTilt)) : null,
     bprof: (rawBprof === 'residential' || rawBprof === 'commercial' || rawBprof === 'rural') ? rawBprof : null,
     ckw: rawCkw !== null ? Math.max(0.1, Math.min(100, rawCkw)) : null,
     tbp: rawTbp !== null ? Math.max(0.1, Math.min(6, rawTbp)) : null,
@@ -756,6 +758,336 @@ function parseSimulationParams(search) {
     tbf: rawTbf !== null ? Math.max(0.05, Math.min(5, rawTbf)) : null,
     tbd: rawTbd !== null ? Math.max(100, Math.min(365, Math.round(rawTbd))) : null
   };
+}
+
+const PROJECT_JSON_SCHEMA = 'renewhub-sim-v1';
+const PROJECT_JSON_MAX_BYTES = 256 * 1024;
+const FORBIDDEN_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function sanitizeLocationLabel(raw) {
+  if (raw == null) return '';
+  return String(raw)
+    .replace(/<[^>]*>/g, '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+}
+
+function slugifyProjectName(label) {
+  const clean = sanitizeLocationLabel(label)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return clean || 'projeto';
+}
+
+function computeTiltFactor(tiltDeg, lat) {
+  const optimalTiltDeg = Math.max(0, Math.min(45, Math.abs(Number(lat) || 0)));
+  if (tiltDeg === null || tiltDeg === undefined || tiltDeg === '') {
+    return { tiltDeg: null, optimalTiltDeg, tiltFactor: 1 };
+  }
+  const num = Number(tiltDeg);
+  if (!Number.isFinite(num)) {
+    return { tiltDeg: null, optimalTiltDeg, tiltFactor: 1 };
+  }
+  const clampedTilt = Math.max(0, Math.min(90, num));
+  const deltaDeg = Math.abs(clampedTilt - optimalTiltDeg);
+  const factor = Math.max(0.55, Math.cos((deltaDeg * Math.PI) / 180));
+  return { tiltDeg: clampedTilt, optimalTiltDeg, tiltFactor: Number(factor.toFixed(4)) };
+}
+
+function computeIrrPct(capexBrl, years) {
+  const capex = Number(capexBrl);
+  if (!Number.isFinite(capex) || capex <= 0 || !Array.isArray(years) || !years.length) return null;
+  const flows = years.map((y) => Number(y && y.cfBrl));
+  if (flows.some((f) => !Number.isFinite(f))) return null;
+  const totalInflow = flows.reduce((acc, f) => acc + f, 0);
+  if (totalInflow <= 0) return null;
+  const npvAt = (r) => {
+    let val = -capex;
+    for (let i = 0; i < flows.length; i++) {
+      val += flows[i] / Math.pow(1 + r, i + 1);
+    }
+    return val;
+  };
+  let low = -0.5;
+  let high = 5.0;
+  const fLow = npvAt(low);
+  const fHigh = npvAt(high);
+  if (!Number.isFinite(fLow) || !Number.isFinite(fHigh)) return null;
+  if (fLow < 0) return null;
+  if (fHigh > 0) return high * 100;
+  for (let iter = 0; iter < 60; iter++) {
+    const mid = (low + high) / 2;
+    const fMid = npvAt(mid);
+    if (!Number.isFinite(fMid)) return null;
+    if (Math.abs(fMid) < 1e-4) return mid * 100;
+    if (fMid > 0) low = mid;
+    else high = mid;
+  }
+  return ((low + high) / 2) * 100;
+}
+
+function buildExecutiveSummary(sim, sel, location, shareUrl) {
+  if (!sim || !sel) return '';
+  const loc = location || { label: 'Localização personalizada', lat: null, lon: null };
+  const locName = sanitizeLocationLabel(loc.label) || 'Localização personalizada';
+  const coordsStr = (Number.isFinite(Number(loc.lat)) && Number.isFinite(Number(loc.lon)))
+    ? ' (' + Number(loc.lat).toFixed(4) + ', ' + Number(loc.lon).toFixed(4) + ')'
+    : '';
+  const solarKwp = Number.isFinite(Number(sim.solarKwp)) ? Number(sim.solarKwp) : 0;
+  const panelQty = Math.max(0, Math.round(Number(sel.panelQty) || 0));
+  const invCount = (sel.inverter && solarKwp > 0)
+    ? Math.max(1, Math.ceil(solarKwp / ((Number(sel.inverter.ratedKw) || 5) * 1.25)))
+    : (sel.inverter ? 1 : 0);
+  const sysParts = [];
+  if (sel.panel && panelQty > 0) {
+    const tiltNote = (sim.tiltDeg != null && Number.isFinite(Number(sim.tiltDeg))) ? ', inclinação ' + Math.round(Number(sim.tiltDeg)) + '°' : '';
+    sysParts.push(fmtDec(solarKwp, 2) + ' kWp (' + panelQty + 'x ' + sel.panel.name + tiltNote + ')');
+  }
+  if (sel.inverter && invCount > 0) {
+    sysParts.push('Inversor: ' + invCount + 'x ' + sel.inverter.name);
+  }
+  if (sel.turbine && Number(sel.turbineQty) > 0) {
+    sysParts.push('Eólico: ' + Math.round(Number(sel.turbineQty)) + 'x ' + sel.turbine.name);
+  }
+  if (sel.battery && Number(sel.batteryQty) > 0) {
+    const usable = Number.isFinite(Number(sim.batteryUsableKwh)) ? fmtDec(sim.batteryUsableKwh, 1) : '0,0';
+    sysParts.push('BESS: ' + Math.round(Number(sel.batteryQty)) + 'x ' + sel.battery.name + ' (' + usable + ' kWh úteis)');
+  }
+  const totalKwh = Number.isFinite(Number(sim.totalAnnualKwh)) ? fmtInt(Math.round(sim.totalAnnualKwh)) : '0';
+  const cfPct = Number.isFinite(Number(sim.capacityFactorPct)) ? fmtDec(sim.capacityFactorPct, 1) : '0,0';
+  const capexStr = fmtBrl(Number(sim.totalCostBrl) || 0);
+  const annualSavStr = fmtBrl(Number(sim.annualSavingsBrl) || 0);
+  const ruleLabel = (sim.lei14300 && sim.lei14300.ruleLabel) ? sim.lei14300.ruleLabel : 'Lei 14.300 / Fio B';
+  const pbStr = (sim.paybackYears != null && Number.isFinite(Number(sim.paybackYears)))
+    ? fmtDec(sim.paybackYears, 1) + ' anos'
+    : 'N/D';
+  const cf25 = sim.cashflow25y || {};
+  const npvStr = Number.isFinite(Number(cf25.npv25yBrl)) ? fmtBrl(cf25.npv25yBrl) : 'N/D';
+  const irrPct = computeIrrPct(sim.totalCostBrl, cf25.years);
+  const irrStr = (irrPct != null && Number.isFinite(irrPct)) ? fmtDec(irrPct, 1) + '% a.a.' : 'N/D';
+  const lcoeStr = (cf25.lcoeBrlMwh != null && Number.isFinite(Number(cf25.lcoeBrlMwh)))
+    ? 'R$ ' + fmtInt(Math.round(cf25.lcoeBrlMwh)) + '/MWh'
+    : 'N/D';
+  const co2Tons = Number.isFinite(Number(sim.co2TonsYear)) ? fmtDec(sim.co2TonsYear, 2) : '0,00';
+  const co2Factor = Number.isFinite(Number(sim.co2FactorKgPerKwh))
+    ? fmtDec(sim.co2FactorKgPerKwh, 4)
+    : fmtDec(SIM_CO2_KG_PER_KWH, 4);
+  const lines = [
+    'Resumo Executivo — Simulador RenewHub',
+    'Localização: ' + locName + coordsStr,
+    'Sistema: ' + (sysParts.length ? sysParts.join(' | ') : 'Nenhum equipamento selecionado'),
+    'Geração anual: ' + totalKwh + ' kWh/ano | Fator de capacidade: ' + cfPct + '%',
+    'Financeiro (' + ruleLabel + '): CAPEX ' + capexStr + ' | Economia líq. ' + annualSavStr + '/ano | Payback simples ' + pbStr + ' | VPL (25a) ' + npvStr + ' | TIR ' + irrStr + ' | LCOE ' + lcoeStr
+  ];
+  if (sim.bessWhiteTariff && sim.bessWhiteTariff.hasBess) {
+    const b = sim.bessWhiteTariff;
+    const arbStr = fmtBrl(Number(b.annualArbitrageBrl) || 0);
+    const bakH = Number.isFinite(Number(b.backupHours)) ? fmtDec(b.backupHours, 1) : '0,0';
+    const critKw = Number.isFinite(Number(b.criticalLoadKw)) ? fmtDec(b.criticalLoadKw, 1) : '1,5';
+    lines.push('BESS / Tarifa Branca: Arbitragem ' + arbStr + '/ano | Backup ' + bakH + ' h (carga crítica ' + critKw + ' kW)');
+  }
+  lines.push('ESG: ' + co2Tons + ' tCO₂ evitadas/ano (SIN ' + co2Factor + ' kg/kWh — MCTI/SIRENE 2025)');
+  if (shareUrl) {
+    lines.push('Simulação completa: ' + String(shareUrl));
+  }
+  return lines.join('\n');
+}
+
+function buildProjectJsonPayload(state, exportedAt) {
+  const s = state || {};
+  const params = {};
+  const setNum = (k, val, digits) => {
+    const n = Number(val);
+    if (val != null && val !== '' && Number.isFinite(n)) {
+      params[k] = digits != null ? Number(n.toFixed(digits)) : n;
+    }
+  };
+  setNum('lat', s.lat, 4);
+  setNum('lon', s.lon, 4);
+  if (s.loc) params.loc = sanitizeLocationLabel(s.loc);
+  setNum('ghi', s.ghi, 2);
+  setNum('wind', s.wind, 2);
+  if (s.panel) params.panel = String(s.panel);
+  setNum('pqty', s.pqty, 0);
+  if (s.turb != null) params.turb = String(s.turb);
+  setNum('tqty', s.tqty, 0);
+  if (s.inv) params.inv = String(s.inv);
+  if (s.cable) params.cable = String(s.cable);
+  setNum('cdist', s.cdist, 0);
+  if (s.bat != null) params.bat = String(s.bat);
+  setNum('bqty', s.bqty, 0);
+  setNum('load', s.load, 1);
+  if (s.str != null) params.str = String(s.str);
+  if (Array.isArray(s.prot)) params.prot = s.prot.map(String);
+  if (Array.isArray(s.acc)) params.acc = s.acc.map(String);
+  setNum('tar', s.tar, 2);
+  if (s.treg) params.treg = String(s.treg);
+  if (s.fby) params.fby = String(s.fby);
+  setNum('sim', s.sim, 0);
+  setNum('fbs', s.fbs, 0);
+  setNum('wacc', s.wacc, 1);
+  setNum('fx', s.fx, 2);
+  setNum('om', s.om, 2);
+  setNum('kwp', s.kwp, 2);
+  setNum('tilt', s.tilt, 0);
+  if (s.bprof && ['residential', 'commercial', 'rural'].includes(String(s.bprof))) {
+    params.bprof = String(s.bprof);
+  }
+  setNum('ckw', s.ckw, 1);
+  setNum('tbp', s.tbp, 2);
+  setNum('tbi', s.tbi, 2);
+  setNum('tbf', s.tbf, 2);
+  setNum('tbd', s.tbd, 0);
+  return {
+    schema: PROJECT_JSON_SCHEMA,
+    exportedAt: exportedAt || new Date().toISOString(),
+    params
+  };
+}
+
+function hasForbiddenKeysDeep(obj) {
+  if (!obj || typeof obj !== 'object') return false;
+  const keys = Object.keys(obj);
+  for (let i = 0; i < keys.length; i++) {
+    if (FORBIDDEN_JSON_KEYS.has(keys[i])) return true;
+    const v = obj[keys[i]];
+    if (v && typeof v === 'object' && hasForbiddenKeysDeep(v)) return true;
+  }
+  return false;
+}
+
+function validateAndSanitizeProjectJson(rawText, catalogCats) {
+  if (typeof rawText !== 'string' || !rawText.trim()) {
+    return { ok: false, error: 'Arquivo vazio ou inválido.' };
+  }
+  const byteLen = typeof TextEncoder !== 'undefined'
+    ? new TextEncoder().encode(rawText).length
+    : rawText.length * 2;
+  if (byteLen > PROJECT_JSON_MAX_BYTES) {
+    return { ok: false, error: 'Arquivo excede o limite máximo de 256 KB.' };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return { ok: false, error: 'JSON inválido ou corrompido.' };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, error: 'Estrutura JSON inválida (esperado objeto).' };
+  }
+  if (hasForbiddenKeysDeep(parsed)) {
+    return { ok: false, error: 'Arquivo rejeitado: chaves não permitidas detectadas.' };
+  }
+  if (Object.prototype.hasOwnProperty.call(parsed, 'schema') && parsed.schema !== PROJECT_JSON_SCHEMA) {
+    return { ok: false, error: 'Versão de schema não suportada (' + String(parsed.schema).slice(0, 40) + ').' };
+  }
+  const source = (Object.prototype.hasOwnProperty.call(parsed, 'params') &&
+    parsed.params && typeof parsed.params === 'object' && !Array.isArray(parsed.params))
+    ? parsed.params
+    : parsed;
+  const has = (k) => Object.prototype.hasOwnProperty.call(source, k) && source[k] !== null && source[k] !== undefined && source[k] !== '';
+  const clampNum = (k, min, max, roundInt) => {
+    if (!has(k)) return null;
+    const n = Number(source[k]);
+    if (!Number.isFinite(n)) return null;
+    const c = Math.max(min, Math.min(max, n));
+    return roundInt ? Math.round(c) : c;
+  };
+  const warnings = [];
+  const checkCatalogId = (val, list, allowEmpty, label) => {
+    if (val === null || val === undefined) return null;
+    const str = String(val).trim();
+    if (allowEmpty && str === '') return '';
+    if (!str) return null;
+    if (Array.isArray(list) && list.length > 0) {
+      const exists = list.some((item) => item && item.id === str);
+      if (!exists) {
+        warnings.push(label + ' desconhecido ignorado (' + str.slice(0, 40) + ')');
+        return null;
+      }
+    }
+    return str;
+  };
+  const checkCatalogList = (rawList, list, label) => {
+    if (rawList === null || rawList === undefined) return null;
+    const arr = Array.isArray(rawList)
+      ? rawList.map((x) => String(x).trim()).filter(Boolean)
+      : (typeof rawList === 'string'
+        ? rawList.split(',').map((x) => x.trim()).filter(Boolean)
+        : null);
+    if (!arr) return null;
+    if (!Array.isArray(list) || !list.length) return arr.slice(0, 30);
+    const validIds = new Set(list.map((i) => i && i.id).filter(Boolean));
+    const kept = [];
+    for (const id of arr) {
+      if (validIds.has(id)) kept.push(id);
+      else warnings.push(label + ' desconhecido ignorado (' + id.slice(0, 40) + ')');
+    }
+    return kept;
+  };
+  const cats = catalogCats || {};
+  const rawBprof = has('bprof') ? String(source.bprof).toLowerCase().trim() : null;
+  const rawTreg = has('treg') ? String(source.treg).trim() : null;
+  const rawFby = has('fby') ? String(source.fby).trim() : null;
+  const clean = {
+    lat: clampNum('lat', -90, 90, false),
+    lon: clampNum('lon', -180, 180, false),
+    loc: has('loc') ? (sanitizeLocationLabel(source.loc) || null) : null,
+    ghi: clampNum('ghi', 0.5, 12, false),
+    wind: clampNum('wind', 0, 30, false),
+    panel: has('panel') ? checkCatalogId(source.panel, cats.panels, false, 'Painel') : null,
+    pqty: clampNum('pqty', 0, 500, true),
+    turb: Object.prototype.hasOwnProperty.call(source, 'turb')
+      ? checkCatalogId(source.turb, cats.turbines, true, 'Turbina')
+      : null,
+    tqty: clampNum('tqty', 0, 20, true),
+    inv: has('inv') ? checkCatalogId(source.inv, cats.inverters, false, 'Inversor') : null,
+    cable: has('cable') ? checkCatalogId(source.cable, cats.cables, false, 'Cabo') : null,
+    cdist: clampNum('cdist', 1, 500, true),
+    bat: Object.prototype.hasOwnProperty.call(source, 'bat')
+      ? checkCatalogId(source.bat, cats.batteries, true, 'Bateria')
+      : null,
+    bqty: clampNum('bqty', 0, 50, true),
+    load: clampNum('load', 1, 100000, false),
+    str: Object.prototype.hasOwnProperty.call(source, 'str')
+      ? checkCatalogId(source.str, cats.structures, true, 'Estrutura')
+      : null,
+    prot: Object.prototype.hasOwnProperty.call(source, 'prot')
+      ? checkCatalogList(source.prot, cats.protections, 'Proteção')
+      : null,
+    acc: Object.prototype.hasOwnProperty.call(source, 'acc')
+      ? checkCatalogList(source.acc, cats.accessories, 'Acessório')
+      : null,
+    tar: clampNum('tar', 0.1, 5, false),
+    treg: (rawTreg && (rawTreg === 'custom' || Object.prototype.hasOwnProperty.call(TARIFF_REGION_PRESETS, rawTreg)))
+      ? rawTreg
+      : null,
+    fby: (rawFby && Object.prototype.hasOwnProperty.call(FIOB_RULES, rawFby)) ? rawFby : null,
+    sim: clampNum('sim', 0, 100, false),
+    fbs: clampNum('fbs', 10, 45, false),
+    wacc: clampNum('wacc', 2, 20, false),
+    fx: clampNum('fx', 3, 10, false),
+    om: clampNum('om', 0, 5, false),
+    kwp: clampNum('kwp', 0.5, 500, false),
+    tilt: clampNum('tilt', 0, 90, false),
+    bprof: (rawBprof === 'residential' || rawBprof === 'commercial' || rawBprof === 'rural') ? rawBprof : null,
+    ckw: clampNum('ckw', 0.1, 100, false),
+    tbp: clampNum('tbp', 0.1, 6, false),
+    tbi: clampNum('tbi', 0.1, 6, false),
+    tbf: clampNum('tbf', 0.05, 5, false),
+    tbd: clampNum('tbd', 100, 365, true)
+  };
+  const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
+  if (!hasAnyValid) {
+    return { ok: false, error: 'Nenhum parâmetro válido de simulação encontrado no arquivo.' };
+  }
+  return { ok: true, params: clean, warnings };
 }
 
 function readStorageJson(key) {
@@ -878,6 +1210,7 @@ const SOLAR_HOURLY_SHARES_24H = [
 ];
 
 const WHITE_TARIFF_PEAK_HOURS = [18, 19, 20];
+const WHITE_TARIFF_INTER_HOURS = [17, 21];
 
 function resolveScaledLoad24h(profileKey, dailyLoadKwh, benchmarks) {
   const safeKey = (profileKey === 'commercial' || profileKey === 'rural' || profileKey === 'residential')
@@ -938,14 +1271,15 @@ function computeBessWhiteTariff({
   const safeFora = Math.max(0.05, Math.min(5, Number(tbFora) || 0.62));
   const safeDays = Math.max(100, Math.min(365, Math.round(Number(tbDays) || 252)));
 
+  const safeInvCount = Math.max(1, Number(inverterCount) || 1);
   const invRatedKw = inverter ? (Number(inverter.ratedKw) || 0) : 0;
-  const invTotalKw = invRatedKw * Math.max(1, Number(inverterCount) || 1);
+  const invTotalKw = invRatedKw * safeInvCount;
   const invDescriptor = inverter ? `${inverter.subtype || ''} ${inverter.name || ''}` : '';
   const isHybridOrOffgrid = Boolean(inverter && /h[ií]brid|off[- ]?grid|offgrid/i.test(invDescriptor));
-  const criticalExceedsInverter = invRatedKw > 0 && safeCriticalKw > invRatedKw;
+  const criticalExceedsInverter = invTotalKw > 0 && safeCriticalKw > invTotalKw;
 
   const backupHours = deliverableKwh > 0 ? deliverableKwh / safeCriticalKw : 0;
-  const backupHoursAtInverterLimit = (deliverableKwh > 0 && invRatedKw > 0) ? deliverableKwh / invRatedKw : 0;
+  const backupHoursAtInverterLimit = (deliverableKwh > 0 && invTotalKw > 0) ? deliverableKwh / invTotalKw : 0;
 
   // Curva 24h (loadProfiles24h)
   const load24 = resolveScaledLoad24h(loadProfileKey, dailyLoadKwh, benchmarks);
@@ -954,20 +1288,38 @@ function computeBessWhiteTariff({
   const genKw24 = SOLAR_HOURLY_SHARES_24H.map((s) => Number((s * dailySolarKwh + hourlyWindKw).toFixed(3)));
   const loadKw24 = load24.hourlyKwh.map((v) => Number(v.toFixed(3)));
 
-  // Demanda nos 3h de Ponta (18h, 19h, 20h)
+  // Spread líquido descontando eficiência ida/volta (Ponta 18h–21h e Intermediária 17h/21h)
+  const effectiveChargeCostPerKwh = safeFora / rtEff;
+  const netSpreadPerKwh = safePonta - effectiveChargeCostPerKwh;
+  const interSpreadPerKwh = safeInter - effectiveChargeCostPerKwh;
+  const spreadPositive = netSpreadPerKwh > 0 || interSpreadPerKwh > 0;
+
+  // Demanda nos 3h de Ponta (18h, 19h, 20h) e 2h Intermediárias (17h, 21h)
   const peakProfileKwh3h = WHITE_TARIFF_PEAK_HOURS.reduce((acc, h) => acc + (loadKw24[h] || 0), 0);
   const peakCriticalKwh3h = safeCriticalKw * WHITE_TARIFF_PEAK_HOURS.length;
   const peakDemandKwhDay = Math.max(peakProfileKwh3h, peakCriticalKwh3h);
   const maxInvPeakKwh = invTotalKw > 0 ? invTotalKw * WHITE_TARIFF_PEAK_HOURS.length : Infinity;
-  const shiftedKwhDay = hasBess ? Math.min(deliverableKwh, peakDemandKwhDay, maxInvPeakKwh) : 0;
-
-  // Spread líquido descontando eficiência ida/volta
-  const effectiveChargeCostPerKwh = safeFora / rtEff;
-  const netSpreadPerKwh = safePonta - effectiveChargeCostPerKwh;
-  const spreadPositive = netSpreadPerKwh > 0;
-  const annualArbitrageBrl = (hasBess && spreadPositive && shiftedKwhDay > 0)
-    ? shiftedKwhDay * netSpreadPerKwh * safeDays
+  const shiftedPeakKwhDay = (hasBess && netSpreadPerKwh > 0)
+    ? Math.min(deliverableKwh, peakDemandKwhDay, maxInvPeakKwh)
     : 0;
+
+  const remainingDeliverableKwh = Math.max(0, deliverableKwh - shiftedPeakKwhDay);
+  const interProfileKwh2h = WHITE_TARIFF_INTER_HOURS.reduce((acc, h) => acc + (loadKw24[h] || 0), 0);
+  const interCriticalKwh2h = safeCriticalKw * WHITE_TARIFF_INTER_HOURS.length;
+  const interDemandKwhDay = Math.max(interProfileKwh2h, interCriticalKwh2h);
+  const maxInvInterKwh = invTotalKw > 0 ? invTotalKw * WHITE_TARIFF_INTER_HOURS.length : Infinity;
+  const shiftedInterKwhDay = (hasBess && interSpreadPerKwh > 0 && remainingDeliverableKwh > 0)
+    ? Math.min(remainingDeliverableKwh, interDemandKwhDay, maxInvInterKwh)
+    : 0;
+
+  const shiftedKwhDay = shiftedPeakKwhDay + shiftedInterKwhDay;
+  const peakArbitrageBrl = (hasBess && netSpreadPerKwh > 0 && shiftedPeakKwhDay > 0)
+    ? shiftedPeakKwhDay * netSpreadPerKwh * safeDays
+    : 0;
+  const interArbitrageBrl = (hasBess && interSpreadPerKwh > 0 && shiftedInterKwhDay > 0)
+    ? shiftedInterKwhDay * interSpreadPerKwh * safeDays
+    : 0;
+  const annualArbitrageBrl = peakArbitrageBrl + interArbitrageBrl;
 
   const bessCapexBrl = hasBess ? safeQty * getItemPrice(battery) : 0;
   const bessIncrementalPaybackYears = (bessCapexBrl > 0 && annualArbitrageBrl > 0)
@@ -1023,7 +1375,7 @@ function computeBessWhiteTariff({
     alerts.push({
       level: 'danger',
       symbol: '⚠',
-      text: `Carga crítica (${fmtDec(safeCriticalKw, 1)} kW) excede a potência nominal do inversor (${fmtDec(invRatedKw, 1)} kW) — reduza a carga crítica ou escolha um inversor de maior potência.`
+      text: `Carga crítica (${fmtDec(safeCriticalKw, 1)} kW) excede a potência nominal total do(s) inversor(es) (${fmtDec(invTotalKw, 1)} kW${safeInvCount > 1 ? ` · ${safeInvCount}×${fmtDec(invRatedKw, 1)} kW` : ''}) — reduza a carga crítica ou escolha um inversor de maior potência.`
     });
   }
   if (inverter && !isHybridOrOffgrid) {
@@ -1044,7 +1396,7 @@ function computeBessWhiteTariff({
     alerts.push({
       level: 'ok',
       symbol: '✓',
-      text: `Conjunto compatível (Grupo B): inversor híbrido/off-grid suporta a carga crítica (${fmtDec(safeCriticalKw, 1)} ≤ ${fmtDec(invRatedKw, 1)} kW) com spread líquido positivo de R$ ${fmtDec(netSpreadPerKwh, 2)}/kWh na Ponta.`
+      text: `Conjunto compatível (Grupo B): inversor híbrido/off-grid suporta a carga crítica (${fmtDec(safeCriticalKw, 1)} ≤ ${fmtDec(invTotalKw, 1)} kW) com spread líquido positivo de R$ ${fmtDec(netSpreadPerKwh, 2)}/kWh na Ponta${interSpreadPerKwh > 0 ? ` e R$ ${fmtDec(interSpreadPerKwh, 2)}/kWh na Intermediária` : ''}.`
     });
   }
 
@@ -1072,10 +1424,15 @@ function computeBessWhiteTariff({
     tbDays: safeDays,
     peakProfileKwh3h,
     peakDemandKwhDay,
+    shiftedPeakKwhDay,
+    shiftedInterKwhDay,
     shiftedKwhDay,
     effectiveChargeCostPerKwh,
     netSpreadPerKwh,
+    interSpreadPerKwh,
     spreadPositive,
+    peakArbitrageBrl,
+    interArbitrageBrl,
     annualArbitrageBrl,
     bessCapexBrl,
     bessIncrementalPaybackYears,
@@ -1527,6 +1884,7 @@ function runSimulationMath(input) {
     waccPct = 8.0,
     fxBrlUsd = 5.50,
     omPct = 1.0,
+    tiltDeg = null,
     benchmarks = null,
     materialIntensity = null
   } = input;
@@ -1546,7 +1904,8 @@ function runSimulationMath(input) {
   const cableMetrics = computeCableMetrics({ panel, panelQty, turbine, turbineQty, cable, cableMeters });
   const cableFactor = Math.max(0.5, 1 - cableMetrics.vDropPct / 100);
 
-  const solarGrossAnnualKwh = solarKwp * ghiRef * 365 * SIM_BASE_SOLAR_DERATE * invEff;
+  const tiltInfo = computeTiltFactor(tiltDeg, location && location.lat);
+  const solarGrossAnnualKwh = solarKwp * ghiRef * 365 * SIM_BASE_SOLAR_DERATE * invEff * tiltInfo.tiltFactor;
   const solarAnnualKwh = solarGrossAnnualKwh * cableFactor;
   const solarCableLossKwh = solarGrossAnnualKwh - solarAnnualKwh;
 
@@ -1732,6 +2091,9 @@ function runSimulationMath(input) {
     ghiRef,
     windRef,
     solarKwp,
+    tiltDeg: tiltInfo.tiltDeg,
+    optimalTiltDeg: tiltInfo.optimalTiltDeg,
+    tiltFactor: tiltInfo.tiltFactor,
     turbineKw,
     totalAreaM2,
     solarAnnualKwh,
@@ -1901,6 +2263,7 @@ function initSimulatorPage() {
 
   const panelSelect = document.getElementById('sim-panel-select');
   const panelQtyInput = document.getElementById('sim-panel-qty');
+  const tiltInput = document.getElementById('sim-tilt-input');
   const inverterSelect = document.getElementById('sim-inverter-select');
   const turbineSelect = document.getElementById('sim-turbine-select');
   const turbineQtyInput = document.getElementById('sim-turbine-qty');
@@ -1921,7 +2284,8 @@ function initSimulatorPage() {
   const fxInput = document.getElementById('sim-fx-brl-usd');
   const omPctInput = document.getElementById('sim-om-pct');
   const bessDetailsEl = document.getElementById('sim-bess-details');
-  const bessProfileSelect = document.getElementById('sim-bess-profile');
+  let activeLoadProfile = 'residential';
+  const loadProfileTabs = Array.from(document.querySelectorAll('#sim-24h-card .sim-24h-tab[data-profile]'));
   const criticalKwInput = document.getElementById('sim-critical-kw');
   const tbPontaInput = document.getElementById('sim-tb-ponta');
   const tbInterInput = document.getElementById('sim-tb-inter');
@@ -1932,6 +2296,10 @@ function initSimulatorPage() {
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
+  const copySummaryBtn = document.getElementById('sim-copy-summary-btn');
+  const exportJsonBtn = document.getElementById('sim-export-json-btn');
+  const importJsonBtn = document.getElementById('sim-import-json-btn');
+  const importJsonInput = document.getElementById('sim-import-json-input');
   const shareBtn = document.getElementById('sim-share-btn');
   const printBtn = document.getElementById('sim-print-btn');
   const shareStatusEl = document.getElementById('sim-share-status');
@@ -2136,12 +2504,21 @@ function initSimulatorPage() {
     return match;
   }
 
-  function applyParamsFromUrl(urlState) {
+  function setUnifiedLoadProfile(profKey) {
+    const valid = (profKey === 'residential' || profKey === 'commercial' || profKey === 'rural') ? profKey : 'residential';
+    activeLoadProfile = valid;
+    const matchingTab = loadProfileTabs.find((t) => t.getAttribute('data-profile') === valid);
+    if (matchingTab && !matchingTab.classList.contains('is-active')) {
+      matchingTab.click();
+    }
+  }
+
+  function applyParamsFromUrl(urlState, statusMsg) {
     presetBtns.forEach((b) => b.classList.remove('active'));
     const nextLoc = { ...DEFAULT_LOCATION };
     if (urlState.lat != null) nextLoc.lat = Math.max(-90, Math.min(90, Number(urlState.lat)));
     if (urlState.lon != null) nextLoc.lon = Math.max(-180, Math.min(180, Number(urlState.lon)));
-    if (urlState.loc) nextLoc.label = String(urlState.loc).slice(0, 120);
+    if (urlState.loc) nextLoc.label = sanitizeLocationLabel(urlState.loc) || DEFAULT_LOCATION.label;
     if (urlState.ghi != null && urlState.ghi > 0) {
       nextLoc.climatologyGhi = urlState.ghi;
       nextLoc.ghi = urlState.ghi;
@@ -2196,14 +2573,15 @@ function initSimulatorPage() {
     if (waccInput && urlState.wacc != null) waccInput.value = Math.max(2, Math.min(20, urlState.wacc)).toFixed(1);
     if (fxInput && urlState.fx != null) fxInput.value = Math.max(3, Math.min(10, urlState.fx)).toFixed(2);
     if (omPctInput && urlState.om != null) omPctInput.value = Math.max(0, Math.min(5, urlState.om)).toFixed(2);
-    if (bessProfileSelect && urlState.bprof) setSelectIfExists(bessProfileSelect, urlState.bprof);
+    if (tiltInput) tiltInput.value = urlState.tilt != null ? String(Math.max(0, Math.min(90, Math.round(urlState.tilt)))) : '';
+    if (urlState.bprof) setUnifiedLoadProfile(urlState.bprof);
     if (criticalKwInput && urlState.ckw != null) criticalKwInput.value = urlState.ckw.toFixed(1);
     if (tbPontaInput && urlState.tbp != null) tbPontaInput.value = urlState.tbp.toFixed(2);
     if (tbInterInput && urlState.tbi != null) tbInterInput.value = urlState.tbi.toFixed(2);
     if (tbForaInput && urlState.tbf != null) tbForaInput.value = urlState.tbf.toFixed(2);
     if (tbDaysInput && urlState.tbd != null) tbDaysInput.value = String(urlState.tbd);
 
-    setStatus('Simulação carregada via link compartilhado');
+    setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
 
   function syncTariffRegionFromInput() {
@@ -2254,12 +2632,12 @@ function initSimulatorPage() {
   tariffInput.addEventListener('change', syncTariffRegionFromInput);
 
   [
-    panelSelect, panelQtyInput, inverterSelect,
+    panelSelect, panelQtyInput, tiltInput, inverterSelect,
     turbineSelect, turbineQtyInput, cableSelect, cableMetersInput,
     batterySelect, batteryQtyInput, dailyLoadInput,
     structureSelect, tariffInput, fioBYearSelect, simultaneityInput, fioBShareInput,
     waccInput, fxInput, omPctInput,
-    bessProfileSelect, criticalKwInput, tbPontaInput, tbInterInput, tbForaInput, tbDaysInput
+    criticalKwInput, tbPontaInput, tbInterInput, tbForaInput, tbDaysInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -2321,13 +2699,15 @@ function initSimulatorPage() {
     });
   }
 
-  if (bessDetailsEl) {
-    bessDetailsEl.addEventListener('toggle', () => {
-      if (bessDetailsEl.open && lastSimResult && lastSimResult.sim && lastSimResult.sim.bessWhiteTariff) {
-        renderHourly24hChart(lastSimResult.sim.bessWhiteTariff);
+  loadProfileTabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const p = tab.getAttribute('data-profile');
+      if (p === 'residential' || p === 'commercial' || p === 'rural') {
+        activeLoadProfile = p;
+        updateSimulation();
       }
     });
-  }
+  });
 
   searchBtn.addEventListener('click', handleCitySearch);
   searchInput.addEventListener('keydown', (e) => {
@@ -2379,59 +2759,141 @@ function initSimulatorPage() {
     return ok;
   }
 
+  function collectCurrentShareState() {
+    const checkedProt = Array.from(protectionsContainer.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value);
+    const checkedAcc = Array.from(accessoriesContainer.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value);
+    const rawTilt = tiltInput && tiltInput.value !== '' ? Number(tiltInput.value) : null;
+    return {
+      lat: activeLocation.lat,
+      lon: activeLocation.lon,
+      loc: activeLocation.label,
+      ghi: lastSimResult ? lastSimResult.sim.ghiRef : activeLocation.climatologyGhi,
+      wind: lastSimResult ? lastSimResult.sim.windRef : activeLocation.ws50m,
+      panel: panelSelect.value,
+      pqty: panelQtyInput.value,
+      turb: turbineSelect.value,
+      tqty: turbineQtyInput.value,
+      inv: inverterSelect.value,
+      cable: cableSelect.value,
+      cdist: cableMetersInput.value,
+      bat: batterySelect.value,
+      bqty: batteryQtyInput.value,
+      load: dailyLoadInput.value,
+      str: structureSelect.value,
+      prot: checkedProt,
+      acc: checkedAcc,
+      tar: tariffInput.value,
+      treg: tariffRegionSelect ? tariffRegionSelect.value : 'br',
+      fby: fioBYearSelect ? fioBYearSelect.value : '2026',
+      sim: simultaneityInput ? simultaneityInput.value : '35',
+      fbs: fioBShareInput ? fioBShareInput.value : '28',
+      wacc: waccInput ? waccInput.value : '8.0',
+      fx: fxInput ? fxInput.value : '5.50',
+      om: omPctInput ? omPctInput.value : '1.0',
+      tilt: (rawTilt !== null && Number.isFinite(rawTilt)) ? Math.max(0, Math.min(90, rawTilt)) : null,
+      bprof: activeLoadProfile || 'residential',
+      ckw: criticalKwInput ? criticalKwInput.value : '1.5',
+      tbp: tbPontaInput ? tbPontaInput.value : '1.45',
+      tbi: tbInterInput ? tbInterInput.value : '0.95',
+      tbf: tbForaInput ? tbForaInput.value : '0.62',
+      tbd: tbDaysInput ? tbDaysInput.value : '252'
+    };
+  }
+
+  function buildCurrentShareUrl(syncHistory) {
+    const params = serializeSimulationParams(collectCurrentShareState());
+    const shareUrl = window.location.origin + window.location.pathname + '?' + params.toString();
+    if (syncHistory && window.history && typeof window.history.replaceState === 'function') {
+      window.history.replaceState(null, '', shareUrl);
+    }
+    return shareUrl;
+  }
+
+  async function copyToClipboardWithFeedback(text, okMsg, fallbackMsg) {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        showShareStatus(okMsg);
+      } else if (copyTextFallback(text)) {
+        showShareStatus(okMsg);
+      } else {
+        showShareStatus(fallbackMsg);
+      }
+    } catch {
+      showShareStatus(copyTextFallback(text) ? okMsg : fallbackMsg);
+    }
+  }
+
   if (shareBtn) {
     shareBtn.addEventListener('click', async () => {
-      const checkedProt = Array.from(protectionsContainer.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value);
-      const checkedAcc = Array.from(accessoriesContainer.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value);
-      const params = serializeSimulationParams({
-        lat: activeLocation.lat,
-        lon: activeLocation.lon,
-        loc: activeLocation.label,
-        ghi: lastSimResult ? lastSimResult.sim.ghiRef : activeLocation.climatologyGhi,
-        wind: lastSimResult ? lastSimResult.sim.windRef : activeLocation.ws50m,
-        panel: panelSelect.value,
-        pqty: panelQtyInput.value,
-        turb: turbineSelect.value,
-        tqty: turbineQtyInput.value,
-        inv: inverterSelect.value,
-        cable: cableSelect.value,
-        cdist: cableMetersInput.value,
-        bat: batterySelect.value,
-        bqty: batteryQtyInput.value,
-        load: dailyLoadInput.value,
-        str: structureSelect.value,
-        prot: checkedProt,
-        acc: checkedAcc,
-        tar: tariffInput.value,
-        treg: tariffRegionSelect ? tariffRegionSelect.value : 'br',
-        fby: fioBYearSelect ? fioBYearSelect.value : '2026',
-        sim: simultaneityInput ? simultaneityInput.value : '35',
-        fbs: fioBShareInput ? fioBShareInput.value : '28',
-        wacc: waccInput ? waccInput.value : '8.0',
-        fx: fxInput ? fxInput.value : '5.50',
-        om: omPctInput ? omPctInput.value : '1.0',
-        bprof: bessProfileSelect ? bessProfileSelect.value : 'residential',
-        ckw: criticalKwInput ? criticalKwInput.value : '1.5',
-        tbp: tbPontaInput ? tbPontaInput.value : '1.45',
-        tbi: tbInterInput ? tbInterInput.value : '0.95',
-        tbf: tbForaInput ? tbForaInput.value : '0.62',
-        tbd: tbDaysInput ? tbDaysInput.value : '252'
-      });
-      const shareUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
-      if (window.history && typeof window.history.replaceState === 'function') {
-        window.history.replaceState(null, '', shareUrl);
+      const shareUrl = buildCurrentShareUrl(true);
+      await copyToClipboardWithFeedback(shareUrl, 'Link copiado!', 'URL atualizada na barra de endereço');
+    });
+  }
+
+  if (copySummaryBtn) {
+    copySummaryBtn.addEventListener('click', async () => {
+      if (!lastSimResult) return;
+      const shareUrl = buildCurrentShareUrl(true);
+      const summaryText = buildExecutiveSummary(lastSimResult.sim, lastSimResult.sel, activeLocation, shareUrl);
+      await copyToClipboardWithFeedback(summaryText, 'Resumo copiado!', 'Não foi possível copiar o resumo');
+    });
+  }
+
+  if (exportJsonBtn) {
+    exportJsonBtn.addEventListener('click', () => {
+      const payload = buildProjectJsonPayload(collectCurrentShareState());
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      const slug = slugifyProjectName(activeLocation && activeLocation.label);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', 'renewhub-projeto-' + slug + '-' + dateStamp + '.json');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showShareStatus('Projeto .json exportado!');
+    });
+  }
+
+  if (importJsonBtn && importJsonInput) {
+    importJsonBtn.addEventListener('click', () => {
+      importJsonInput.click();
+    });
+    importJsonInput.addEventListener('change', async () => {
+      const file = importJsonInput.files && importJsonInput.files[0];
+      importJsonInput.value = '';
+      if (!file) return;
+      if (file.size > PROJECT_JSON_MAX_BYTES) {
+        showShareStatus('Erro ao importar: arquivo excede 256 KB.');
+        return;
       }
       try {
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-          await navigator.clipboard.writeText(shareUrl);
-          showShareStatus('Link copiado!');
-        } else if (copyTextFallback(shareUrl)) {
-          showShareStatus('Link copiado!');
-        } else {
-          showShareStatus('URL atualizada na barra de endereço');
+        const text = typeof file.text === 'function'
+          ? await file.text()
+          : await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('Falha ao ler arquivo'));
+            reader.readAsText(file);
+          });
+        const validated = validateAndSanitizeProjectJson(text, cats);
+        if (!validated.ok) {
+          showShareStatus('Erro ao importar: ' + validated.error);
+          return;
         }
+        applyParamsFromUrl(validated.params, 'Projeto importado (.json)');
+        renderLocationSummary();
+        updateSimulation();
+        buildCurrentShareUrl(true);
+        const warnSuffix = validated.warnings.length
+          ? ' (' + validated.warnings.length + ' item(ns) desconhecido(s) ignorado(s))'
+          : '';
+        showShareStatus('Projeto importado com sucesso!' + warnSuffix);
       } catch {
-        showShareStatus(copyTextFallback(shareUrl) ? 'Link copiado!' : 'URL atualizada na barra de endereço');
+        showShareStatus('Erro ao importar: não foi possível ler o arquivo.');
       }
     });
   }
@@ -2745,7 +3207,9 @@ function initSimulatorPage() {
       ? `${structure.material || structure.specs || ''}${structure.windLoadMs ? ' · Vento até ' + structure.windLoadMs + ' m/s' : ''}`
       : 'Nenhuma estrutura incluída no orçamento.';
 
-    const loadProfileKey = bessProfileSelect ? bessProfileSelect.value : 'residential';
+    const loadProfileKey = activeLoadProfile || 'residential';
+    const rawTiltVal = tiltInput && tiltInput.value !== '' ? Number(tiltInput.value) : null;
+    const tiltDeg = (rawTiltVal !== null && Number.isFinite(rawTiltVal)) ? Math.max(0, Math.min(90, rawTiltVal)) : null;
     const criticalLoadKw = Math.max(0.1, Math.min(100, Number(criticalKwInput && criticalKwInput.value) || 1.5));
     const tbPonta = Math.max(0.1, Math.min(6, Number(tbPontaInput && tbPontaInput.value) || 1.45));
     const tbInter = Math.max(0.1, Math.min(6, Number(tbInterInput && tbInterInput.value) || 0.95));
@@ -2757,7 +3221,7 @@ function initSimulatorPage() {
       cable, cableMeters, battery, batteryQty, dailyLoadKwh,
       structure, protections, accessories, tariff,
       tariffRegion, tariffRegionLabel, fioBYear, simultaneityPct, fioBSharePct,
-      waccPct, fxBrlUsd, omPct,
+      waccPct, fxBrlUsd, omPct, tiltDeg,
       loadProfileKey, criticalLoadKw, tbPonta, tbInter, tbFora, tbDays
     };
     const sim = runSimulationMath({
@@ -3495,7 +3959,6 @@ function initSimulatorPage() {
     const arbSpreadEl = document.getElementById('res-bess-arb-spread');
     const paybackEl = document.getElementById('res-bess-payback');
     const capexDetailEl = document.getElementById('res-bess-capex-detail');
-    const chartBadgeEl = document.getElementById('res-bess-24h-badge');
     const chartNoteEl = document.getElementById('res-bess-24h-note');
 
     if (summaryBadge) {
@@ -3522,8 +3985,8 @@ function initSimulatorPage() {
       backupHoursEl.textContent = b.hasBess ? `${fmtDec(b.backupHours, 1)} h` : '0,0 h';
     }
     if (backupDetailEl) {
-      backupDetailEl.textContent = b.hasBess && b.invRatedKw > 0
-        ? `@ ${fmtDec(b.criticalLoadKw, 1)} kW críticos (${fmtDec(b.backupHoursAtInverterLimit, 1)} h no limite ${fmtDec(b.invRatedKw, 1)} kW)`
+      backupDetailEl.textContent = b.hasBess && b.invTotalKw > 0
+        ? `@ ${fmtDec(b.criticalLoadKw, 1)} kW críticos (${fmtDec(b.backupHoursAtInverterLimit, 1)} h no limite ${fmtDec(b.invTotalKw, 1)} kW)`
         : `Carga crítica configurada: ${fmtDec(b.criticalLoadKw, 1)} kW`;
     }
     if (usableEl) {
@@ -3538,7 +4001,7 @@ function initSimulatorPage() {
       arbBrlEl.textContent = b.hasBess ? `${fmtBrl(b.annualArbitrageBrl)}/ano` : 'R$ 0/ano';
     }
     if (arbSpreadEl) {
-      arbSpreadEl.textContent = `Spread líq. R$ ${fmtDec(b.netSpreadPerKwh, 2)}/kWh · ${fmtDec(b.shiftedKwhDay, 1)} kWh/dia × ${b.tbDays}d`;
+      arbSpreadEl.textContent = `Ponta R$ ${fmtDec(b.netSpreadPerKwh, 2)}/kWh${b.shiftedInterKwhDay > 0 ? ` + Interm. R$ ${fmtDec(b.interSpreadPerKwh, 2)}/kWh` : ''} · ${fmtDec(b.shiftedKwhDay, 1)} kWh/dia × ${b.tbDays}d`;
     }
     if (paybackEl) {
       paybackEl.textContent = (b.bessIncrementalPaybackYears && b.bessIncrementalPaybackYears < 99)
@@ -3550,139 +4013,8 @@ function initSimulatorPage() {
         ? `CAPEX BESS: ${fmtBrl(b.bessCapexBrl)} (somente arbitragem)`
         : 'Sem bateria no orçamento';
     }
-    if (chartBadgeEl) {
-      chartBadgeEl.textContent = b.hasBess
-        ? `24h · ${b.hourly24h.profileName} + BESS`
-        : `24h · ${b.hourly24h.profileName} (sem BESS)`;
-    }
     if (chartNoteEl) {
-      chartNoteEl.textContent = b.hasBess
-        ? `Fonte: ${b.hourly24h.source}. Exibe geração renovável 24h, curva de carga, carga/descarga BESS na Ponta (18h–21h) e SoC (%).`
-        : `Fonte: ${b.hourly24h.source}. Sem bateria selecionada, exibe geração renovável 24h vs. perfil de carga; adicione BESS para visualizar despacho e SoC (%).`;
-    }
-
-    renderHourly24hChart(b);
-  }
-
-  function renderHourly24hChart(bess) {
-    const canvas = document.getElementById('sim-hourly-24h-chart');
-    if (!canvas || typeof Chart === 'undefined' || !bess || !bess.hourly24h) return;
-
-    if (hourly24hChart) {
-      hourly24hChart.destroy();
-      hourly24hChart = null;
-    }
-
-    const h24 = bess.hourly24h;
-    const datasets = [
-      {
-        type: 'bar',
-        label: 'Geração Renovável (kW)',
-        data: h24.genKw,
-        backgroundColor: 'rgba(56, 189, 248, 0.55)',
-        borderColor: 'rgba(56, 189, 248, 0.95)',
-        borderWidth: 1,
-        borderRadius: 3,
-        yAxisID: 'y'
-      },
-      {
-        type: 'line',
-        label: 'Perfil de Carga 24h (kW)',
-        data: h24.loadKw,
-        borderColor: '#f59e0b',
-        backgroundColor: 'rgba(245, 158, 11, 0.14)',
-        borderWidth: 2.2,
-        tension: 0.3,
-        pointRadius: 2,
-        yAxisID: 'y'
-      }
-    ];
-
-    if (bess.hasBess) {
-      datasets.push(
-        {
-          type: 'bar',
-          label: 'Descarga BESS — Ponta (kW)',
-          data: h24.bessDischargeKw,
-          backgroundColor: 'rgba(16, 185, 129, 0.72)',
-          borderColor: '#10b981',
-          borderWidth: 1,
-          borderRadius: 3,
-          yAxisID: 'y'
-        },
-        {
-          type: 'bar',
-          label: 'Carga BESS (kW)',
-          data: h24.bessChargeKw.map((v) => -v),
-          backgroundColor: 'rgba(168, 85, 247, 0.55)',
-          borderColor: '#a855f7',
-          borderWidth: 1,
-          borderRadius: 3,
-          yAxisID: 'y'
-        },
-        {
-          type: 'line',
-          label: 'SoC Bateria (%)',
-          data: h24.socPct,
-          borderColor: '#34d399',
-          borderDash: [5, 4],
-          borderWidth: 2,
-          tension: 0.25,
-          pointRadius: 0,
-          yAxisID: 'y1'
-        }
-      );
-    }
-
-    const scales = {
-      x: {
-        ticks: { color: '#94a3b8', font: { size: 10 } },
-        grid: { color: 'rgba(148, 163, 184, 0.08)' }
-      },
-      y: {
-        position: 'left',
-        title: { display: true, text: 'Potência (kW)', color: '#94a3b8', font: { size: 11 } },
-        ticks: { color: '#94a3b8' },
-        grid: { color: 'rgba(148, 163, 184, 0.12)' }
-      }
-    };
-
-    if (bess.hasBess) {
-      scales.y1 = {
-        position: 'right',
-        min: 0,
-        max: 100,
-        title: { display: true, text: 'SoC (%)', color: '#34d399', font: { size: 11 } },
-        ticks: { color: '#34d399', callback: (v) => `${v}%` },
-        grid: { drawOnChartArea: false }
-      };
-    }
-
-    try {
-      hourly24hChart = new Chart(canvas, {
-        type: 'bar',
-        data: {
-          labels: h24.labels,
-          datasets
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          interaction: { mode: 'index', intersect: false },
-          plugins: {
-            legend: {
-              labels: { color: '#e2e8f0', boxWidth: 12, font: { size: 11 } }
-            }
-          },
-          scales
-        }
-      });
-    } catch (err) {
-      console.warn('Falha ao renderizar gráfico 24h BESS:', err);
-      if (hourly24hChart) {
-        hourly24hChart.destroy();
-        hourly24hChart = null;
-      }
+      chartNoteEl.textContent = 'Perfil ativo: ' + b.hourly24h.profileName + ' (fonte: ' + b.hourly24h.source + '). A curva horária 24h (Solar × Carga × BESS) e a seleção de perfil estão consolidadas no card Perfil Horário 24h acima.';
     }
   }
 
@@ -3791,6 +4123,15 @@ if (typeof module !== 'undefined' && module.exports) {
     computeScenarioComparison,
     runSimulationMath,
     sanitizeCsvCell,
-    buildCsvContent
+    buildCsvContent,
+    PROJECT_JSON_SCHEMA,
+    PROJECT_JSON_MAX_BYTES,
+    sanitizeLocationLabel,
+    slugifyProjectName,
+    computeTiltFactor,
+    computeIrrPct,
+    buildExecutiveSummary,
+    buildProjectJsonPayload,
+    validateAndSanitizeProjectJson
   };
 }

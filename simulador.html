@@ -1252,6 +1252,7 @@
         <a class="nav-link" href="inversores.html">Inversores</a>
         <a class="nav-link" href="baterias.html">Baterias</a>
         <a class="nav-link" href="inversores-baterias.html">Inversores e Baterias</a>
+        <a class="nav-link" href="estruturas.html">Estruturas</a>
         <a class="nav-link" href="estruturas-protecoes.html">Estruturas e Proteções</a>
         <a class="nav-link" href="materiais.html">Materiais</a>
       </nav>
@@ -1323,6 +1324,10 @@
                 <label for="sim-panel-qty">Qtd.</label>
                 <input type="number" id="sim-panel-qty" value="9" min="0" max="500" step="1">
               </div>
+            </div>
+            <div class="sim-field" style="margin-top:0.5rem;">
+              <label for="sim-tilt-input">Inclinação dos módulos (° · vazio = ideal |lat|)</label>
+              <input type="number" id="sim-tilt-input" min="0" max="90" step="1" placeholder="Auto (≈ |lat|)">
             </div>
             <p id="sim-panel-spec" class="sim-spec-note">—</p>
           </div>
@@ -1475,8 +1480,12 @@
           </div>
 
           <div class="sim-actions">
-            <button type="button" id="sim-export-btn">Exportar CSV</button>
+            <button type="button" id="sim-copy-summary-btn" class="sim-btn-accent">Copiar resumo executivo</button>
             <button type="button" id="sim-share-btn" class="sim-btn-accent">Copiar link da simulação</button>
+            <button type="button" id="sim-export-btn">Exportar CSV</button>
+            <button type="button" id="sim-export-json-btn" class="sim-btn-secondary">Exportar .json</button>
+            <button type="button" id="sim-import-json-btn" class="sim-btn-secondary">Importar .json</button>
+            <input type="file" id="sim-import-json-input" accept=".json,application/json" class="hidden" aria-label="Importar projeto em formato JSON">
             <button type="button" id="sim-print-btn" class="sim-btn-secondary">Imprimir / Salvar PDF</button>
             <button type="button" id="sim-reset-btn" class="sim-btn-secondary">Restaurar padrão</button>
             <span id="sim-share-status" class="sim-share-status" role="status" aria-live="polite"></span>
@@ -1642,14 +1651,6 @@
 
               <div class="sim-bess-controls">
                 <div class="sim-field">
-                  <label for="sim-bess-profile">Perfil de carga 24h</label>
-                  <select id="sim-bess-profile">
-                    <option value="residential">Residencial (Pico 18h–21h)</option>
-                    <option value="commercial">Comercial (Diurno 09h–18h)</option>
-                    <option value="rural">Rural / Irrigação (Manhã + Noite)</option>
-                  </select>
-                </div>
-                <div class="sim-field">
                   <label for="sim-critical-kw">Carga crítica backup (kW)</label>
                   <input type="number" id="sim-critical-kw" value="1.5" min="0.1" max="100" step="0.1">
                 </div>
@@ -1701,18 +1702,9 @@
                 </div>
               </div>
 
-              <div class="sim-bess-chart-wrap" aria-label="Curva horária 24h de geração solar, perfil de carga e operação BESS">
-                <div class="sim-bess-chart-header">
-                  <h3 class="sim-bess-chart-title">Perfil Horário 24h · Geração vs. Carga &amp; Despacho BESS</h3>
-                  <span id="res-bess-24h-badge" class="sim-cat-count">24h · EPE / ANEEL</span>
-                </div>
-                <div class="sim-chart-wrap sim-bess-canvas-box">
-                  <canvas id="sim-hourly-24h-chart" aria-label="Gráfico horário 24 horas de geração renovável, perfil de carga típico e operação da bateria"></canvas>
-                </div>
-                <p id="res-bess-24h-note" class="sim-spec-note" style="margin-top:0.55rem; margin-bottom:0;">
-                  Curva horária baseada em <code>loadProfiles24h</code> (EPE / ANEEL / NREL). Sem bateria selecionada, exibe geração vs. consumo; ao adicionar BESS, inclui carga, descarga na Ponta (18h–21h) e estado de carga (SoC %).
-                </p>
-              </div>
+              <p id="res-bess-24h-note" class="sim-spec-note" style="margin-top:0.65rem; margin-bottom:0;">
+                O perfil de carga selecionado e a curva horária 24h (Solar × Carga × BESS) estão consolidados no card <strong>Perfil Horário 24h</strong> acima.
+              </p>
             </div>
           </details>
 
@@ -1994,7 +1986,7 @@
   <footer>
     <p>Fontes: NASA POWER (climatologia anual por satélite), MCTI/SIRENE (CO₂ SIN 2025), NREL ATB 2024 e catálogo técnico RenewHub. Valores são estimativas preliminares para dimensionamento.</p>
     <p style="margin-top:0.35rem; font-size:0.85rem;">
-      Catálogo técnico: <a href="biblioteca.html">Biblioteca</a> · <a href="placas-solares.html">Placas</a> · <a href="inversores.html">Inversores</a> · <a href="baterias.html">Baterias</a> · <a href="inversores-baterias.html">Inversores e Baterias</a>
+      Catálogo técnico: <a href="biblioteca.html">Biblioteca</a> · <a href="placas-solares.html">Placas</a> · <a href="inversores.html">Inversores</a> · <a href="baterias.html">Baterias</a> · <a href="estruturas.html">Estruturas</a> · <a href="inversores-baterias.html">Inversores e Baterias</a>
     </p>
   </footer>
 
