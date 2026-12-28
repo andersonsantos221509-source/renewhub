@@ -345,6 +345,7 @@ let currentMetrics = {
   fixedVsTracker: null,
   roofOrientation: null,
   obstacleShadow: null,
+  offGrid: null,
   nasaError: false,
   climatologyError: false,
   openMeteoError: false,
@@ -920,6 +921,12 @@ function initMap() {
       if (obstacleHeightEl) {
         ev.stopPropagation();
         handleObstacleShadowInputEvent(obstacleHeightEl, false);
+        return;
+      }
+      const offGridInputEl = ev.target && ev.target.closest ? ev.target.closest('[data-offgrid-load-input], [data-offgrid-autonomy-input]') : null;
+      if (offGridInputEl) {
+        ev.stopPropagation();
+        handleOffGridInputEvent(offGridInputEl, false);
       }
     });
 
@@ -934,6 +941,12 @@ function initMap() {
       if (obstacleCtrlEl) {
         ev.stopPropagation();
         handleObstacleShadowInputEvent(obstacleCtrlEl, true);
+        return;
+      }
+      const offGridCtrlEl = ev.target && ev.target.closest ? ev.target.closest('[data-offgrid-load-input], [data-offgrid-autonomy-input], [data-offgrid-battery-select]') : null;
+      if (offGridCtrlEl) {
+        ev.stopPropagation();
+        handleOffGridInputEvent(offGridCtrlEl, true);
       }
     });
 
@@ -943,6 +956,8 @@ function initMap() {
         roofOrientationDetailsOpen = Boolean(detailsEl.open);
       } else if (detailsEl && detailsEl.matches && detailsEl.matches('[data-obstacle-shadow-block]')) {
         obstacleShadowDetailsOpen = Boolean(detailsEl.open);
+      } else if (detailsEl && detailsEl.matches && detailsEl.matches('[data-offgrid-block]')) {
+        offGridDetailsOpen = Boolean(detailsEl.open);
       }
     }, true);
   }
@@ -2780,6 +2795,7 @@ async function fetchLocationData(lat, lon) {
     fixedVsTracker: null,
     roofOrientation: null,
     obstacleShadow: null,
+    offGrid: null,
     nasaError: false,
     climatologyError: false,
     openMeteoError: false,
@@ -2814,6 +2830,7 @@ async function fetchLocationData(lat, lon) {
       fixedVsTracker: null,
       roofOrientation: null,
       obstacleShadow: null,
+      offGrid: null,
       hourly: null
     };
   }
@@ -3120,6 +3137,8 @@ function applyClimatologyMetrics(lat, lon, parsed) {
   currentMetrics.seasonality = computedSeasonality && computedSeasonality.available ? computedSeasonality : null;
   const computedPvMaintenance = computePvCleaningAndThermalCalendar(currentMetrics.monthlyPrecip, currentMetrics.monthlyT2mMax);
   currentMetrics.pvMaintenance = computedPvMaintenance && computedPvMaintenance.available ? computedPvMaintenance : null;
+  const computedOffGrid = computeCurrentOffGridSizing();
+  currentMetrics.offGrid = computedOffGrid && computedOffGrid.available ? computedOffGrid : null;
 
   window.dispatchEvent(new CustomEvent('renewhub:climatology', {
     detail: {
@@ -3211,9 +3230,11 @@ async function fetchClimatologyData(lat, lon, requestId, signal) {
     currentMetrics.monthlyT2mMax = null;
     currentMetrics.seasonality = null;
     currentMetrics.pvMaintenance = null;
+    currentMetrics.offGrid = null;
     if (window.renewHubLatestData) {
       window.renewHubLatestData.seasonality = null;
       window.renewHubLatestData.pvMaintenance = null;
+      window.renewHubLatestData.offGrid = null;
     }
     console.error('Erro NASA POWER Climatology:', err);
   }
@@ -5445,6 +5466,9 @@ function updateMarkerPopup() {
   const computedObstacleShadow = computeCurrentObstacleShadowSetback();
   currentMetrics.obstacleShadow = computedObstacleShadow && computedObstacleShadow.available ? computedObstacleShadow : null;
   const obstacleShadowHtml = renderObstacleShadowPopupHtml(currentMetrics.obstacleShadow);
+  const computedOffGrid = computeCurrentOffGridSizing();
+  currentMetrics.offGrid = computedOffGrid && computedOffGrid.available ? computedOffGrid : null;
+  const offGridHtml = renderOffGridPopupHtml(computedOffGrid);
 
   const html = `<div class="map-popup">
     <div class="map-popup-header">
@@ -5461,6 +5485,7 @@ function updateMarkerPopup() {
     ${fixedVsTrackerHtml}
     ${roofOrientationHtml}
     ${obstacleShadowHtml}
+    ${offGridHtml}
     ${astroHtml}
     ${horizonHtml}
     <div class="map-popup-actions">
@@ -8358,6 +8383,180 @@ function injectMapCoreStyles() {
       }
     }
 
+    .map-popup-offgrid {
+      margin-top: 8px;
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      border-radius: 8px;
+      background: #0f172a;
+      color: #f8fafc;
+      overflow: hidden;
+    }
+    .map-popup-offgrid-summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 7px 9px;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 700;
+      color: #e2e8f0;
+      background: #0b1220;
+      user-select: none;
+    }
+    .map-popup-offgrid-summary::-webkit-details-marker {
+      display: none;
+    }
+    .map-popup-offgrid-title {
+      color: #e2e8f0;
+      line-height: 1.25;
+    }
+    .map-popup-offgrid-pill {
+      flex-shrink: 0;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #0c2a3e;
+      border: 1px solid #38bdf8;
+      color: #e0f2fe;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .map-popup-offgrid-body {
+      padding: 8px 9px;
+      border-top: 1px solid rgba(148, 163, 184, 0.22);
+      font-size: 11px;
+      color: #e2e8f0;
+    }
+    .map-popup-offgrid-empty {
+      padding: 8px;
+      border-radius: 6px;
+      background: #0b1220;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      color: #cbd5e1;
+      font-size: 11px;
+      line-height: 1.35;
+    }
+    .map-popup-offgrid-controls {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .map-popup-offgrid-field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .map-popup-offgrid-field label {
+      font-size: 10px;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+    .map-popup-offgrid-num,
+    .map-popup-offgrid-select {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 4px 6px;
+      border-radius: 6px;
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      background: #0b1220;
+      color: #f8fafc;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .map-popup-offgrid-num:focus-visible,
+    .map-popup-offgrid-select:focus-visible,
+    .map-popup-offgrid-sim-link:focus-visible {
+      outline: 2px solid #38bdf8;
+      outline-offset: 2px;
+    }
+    .map-popup-offgrid-metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 7px;
+    }
+    .map-popup-offgrid-card {
+      padding: 6px 7px;
+      border-radius: 6px;
+      background: #0b1220;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    .map-popup-offgrid-card.is-wide {
+      grid-column: 1 / -1;
+    }
+    .map-popup-offgrid-card-label {
+      font-size: 9.5px;
+      color: #cbd5e1;
+      margin-bottom: 2px;
+    }
+    .map-popup-offgrid-card-val {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #f8fafc;
+      line-height: 1.25;
+    }
+    .map-popup-offgrid-card-sub {
+      font-size: 9.5px;
+      color: #cbd5e1;
+      margin-top: 2px;
+      line-height: 1.25;
+    }
+    .map-popup-offgrid-alert {
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      font-size: 10.5px;
+      font-weight: 600;
+      line-height: 1.3;
+      margin-bottom: 7px;
+    }
+    .map-popup-offgrid-alert.is-ok {
+      background: #063b2a;
+      border-color: #34d399;
+      color: #d1fae5;
+    }
+    .map-popup-offgrid-alert.is-warn {
+      background: #3b2307;
+      border-color: #f59e0b;
+      color: #fef3c7;
+    }
+    .map-popup-offgrid-sim-link {
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid #38bdf8;
+      background: #0c2a3e;
+      color: #e0f2fe;
+      font-size: 11px;
+      font-weight: 700;
+      text-align: center;
+      text-decoration: none;
+    }
+    .map-popup-offgrid-sim-link:hover {
+      background: #103a56;
+      color: #f0f9ff;
+    }
+    .map-popup-offgrid-ref {
+      margin-top: 5px;
+      font-size: 9.5px;
+      color: #cbd5e1;
+    }
+    @media (max-width: 640px) {
+      .map-popup-offgrid-summary {
+        font-size: 10.5px;
+      }
+      .map-popup-offgrid-controls,
+      .map-popup-offgrid-metrics {
+        grid-template-columns: 1fr;
+      }
+    }
+
   `;
   document.head.appendChild(style);
 }
@@ -10188,6 +10387,400 @@ function toggleObstacleShadowOverlay(btnEl) {
       outputEl.innerHTML = renderObstacleShadowOutputHtml(setback);
     }
   }
+  emitRenewHubUpdate('renewhub:updated');
+}
+
+const OFFGRID_DEFAULT_DAILY_LOAD_KWH = 10;
+const OFFGRID_MIN_DAILY_LOAD_KWH = 0.2;
+const OFFGRID_MAX_DAILY_LOAD_KWH = 5000;
+const OFFGRID_DEFAULT_AUTONOMY_DAYS = 2;
+const OFFGRID_MIN_AUTONOMY_DAYS = 1;
+const OFFGRID_MAX_AUTONOMY_DAYS = 5;
+const OFFGRID_PR = 0.78;
+const OFFGRID_SEASONALITY_ALERT_RATIO = 1.6;
+const OFFGRID_WINTER_TILT_MIN_DEG = 0;
+const OFFGRID_WINTER_TILT_MAX_DEG = 75;
+const OFFGRID_SENTINEL_THRESHOLD = -900;
+
+const OFFGRID_BATTERY_CHEMISTRIES = Object.freeze({
+  lfp: Object.freeze({
+    code: 'lfp',
+    label: 'LFP (LiFePO₄)',
+    shortLabel: 'LFP',
+    dod: 0.85,
+    efficiency: 0.92
+  }),
+  lead_acid: Object.freeze({
+    code: 'lead_acid',
+    label: 'Chumbo-Ácido',
+    shortLabel: 'Chumbo-Ácido',
+    dod: 0.50,
+    efficiency: 0.82
+  })
+});
+
+let offGridDailyLoadKwh = OFFGRID_DEFAULT_DAILY_LOAD_KWH;
+let offGridAutonomyDays = OFFGRID_DEFAULT_AUTONOMY_DAYS;
+let offGridBatteryType = 'lfp';
+let offGridDetailsOpen = false;
+
+function sanitizeOffGridDailyLoad(raw) {
+  if (raw === null || raw === undefined) return OFFGRID_DEFAULT_DAILY_LOAD_KWH;
+  const str = String(raw).trim();
+  if (str === '') return OFFGRID_DEFAULT_DAILY_LOAD_KWH;
+  const num = Number(str);
+  if (!Number.isFinite(num)) return OFFGRID_DEFAULT_DAILY_LOAD_KWH;
+  return Math.round(
+    Math.min(OFFGRID_MAX_DAILY_LOAD_KWH, Math.max(OFFGRID_MIN_DAILY_LOAD_KWH, num)) * 100
+  ) / 100;
+}
+
+function sanitizeOffGridAutonomyDays(raw) {
+  if (raw === null || raw === undefined) return OFFGRID_DEFAULT_AUTONOMY_DAYS;
+  const str = String(raw).trim();
+  if (str === '') return OFFGRID_DEFAULT_AUTONOMY_DAYS;
+  const num = Number(str);
+  if (!Number.isFinite(num)) return OFFGRID_DEFAULT_AUTONOMY_DAYS;
+  return Math.round(
+    Math.min(OFFGRID_MAX_AUTONOMY_DAYS, Math.max(OFFGRID_MIN_AUTONOMY_DAYS, num)) * 10
+  ) / 10;
+}
+
+function sanitizeOffGridBatteryType(raw) {
+  const code = String(raw ?? '').trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(OFFGRID_BATTERY_CHEMISTRIES, code) ? code : 'lfp';
+}
+
+function computeOffGridWorstMonthSizing(params = {}) {
+  const input = (params && typeof params === 'object') ? params : {};
+  const dailyLoadKwh = sanitizeOffGridDailyLoad(input.dailyLoadKwh);
+  const autonomyDays = sanitizeOffGridAutonomyDays(input.autonomyDays);
+  const batteryType = sanitizeOffGridBatteryType(input.batteryType);
+  const chem = OFFGRID_BATTERY_CHEMISTRIES[batteryType];
+
+  let winterTiltDeg = null;
+  if (input.lat !== null && input.lat !== undefined && String(input.lat).trim() !== '') {
+    const parsedLat = Number(input.lat);
+    if (Number.isFinite(parsedLat) && parsedLat >= -90 && parsedLat <= 90) {
+      winterTiltDeg = Math.round(
+        Math.min(OFFGRID_WINTER_TILT_MAX_DEG, Math.max(OFFGRID_WINTER_TILT_MIN_DEG, Math.abs(parsedLat) + 15)) * 10
+      ) / 10;
+    }
+  }
+
+  const rawMonthly = input.monthlyGhi;
+  if (!Array.isArray(rawMonthly) || rawMonthly.length === 0) {
+    return {
+      available: false,
+      reason: 'waiting_nasa_power',
+      dailyLoadKwh,
+      autonomyDays,
+      batteryType: chem.code,
+      batteryLabel: chem.label,
+      dod: chem.dod,
+      batteryEfficiency: chem.efficiency,
+      pr: OFFGRID_PR,
+      winterTiltDeg,
+      validMonthCount: 0,
+      reference: 'IEEE 1562 · NASA POWER 12m'
+    };
+  }
+
+  const validMonths = [];
+  const limit = Math.min(12, rawMonthly.length);
+  for (let i = 0; i < limit; i++) {
+    const cell = rawMonthly[i];
+    if (cell === null || cell === undefined || String(cell).trim() === '') continue;
+    const val = Number(cell);
+    if (!Number.isFinite(val) || val <= OFFGRID_SENTINEL_THRESHOLD || val <= 0) continue;
+    validMonths.push({
+      index: i,
+      label: MONTHLY_LABELS_UPPER_PT[i] || `M${i + 1}`,
+      value: val
+    });
+  }
+
+  if (validMonths.length === 0) {
+    return {
+      available: false,
+      reason: 'invalid_data',
+      dailyLoadKwh,
+      autonomyDays,
+      batteryType: chem.code,
+      batteryLabel: chem.label,
+      dod: chem.dod,
+      batteryEfficiency: chem.efficiency,
+      pr: OFFGRID_PR,
+      winterTiltDeg,
+      validMonthCount: 0,
+      reference: 'IEEE 1562 · NASA POWER 12m'
+    };
+  }
+
+  let worst = validMonths[0];
+  let best = validMonths[0];
+  for (let i = 1; i < validMonths.length; i++) {
+    if (validMonths[i].value < worst.value) worst = validMonths[i];
+    if (validMonths[i].value > best.value) best = validMonths[i];
+  }
+
+  if (!Number.isFinite(worst.value) || worst.value <= 0 || !Number.isFinite(best.value) || best.value <= 0) {
+    return {
+      available: false,
+      reason: 'invalid_data',
+      dailyLoadKwh,
+      autonomyDays,
+      batteryType: chem.code,
+      batteryLabel: chem.label,
+      dod: chem.dod,
+      batteryEfficiency: chem.efficiency,
+      pr: OFFGRID_PR,
+      winterTiltDeg,
+      validMonthCount: 0,
+      reference: 'IEEE 1562 · NASA POWER 12m'
+    };
+  }
+
+  const hspMin = Math.round(worst.value * 100) / 100;
+  const hspMax = Math.round(best.value * 100) / 100;
+  const seasonalityRatio = Math.round((best.value / worst.value) * 100) / 100;
+  const highSeasonalityAlert = seasonalityRatio > OFFGRID_SEASONALITY_ALERT_RATIO;
+  const seasonalityBadge = highSeasonalityAlert
+    ? '⚠️ Alta Sazonalidade (>1,6×): priorize inclinação de inverno e/ou gerador backup'
+    : '✓ Sazonalidade equilibrada (≤1,6×)';
+
+  const rawPvKwp = dailyLoadKwh / (worst.value * OFFGRID_PR);
+  const pvKwp = Math.round(rawPvKwp * 100) / 100;
+  const usableBankKwh = Math.round((dailyLoadKwh * autonomyDays) * 100) / 100;
+  const rawBankKwh = (dailyLoadKwh * autonomyDays) / (chem.dod * chem.efficiency);
+  const batteryBankKwh = Math.round(rawBankKwh * 100) / 100;
+
+  if (!Number.isFinite(pvKwp) || pvKwp <= 0 || !Number.isFinite(batteryBankKwh) || batteryBankKwh <= 0) {
+    return {
+      available: false,
+      reason: 'invalid_data',
+      dailyLoadKwh,
+      autonomyDays,
+      batteryType: chem.code,
+      batteryLabel: chem.label,
+      dod: chem.dod,
+      batteryEfficiency: chem.efficiency,
+      pr: OFFGRID_PR,
+      winterTiltDeg,
+      validMonthCount: validMonths.length,
+      reference: 'IEEE 1562 · NASA POWER 12m'
+    };
+  }
+
+  const simulatorUrl = `simulador.html?kwp=${encodeURIComponent(pvKwp.toFixed(2))}&mode=offgrid`;
+
+  return {
+    available: true,
+    reason: 'ok',
+    worstMonthIndex: worst.index,
+    worstMonthLabel: worst.label,
+    hspMin,
+    bestMonthIndex: best.index,
+    bestMonthLabel: best.label,
+    hspMax,
+    seasonalityRatio,
+    highSeasonalityAlert,
+    seasonalityBadge,
+    winterTiltDeg,
+    dailyLoadKwh,
+    autonomyDays,
+    batteryType: chem.code,
+    batteryLabel: chem.label,
+    dod: chem.dod,
+    batteryEfficiency: chem.efficiency,
+    pr: OFFGRID_PR,
+    pvKwp,
+    usableBankKwh,
+    batteryBankKwh,
+    validMonthCount: validMonths.length,
+    simulatorUrl,
+    reference: 'IEEE 1562 · NASA POWER 12m'
+  };
+}
+
+function computeCurrentOffGridSizing(
+  dailyLoad = offGridDailyLoadKwh,
+  autonomy = offGridAutonomyDays,
+  battery = offGridBatteryType
+) {
+  return computeOffGridWorstMonthSizing({
+    monthlyGhi: currentMetrics.monthlyGhi,
+    lat: currentLat,
+    dailyLoadKwh: dailyLoad,
+    autonomyDays: autonomy,
+    batteryType: battery
+  });
+}
+
+function formatOffGridPtNum(value, decimals = 2) {
+  if (!Number.isFinite(value)) return '—';
+  return value.toFixed(decimals).replace('.', ',');
+}
+
+function getOffGridPillText(data) {
+  if (!data || !data.available) return 'Aguardando 12m';
+  return `${formatOffGridPtNum(data.pvKwp, 2)} kWp · ${formatOffGridPtNum(data.batteryBankKwh, 1)} kWh`;
+}
+
+function renderOffGridOutputHtml(data) {
+  if (!data || !data.available) {
+    const msg = (data && data.reason === 'invalid_data')
+      ? 'Dados mensais de GHI indisponíveis ou inválidos para dimensionamento off-grid neste ponto.'
+      : 'Aguardando climatologia mensal NASA POWER (12m) para dimensionamento off-grid.';
+    return `<div class="map-popup-offgrid-empty">${escapeHtml(msg)}</div>`;
+  }
+
+  const tiltText = Number.isFinite(data.winterTiltDeg)
+    ? `${formatOffGridPtNum(data.winterTiltDeg, 1)}°`
+    : '—';
+  const alertClass = data.highSeasonalityAlert ? 'is-warn' : 'is-ok';
+  const dodPct = Math.round(data.dod * 100);
+  const effPct = Math.round(data.batteryEfficiency * 100);
+
+  return `
+    <div class="map-popup-offgrid-metrics">
+      <div class="map-popup-offgrid-card">
+        <div class="map-popup-offgrid-card-label">Pior Mês (HSP mín.)</div>
+        <div class="map-popup-offgrid-card-val">${escapeHtml(data.worstMonthLabel)} · ${escapeHtml(formatOffGridPtNum(data.hspMin, 2))} h/d</div>
+        <div class="map-popup-offgrid-card-sub">Melhor: ${escapeHtml(data.bestMonthLabel)} (${escapeHtml(formatOffGridPtNum(data.hspMax, 2))} kWh/m²/d)</div>
+      </div>
+      <div class="map-popup-offgrid-card">
+        <div class="map-popup-offgrid-card-label">Razão Verão/Inverno</div>
+        <div class="map-popup-offgrid-card-val">${escapeHtml(formatOffGridPtNum(data.seasonalityRatio, 2))}×</div>
+        <div class="map-popup-offgrid-card-sub">Inclinação inverno: ${escapeHtml(tiltText)} (|lat|+15°)</div>
+      </div>
+      <div class="map-popup-offgrid-card">
+        <div class="map-popup-offgrid-card-label">Potência FV (Pior Mês)</div>
+        <div class="map-popup-offgrid-card-val">${escapeHtml(formatOffGridPtNum(data.pvKwp, 2))} kWp</div>
+        <div class="map-popup-offgrid-card-sub">PR ${escapeHtml(formatOffGridPtNum(data.pr, 2))} · ${escapeHtml(formatOffGridPtNum(data.dailyLoadKwh, 1))} kWh/dia</div>
+      </div>
+      <div class="map-popup-offgrid-card">
+        <div class="map-popup-offgrid-card-label">Banco de Baterias (${escapeHtml(data.batteryLabel)})</div>
+        <div class="map-popup-offgrid-card-val">${escapeHtml(formatOffGridPtNum(data.batteryBankKwh, 1))} kWh nom.</div>
+        <div class="map-popup-offgrid-card-sub">${escapeHtml(formatOffGridPtNum(data.usableBankKwh, 1))} kWh útil · DoD ${escapeHtml(String(dodPct))}% · η ${escapeHtml(String(effPct))}%</div>
+      </div>
+    </div>
+    <div class="map-popup-offgrid-alert ${alertClass}" role="status">${escapeHtml(data.seasonalityBadge)}</div>
+    <a class="map-popup-offgrid-sim-link" href="${escapeHtml(data.simulatorUrl)}">⚡ Simular Off-Grid (${escapeHtml(formatOffGridPtNum(data.pvKwp, 2))} kWp)</a>
+    <div class="map-popup-offgrid-ref">Ref.: ${escapeHtml(data.reference)} · 0 requisições extras</div>
+  `;
+}
+
+function renderOffGridPopupHtml(data) {
+  const openAttr = offGridDetailsOpen ? ' open' : '';
+  const pillText = getOffGridPillText(data);
+
+  if (!data || !data.available) {
+    return `
+      <details class="map-popup-offgrid" data-offgrid-block${openAttr}>
+        <summary class="map-popup-offgrid-summary">
+          <span class="map-popup-offgrid-title">🔋 Dimensionamento Off-Grid (Pior Mês · IEEE 1562)</span>
+          <span class="map-popup-offgrid-pill" data-offgrid-pill>${escapeHtml(pillText)}</span>
+        </summary>
+        <div class="map-popup-offgrid-body">
+          <div data-offgrid-output>${renderOffGridOutputHtml(data)}</div>
+        </div>
+      </details>
+    `;
+  }
+
+  const lfpSelected = data.batteryType === 'lfp' ? ' selected' : '';
+  const leadSelected = data.batteryType === 'lead_acid' ? ' selected' : '';
+
+  return `
+    <details class="map-popup-offgrid" data-offgrid-block${openAttr}>
+      <summary class="map-popup-offgrid-summary">
+        <span class="map-popup-offgrid-title">🔋 Dimensionamento Off-Grid (Pior Mês · IEEE 1562)</span>
+        <span class="map-popup-offgrid-pill" data-offgrid-pill>${escapeHtml(pillText)}</span>
+      </summary>
+      <div class="map-popup-offgrid-body">
+        <div class="map-popup-offgrid-controls" role="group" aria-label="Parâmetros Off-Grid">
+          <div class="map-popup-offgrid-field">
+            <label for="rh-offgrid-load">Carga (kWh/dia)</label>
+            <input id="rh-offgrid-load" type="number" class="map-popup-offgrid-num" data-offgrid-load-input min="0.2" max="5000" step="0.5" value="${escapeHtml(String(data.dailyLoadKwh))}" aria-label="Carga diária em kWh por dia">
+          </div>
+          <div class="map-popup-offgrid-field">
+            <label for="rh-offgrid-autonomy">Autonomia (dias)</label>
+            <input id="rh-offgrid-autonomy" type="number" class="map-popup-offgrid-num" data-offgrid-autonomy-input min="1" max="5" step="0.5" value="${escapeHtml(String(data.autonomyDays))}" aria-label="Dias de autonomia sem sol">
+          </div>
+          <div class="map-popup-offgrid-field">
+            <label for="rh-offgrid-battery">Bateria</label>
+            <select id="rh-offgrid-battery" class="map-popup-offgrid-select" data-offgrid-battery-select aria-label="Química da bateria">
+              <option value="lfp"${lfpSelected}>LFP (DoD 85%)</option>
+              <option value="lead_acid"${leadSelected}>Chumbo-Ácido (DoD 50%)</option>
+            </select>
+          </div>
+        </div>
+        <div data-offgrid-output>${renderOffGridOutputHtml(data)}</div>
+      </div>
+    </details>
+  `;
+}
+
+function handleOffGridInputEvent(targetEl, isCommit) {
+  if (!targetEl) return;
+
+  if (targetEl.hasAttribute('data-offgrid-load-input')) {
+    const raw = String(targetEl.value ?? '').trim();
+    if (raw === '') {
+      if (!isCommit) return;
+      offGridDailyLoadKwh = OFFGRID_DEFAULT_DAILY_LOAD_KWH;
+    } else {
+      const parsed = Number(raw);
+      if (!Number.isFinite(parsed)) {
+        if (!isCommit) return;
+        offGridDailyLoadKwh = OFFGRID_DEFAULT_DAILY_LOAD_KWH;
+      } else {
+        offGridDailyLoadKwh = sanitizeOffGridDailyLoad(parsed);
+      }
+    }
+  } else if (targetEl.hasAttribute('data-offgrid-autonomy-input')) {
+    const raw = String(targetEl.value ?? '').trim();
+    if (raw === '') {
+      if (!isCommit) return;
+      offGridAutonomyDays = OFFGRID_DEFAULT_AUTONOMY_DAYS;
+    } else {
+      const parsed = Number(raw);
+      if (!Number.isFinite(parsed)) {
+        if (!isCommit) return;
+        offGridAutonomyDays = OFFGRID_DEFAULT_AUTONOMY_DAYS;
+      } else {
+        offGridAutonomyDays = sanitizeOffGridAutonomyDays(parsed);
+      }
+    }
+  } else if (targetEl.hasAttribute('data-offgrid-battery-select')) {
+    offGridBatteryType = sanitizeOffGridBatteryType(targetEl.value);
+  }
+
+  const nextOffGrid = computeCurrentOffGridSizing(offGridDailyLoadKwh, offGridAutonomyDays, offGridBatteryType);
+  currentMetrics.offGrid = nextOffGrid && nextOffGrid.available ? nextOffGrid : null;
+
+  const block = targetEl.closest ? targetEl.closest('[data-offgrid-block]') : null;
+  if (block) {
+    offGridDetailsOpen = true;
+    block.open = true;
+    const pillEl = block.querySelector('[data-offgrid-pill]');
+    if (pillEl) {
+      pillEl.textContent = getOffGridPillText(nextOffGrid);
+    }
+    const outputEl = block.querySelector('[data-offgrid-output]');
+    if (outputEl) {
+      outputEl.innerHTML = renderOffGridOutputHtml(nextOffGrid);
+    }
+    if (isCommit && nextOffGrid && nextOffGrid.available) {
+      if (targetEl.hasAttribute('data-offgrid-load-input')) {
+        targetEl.value = String(nextOffGrid.dailyLoadKwh);
+      } else if (targetEl.hasAttribute('data-offgrid-autonomy-input')) {
+        targetEl.value = String(nextOffGrid.autonomyDays);
+      }
+    }
+  }
+
   emitRenewHubUpdate('renewhub:updated');
 }
 
@@ -14440,6 +15033,7 @@ function getRenewHubState() {
     fixedVsTracker: currentMetrics.fixedVsTracker || areaMeasureState.fvtLastMetrics || null,
     roofOrientation: currentMetrics.roofOrientation || null,
     obstacleShadow: currentMetrics.obstacleShadow || null,
+    offGrid: currentMetrics.offGrid || null,
     fpv: (areaMeasureState.active && areaMeasureState.mode === 'fpv') ? areaMeasureState.fpvLastMetrics : null,
     windFarm: (areaMeasureState.active && areaMeasureState.mode === 'wind') ? areaMeasureState.windFarmLastMetrics : null,
     routeElevation: (distanceMeasureState.active && distanceMeasureState.elevationStatus === 'ready' && distanceMeasureState.elevationData) ? distanceMeasureState.elevationData : null,
@@ -14466,6 +15060,7 @@ function emitRenewHubUpdate(eventName) {
     fixedVsTracker: currentMetrics.fixedVsTracker || areaMeasureState.fvtLastMetrics || null,
     roofOrientation: currentMetrics.roofOrientation || null,
     obstacleShadow: currentMetrics.obstacleShadow || null,
+    offGrid: currentMetrics.offGrid || null,
     hourly: latestOpenMeteoHourly
   };
   window.dispatchEvent(new CustomEvent(eventName, { detail: state }));
@@ -14626,6 +15221,11 @@ window.RenewHubContext = Object.defineProperties(window.RenewHubContext || {}, {
     enumerable: true,
     configurable: true,
     get() { return currentMetrics.obstacleShadow || null; }
+  },
+  offGrid: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.offGrid || null; }
   },
   fpv: {
     enumerable: true,
