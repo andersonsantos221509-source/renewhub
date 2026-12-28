@@ -376,6 +376,30 @@
       title: 'Lucro Real e ICMS (Convênio CONFAZ 16/2015)',
       tags: ['lucroreal', 'lucro', 'real', 'icms', 'confaz', 'convenio', '16', 'irpj', 'csll', 'escudo', 'fiscal', 'depreciacao', 'tributario', 'fiob', 'tusd', 'compensada'],
       content: 'No Lucro Real, depreciação acelerada e O&M geram escudo fiscal de até 34% (IRPJ 25% + CSLL 9%), elevando VPL/TIR. O Convênio CONFAZ 16/2015 isenta ICMS sobre energia compensada (TE) nos estados aderentes, mantendo incidência sobre TUSD Fio B.'
+    },
+    {
+      id: 'parque-eolico-espacamento-5dx3d-esteira',
+      title: 'Parque Eólico (Espaçamento 5D×3D e Esteira)',
+      tags: ['parque', 'eolico', 'espacamento', '5d', '3d', '5dx3d', 'esteira', 'wake', 'turbulencia', 'layout', 'aerogerador', 'iec', '61400'],
+      content: 'Em parques eólicos, o espaçamento típico de 5D–7D na direção predominante do vento × 3D–5D lateral reduz perdas de esteira (wake loss ~5–12%) e fadiga por turbulência conforme IEC 61400-1.'
+    },
+    {
+      id: 'secagem-solar-agricola',
+      title: 'Secagem Solar Agrícola',
+      tags: ['secagem', 'secador', 'estufa', 'graos', 'cafe', 'cacau', 'frutas', 'umidade', 'lenha', 'glp', 'agro', 'termico', 'coletor'],
+      content: 'Secadores e estufas solares híbridas reduzem a umidade de grãos, café, cacau e frutas com coletores térmicos, substituindo lenha ou GLP, cortando custos operacionais e preservando a qualidade pós-colheita.'
+    },
+    {
+      id: 'hvac-data-center-solar-pue',
+      title: 'HVAC / Data Center Solar (PUE)',
+      tags: ['hvac', 'datacenter', 'data', 'center', 'pue', 'climatizacao', 'freecooling', 'chiller', 'bess', 'ponta', 'ti', 'resfriamento'],
+      content: 'Acoplar FV + BESS e free-cooling em cargas contínuas de HVAC e data centers reduz o PUE (Power Usage Effectiveness, meta 1,2–1,4), abate a demanda na ponta e eleva a resiliência térmica e energética.'
+    },
+    {
+      id: 'tracker-solar-hsat-1eixo',
+      title: 'Tracker Solar HSAT (1-Eixo Horizontal)',
+      tags: ['tracker', 'hsat', 'seguidor', 'eixo', 'horizontal', 'backtracking', 'sombreamento', 'stow', 'vento', 'nbr6123', '6123', 'gcr'],
+      content: 'Tracker solar horizontal de 1 eixo (HSAT) com backtracking evita auto-sombreamento e entrega ganho típico de +15–25% sobre estrutura fixa em baixas latitudes; exige trava de stow contra rajadas (ABNT NBR 6123).'
     }
   ];
 
@@ -433,7 +457,12 @@
     'transformador', 'trafo', 'elevador', '5356', '5440', 'nbr5356', 'nbr5440', 'fatork', 'harmonicas', 'onan', 'religamento', 'subestacao',
     'camara', 'fria', 'refrigeracao', 'gelo', 'pcm', 'poscolheita', 'laticinio', 'compressor',
     'seguro', 'allrisks', 'vendaval', 'granizo', 'incendio', 'roubo', 'cessantes', 'sla', 'oem', 'mttr', 'termografia',
-    'licenciamento', 'ambiental', 'parecer', 'conexao', 'art', 'trt', 'crea', 'cft', 'ibama', 'icmbio', 'bidirecional', 'scee', 'antiilhamento'
+    'licenciamento', 'ambiental', 'parecer', 'conexao', 'art', 'trt', 'crea', 'cft', 'ibama', 'icmbio', 'bidirecional', 'scee', 'antiilhamento',
+    'parque', 'espacamento', '5d', '3d', '5dx3d', 'esteira', 'wake', 'turbulencia',
+    'secagem', 'secador', 'estufa', 'graos', 'cafe', 'cacau', 'frutas', 'umidade', 'lenha', 'glp',
+    'hvac', 'datacenter', 'pue', 'climatizacao', 'freecooling', 'chiller',
+    'hsat', 'seguidor', 'backtracking', 'stow',
+    'comissionamento', 'aceite', 'obra', 'polaridade', 'isolamento', 'megohmetro', 'aterramento', 'asbuilt', 'torque', 'estanqueidade'
   ]);
 
   let chatHistory = []; // Memória de janela deslizante (máx 6 mensagens)
@@ -5452,7 +5481,9 @@
       'ppa-corporativo-vs-capex', 'transformador-elevador-mt-nbr5356',
       'camara-fria-solar-banco-gelo', 'seguro-fv-sla-om',
       'curtailment-zero-grid-ren1000-1059', 'stringbox-cc-dps-gpv-afci-nbr16690',
-      'dessalinizacao-pv-ro', 'lucro-real-icms-convenio-16-15'
+      'dessalinizacao-pv-ro', 'lucro-real-icms-convenio-16-15',
+      'parque-eolico-espacamento-5dx3d-esteira', 'secagem-solar-agricola',
+      'hvac-data-center-solar-pue', 'tracker-solar-hsat-1eixo'
     ]);
     const relevant = (ragChunks || []).filter(
       (c) => c.source === 'catalog' || c.source === 'benchmark' || libIds.has(c.id)
@@ -7134,6 +7165,315 @@
     else if (/\b(solo|terreno|usina\s+de\s+solo)\b/.test(q)) parsed.sourceType = 'solo';
     else if (/\b(telhado|cobertura)\b/.test(q)) parsed.sourceType = 'telhado';
     return parsed;
+  }
+
+  const COMMISSIONING_NBR16274_ITEMS = [
+    {
+      id: 'polarity-voc',
+      code: '16274-01',
+      label: 'Polaridade CC e tensão de circuito aberto (V_oc)',
+      critical: true,
+      norm: 'ABNT NBR 16274 / NBR 16690',
+      detail: 'Verificar polaridade (+/-) de todas as strings e V_oc medida coerente com temperatura e datasheet.'
+    },
+    {
+      id: 'insulation-riso',
+      code: '16274-02',
+      label: 'Resistência de isolamento CC (R_iso em MΩ)',
+      critical: true,
+      norm: 'ABNT NBR 16274 (Cat. 1)',
+      detail: 'Ensaio com megôhmetro CC entre polos e terra (PE) atendendo mínimo normativo em MΩ sem fuga.'
+    },
+    {
+      id: 'grounding-dps',
+      code: '16274-03',
+      label: 'Continuidade de aterramento (PE) e DPS CC/CA',
+      critical: true,
+      norm: 'ABNT NBR 5410 / NBR 16274',
+      detail: 'Continuidade equipotencial das estruturas/carcaças ao PE e integridade dos DPS CC e CA (Tipo II).'
+    },
+    {
+      id: 'overcurrent-disconnect',
+      code: '16274-04',
+      label: 'Proteção contra sobrecorrente e seccionamento CC/CA',
+      critical: true,
+      norm: 'ABNT NBR 16690 / NBR 5410',
+      detail: 'Fusíveis gPV, disjuntores, DR e chave seccionadora sob carga CC/CA corretamente especificados e atuantes.'
+    },
+    {
+      id: 'anti-islanding-sync',
+      code: '16274-05',
+      label: 'Ensaio funcional de anti-ilhamento e sincronismo do inversor',
+      critical: false,
+      norm: 'ABNT NBR IEC 62116 / PRODIST',
+      detail: 'Confirmar desconexão automática na perda de rede, retorno temporizado e ausência de falhas no inversor.'
+    },
+    {
+      id: 'mechanical-torque',
+      code: '16274-06',
+      label: 'Torque mecânico, fixação estrutural e estanqueidade',
+      critical: false,
+      norm: 'ABNT NBR 6123 / Manual',
+      detail: 'Conferência de torque de grampos/parafusos, alinhamento de trilhos e vedação de telhado/base.'
+    },
+    {
+      id: 'labeling-asbuilt-art',
+      code: '16274-07',
+      label: 'Rotulagem de segurança, diagrama unifilar as-built e ART/TRT',
+      critical: false,
+      norm: 'ABNT NBR 16274 / REN 1000',
+      detail: 'Placas de advertência CC/CA, identificação de circuitos, unifilar atualizado e ART/TRT assinada.'
+    },
+    {
+      id: 'thermography-iv-monitoring',
+      code: '16274-08',
+      label: 'Termografia / curva I-V e validação do monitoramento',
+      critical: false,
+      norm: 'ABNT NBR 16274 (Cat. 2)',
+      detail: 'Inspeção térmica de módulos/conexões (sem hot-spots), conferência de curva I-V e telemetria ativa.'
+    }
+  ];
+
+  const commissioningStatusState = Object.create(null);
+  for (const item of COMMISSIONING_NBR16274_ITEMS) {
+    commissioningStatusState[item.id] = 'Pendência';
+  }
+
+  function normalizeCommissioningStatus(raw) {
+    const norm = normalizeText(String(raw || '')).replace(/[^a-z0-9/]/g, '');
+    if (norm === 'ok' || norm === 'aprovado' || norm === 'conforme' || norm === 'sim' || norm === 'pass') {
+      return 'OK';
+    }
+    if (norm === 'n/a' || norm === 'na' || norm === 'naoaplicavel' || norm === 'notapplicable') {
+      return 'N/A';
+    }
+    return 'Pendência';
+  }
+
+  function getCommissioningItems() {
+    return COMMISSIONING_NBR16274_ITEMS.map((item) => ({ ...item }));
+  }
+
+  function resolveCommissioningProjectName(rawName) {
+    const cleaned = String(rawName || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 80);
+    if (cleaned) return cleaned;
+    try {
+      const st = getState();
+      if (st && st.locationName) return String(st.locationName).trim().slice(0, 80);
+    } catch {}
+    return 'Sistema FV (Página Atual)';
+  }
+
+  function runCommissioningChecklist(options) {
+    const opts = options && typeof options === 'object' ? options : {};
+    const tone = opts.tone === 'didatico' || opts.tone === 'tecnico' ? opts.tone : currentTone;
+    const projectName = resolveCommissioningProjectName(opts.projectName);
+    const hasExplicitStatuses = opts.statuses && typeof opts.statuses === 'object';
+    const sourceStatuses = hasExplicitStatuses ? opts.statuses : commissioningStatusState;
+    const dateIso = new Date().toISOString().slice(0, 10);
+
+    let okCount = 0;
+    let pendingCount = 0;
+    let naCount = 0;
+    const criticalFailures = [];
+
+    const items = COMMISSIONING_NBR16274_ITEMS.map((base) => {
+      const hasKey = Object.prototype.hasOwnProperty.call(sourceStatuses, base.id);
+      const status = normalizeCommissioningStatus(hasKey ? sourceStatuses[base.id] : 'Pendência');
+      if (status === 'OK') okCount += 1;
+      else if (status === 'N/A') naCount += 1;
+      else pendingCount += 1;
+
+      const entry = {
+        id: base.id,
+        code: base.code,
+        label: base.label,
+        critical: base.critical,
+        norm: base.norm,
+        detail: base.detail,
+        status
+      };
+      if (base.critical && status === 'Pendência') {
+        criticalFailures.push(entry);
+      }
+      return entry;
+    });
+
+    const totalCount = items.length;
+    const applicableCount = okCount + pendingCount;
+    const compliancePct = applicableCount === 0
+      ? null
+      : Math.round((okCount / applicableCount) * 1000) / 10;
+    const complianceLabel = applicableCount === 0
+      ? 'N/A (0 itens aplicáveis)'
+      : compliancePct.toFixed(1).replace('.', ',') + '%';
+
+    const acceptanceBlocked = criticalFailures.length > 0;
+    let statusCode = 'APTO';
+    let verdict = 'Apto para aceite de obra (100% dos itens aplicáveis conformes).';
+
+    if (acceptanceBlocked) {
+      statusCode = 'BLOQUEADO';
+      verdict = 'BLOQUEIO DE ACEITE DE OBRA — Falha crítica impede energização e aceite.';
+    } else if (applicableCount === 0) {
+      statusCode = 'SEM_ITENS_APLICAVEIS';
+      verdict = 'Sem itens aplicáveis (todos marcados como N/A) — revise o escopo antes do aceite.';
+    } else if (pendingCount > 0) {
+      statusCode = 'CONDICIONADO';
+      verdict = 'Aceite condicionado ao saneamento das pendências não críticas.';
+    }
+
+    const lines = [
+      '### Checklist de Comissionamento & Aceite de Obra (ABNT NBR 16274)',
+      '- **Projeto / Obra:** ' + projectName,
+      '- **Data:** ' + dateIso + ' · **Modo:** ' + (tone === 'didatico' ? 'Didático' : 'Técnico'),
+      '- **Conformidade (excl. N/A):** **' + complianceLabel + '** (' + okCount + ' OK · ' + pendingCount + ' Pendência · ' + naCount + ' N/A · ' + applicableCount + ' aplicáveis)',
+      '- **Parecer de Aceite:** **' + verdict + '**'
+    ];
+
+    if (acceptanceBlocked) {
+      lines.push(
+        '- **ALERTA — BLOQUEIO DE ACEITE DE OBRA:** ' +
+        criticalFailures.length + ' item(ns) crítico(s) em pendência impedem a energização segura e o aceite definitivo:'
+      );
+      for (const cf of criticalFailures) {
+        lines.push('  - **[CRÍTICO — BLOQUEIO] ' + cf.code + ' — ' + cf.label + ':** ' + cf.detail);
+      }
+      if (tone === 'didatico') {
+        lines.push('- **Por que bloqueia:** falhas em polaridade CC, resistência de isolamento (MΩ), aterramento/DPS ou proteção criam risco real de choque elétrico, arco CC ou incêndio. Corrija e repita os ensaios antes de ligar o sistema.');
+      } else {
+        lines.push('- **Ação mandatória:** não energizar o arranjo CC/CA até sanar as não conformidades críticas, repetir ensaios Cat. 1 (ABNT NBR 16274) e anexar evidências assinadas.');
+      }
+    } else if (applicableCount === 0) {
+      lines.push(
+        tone === 'didatico'
+          ? '- **Observação:** como todos os itens foram marcados como N/A, não há base para calcular a porcentagem de conformidade. Marque ao menos os ensaios aplicáveis à instalação.'
+          : '- **Observação técnica:** denominador aplicável igual a 0 (todos N/A). Conformidade não calculável; reclassifique os itens aplicáveis da NBR 16274.'
+      );
+    } else if (pendingCount > 0) {
+      lines.push(
+        tone === 'didatico'
+          ? '- **Próximo passo:** não há falha crítica de segurança bloqueando o aceite, mas registre prazo para resolver as pendências restantes antes de encerrar o contrato.'
+          : '- **Próximo passo:** 0 falhas críticas; emitir termo de aceite provisório com lista de pendências (punch list) e prazo de encerramento.'
+      );
+    } else {
+      lines.push(
+        tone === 'didatico'
+          ? '- **Conclusão:** todos os testes aplicáveis foram aprovados sem pendências críticas. A obra está pronta para entrega e assinatura do termo de aceite.'
+          : '- **Conclusão:** 100% dos itens aplicáveis conformes (ABNT NBR 16274). Liberado para energização, aceite definitivo e arquivamento do dossiê as-built.'
+      );
+    }
+
+    lines.push('', '| Código | Item NBR 16274 | Criticidade | Norma | Status |');
+    lines.push('| --- | --- | --- | --- | --- |');
+    for (const it of items) {
+      const critLabel = it.critical ? 'CRÍTICO' : 'Padrão';
+      const safeLabel = String(it.label).replace(/\|/g, '/');
+      const safeNorm = String(it.norm).replace(/\|/g, '/');
+      lines.push('| ' + it.code + ' | ' + safeLabel + ' | ' + critLabel + ' | ' + safeNorm + ' | ' + it.status + ' |');
+    }
+
+    const markdown = redactSecretsFromText(lines.join('\n'));
+
+    return {
+      standard: 'ABNT NBR 16274',
+      dateIso,
+      projectName,
+      tone,
+      totalCount,
+      applicableCount,
+      okCount,
+      pendingCount,
+      naCount,
+      compliancePct,
+      complianceLabel,
+      criticalFailures,
+      acceptanceBlocked,
+      statusCode,
+      verdict,
+      items,
+      markdown
+    };
+  }
+
+  function exportCommissioningReport(format, options, triggerBtn) {
+    const fmt = String(format || 'md').toLowerCase() === 'json' ? 'json' : 'md';
+    const result = runCommissioningChecklist(options);
+    const filename = 'renewhub-comissionamento-nbr16274-' + result.dateIso + '.' + fmt;
+    let content = '';
+    let mime = 'text/markdown;charset=utf-8';
+
+    if (fmt === 'json') {
+      const payload = {
+        standard: result.standard,
+        dateIso: result.dateIso,
+        projectName: result.projectName,
+        tone: result.tone,
+        summary: {
+          totalCount: result.totalCount,
+          applicableCount: result.applicableCount,
+          okCount: result.okCount,
+          pendingCount: result.pendingCount,
+          naCount: result.naCount,
+          compliancePct: result.compliancePct,
+          complianceLabel: result.complianceLabel,
+          acceptanceBlocked: result.acceptanceBlocked,
+          statusCode: result.statusCode,
+          verdict: result.verdict,
+          criticalFailureIds: result.criticalFailures.map((f) => f.id)
+        },
+        items: result.items
+      };
+      content = redactSecretsFromText(JSON.stringify(payload, null, 2));
+      mime = 'application/json;charset=utf-8';
+    } else {
+      content = redactSecretsFromText(result.markdown || '');
+    }
+
+    try {
+      if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof document !== 'undefined') {
+        const blob = new Blob([content], { type: mime });
+        const objectUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = objectUrl;
+        a.download = filename;
+        a.rel = 'noopener';
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        if (typeof URL.revokeObjectURL === 'function') {
+          const urlToRevoke = objectUrl;
+          setTimeout(() => {
+            try { URL.revokeObjectURL(urlToRevoke); } catch {}
+          }, 1000);
+        }
+      }
+      if (triggerBtn && typeof triggerBtn.textContent === 'string') {
+        const orig = triggerBtn.textContent;
+        triggerBtn.textContent = 'Baixado!';
+        setTimeout(() => { triggerBtn.textContent = orig; }, 1600);
+      }
+      return { exported: true, format: fmt, filename, content, result };
+    } catch {
+      return { exported: false, format: fmt, filename, content, result };
+    }
+  }
+
+  function parseCommissioningQuery(query) {
+    const q = normalizeText(query);
+    if (!q) return null;
+    const isCommissioning =
+      /\b(comissionamento|nbr\s*16274|16274|aceite\s+de\s+obra|termo\s+de\s+aceite|checklist\s+(?:de\s+)?comissionamento)\b/.test(q) ||
+      (/\b(polaridade|isolamento|megohmetro|aterramento)\b/.test(q) && /\b(comissionamento|aceite|obra|checklist|ensaio)\b/.test(q));
+    if (!isCommissioning) return null;
+    if (/\b(json)\b/.test(q) && /\b(exportar|baixar|download|gerar)\b/.test(q)) {
+      return { action: 'export-json' };
+    }
+    if (/\b(md|markdown|exportar|baixar|download)\b/.test(q)) {
+      return { action: 'export-md' };
+    }
+    return { action: 'run' };
   }
 
   function runLicensingChecklist(options) {
@@ -10347,6 +10687,19 @@
       return compareSavedScenarios().markdown;
     }
 
+    const parsedCommissioning = parseCommissioningQuery(query);
+    if (parsedCommissioning) {
+      if (parsedCommissioning.action === 'export-json') {
+        const exp = exportCommissioningReport('json');
+        return exp.result.markdown + '\n- **Arquivo gerado:** ' + exp.filename + ' (JSON local, sem segredos).';
+      }
+      if (parsedCommissioning.action === 'export-md') {
+        const exp = exportCommissioningReport('md');
+        return exp.result.markdown + '\n- **Arquivo gerado:** ' + exp.filename + ' (Markdown local, sem segredos).';
+      }
+      return runCommissioningChecklist().markdown;
+    }
+
     const asksMemorialChecklist = /\b(memorial\s*tecnico|memorial|pre[\s-]*vistoria|checklist)\b/.test(q);
     const asksFinancing = /\b(price|sac|cet|amortizacao|parcela|parcelas|financiamento)\b/.test(q);
     const asksEvWallbox = /\b(wallbox|veiculo\s+eletrico|carro\s+eletrico|recarga\s+ev)\b/.test(q) ||
@@ -10375,7 +10728,7 @@
       (/\b5410\b/.test(q) && /\b(ocupacao|40%|eletroduto|pe|aterramento|diametro)\b/.test(q));
     const asksHybridMicrogrid = /\bmicrogrid\b/.test(q) ||
       (/\bdiesel\b/.test(q) && /\b(bess|hibrid|gerador|lcoe|fv)\b/.test(q) && !/\b(bomba|bombeamento|poco|irrigacao)\b/.test(q));
-    const asksPrWaterfall = /\b(waterfall|cascata\s+de\s+perdas|leste[\s-]*oeste|tracker)\b/.test(q) ||
+    const asksPrWaterfall = (!/\b(hsat|backtracking|stow)\b/.test(q) && /\b(waterfall|cascata\s+de\s+perdas|leste[\s-]*oeste|tracker)\b/.test(q)) ||
       (/\bpr\b/.test(q) && /\b(perdas|temperatura|sujeira|mismatch|arranjo|norte)\b/.test(q));
     const asksViabilityOsm = (/\b(areas?\s+protegidas?|unidades?\s+de\s+conservacao|overpass|osm)\b/.test(q)) ||
       (/\bscore\b/.test(q) && /\b(viabilidade|0[\s–-]*100|osm|ambiental|protegid)\b/.test(q));
@@ -10953,7 +11306,23 @@
       '.ai-compare-panel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.35rem;}' +
       '.ai-compare-panel-grid button{padding:0.34rem 0.5rem;border-radius:7px;border:1px solid rgba(148,163,184,0.32);background:rgba(30,41,59,0.9);color:#f1f5f9;font-size:0.75rem;font-weight:600;cursor:pointer;}' +
       '.ai-compare-panel-grid button:hover,.ai-compare-panel-grid button:focus-visible{border-color:#22d3ee;outline:none;}' +
-      '@media (max-width: 480px) { .ai-credit-triage-grid { grid-template-columns: 1fr; } .ai-quote-auditor-grid, .ai-kit-suggester-grid, .ai-rfp-panel-grid, .ai-compare-panel-grid { grid-template-columns: 1fr; } }' +
+      '.ai-commissioning-panel{margin:0.45rem 0;padding:0.6rem 0.65rem;border-radius:10px;border:1px solid rgba(56,189,248,0.32);background:rgba(15,23,42,0.9);color:#e2e8f0;display:flex;flex-direction:column;gap:0.45rem;}' +
+      '.ai-commissioning-panel.hidden{display:none;}' +
+      '.ai-commissioning-head{display:flex;align-items:center;justify-content:space-between;gap:0.4rem;font-size:0.78rem;font-weight:700;color:#e2e8f0;}' +
+      '.ai-commissioning-pct{padding:0.12rem 0.48rem;border-radius:999px;background:rgba(34,211,238,0.16);border:1px solid rgba(34,211,238,0.4);color:#67e8f9;font-size:0.7rem;font-weight:700;}' +
+      '.ai-commissioning-alert{padding:0.42rem 0.55rem;border-radius:8px;font-size:0.74rem;line-height:1.35;border:1px solid rgba(148,163,184,0.3);background:rgba(30,41,59,0.75);color:#e2e8f0;}' +
+      '.ai-commissioning-alert.is-blocked{border-color:rgba(248,113,113,0.65);background:rgba(127,29,29,0.42);color:#fecaca;font-weight:600;}' +
+      '.ai-commissioning-alert.is-ok{border-color:rgba(52,211,153,0.55);background:rgba(6,78,59,0.38);color:#a7f3d0;}' +
+      '.ai-commissioning-project{width:100%;box-sizing:border-box;padding:0.34rem 0.5rem;border-radius:7px;border:1px solid rgba(148,163,184,0.32);background:#0f172a;color:#f8fafc;font-size:0.76rem;}' +
+      '.ai-commissioning-list{display:flex;flex-direction:column;gap:0.32rem;max-height:210px;overflow-y:auto;padding-right:0.15rem;}' +
+      '.ai-commissioning-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0.4rem;padding:0.32rem 0.42rem;border-radius:7px;background:rgba(30,41,59,0.65);border:1px solid rgba(148,163,184,0.18);font-size:0.73rem;}' +
+      '.ai-commissioning-item-label{display:flex;flex-wrap:wrap;align-items:center;gap:0.28rem;color:#e2e8f0;line-height:1.25;}' +
+      '.ai-commissioning-crit-badge{padding:0.06rem 0.3rem;border-radius:4px;background:rgba(239,68,68,0.22);border:1px solid rgba(248,113,113,0.5);color:#fca5a5;font-size:0.65rem;font-weight:700;}' +
+      '.ai-commissioning-select{padding:0.24rem 0.38rem;border-radius:6px;border:1px solid rgba(148,163,184,0.38);background:#0f172a;color:#f8fafc;font-size:0.72rem;cursor:pointer;}' +
+      '.ai-commissioning-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.35rem;}' +
+      '.ai-commissioning-actions button{padding:0.34rem 0.45rem;border-radius:7px;border:1px solid rgba(148,163,184,0.34);background:rgba(30,41,59,0.92);color:#f1f5f9;font-size:0.73rem;font-weight:600;cursor:pointer;}' +
+      '.ai-commissioning-actions button:hover,.ai-commissioning-actions button:focus-visible{border-color:#22d3ee;outline:none;}' +
+      '@media (max-width: 480px) { .ai-credit-triage-grid { grid-template-columns: 1fr; } .ai-quote-auditor-grid, .ai-kit-suggester-grid, .ai-rfp-panel-grid, .ai-compare-panel-grid, .ai-commissioning-actions, .ai-commissioning-row { grid-template-columns: 1fr; } }' +
       '@media (prefers-reduced-motion: reduce){.rh-typing-avatar,.ai-typing-mascot,.rh-mascot-eyes,.rh-mascot-spark,.rh-typing-dots span,.ai-typing-dot{animation:none;}.rh-typing-dots span,.ai-typing-dot{opacity:0.85;}}';
     document.head.appendChild(style);
   }
@@ -12999,6 +13368,208 @@
     return badge;
   }
 
+  function mountCommissioningPanel() {
+    if (typeof document === 'undefined') return null;
+    const chatRoot = document.getElementById('ai-assistant') || document.getElementById('ai-drawer') || document.getElementById('ai-assistant-panel') || document.querySelector('.ai-card');
+    const messagesBox = document.getElementById('ai-messages') || document.getElementById('ai-chat-messages');
+    if (!chatRoot && !messagesBox) return null;
+
+    let toggleBtn = document.getElementById('ai-commissioning-btn');
+    if (!toggleBtn) {
+      const compareBtn = document.getElementById('ai-compare-btn');
+      const headerActions =
+        (compareBtn && compareBtn.parentNode) ||
+        (chatRoot && chatRoot.querySelector('.ai-header-actions')) ||
+        document.querySelector('.ai-header-actions') ||
+        (chatRoot && chatRoot.querySelector('.ai-card-header')) ||
+        document.querySelector('.ai-quick-prompts');
+
+      toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.id = 'ai-commissioning-btn';
+      toggleBtn.className = 'ai-btn-ghost ai-commissioning-btn';
+      toggleBtn.title = 'Checklist Interativo de Comissionamento & Aceite de Obra (ABNT NBR 16274)';
+      toggleBtn.setAttribute('aria-label', 'Comissionamento ABNT NBR 16274');
+      toggleBtn.setAttribute('aria-expanded', 'false');
+      toggleBtn.setAttribute('aria-controls', 'ai-commissioning-panel');
+      toggleBtn.textContent = 'Comissionamento 16274';
+
+      if (compareBtn && compareBtn.parentNode) {
+        compareBtn.parentNode.insertBefore(toggleBtn, compareBtn.nextSibling);
+      } else if (headerActions) {
+        headerActions.appendChild(toggleBtn);
+      } else if (messagesBox && messagesBox.parentNode) {
+        messagesBox.parentNode.insertBefore(toggleBtn, messagesBox);
+      }
+    }
+
+    let panel = document.getElementById('ai-commissioning-panel');
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = 'ai-commissioning-panel';
+      panel.className = 'ai-commissioning-panel hidden';
+      panel.setAttribute('role', 'region');
+      panel.setAttribute('aria-label', 'Checklist Interativo de Comissionamento ABNT NBR 16274');
+      panel.setAttribute('aria-hidden', 'true');
+
+      const head = document.createElement('div');
+      head.className = 'ai-commissioning-head';
+      const titleSpan = document.createElement('span');
+      titleSpan.textContent = 'Comissionamento NBR 16274 (local)';
+      const pctBadge = document.createElement('span');
+      pctBadge.id = 'ai-commissioning-pct';
+      pctBadge.className = 'ai-commissioning-pct';
+      head.appendChild(titleSpan);
+      head.appendChild(pctBadge);
+
+      const projectInput = document.createElement('input');
+      projectInput.type = 'text';
+      projectInput.id = 'ai-commissioning-project';
+      projectInput.className = 'ai-commissioning-project';
+      projectInput.maxLength = 80;
+      projectInput.placeholder = 'Nome da obra / cliente (opcional)';
+      projectInput.setAttribute('aria-label', 'Nome da obra ou cliente');
+
+      const alertBox = document.createElement('div');
+      alertBox.id = 'ai-commissioning-alert';
+      alertBox.className = 'ai-commissioning-alert';
+      alertBox.setAttribute('role', 'status');
+      alertBox.setAttribute('aria-live', 'polite');
+
+      const listEl = document.createElement('div');
+      listEl.id = 'ai-commissioning-list';
+      listEl.className = 'ai-commissioning-list';
+
+      const refreshLiveSummary = () => {
+        const res = runCommissioningChecklist({
+          statuses: commissioningStatusState,
+          projectName: projectInput.value
+        });
+        pctBadge.textContent = 'Conformidade: ' + res.complianceLabel;
+        alertBox.classList.remove('is-blocked', 'is-ok');
+        if (res.acceptanceBlocked) {
+          alertBox.classList.add('is-blocked');
+          const critNames = res.criticalFailures.map((c) => c.label).join('; ');
+          alertBox.textContent = 'BLOQUEIO DE ACEITE DE OBRA (' + res.criticalFailures.length + ' falha(s) crítica(s)): ' + critNames + '.';
+        } else if (res.statusCode === 'APTO') {
+          alertBox.classList.add('is-ok');
+          alertBox.textContent = res.verdict;
+        } else {
+          alertBox.textContent = res.verdict;
+        }
+      };
+
+      const STATUS_OPTIONS = ['OK', 'Pendência', 'N/A'];
+      for (const item of COMMISSIONING_NBR16274_ITEMS) {
+        const row = document.createElement('div');
+        row.className = 'ai-commissioning-row';
+
+        const labelWrap = document.createElement('div');
+        labelWrap.className = 'ai-commissioning-item-label';
+
+        if (item.critical) {
+          const critBadge = document.createElement('span');
+          critBadge.className = 'ai-commissioning-crit-badge';
+          critBadge.textContent = '[CRÍTICO]';
+          labelWrap.appendChild(critBadge);
+        }
+
+        const labelText = document.createElement('span');
+        labelText.textContent = item.code + ' · ' + item.label;
+        labelWrap.appendChild(labelText);
+
+        const sel = document.createElement('select');
+        sel.className = 'ai-commissioning-select';
+        sel.setAttribute('data-commissioning-id', item.id);
+        sel.setAttribute('aria-label', 'Status de ' + item.label);
+        for (const optVal of STATUS_OPTIONS) {
+          const opt = document.createElement('option');
+          opt.value = optVal;
+          opt.textContent = optVal;
+          if ((commissioningStatusState[item.id] || 'Pendência') === optVal) {
+            opt.selected = true;
+          }
+          sel.appendChild(opt);
+        }
+        sel.addEventListener('change', () => {
+          commissioningStatusState[item.id] = normalizeCommissioningStatus(sel.value);
+          refreshLiveSummary();
+        });
+
+        row.appendChild(labelWrap);
+        row.appendChild(sel);
+        listEl.appendChild(row);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'ai-commissioning-actions';
+
+      const makeBtn = (id, label, aria) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.id = id;
+        b.textContent = label;
+        b.setAttribute('aria-label', aria);
+        return b;
+      };
+
+      const publishBtn = makeBtn('ai-commissioning-publish-btn', 'Publicar no Chat', 'Publicar resumo do comissionamento NBR 16274 no chat');
+      const mdBtn = makeBtn('ai-commissioning-md-btn', 'Baixar .md', 'Exportar relatório de comissionamento em Markdown');
+      const jsonBtn = makeBtn('ai-commissioning-json-btn', 'Baixar .json', 'Exportar relatório de comissionamento em JSON');
+
+      publishBtn.addEventListener('click', () => {
+        const res = runCommissioningChecklist({
+          statuses: commissioningStatusState,
+          projectName: projectInput.value
+        });
+        appendMessage('bot', res.markdown);
+      });
+
+      mdBtn.addEventListener('click', () => {
+        exportCommissioningReport('md', {
+          statuses: commissioningStatusState,
+          projectName: projectInput.value
+        }, mdBtn);
+      });
+
+      jsonBtn.addEventListener('click', () => {
+        exportCommissioningReport('json', {
+          statuses: commissioningStatusState,
+          projectName: projectInput.value
+        }, jsonBtn);
+      });
+
+      actions.appendChild(publishBtn);
+      actions.appendChild(mdBtn);
+      actions.appendChild(jsonBtn);
+
+      panel.appendChild(head);
+      panel.appendChild(projectInput);
+      panel.appendChild(alertBox);
+      panel.appendChild(listEl);
+      panel.appendChild(actions);
+
+      if (messagesBox && messagesBox.parentNode) {
+        messagesBox.parentNode.insertBefore(panel, messagesBox);
+      } else if (chatRoot) {
+        chatRoot.appendChild(panel);
+      }
+
+      refreshLiveSummary();
+    }
+
+    if (!(toggleBtn.dataset && toggleBtn.dataset.rhCommissioningBound)) {
+      if (toggleBtn.dataset) toggleBtn.dataset.rhCommissioningBound = 'true';
+      toggleBtn.addEventListener('click', () => {
+        const isHidden = panel.classList.toggle('hidden');
+        panel.setAttribute('aria-hidden', isHidden ? 'true' : 'false');
+        toggleBtn.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
+      });
+    }
+
+    return { toggleBtn, panel };
+  }
+
   function mountOfflineBadge() {
     if (typeof document === 'undefined') return null;
     let badge = document.getElementById('ai-offline-badge');
@@ -13061,6 +13632,7 @@
     mountComplianceButton();
     mountLicensingButton();
     mountScenarioComparator();
+    mountCommissioningPanel();
     mountOfflineBadge();
     if (restoredLocationState) {
       renderRecommendations(getState());
@@ -13401,6 +13973,10 @@
       runLicensingChecklist,
       exportLicensingChecklistMarkdown,
       parseLicensingChecklistQuery,
+      getCommissioningItems,
+      runCommissioningChecklist,
+      exportCommissioningReport,
+      parseCommissioningQuery,
       recommendCatalogKit,
       parseKitSuggestionQuery,
       triageGreenCredit,
