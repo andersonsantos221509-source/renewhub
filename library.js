@@ -6243,6 +6243,379 @@
     applyPreset("residencial");
   }
 
+
+  /* ---------- Calculadora de Clipping / Overload CC-CA (FDI) + Lei 14.300 ---------- */
+  const CLIPPING_SKY_PROFILES = {
+    claro: { key: "claro", label: "Céu Claro (NE / Cerrado)", threshold: 1.05, coeff: 22.0 },
+    misto: { key: "misto", label: "Céu Misto (SE / CO)", threshold: 1.10, coeff: 16.5 },
+    nublado: { key: "nublado", label: "Céu Nublado (Sul / Litoral)", threshold: 1.15, coeff: 11.0 }
+  };
+
+  function computeClippingLossPct(fdi, profile) {
+    if (!Number.isFinite(fdi) || fdi <= profile.threshold) return 0;
+    return Math.min(35, profile.coeff * Math.pow(fdi - profile.threshold, 2.15));
+  }
+
+  function parseStrictPosNum(raw, fallback) {
+    if (raw === undefined) return fallback;
+    if (raw === null || raw === "" || typeof raw === "boolean") return NaN;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : NaN;
+  }
+
+  function calculateInverterClippingFdi(input, catalog) {
+    const inp = input && typeof input === "object" ? input : {};
+    const cat = catalog || (typeof window !== "undefined" ? (window.RenewHubCatalog || window.RENEWHUB_CATALOG) : null);
+    const invList = cat && Array.isArray(cat.inverters) ? cat.inverters : [];
+    const inverterId = typeof inp.inverterId === "string" && inp.inverterId.trim() ? inp.inverterId.trim() : null;
+    const selectedInv = inverterId ? invList.find((x) => x && x.id === inverterId) || null : null;
+
+    const catAcKw = selectedInv ? Number(selectedInv.ratedKw ?? selectedInv.powerKw) : NaN;
+    const catMaxRatioRaw = selectedInv ? Number(selectedInv.maxDcRatio ?? selectedInv.dcAcRatioMax ?? selectedInv.overloadMax) : NaN;
+    const defaultAcKw = Number.isFinite(catAcKw) && catAcKw > 0 ? catAcKw : 8.0;
+    const defaultMaxRatio = Number.isFinite(catMaxRatioRaw) && catMaxRatioRaw > 0 ? catMaxRatioRaw : 1.50;
+
+    const dcKwp = parseStrictPosNum(inp.dcKwp, 10.0);
+    const inverterAcKw = parseStrictPosNum(inp.inverterAcKw, defaultAcKw);
+    const hspHoursDay = parseStrictPosNum(inp.hspHoursDay, 5.4);
+    const prBase = parseStrictPosNum(inp.prBase, 0.82);
+    const modelMaxDcRatio = parseStrictPosNum(inp.modelMaxDcRatio, defaultMaxRatio);
+    const skyKey = inp.skyProfile === undefined ? "misto" : String(inp.skyProfile);
+    const profile = Object.prototype.hasOwnProperty.call(CLIPPING_SKY_PROFILES, skyKey)
+      ? CLIPPING_SKY_PROFILES[skyKey]
+      : null;
+
+    if (!Number.isFinite(dcKwp) || dcKwp <= 0) {
+      return { ok: false, error: "Informe uma potência CC (kWp) válida e maior que zero." };
+    }
+    if (!Number.isFinite(inverterAcKw) || inverterAcKw <= 0) {
+      return { ok: false, error: "Informe uma potência nominal CA do inversor (kW) válida e maior que zero." };
+    }
+    if (!Number.isFinite(hspHoursDay) || hspHoursDay <= 0 || hspHoursDay > 12) {
+      return { ok: false, error: "Informe um HSP local válido entre 0,1 e 12 h/dia." };
+    }
+    if (!Number.isFinite(prBase) || prBase <= 0 || prBase > 1) {
+      return { ok: false, error: "Informe um PR base válido entre 0,01 e 1,00." };
+    }
+    if (!Number.isFinite(modelMaxDcRatio) || modelMaxDcRatio <= 0) {
+      return { ok: false, error: "Informe um limite máximo de overload (FDI máx.) maior que zero." };
+    }
+    if (!profile) {
+      return { ok: false, error: "Perfil de céu inválido. Use 'claro', 'misto' ou 'nublado'." };
+    }
+
+    const fdi = dcKwp / inverterAcKw;
+    const clippingLossPct = computeClippingLossPct(fdi, profile);
+    const grossAnnualKwh = dcKwp * hspHoursDay * 365 * prBase;
+    const clippingLossKwhYear = grossAnnualKwh * (clippingLossPct / 100);
+    const netAnnualKwh = grossAnnualKwh - clippingLossKwhYear;
+    const netSpecificYieldKwhKwp = netAnnualKwh / dcKwp;
+
+    let lei14300;
+    if (inverterAcKw <= 75) {
+      lei14300 = {
+        tier: "microgeracao",
+        label: "Microgeração Distribuída (≤ 75 kW CA)",
+        shortLabel: "Microgeração (≤ 75 kW CA)",
+        note: "Acesso simplificado em BT (Lei 14.300 / REN 1000), sem demanda contratada obrigatória."
+      };
+    } else if (inverterAcKw <= 3000) {
+      lei14300 = {
+        tier: "minigeracao",
+        label: "Minigeração Distribuída (> 75 kW até 3 MW CA)",
+        shortLabel: "Minigeração (> 75 kW–3 MW CA)",
+        note: "Enquadramento em Grupo A / MT com estudo de acesso e demanda contratada (teto FV não despachável: 3 MW)."
+      };
+    } else {
+      lei14300 = {
+        tier: "centralizada",
+        label: "Acima do Teto de Minigeração FV (> 3 MW CA)",
+        shortLabel: "Centralizada (> 3 MW CA)",
+        note: "Excede o limite de 3 MW da Lei 14.300 para FV não despachável; requer enquadramento em Geração Centralizada / ACL."
+      };
+    }
+
+    const alerts = [];
+    if (fdi > modelMaxDcRatio) {
+      alerts.push({
+        level: "danger",
+        message: "FDI acima do limite máximo de overload do modelo (" + modelMaxDcRatio.toFixed(2) + "): risco de perda de garantia e desligamento por sobrecorrente/temperatura."
+      });
+    }
+    if (fdi > 1.50) {
+      alerts.push({
+        level: "warning",
+        message: "Overload CC/CA elevado (FDI > 1,50): avalie subir a potência CA do inversor para reduzir clipping e estresse térmico."
+      });
+    }
+    if (fdi < 1.00) {
+      alerts.push({
+        level: "info",
+        message: "Inversor subutilizado (FDI < 1,00): há margem para expandir o arranjo CC sem trocar o inversor."
+      });
+    }
+    if (inverterAcKw <= 75 && dcKwp > 75) {
+      alerts.push({
+        level: "info",
+        message: "Atenção: potência CC acima de 75 kWp, mas enquadramento na Lei 14.300 considera a potência nominal CA do inversor (≤ 75 kW = Microgeração)."
+      });
+    }
+
+    const refFdis = [1.10, 1.25, 1.40, 1.55];
+    let matchedCurrent = false;
+    const scenarioPoints = refFdis.map((rf) => {
+      const isCur = Math.abs(rf - fdi) < 0.005;
+      if (isCur) matchedCurrent = true;
+      return { fdi: isCur ? fdi : rf, isCurrent: isCur };
+    });
+    if (!matchedCurrent) {
+      scenarioPoints.push({ fdi, isCurrent: true });
+      scenarioPoints.sort((a, b) => a.fdi - b.fdi);
+    }
+
+    const scenarios = scenarioPoints.map((pt) => {
+      const sDcKwp = inverterAcKw * pt.fdi;
+      const sClipPct = computeClippingLossPct(pt.fdi, profile);
+      const sGross = sDcKwp * hspHoursDay * 365 * prBase;
+      const sClipKwh = sGross * (sClipPct / 100);
+      const sNet = sGross - sClipKwh;
+      return {
+        fdi: pt.fdi,
+        dcKwp: sDcKwp,
+        clippingLossPct: sClipPct,
+        grossAnnualKwh: sGross,
+        clippingLossKwhYear: sClipKwh,
+        netAnnualKwh: sNet,
+        netSpecificYieldKwhKwp: sNet / sDcKwp,
+        exceedsModelLimit: pt.fdi > modelMaxDcRatio,
+        isCurrent: pt.isCurrent
+      };
+    });
+
+    return {
+      ok: true,
+      inverterId: selectedInv ? selectedInv.id : null,
+      inverterName: selectedInv ? selectedInv.name : null,
+      dcKwp,
+      inverterAcKw,
+      modelMaxDcRatio,
+      hspHoursDay,
+      prBase,
+      skyProfile: profile.key,
+      skyProfileLabel: profile.label,
+      fdi,
+      clippingLossPct,
+      grossAnnualKwh,
+      clippingLossKwhYear,
+      netAnnualKwh,
+      netSpecificYieldKwhKwp,
+      lei14300,
+      alerts,
+      scenarios
+    };
+  }
+
+  function initInverterClippingFdiCalculator(catalog) {
+    const root = document.querySelector("[data-fdi-calc]");
+    const form = document.getElementById("fdi-calc-form");
+    if (!root || !form) return;
+
+    const invSelect = form.querySelector("#fdi-inverter");
+    const dcInput = form.querySelector("#fdi-dc-kwp");
+    const acInput = form.querySelector("#fdi-ac-kw");
+    const maxRatioInput = form.querySelector("#fdi-max-ratio");
+    const hspInput = form.querySelector("#fdi-hsp");
+    const skySelect = form.querySelector("#fdi-sky");
+
+    const statusEl = root.querySelector("[data-fdi-status]");
+    const alertsEl = root.querySelector("[data-fdi-alerts]");
+    const ratioEl = root.querySelector("[data-fdi-ratio]");
+    const clippingEl = root.querySelector("[data-fdi-clipping]");
+    const netEl = root.querySelector("[data-fdi-net]");
+    const tierEl = root.querySelector("[data-fdi-tier]");
+    const noteEl = root.querySelector("[data-fdi-note]");
+    const tbodyEl = root.querySelector("[data-fdi-scenarios]");
+
+    const inverters = catalog && Array.isArray(catalog.inverters) ? catalog.inverters : [];
+    if (invSelect) {
+      while (invSelect.firstChild) invSelect.removeChild(invSelect.firstChild);
+      const manualOpt = document.createElement("option");
+      manualOpt.value = "";
+      manualOpt.textContent = "Manual (personalizado)";
+      invSelect.appendChild(manualOpt);
+
+      inverters.forEach((inv) => {
+        const kw = Number(inv.ratedKw ?? inv.powerKw);
+        if (!Number.isFinite(kw) || kw <= 0) return;
+        const opt = document.createElement("option");
+        opt.value = String(inv.id || "");
+        opt.textContent = (inv.name || inv.id) + " (" + fmtNumBr(kw, kw < 10 ? 1 : 0) + " kW CA)";
+        invSelect.appendChild(opt);
+      });
+    }
+
+    function clearEl(el) {
+      if (!el) return;
+      while (el.firstChild) el.removeChild(el.firstChild);
+    }
+
+    function render() {
+      const res = calculateInverterClippingFdi({
+        inverterId: invSelect ? invSelect.value : "",
+        dcKwp: dcInput ? dcInput.value : 10,
+        inverterAcKw: acInput ? acInput.value : 8,
+        modelMaxDcRatio: maxRatioInput ? maxRatioInput.value : 1.5,
+        hspHoursDay: hspInput ? hspInput.value : 5.4,
+        skyProfile: skySelect ? skySelect.value : "misto"
+      }, catalog);
+
+      clearEl(alertsEl);
+      clearEl(tbodyEl);
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Verifique os dados";
+          statusEl.className = "calc-status-badge calc-status-error";
+        }
+        if (alertsEl) {
+          alertsEl.setAttribute("role", "alert");
+          const p = document.createElement("p");
+          p.className = "calc-note";
+          p.textContent = res.error;
+          alertsEl.appendChild(p);
+        }
+        if (ratioEl) ratioEl.textContent = "—";
+        if (clippingEl) clippingEl.textContent = "—";
+        if (netEl) netEl.textContent = "—";
+        if (tierEl) tierEl.textContent = "—";
+        if (noteEl) noteEl.textContent = "";
+        return;
+      }
+
+      const hasDanger = res.alerts.some((a) => a.level === "danger");
+      const hasWarn = res.alerts.some((a) => a.level === "warning");
+      if (statusEl) {
+        if (hasDanger) {
+          statusEl.textContent = "Overload acima do limite do modelo";
+          statusEl.className = "calc-status-badge calc-status-error";
+        } else if (hasWarn) {
+          statusEl.textContent = "Overload elevado (FDI > 1,50)";
+          statusEl.className = "calc-status-badge calc-status-warn";
+        } else {
+          statusEl.textContent = "Dimensionamento dentro da faixa";
+          statusEl.className = "calc-status-badge calc-status-ok";
+        }
+      }
+
+      if (alertsEl) {
+        if (res.alerts.length > 0) {
+          alertsEl.setAttribute("role", "alert");
+          res.alerts.forEach((a) => {
+            const item = document.createElement("p");
+            item.className = "calc-note";
+            const pill = document.createElement("span");
+            pill.className = "status-pill " + (a.level === "danger" ? "status-pill-muted" : a.level === "warning" ? "status-pill-warn" : "status-pill-ok");
+            pill.textContent = a.level === "danger" ? "CRÍTICO" : a.level === "warning" ? "ALERTA" : "INFO";
+            item.appendChild(pill);
+            item.appendChild(document.createTextNode(" " + a.message));
+            alertsEl.appendChild(item);
+          });
+        } else {
+          alertsEl.removeAttribute("role");
+        }
+      }
+
+      if (ratioEl) {
+        ratioEl.textContent = fmtNumBr(res.fdi, 2) + " (" + fmtNumBr(res.fdi * 100, 0) + "%)";
+      }
+      if (clippingEl) {
+        clippingEl.textContent = fmtNumBr(res.clippingLossPct, 2) + "% (" + fmtNumBr(res.clippingLossKwhYear, 0) + " kWh/ano)";
+      }
+      if (netEl) {
+        netEl.textContent = fmtNumBr(res.netAnnualKwh, 0) + " kWh/ano (" + fmtNumBr(res.netSpecificYieldKwhKwp, 0) + " kWh/kWp)";
+      }
+      if (tierEl) {
+        tierEl.textContent = res.lei14300.shortLabel;
+      }
+      if (noteEl) {
+        const modelTxt = res.inverterName ? "Modelo: " + res.inverterName + " · " : "";
+        noteEl.textContent = modelTxt + res.skyProfileLabel + " · Limite FDI do modelo: " + fmtNumBr(res.modelMaxDcRatio, 2) + " · " + res.lei14300.note;
+      }
+
+      if (tbodyEl) {
+        res.scenarios.forEach((sc) => {
+          const tr = document.createElement("tr");
+          if (sc.isCurrent) tr.setAttribute("data-current-fdi", "true");
+
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = fmtNumBr(sc.fdi, 2) + (sc.isCurrent ? " (Atual)" : "");
+          tr.appendChild(th);
+
+          const tdDc = document.createElement("td");
+          tdDc.textContent = fmtNumBr(sc.dcKwp, 1) + " kWp";
+          tr.appendChild(tdDc);
+
+          const tdPct = document.createElement("td");
+          tdPct.textContent = fmtNumBr(sc.clippingLossPct, 2) + "%";
+          tr.appendChild(tdPct);
+
+          const tdLoss = document.createElement("td");
+          tdLoss.textContent = fmtNumBr(sc.clippingLossKwhYear, 0) + " kWh/ano";
+          tr.appendChild(tdLoss);
+
+          const tdNet = document.createElement("td");
+          tdNet.textContent = fmtNumBr(sc.netAnnualKwh, 0) + " kWh/ano";
+          tr.appendChild(tdNet);
+
+          tbodyEl.appendChild(tr);
+        });
+      }
+    }
+
+    if (invSelect) {
+      invSelect.addEventListener("change", () => {
+        const selId = invSelect.value;
+        if (selId) {
+          const found = inverters.find((x) => x && x.id === selId);
+          if (found) {
+            const kw = Number(found.ratedKw ?? found.powerKw);
+            if (acInput && Number.isFinite(kw) && kw > 0) acInput.value = String(kw);
+            const mr = Number(found.maxDcRatio ?? found.dcAcRatioMax ?? found.overloadMax);
+            if (maxRatioInput) maxRatioInput.value = String(Number.isFinite(mr) && mr > 0 ? mr : 1.50);
+          }
+        }
+        render();
+      });
+    }
+
+    if (acInput && invSelect) {
+      acInput.addEventListener("input", () => {
+        invSelect.value = "";
+      });
+    }
+
+    form.addEventListener("input", render);
+    form.addEventListener("change", render);
+
+    root.querySelectorAll("[data-fdi-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const parts = String(btn.getAttribute("data-fdi-preset") || "").split(",");
+        if (parts.length >= 5) {
+          if (invSelect) invSelect.value = "";
+          if (dcInput) dcInput.value = parts[0];
+          if (acInput) acInput.value = parts[1];
+          if (maxRatioInput) maxRatioInput.value = parts[2];
+          if (hspInput) hspInput.value = parts[3];
+          if (skySelect) skySelect.value = parts[4];
+          render();
+        }
+      });
+    });
+
+    render();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -6263,7 +6636,8 @@
       calculateSolarThermal,
       calculateConduitAndGrounding,
       calculateOffGridBatteryTco,
-      buildKitBomExport
+      buildKitBomExport,
+      calculateInverterClippingFdi
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -6286,7 +6660,8 @@
       calculateSolarThermal,
       calculateConduitAndGrounding,
       calculateOffGridBatteryTco,
-      buildKitBomExport
+      buildKitBomExport,
+      calculateInverterClippingFdi
     };
   }
 
@@ -6300,6 +6675,7 @@
       initBatteryCalculator(catalog);
       initOffGridBatteryTco(catalog);
       initStringMpptChecker(catalog);
+      initInverterClippingFdiCalculator(catalog);
       initRowSpacingCalculator(catalog);
       initProtectionCalculator(catalog);
       initGlobalCatalogSearch(catalog);

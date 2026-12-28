@@ -154,6 +154,95 @@
         </div>
       </section>
 
+
+      <section class="section" id="clipping-overload-fdi" aria-labelledby="fdi-title">
+        <div class="section-head">
+          <h2 id="fdi-title">Calculadora de Clipping / Overload CC-CA (FDI) + Enquadramento Lei 14.300</h2>
+          <p class="section-sub">Estime a perda anual por ceifamento de potência (curva empírica NREL) conforme o Fator de Dimensionamento do Inversor (FDI = kWp / kW CA), o perfil de céu e o enquadramento Micro vs. Minigeração.</p>
+        </div>
+        <div class="cable-calc-grid" data-fdi-calc>
+          <form class="cable-calc-form" id="fdi-calc-form" novalidate>
+            <div class="calc-field calc-field-full">
+              <label for="fdi-inverter">Inversor do catálogo (opcional)</label>
+              <select id="fdi-inverter" name="inverterId">
+                <option value="">Manual (personalizado)</option>
+              </select>
+            </div>
+            <div class="calc-field">
+              <label for="fdi-dc-kwp">Potência CC do arranjo (kWp)</label>
+              <input type="number" id="fdi-dc-kwp" name="dcKwp" value="10.0" min="0.1" step="0.1" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="fdi-ac-kw">Potência nominal CA do inversor (kW)</label>
+              <input type="number" id="fdi-ac-kw" name="inverterAcKw" value="8.0" min="0.1" step="0.1" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="fdi-max-ratio">Limite máx. overload do modelo (FDI)</label>
+              <input type="number" id="fdi-max-ratio" name="modelMaxDcRatio" value="1.50" min="1.0" max="2.5" step="0.05" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="fdi-hsp">HSP local (h/dia)</label>
+              <input type="number" id="fdi-hsp" name="hspHoursDay" value="5.4" min="1.0" max="10.0" step="0.1" inputmode="decimal">
+            </div>
+            <div class="calc-field calc-field-full">
+              <label for="fdi-sky">Perfil de céu / irradiância</label>
+              <select id="fdi-sky" name="skyProfile">
+                <option value="claro">Céu Claro (Nordeste / Cerrado)</option>
+                <option value="misto" selected>Céu Misto (Sudeste / Centro-Oeste)</option>
+                <option value="nublado">Céu Nublado (Sul / Litoral)</option>
+              </select>
+            </div>
+            <div class="calc-presets calc-field-full" role="group" aria-label="Exemplos rápidos de FDI">
+              <span class="calc-presets-label">Exemplos:</span>
+              <button type="button" class="filter-btn calc-preset-btn" data-fdi-preset="10,8,1.50,5.4,misto">Residencial 10 kWp / 8 kW (FDI 1,25)</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-fdi-preset="105,75,1.50,5.4,misto">Comercial 105 kWp / 75 kW Micro (FDI 1,40)</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-fdi-preset="160,100,1.50,5.8,claro">Usina 160 kWp / 100 kW Mini (FDI 1,60)</button>
+            </div>
+          </form>
+
+          <div class="cable-calc-result" id="fdi-calc-result" aria-live="polite">
+            <div class="calc-status-row">
+              <span class="calc-status-badge" data-fdi-status>Calculando...</span>
+              <span class="calc-norm-tag">NREL SAM · Lei 14.300</span>
+            </div>
+            <div data-fdi-alerts></div>
+            <div class="calc-kpi-grid">
+              <div class="calc-kpi calc-kpi-primary">
+                <span>FDI / Overload CC-CA</span>
+                <strong data-fdi-ratio>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Perda por Clipping</span>
+                <strong data-fdi-clipping>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Geração Líquida Anual</span>
+                <strong data-fdi-net>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Enquadramento Lei 14.300</span>
+                <strong data-fdi-tier>—</strong>
+              </div>
+            </div>
+            <p class="calc-note" data-fdi-note></p>
+            <div class="compare-table-wrap">
+              <table class="compare-table">
+                <thead>
+                  <tr>
+                    <th scope="col">FDI (CC/CA)</th>
+                    <th scope="col">Arranjo CC</th>
+                    <th scope="col">Clipping (%)</th>
+                    <th scope="col">Perda (kWh/ano)</th>
+                    <th scope="col">Líquida (kWh/ano)</th>
+                  </tr>
+                </thead>
+                <tbody data-fdi-scenarios></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="section">
         <div class="section-head">
           <h2>Catálogo de inversores</h2>
