@@ -4,10 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RenewHub — Triagem de Potencial Solar e Eólico</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="styles.css">
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 </head>
 <body>
   <header>
@@ -22,7 +21,7 @@
   <main>
     <section class="search-section">
       <div class="search-box">
-        <input type="text" id="location-input" placeholder="Ex.: Petrolina, PE ou Campinas, SP — ou clique no mapa" />
+        <input type="text" id="location-input" aria-label="Buscar município ou endereço" placeholder="Ex.: Petrolina, PE ou Campinas, SP — ou clique no mapa" />
         <button id="search-btn">Consultar</button>
       </div>
       <div class="coords">
@@ -115,7 +114,7 @@
               Para testes locais sem backend, informe uma chave temporária (armazenada apenas em <code>sessionStorage</code>):
             </p>
             <div class="ai-settings-row">
-              <input type="password" id="ai-api-key-input" placeholder="Gemini API Key (opcional)" autocomplete="off">
+              <input type="password" id="ai-api-key-input" aria-label="Chave de API do Gemini (opcional)" placeholder="Gemini API Key (opcional)" autocomplete="off">
               <button type="button" id="ai-save-key-btn" class="ai-btn-secondary">Usar</button>
               <button type="button" id="ai-remove-key-btn" class="ai-btn-ghost">Remover</button>
             </div>
@@ -134,7 +133,7 @@
           <div id="ai-messages" class="ai-messages" aria-live="polite"></div>
 
           <form id="ai-chat-form" class="ai-chat-form">
-            <input type="text" id="ai-chat-input" placeholder="Dúvidas sobre irradiação, vento, kWp ou payback..." autocomplete="off">
+            <input type="text" id="ai-chat-input" aria-label="Mensagem para o consultor técnico" placeholder="Dúvidas sobre irradiação, vento, kWp ou payback..." autocomplete="off">
             <button type="submit" id="ai-send-btn">Enviar</button>
           </form>
         </section>
@@ -148,6 +147,8 @@
     <p>Fontes: NASA POWER (série diária por satélite) e Open-Meteo (radiação horária). Estimativas preliminares para triagem técnica — não substituem medição solarimétrica em campo.</p>
   </footer>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <script src="app.js"></script>
   <script src="ai-assistant.js"></script>
 </body>

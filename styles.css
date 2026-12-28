@@ -878,6 +878,10 @@ footer {
     border-top: 1px solid var(--border);
     overflow-y: visible;
   }
+
+  footer {
+    padding-bottom: 4.5rem;
+  }
 }
 
 @media (max-width: 600px) {
@@ -885,6 +889,10 @@ footer {
   .search-section,
   footer {
     padding: 0.85rem 1rem;
+  }
+
+  footer {
+    padding-bottom: 4.5rem;
   }
 
   .search-box {
