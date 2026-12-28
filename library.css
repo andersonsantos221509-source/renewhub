@@ -2431,6 +2431,43 @@ body.has-compare-bar {
     border: 1px solid #cbd5e1 !important;
   }
 
+  #verificador-hibrido-lfp .calc-status-ok,
+  #verificador-hibrido-lfp .status-pill-ok,
+  [data-wind-weibull-calc] .calc-status-badge.status-ok {
+    background: #ecfdf5 !important;
+    color: #065f46 !important;
+    border: 1px solid #059669 !important;
+  }
+
+  #verificador-hibrido-lfp .calc-status-warn,
+  #verificador-hibrido-lfp .status-pill-warn {
+    background: #fffbeb !important;
+    color: #92400e !important;
+    border: 1px solid #d97706 !important;
+  }
+
+  #verificador-hibrido-lfp .calc-status-error,
+  #verificador-hibrido-lfp .status-pill-muted,
+  #verificador-hibrido-lfp .status-pill-error,
+  #verificador-hibrido-lfp .status-pill-block {
+    background: #fff1f2 !important;
+    color: #9f1239 !important;
+    border: 1px solid #e11d48 !important;
+  }
+
+  #verificador-hibrido-lfp .cable-calc-result,
+  [data-wind-weibull-calc] .cable-calc-result,
+  #wind-weibull-result .calc-kpi-grid-4 {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #verificador-hibrido-lfp .cable-calc-form,
+  [data-wind-weibull-calc] .calc-presets,
+  [data-wind-weibull-calc] .cable-calc-form {
+    display: none !important;
+  }
+
   .table-wrap,
   .bench-table-wrap,
   .compare-table-wrap {
@@ -4022,7 +4059,11 @@ body.has-compare-bar {
 
 .gc-calc-box,
 .shared-gen-card,
-#geracao-compartilhada .calc-box {
+#geracao-compartilhada .calc-box,
+  #verificador-hibrido-lfp .calc-status-badge,
+  #verificador-hibrido-lfp .status-pill,
+  #wind-weibull-form #ww-k,
+  #wind-weibull-result .calc-kpi {
   background: #11161d;
   border: 1px solid #222b36;
   border-left: 2px solid #10b981;
@@ -4098,6 +4139,149 @@ body.has-compare-bar {
   .compare-table-wrap:focus-visible {
     outline: 2px solid #22d3ee;
     outline-offset: 2px;
+  }
+}
+
+
+/* --- Sprint: LV/HV Híbrido↔Bateria Compatibility Badges & Weibull AEP (k) --- */
+#verificador-hibrido-lfp .calc-status-badge,
+.compat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+#verificador-hibrido-lfp .calc-status-ok,
+.compat-badge-ok {
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+  border: 1px solid rgba(16, 185, 129, 0.55);
+}
+
+#verificador-hibrido-lfp .calc-status-ok::before,
+.compat-badge-ok::before,
+#verificador-hibrido-lfp .status-pill-ok::before {
+  content: "✓";
+  font-weight: 800;
+  margin-right: 0.25rem;
+}
+
+#verificador-hibrido-lfp .calc-status-warn,
+.compat-badge-warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+  border: 1px solid rgba(245, 158, 11, 0.58);
+}
+
+#verificador-hibrido-lfp .calc-status-warn::before,
+.compat-badge-warn::before,
+#verificador-hibrido-lfp .status-pill-warn::before {
+  content: "⚠";
+  font-weight: 800;
+  margin-right: 0.25rem;
+}
+
+#verificador-hibrido-lfp .calc-status-error,
+.compat-badge-block,
+#verificador-hibrido-lfp .status-pill-muted,
+.status-pill-error,
+.status-pill-block {
+  background: rgba(244, 63, 94, 0.18);
+  color: #fecdd3;
+  border: 1px solid rgba(244, 63, 94, 0.62);
+}
+
+#verificador-hibrido-lfp .calc-status-error::before,
+.compat-badge-block::before,
+#verificador-hibrido-lfp .status-pill-muted::before,
+.status-pill-error::before,
+.status-pill-block::before {
+  content: "✕";
+  font-weight: 800;
+  margin-right: 0.25rem;
+}
+
+#verificador-hibrido-lfp .status-pill-ok {
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+  border-color: rgba(16, 185, 129, 0.52);
+}
+
+#verificador-hibrido-lfp .status-pill-warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+#verificador-hibrido-lfp .calc-kpi strong,
+#verificador-hibrido-lfp .compare-table td,
+[data-wind-weibull-calc] .calc-kpi strong,
+[data-wind-weibull-calc] .compare-table td.num,
+#wind-weibull-form input[type="number"] {
+  font-variant-numeric: tabular-nums;
+}
+
+#verificador-hibrido-lfp .cable-calc-result,
+[data-wind-weibull-calc] .cable-calc-result,
+#wind-weibull-form {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+#wind-weibull-result .calc-kpi-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+#wind-weibull-result .calc-kpi {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#wind-weibull-form input:focus-visible,
+#wind-weibull-form select:focus-visible,
+#wind-weibull-form button:focus-visible,
+#hybrid-bat-form input:focus-visible,
+#hybrid-bat-form select:focus-visible,
+#hybrid-bat-form button:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#wind-weibull-form #ww-k {
+  border-color: rgba(34, 211, 238, 0.45);
+}
+
+@media (max-width: 900px) {
+  #wind-weibull-result .calc-kpi-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  #wind-weibull-form input,
+  #wind-weibull-form select,
+  #wind-weibull-form .calc-preset-btn,
+  #hybrid-bat-form input,
+  #hybrid-bat-form select,
+  #verificador-hibrido-lfp .btn,
+  [data-wind-weibull-calc] .btn {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 640px) {
+  #wind-weibull-result .calc-kpi-grid-4 {
+    grid-template-columns: 1fr;
+  }
+
+  #wind-weibull-result .compare-table,
+  #verificador-hibrido-lfp .compare-table {
+    min-width: 420px;
   }
 }
 

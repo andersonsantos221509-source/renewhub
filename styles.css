@@ -5919,7 +5919,13 @@ details#sim-financing-details.sim-bess-details {
   letter-spacing: 0.01em;
 }
 
-.map-popup .map-popup-season-badge {
+.map-popup .map-popup-season-badge,
+  details#sim-groupa-details.sim-bess-details,
+  #sim-groupa-details .sim-ga-tariffs-block,
+  #sim-groupa-details .sim-fin-compare-wrap,
+  #map .map-area-io-btn,
+  #ai-assistant button#ai-tone-toggle.ai-tone-toggle,
+  #ai-assistant button#ai-memorial-btn.ai-memorial-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.28rem;
@@ -6111,6 +6117,374 @@ details#sim-financing-details.sim-bess-details {
   .seasonality-summary-grid,
   .hybrid-index-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+
+/* --- Sprint: Grupo A / Mercado Livre ACL, KML/GeoJSON Map IO & AI Drawer Controls --- */
+details#sim-groupa-details.sim-bess-details {
+  border: 1px solid rgba(6, 182, 212, 0.28);
+  background: rgba(15, 23, 42, 0.88);
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+#sim-groupa-details .sim-bess-summary:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+#sim-groupa-details .sim-ga-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0.55rem 0 0.85rem;
+}
+
+#sim-groupa-details .sim-ga-preset-btn {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  border-radius: 8px;
+  padding: 0.42rem 0.78rem;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+#sim-groupa-details .sim-ga-preset-btn:hover {
+  border-color: #22d3ee;
+  background: rgba(6, 182, 212, 0.14);
+  color: #f8fafc;
+}
+
+#sim-groupa-details .sim-ga-preset-btn:focus-visible,
+#sim-groupa-details input:focus-visible,
+#sim-groupa-details select:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#sim-groupa-details .sim-ga-tariffs-block {
+  margin: 0.75rem 0 0.9rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(11, 17, 32, 0.72);
+}
+
+#sim-groupa-details .sim-ga-tariffs-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  margin: 0 0 0.6rem;
+}
+
+#sim-groupa-details .sim-bess-kpis .sim-metric-box {
+  min-width: 0;
+  background: rgba(11, 17, 32, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+}
+
+#sim-groupa-details .sim-bess-kpis .sim-metric-box strong,
+#sim-groupa-details .sim-table td,
+#sim-groupa-details input[type="number"] {
+  font-variant-numeric: tabular-nums;
+}
+
+#sim-groupa-details .sim-fin-compare-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+}
+
+#sim-groupa-details .sim-fin-compare-wrap:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#sim-groupa-details .sim-table th {
+  color: #cbd5e1;
+  background: rgba(11, 17, 32, 0.86);
+}
+
+#sim-groupa-details .sim-table td {
+  color: #f1f5f9;
+}
+
+#sim-groupa-details .sim-ga-row-best {
+  background: rgba(16, 185, 129, 0.13);
+}
+
+#sim-groupa-details .sim-ga-best-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-left: 0.35rem;
+  padding: 0.1rem 0.46rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border: 1px solid rgba(16, 185, 129, 0.6);
+  background: rgba(16, 185, 129, 0.2);
+  color: #a7f3d0;
+}
+
+#sim-groupa-details .sim-ga-best-tag::before {
+  content: "✓";
+  font-weight: 800;
+}
+
+/* --- Map Import/Export KML & GeoJSON Controls (#map .map-area-io-*) --- */
+#map .map-area-polygon-name {
+  margin: 0 0 0.45rem;
+  padding: 0.32rem 0.55rem;
+  border-radius: 7px;
+  border-left: 3px solid #22d3ee;
+  background: rgba(6, 182, 212, 0.12);
+  color: #e2e8f0;
+  font-size: 0.76rem;
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#map .map-area-polygon-name.is-hidden,
+#map .map-area-import-notice.is-hidden {
+  display: none;
+}
+
+#map .map-area-import-notice {
+  margin: 0 0 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  line-height: 1.38;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.92);
+  color: #e2e8f0;
+}
+
+#map .map-area-import-notice.is-info {
+  border-color: rgba(34, 211, 238, 0.5);
+  background: rgba(6, 182, 212, 0.14);
+  color: #cffafe;
+}
+
+#map .map-area-import-notice.is-success {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+}
+
+#map .map-area-import-notice.is-success::before {
+  content: "✓ ";
+  font-weight: 800;
+}
+
+#map .map-area-import-notice.is-error {
+  border-color: rgba(244, 63, 94, 0.6);
+  background: rgba(244, 63, 94, 0.16);
+  color: #fecdd3;
+}
+
+#map .map-area-import-notice.is-error::before {
+  content: "✕ ";
+  font-weight: 800;
+}
+
+#map .map-area-io-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.55rem;
+}
+
+#map .map-area-io-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.36rem 0.62rem;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  background: rgba(15, 23, 42, 0.92);
+  color: #e2e8f0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+#map .map-area-io-btn[data-area-action="import-file"] {
+  border-color: rgba(34, 211, 238, 0.52);
+  background: rgba(6, 182, 212, 0.14);
+  color: #a5f3fc;
+}
+
+#map .map-area-io-btn:hover:not(:disabled) {
+  border-color: #22d3ee;
+  background: rgba(6, 182, 212, 0.22);
+  color: #f8fafc;
+}
+
+#map .map-area-io-btn:focus-visible,
+#map .map-compare-action-btn.is-export:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#map .map-area-io-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* --- AI Drawer: #ai-tone-toggle & Memorial Técnico Actions --- */
+#ai-assistant .ai-header-actions,
+.rh-ai-drawer .ai-header-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+}
+
+#ai-assistant button#ai-tone-toggle.ai-tone-toggle,
+.rh-ai-drawer button#ai-tone-toggle.ai-tone-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.25;
+  border: 1px solid rgba(34, 211, 238, 0.48);
+  background: rgba(6, 182, 212, 0.14);
+  color: #a5f3fc;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+#ai-assistant button#ai-tone-toggle.ai-tone-toggle::before,
+.rh-ai-drawer button#ai-tone-toggle.ai-tone-toggle::before {
+  content: "●";
+  font-size: 0.58rem;
+  color: #22d3ee;
+}
+
+#ai-assistant button#ai-tone-toggle.ai-tone-toggle[aria-pressed="true"],
+.rh-ai-drawer button#ai-tone-toggle.ai-tone-toggle[aria-pressed="true"] {
+  border-color: rgba(16, 185, 129, 0.62);
+  background: rgba(16, 185, 129, 0.18);
+  color: #a7f3d0;
+}
+
+#ai-assistant button#ai-tone-toggle.ai-tone-toggle[aria-pressed="true"]::before,
+.rh-ai-drawer button#ai-tone-toggle.ai-tone-toggle[aria-pressed="true"]::before {
+  color: #34d399;
+}
+
+#ai-assistant button#ai-memorial-btn.ai-memorial-btn,
+.rh-ai-drawer button#ai-memorial-btn.ai-memorial-btn,
+#ai-assistant button#ai-export-md-btn.ai-export-md-btn,
+.rh-ai-drawer button#ai-export-md-btn.ai-export-md-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.62rem;
+  border-radius: 7px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.25;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: rgba(15, 23, 42, 0.88);
+  color: #e2e8f0;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+#ai-assistant button#ai-memorial-btn.ai-memorial-btn,
+.rh-ai-drawer button#ai-memorial-btn.ai-memorial-btn {
+  border-color: rgba(16, 185, 129, 0.48);
+  color: #a7f3d0;
+}
+
+#ai-assistant button#ai-tone-toggle.ai-tone-toggle:hover,
+.rh-ai-drawer button#ai-tone-toggle.ai-tone-toggle:hover,
+#ai-assistant button#ai-memorial-btn.ai-memorial-btn:hover,
+.rh-ai-drawer button#ai-memorial-btn.ai-memorial-btn:hover,
+#ai-assistant button#ai-export-md-btn.ai-export-md-btn:hover,
+.rh-ai-drawer button#ai-export-md-btn.ai-export-md-btn:hover {
+  border-color: #22d3ee;
+  background: rgba(6, 182, 212, 0.2);
+  color: #f8fafc;
+}
+
+#ai-assistant button#ai-tone-toggle.ai-tone-toggle:focus-visible,
+.rh-ai-drawer button#ai-tone-toggle.ai-tone-toggle:focus-visible,
+#ai-assistant button#ai-memorial-btn.ai-memorial-btn:focus-visible,
+.rh-ai-drawer button#ai-memorial-btn.ai-memorial-btn:focus-visible,
+#ai-assistant button#ai-export-md-btn.ai-export-md-btn:focus-visible,
+.rh-ai-drawer button#ai-export-md-btn.ai-export-md-btn:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#ai-assistant button#ai-memorial-btn.ai-memorial-btn[data-exported="true"],
+.rh-ai-drawer button#ai-memorial-btn.ai-memorial-btn[data-exported="true"],
+#ai-assistant button#ai-export-md-btn.ai-export-md-btn[data-exported="true"],
+.rh-ai-drawer button#ai-export-md-btn.ai-export-md-btn[data-exported="true"] {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.22);
+  color: #a7f3d0;
+}
+
+#ai-assistant button#ai-memorial-btn.ai-memorial-btn[data-exported="true"]::before,
+.rh-ai-drawer button#ai-memorial-btn.ai-memorial-btn[data-exported="true"]::before {
+  content: "✓";
+  font-weight: 800;
+}
+
+@media (max-width: 768px) {
+  #sim-groupa-details .sim-ga-preset-btn,
+  #sim-groupa-details .sim-fin-toggle-label,
+  #sim-groupa-details input[type="number"],
+  #map .map-area-io-btn,
+  #ai-assistant button#ai-tone-toggle.ai-tone-toggle,
+  .rh-ai-drawer button#ai-tone-toggle.ai-tone-toggle,
+  #ai-assistant button#ai-memorial-btn.ai-memorial-btn,
+  .rh-ai-drawer button#ai-memorial-btn.ai-memorial-btn,
+  #ai-assistant button#ai-export-md-btn.ai-export-md-btn,
+  .rh-ai-drawer button#ai-export-md-btn.ai-export-md-btn {
+    min-height: 44px;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  #sim-groupa-details .sim-fin-compare-wrap {
+    background-image:
+      linear-gradient(to right, #0b1120 16%, rgba(11, 17, 32, 0)),
+      linear-gradient(to left, #0b1120 16%, rgba(11, 17, 32, 0)),
+      radial-gradient(farthest-side at 0 50%, rgba(34, 211, 238, 0.28), rgba(34, 211, 238, 0)),
+      radial-gradient(farthest-side at 100% 50%, rgba(34, 211, 238, 0.28), rgba(34, 211, 238, 0));
+    background-position: left center, right center, left center, right center;
+    background-repeat: no-repeat;
+    background-size: 20px 100%, 20px 100%, 12px 100%, 12px 100%;
+    background-attachment: local, local, scroll, scroll;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #sim-groupa-details .sim-ga-preset-btn,
+  #map .map-area-io-btn,
+  #ai-assistant button#ai-tone-toggle.ai-tone-toggle,
+  .rh-ai-drawer button#ai-tone-toggle.ai-tone-toggle,
+  #ai-assistant button#ai-memorial-btn.ai-memorial-btn,
+  .rh-ai-drawer button#ai-memorial-btn.ai-memorial-btn {
+    transition: none !important;
   }
 }
 
@@ -6796,5 +7170,42 @@ details#sim-financing-details.sim-bess-details {
 
   .sim-bess-details .sim-bess-canvas-box {
     height: 220px !important;
+  }
+
+  details#sim-groupa-details.sim-bess-details,
+  #sim-groupa-details .sim-ga-tariffs-block,
+  #sim-groupa-details .sim-fin-compare-wrap,
+  #sim-groupa-details .sim-table th,
+  #sim-groupa-details .sim-table td {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  details#sim-groupa-details.sim-bess-details {
+    border-left: 3px solid #0284c7 !important;
+  }
+
+  #sim-groupa-details .sim-ga-row-best {
+    background: #ecfdf5 !important;
+  }
+
+  #sim-groupa-details .sim-ga-best-tag {
+    background: #d1fae5 !important;
+    color: #065f46 !important;
+    border-color: #059669 !important;
+  }
+
+  #sim-groupa-details .sim-ga-presets,
+  #sim-groupa-details .sim-fin-toggle-row,
+  #map .map-area-io-actions,
+  #map .map-area-import-notice,
+  #map .map-area-panel,
+  #ai-tone-toggle,
+  #ai-memorial-btn,
+  #ai-export-md-btn {
+    display: none !important;
   }
 }
