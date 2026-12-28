@@ -31,7 +31,11 @@ const AIR_QUALITY_TIMEOUT_MS = 12000;
 const COORD_CACHE_TTL_MS = 15 * 60 * 1000;
 const COORD_CACHE_MAX_ENTRIES = 80;
 const POWER_GRID_DEBOUNCE_MS = 550;
+const POWER_GRID_CACHE_TTL_MS = 15 * 60 * 1000;
+const POWER_GRID_CACHE_MAX_ENTRIES = 40;
+const POWER_GRID_MAX_ELEMENTS = 250;
 const POWER_GRID_LAYER_LABEL = 'Rede Elétrica (Subestações e Linhas)';
+const CARDINAL_DIRS_EN = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const ENV_LAYER_MIN_ZOOM = 11;
 const ENV_LAYER_TIMEOUT_MS = 10000;
 const ENV_LAYER_DEBOUNCE_MS = 650;
@@ -147,7 +151,10 @@ let powerGridActive = false;
 let powerGridNoticeEl = null;
 let powerGridDebounceTimer = null;
 let powerGridAbortController = null;
+let powerGridRequestSeq = 0;
 let powerGridLastBboxKey = '';
+const powerGridCache = new Map();
+let loadedSubstations = [];
 let envLayer = null;
 let envLayerActive = false;
 let envLayerNoticeEl = null;
@@ -283,6 +290,7 @@ let currentMetrics = {
   windDirection80mCardinal: null,
   astronomy: null,
   horizon: null,
+  nearestSubstation: null,
   viabilityScore: null,
   nasaError: false,
   climatologyError: false,
@@ -749,7 +757,9 @@ function initMap() {
       cancelPowerGridWork();
       if (powerGridLayer) powerGridLayer.clearLayers();
       powerGridLastBboxKey = '';
+      loadedSubstations = [];
       hidePowerGridNotice();
+      syncNearestSubstationForCurrentPin({ refresh: true });
     } else if (e.layer === envLayer) {
       envLayerActive = false;
       cancelEnvLayerWork();
@@ -940,6 +950,7 @@ function hidePowerGridNotice() {
 }
 
 function cancelPowerGridWork() {
+  powerGridRequestSeq += 1;
   if (powerGridDebounceTimer) {
     clearTimeout(powerGridDebounceTimer);
     powerGridDebounceTimer = null;
@@ -949,6 +960,38 @@ function cancelPowerGridWork() {
       powerGridAbortController.abort();
     } catch (_) {}
     powerGridAbortController = null;
+  }
+}
+
+function isValidOverpassResponse(data) {
+  if (!data || typeof data !== 'object') return false;
+  if (!Array.isArray(data.elements)) return false;
+  if (typeof data.remark === 'string' && data.remark.trim() !== '') return false;
+  return true;
+}
+
+function getCachedPowerGridData(key) {
+  if (!key || !powerGridCache.has(key)) return null;
+  const entry = powerGridCache.get(key);
+  if (!entry || (Date.now() - entry.ts) > POWER_GRID_CACHE_TTL_MS) {
+    powerGridCache.delete(key);
+    return null;
+  }
+  // LRU refresh
+  powerGridCache.delete(key);
+  powerGridCache.set(key, entry);
+  return entry.elements;
+}
+
+function setCachedPowerGridData(key, elements) {
+  if (!key || !Array.isArray(elements)) return;
+  if (powerGridCache.has(key)) {
+    powerGridCache.delete(key);
+  }
+  powerGridCache.set(key, { ts: Date.now(), elements });
+  while (powerGridCache.size > POWER_GRID_CACHE_MAX_ENTRIES) {
+    const oldestKey = powerGridCache.keys().next().value;
+    powerGridCache.delete(oldestKey);
   }
 }
 
@@ -986,6 +1029,314 @@ function buildPowerFeatureTooltip(kindLabel, tags = {}) {
   return `<div class="hub-tooltip">${lines.join('<br>')}</div>`;
 }
 
+function buildPowerFeaturePopupHtml(kindLabel, tags = {}) {
+  const name = tags.name || tags.ref || kindLabel;
+  const voltage = formatVoltageTag(tags.voltage);
+  const operator = tags.operator ? String(tags.operator).trim() : '';
+  const substationType = tags.substation ? String(tags.substation).trim() : '';
+  const details = [
+    `<div class="power-popup-meta"><span>Tipo:</span> <b>${escapeHtml(kindLabel)}</b></div>`
+  ];
+  if (voltage) {
+    details.push(`<div class="power-popup-meta"><span>Tensão:</span> <b>${escapeHtml(voltage)}</b></div>`);
+  }
+  if (operator) {
+    details.push(`<div class="power-popup-meta"><span>Operador:</span> <b>${escapeHtml(operator)}</b></div>`);
+  }
+  if (substationType) {
+    details.push(`<div class="power-popup-meta"><span>Função:</span> <b>${escapeHtml(substationType)}</b></div>`);
+  }
+  return `<div class="power-popup">
+    <div class="power-popup-title">${escapeHtml(name)}</div>
+    ${details.join('')}
+  </div>`;
+}
+
+function toValidCoord(value, min, max) {
+  if (typeof value === 'boolean' || value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < min || n > max) return null;
+  return n;
+}
+
+function extractSubstationCoords(el) {
+  if (!el || typeof el !== 'object') return null;
+  const directLat = toValidCoord(el.lat, -90, 90);
+  const directLon = toValidCoord(el.lon, -180, 180);
+  if (directLat !== null && directLon !== null) {
+    return { lat: directLat, lon: directLon };
+  }
+  if (el.center && typeof el.center === 'object') {
+    const cLat = toValidCoord(el.center.lat, -90, 90);
+    const cLon = toValidCoord(el.center.lon, -180, 180);
+    if (cLat !== null && cLon !== null) {
+      return { lat: cLat, lon: cLon };
+    }
+  }
+  if (el.bounds && typeof el.bounds === 'object') {
+    const minLat = toValidCoord(el.bounds.minlat, -90, 90);
+    const maxLat = toValidCoord(el.bounds.maxlat, -90, 90);
+    const minLon = toValidCoord(el.bounds.minlon, -180, 180);
+    const maxLon = toValidCoord(el.bounds.maxlon, -180, 180);
+    if (minLat !== null && maxLat !== null && minLon !== null && maxLon !== null) {
+      return { lat: (minLat + maxLat) / 2, lon: (minLon + maxLon) / 2 };
+    }
+  }
+  if (Array.isArray(el.geometry) && el.geometry.length > 0) {
+    let sumLat = 0;
+    let sumLon = 0;
+    let count = 0;
+    for (const pt of el.geometry) {
+      if (!pt || typeof pt !== 'object') continue;
+      const gLat = toValidCoord(pt.lat, -90, 90);
+      const gLon = toValidCoord(pt.lon, -180, 180);
+      if (gLat !== null && gLon !== null) {
+        sumLat += gLat;
+        sumLon += gLon;
+        count++;
+      }
+    }
+    if (count > 0) {
+      return { lat: sumLat / count, lon: sumLon / count };
+    }
+  }
+  return null;
+}
+
+function extractSubstationsFromOverpassElements(elements) {
+  if (!Array.isArray(elements)) return [];
+  const result = [];
+  const seen = new Set();
+  for (const el of elements) {
+    if (!el || typeof el !== 'object') continue;
+    const tags = el.tags || {};
+    if (tags.power !== 'substation') continue;
+    const coords = extractSubstationCoords(el);
+    if (!coords) continue;
+    const id = el.id !== undefined && el.id !== null ? `${el.type || 'node'}/${el.id}` : '';
+    if (id) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+    }
+    result.push({
+      id,
+      name: String(tags.name || tags.ref || '').trim(),
+      lat: coords.lat,
+      lon: coords.lon,
+      voltage: formatVoltageTag(tags.voltage),
+      operator: String(tags.operator || '').trim(),
+      substationType: String(tags.substation || '').trim()
+    });
+  }
+  return result;
+}
+
+function bearingToCardinalEn(deg) {
+  if (typeof deg !== 'number' || !Number.isFinite(deg)) return 'N';
+  const idx = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
+  return CARDINAL_DIRS_EN[idx];
+}
+
+function computeNearestSubstation(pinLat, pinLon, substations) {
+  const lat = toValidCoord(pinLat, -90, 90);
+  const lon = toValidCoord(pinLon, -180, 180);
+  if (lat === null || lon === null) {
+    return { available: false, reason: 'invalid_coords', totalLoaded: 0 };
+  }
+  if (!Array.isArray(substations) || substations.length === 0) {
+    return { available: false, reason: 'no_substations', totalLoaded: 0 };
+  }
+
+  let best = null;
+  let bestDistKm = Infinity;
+  let totalLoaded = 0;
+
+  for (const raw of substations) {
+    if (!raw || typeof raw !== 'object') continue;
+    const coords = extractSubstationCoords(raw);
+    if (!coords) continue;
+    const distM = haversineDistanceM(lat, lon, coords.lat, coords.lon);
+    if (!Number.isFinite(distM) || distM < 0) continue;
+    totalLoaded++;
+    const distKm = distM / 1000;
+    if (distKm < bestDistKm) {
+      const tags = (raw.tags && typeof raw.tags === 'object') ? raw.tags : {};
+      const rawName = typeof raw.name === 'string' && raw.name.trim()
+        ? raw.name.trim()
+        : String(tags.name || tags.ref || '').trim();
+      const rawVoltage = typeof raw.voltage === 'string' && raw.voltage.trim()
+        ? raw.voltage.trim()
+        : formatVoltageTag(tags.voltage);
+      const rawOperator = typeof raw.operator === 'string' && raw.operator.trim()
+        ? raw.operator.trim()
+        : String(tags.operator || '').trim();
+      const rawType = typeof raw.substationType === 'string' && raw.substationType.trim()
+        ? raw.substationType.trim()
+        : String(tags.substation || '').trim();
+      bestDistKm = distKm;
+      best = {
+        id: raw.id !== undefined && raw.id !== null ? String(raw.id) : '',
+        name: rawName || 'Subestação OSM',
+        lat: coords.lat,
+        lon: coords.lon,
+        voltage: rawVoltage,
+        operator: rawOperator,
+        substationType: rawType
+      };
+    }
+  }
+
+  if (!best || !Number.isFinite(bestDistKm) || totalLoaded === 0) {
+    return { available: false, reason: 'no_substations', totalLoaded: 0 };
+  }
+
+  const rawBearing = computeInitialBearingDeg(lat, lon, best.lat, best.lon);
+  const bearingDeg = (typeof rawBearing === 'number' && Number.isFinite(rawBearing)) ? Math.round(rawBearing) % 360 : 0;
+  const cardinal = bearingToCardinalEn(bearingDeg);
+
+  let tier;
+  let tierLabel;
+  let tierIcon;
+  if (bestDistKm <= 2) {
+    tier = 'low';
+    tierLabel = 'Conexão Próxima (≤ 2 km)';
+    tierIcon = '⚡';
+  } else if (bestDistKm <= 10) {
+    tier = 'moderate';
+    tierLabel = 'Conexão Moderada (2–10 km)';
+    tierIcon = '🔌';
+  } else {
+    tier = 'high';
+    tierLabel = 'Conexão Distante (> 10 km)';
+    tierIcon = '⚠️';
+  }
+
+  return {
+    available: true,
+    id: best.id,
+    name: best.name,
+    distanceKm: Number(bestDistKm.toFixed(3)),
+    bearingDeg,
+    cardinal,
+    voltage: best.voltage,
+    operator: best.operator,
+    substationType: best.substationType,
+    lat: best.lat,
+    lon: best.lon,
+    tier,
+    tierLabel,
+    tierIcon,
+    totalLoaded
+  };
+}
+
+function syncNearestSubstationForCurrentPin(options = {}) {
+  let next = null;
+  if (powerGridActive && Array.isArray(loadedSubstations) && loadedSubstations.length > 0 && currentLat !== null && currentLon !== null) {
+    const computed = computeNearestSubstation(currentLat, currentLon, loadedSubstations);
+    if (computed && computed.available) {
+      next = computed;
+    }
+  }
+  currentMetrics.nearestSubstation = next;
+  if (options.refresh !== false) {
+    if (typeof refreshCurrentSiteViabilitySync === 'function') {
+      refreshCurrentSiteViabilitySync();
+    } else {
+      if (typeof updateMarkerPopup === 'function' && marker) {
+        updateMarkerPopup();
+      }
+      if (typeof emitRenewHubUpdate === 'function') {
+        emitRenewHubUpdate('renewhub:data-updated');
+      }
+    }
+  }
+  return next;
+}
+
+function renderPowerGridElements(elements) {
+  if (!powerGridLayer) return { linesCount: 0, substationsCount: 0 };
+  powerGridLayer.clearLayers();
+  const safeElements = Array.isArray(elements) ? elements.slice(0, POWER_GRID_MAX_ELEMENTS) : [];
+
+  let linesCount = 0;
+  let substationsCount = 0;
+
+  safeElements.forEach((el) => {
+    if (!el || typeof el !== 'object') return;
+    const tags = el.tags || {};
+    if (el.type === 'way' && tags.power === 'line' && Array.isArray(el.geometry) && el.geometry.length >= 2) {
+      const latlngs = el.geometry
+        .filter((pt) => pt && Number.isFinite(pt.lat) && Number.isFinite(pt.lon))
+        .map((pt) => [pt.lat, pt.lon]);
+      if (latlngs.length < 2) return;
+      const voltageNum = Number(String(tags.voltage || '').split(/[;,]/)[0]);
+      const isHighVoltage = Number.isFinite(voltageNum) && voltageNum >= 138000;
+      const line = L.polyline(latlngs, {
+        color: isHighVoltage ? '#f97316' : '#f59e0b',
+        weight: isHighVoltage ? 3 : 2,
+        opacity: 0.9
+      });
+      line.bindTooltip(buildPowerFeatureTooltip('Linha de Transmissão', tags), {
+        sticky: true,
+        opacity: 0.96,
+        className: 'renew-hub-tooltip'
+      });
+      line.bindPopup(buildPowerFeaturePopupHtml('Linha de Transmissão', tags), { maxWidth: 280 });
+      line.addTo(powerGridLayer);
+      linesCount++;
+    } else if (tags.power === 'substation') {
+      const tooltipHtml = buildPowerFeatureTooltip('Subestação', tags);
+      const popupHtml = buildPowerFeaturePopupHtml('Subestação', tags);
+      if (el.type === 'way' && Array.isArray(el.geometry) && el.geometry.length >= 3) {
+        const latlngs = el.geometry
+          .filter((pt) => pt && Number.isFinite(pt.lat) && Number.isFinite(pt.lon))
+          .map((pt) => [pt.lat, pt.lon]);
+        if (latlngs.length >= 3) {
+          const poly = L.polygon(latlngs, {
+            color: '#ea580c',
+            fillColor: '#f59e0b',
+            fillOpacity: 0.35,
+            weight: 2
+          });
+          poly.bindTooltip(tooltipHtml, {
+            sticky: true,
+            opacity: 0.96,
+            className: 'renew-hub-tooltip'
+          });
+          poly.bindPopup(popupHtml, { maxWidth: 280 });
+          poly.addTo(powerGridLayer);
+          substationsCount++;
+          return;
+        }
+      }
+      const coords = extractSubstationCoords(el);
+      if (coords) {
+        const subMarker = L.circleMarker([coords.lat, coords.lon], {
+          radius: 6,
+          color: '#ea580c',
+          fillColor: '#fde047',
+          fillOpacity: 0.92,
+          weight: 2
+        });
+        subMarker.bindTooltip(tooltipHtml, {
+          direction: 'top',
+          opacity: 0.96,
+          className: 'renew-hub-tooltip'
+        });
+        subMarker.bindPopup(popupHtml, { maxWidth: 280 });
+        subMarker.addTo(powerGridLayer);
+        substationsCount++;
+      }
+    }
+  });
+
+  loadedSubstations = extractSubstationsFromOverpassElements(safeElements);
+  syncNearestSubstationForCurrentPin({ refresh: true });
+
+  return { linesCount, substationsCount };
+}
+
 function schedulePowerGridFetch(immediate = false) {
   if (!powerGridActive || !map || !powerGridLayer) return;
 
@@ -993,7 +1344,9 @@ function schedulePowerGridFetch(immediate = false) {
     cancelPowerGridWork();
     powerGridLayer.clearLayers();
     powerGridLastBboxKey = '';
-    showPowerGridNotice(`Aproxime o mapa (zoom ≥ ${POWER_GRID_MIN_ZOOM}) para carregar a Rede Elétrica`, 'warn');
+    loadedSubstations = [];
+    showPowerGridNotice(`Aproxime o zoom (z ≥ ${POWER_GRID_MIN_ZOOM}) para carregar subestações e linhas OSM`, 'warn');
+    syncNearestSubstationForCurrentPin({ refresh: true });
     return;
   }
 
@@ -1012,7 +1365,9 @@ function schedulePowerGridFetch(immediate = false) {
 async function fetchPowerGridForCurrentView() {
   if (!powerGridActive || !map || !powerGridLayer) return;
   if (map.getZoom() < POWER_GRID_MIN_ZOOM) {
-    showPowerGridNotice(`Aproxime o mapa (zoom ≥ ${POWER_GRID_MIN_ZOOM}) para carregar a Rede Elétrica`, 'warn');
+    loadedSubstations = [];
+    showPowerGridNotice(`Aproxime o zoom (z ≥ ${POWER_GRID_MIN_ZOOM}) para carregar subestações e linhas OSM`, 'warn');
+    syncNearestSubstationForCurrentPin({ refresh: true });
     return;
   }
 
@@ -1032,6 +1387,20 @@ async function fetchPowerGridForCurrentView() {
   if (bboxKey === powerGridLastBboxKey) return;
 
   cancelPowerGridWork();
+  const reqSeq = ++powerGridRequestSeq;
+
+  const cachedElements = getCachedPowerGridData(bboxKey);
+  if (cachedElements) {
+    const counts = renderPowerGridElements(cachedElements);
+    powerGridLastBboxKey = bboxKey;
+    if (counts.linesCount === 0 && counts.substationsCount === 0) {
+      showPowerGridNotice('Nenhuma subestação ou linha mapeada nesta área (OSM).', 'info');
+    } else {
+      showPowerGridNotice(`Rede Elétrica: ${counts.linesCount} linha(s) • ${counts.substationsCount} subestação(ões)`, 'ok');
+    }
+    return;
+  }
+
   const controller = new AbortController();
   powerGridAbortController = controller;
   let timedOut = false;
@@ -1045,7 +1414,7 @@ async function fetchPowerGridForCurrentView() {
   showPowerGridNotice('Carregando Rede Elétrica (OSM/Overpass)…', 'info');
 
   const bbox = `${south.toFixed(5)},${west.toFixed(5)},${north.toFixed(5)},${east.toFixed(5)}`;
-  const query = `[out:json][timeout:10];(way["power"="line"](${bbox});node["power"="substation"](${bbox});way["power"="substation"](${bbox}););out geom qt 250;`;
+  const query = `[out:json][timeout:10];(way["power"="line"](${bbox});node["power"="substation"](${bbox});way["power"="substation"](${bbox});relation["power"="substation"](${bbox}););out center geom qt ${POWER_GRID_MAX_ELEMENTS};`;
 
   try {
     const res = await fetch(OVERPASS_ENDPOINT, {
@@ -1057,7 +1426,7 @@ async function fetchPowerGridForCurrentView() {
 
     clearTimeout(timeoutId);
 
-    if (!powerGridActive || powerGridAbortController !== controller) return;
+    if (!powerGridActive || powerGridAbortController !== controller || reqSeq !== powerGridRequestSeq) return;
 
     if (res.status === 429) {
       showPowerGridNotice('Overpass API com limite de requisições (HTTP 429). Aguarde e mova o mapa novamente.', 'warn');
@@ -1084,76 +1453,26 @@ async function fetchPowerGridForCurrentView() {
       showPowerGridNotice('Não foi possível interpretar a resposta da Overpass API. Mapa operando normalmente.', 'warn');
       return;
     }
-    if (!powerGridActive || powerGridAbortController !== controller) return;
+    if (!powerGridActive || powerGridAbortController !== controller || reqSeq !== powerGridRequestSeq) return;
 
-    const elements = Array.isArray(data?.elements) ? data.elements : [];
-    powerGridLayer.clearLayers();
+    if (!isValidOverpassResponse(data)) {
+      showPowerGridNotice('Overpass API retornou aviso ou resposta incompleta (Rede Elétrica). Aproxime o mapa e tente novamente.', 'warn');
+      return;
+    }
 
-    let linesCount = 0;
-    let substationsCount = 0;
-
-    elements.forEach((el) => {
-      const tags = el.tags || {};
-      if (el.type === 'way' && tags.power === 'line' && Array.isArray(el.geometry) && el.geometry.length >= 2) {
-        const latlngs = el.geometry.map((pt) => [pt.lat, pt.lon]);
-        const voltageNum = Number(String(tags.voltage || '').split(/[;,]/)[0]);
-        const isHighVoltage = Number.isFinite(voltageNum) && voltageNum >= 138000;
-        const line = L.polyline(latlngs, {
-          color: isHighVoltage ? '#f97316' : '#f59e0b',
-          weight: isHighVoltage ? 3 : 2,
-          opacity: 0.9
-        });
-        line.bindTooltip(buildPowerFeatureTooltip('Linha de Transmissão', tags), {
-          sticky: true,
-          opacity: 0.96,
-          className: 'renew-hub-tooltip'
-        });
-        line.addTo(powerGridLayer);
-        linesCount++;
-      } else if (tags.power === 'substation') {
-        if (el.type === 'node' && typeof el.lat === 'number' && typeof el.lon === 'number') {
-          const subMarker = L.circleMarker([el.lat, el.lon], {
-            radius: 6,
-            color: '#ea580c',
-            fillColor: '#fde047',
-            fillOpacity: 0.92,
-            weight: 2
-          });
-          subMarker.bindTooltip(buildPowerFeatureTooltip('Subestação', tags), {
-            direction: 'top',
-            opacity: 0.96,
-            className: 'renew-hub-tooltip'
-          });
-          subMarker.addTo(powerGridLayer);
-          substationsCount++;
-        } else if (el.type === 'way' && Array.isArray(el.geometry) && el.geometry.length >= 3) {
-          const latlngs = el.geometry.map((pt) => [pt.lat, pt.lon]);
-          const poly = L.polygon(latlngs, {
-            color: '#ea580c',
-            fillColor: '#f59e0b',
-            fillOpacity: 0.35,
-            weight: 2
-          });
-          poly.bindTooltip(buildPowerFeatureTooltip('Subestação', tags), {
-            sticky: true,
-            opacity: 0.96,
-            className: 'renew-hub-tooltip'
-          });
-          poly.addTo(powerGridLayer);
-          substationsCount++;
-        }
-      }
-    });
-
+    const elements = data.elements.slice(0, POWER_GRID_MAX_ELEMENTS);
+    setCachedPowerGridData(bboxKey, elements);
+    const counts = renderPowerGridElements(elements);
     powerGridLastBboxKey = bboxKey;
-    if (linesCount === 0 && substationsCount === 0) {
+
+    if (counts.linesCount === 0 && counts.substationsCount === 0) {
       showPowerGridNotice('Nenhuma subestação ou linha mapeada nesta área (OSM).', 'info');
     } else {
-      showPowerGridNotice(`Rede Elétrica: ${linesCount} linha(s) • ${substationsCount} subestação(ões)`, 'ok');
+      showPowerGridNotice(`Rede Elétrica: ${counts.linesCount} linha(s) • ${counts.substationsCount} subestação(ões)`, 'ok');
     }
   } catch (err) {
     clearTimeout(timeoutId);
-    if (!powerGridActive || powerGridAbortController !== controller) return;
+    if (!powerGridActive || powerGridAbortController !== controller || reqSeq !== powerGridRequestSeq) return;
     if (err && err.name === 'AbortError') {
       if (timedOut) {
         showPowerGridNotice('Tempo esgotado na Overpass API. Aproxime mais o mapa e tente novamente.', 'warn');
@@ -1801,6 +2120,23 @@ function buildPinTechnicalSummary(siteData) {
     }
   }
 
+  // Conexão Elétrica (Subestação OSM mais próxima)
+  const sub = siteData.nearestSubstation;
+  if (sub && typeof sub === 'object' && sub.available !== false && isFin(sub.distanceKm) && sub.distanceKm >= 0) {
+    const subName = typeof sub.name === 'string' && sub.name.trim() ? sub.name.trim() : 'Subestação OSM';
+    const subParts = [`${subName} a ${sub.distanceKm.toFixed(2)} km`];
+    if (typeof sub.cardinal === 'string' && sub.cardinal.trim()) {
+      subParts[0] += ` (${sub.cardinal.trim()})`;
+    }
+    if (typeof sub.voltage === 'string' && sub.voltage.trim()) {
+      subParts.push(sub.voltage.trim());
+    }
+    if (typeof sub.tierLabel === 'string' && sub.tierLabel.trim()) {
+      subParts.push(sub.tierLabel.trim());
+    }
+    lines.push(`Conexão Elétrica (OSM): ${subParts.join(' | ')}`);
+  }
+
   // Link direto do pin
   const shareUrl = (typeof siteData.shareUrl === 'string' && siteData.shareUrl.trim() !== '')
     ? siteData.shareUrl.trim()
@@ -1827,7 +2163,8 @@ function buildCurrentPinSiteData() {
     windProfile: currentMetrics.windProfile,
     viabilityScore: currentMetrics.viabilityScore,
     seasonality: currentMetrics.seasonality,
-    pvMaintenance: currentMetrics.pvMaintenance
+    pvMaintenance: currentMetrics.pvMaintenance,
+    nearestSubstation: currentMetrics.nearestSubstation
   };
 }
 
@@ -2330,6 +2667,12 @@ async function fetchLocationData(lat, lon) {
     windDirection80mCardinal: null,
     astronomy: computeSolarTelemetry(lat, lon),
     horizon: null,
+    nearestSubstation: (powerGridActive && loadedSubstations.length > 0)
+      ? (() => {
+          const ns = computeNearestSubstation(lat, lon, loadedSubstations);
+          return ns && ns.available ? ns : null;
+        })()
+      : null,
     viabilityScore: null,
     nasaError: false,
     climatologyError: false,
@@ -4718,6 +5061,14 @@ function buildCurrentSiteViabilityScore() {
     if (distMetrics && typeof distMetrics.totalDistanceM === 'number' && Number.isFinite(distMetrics.totalDistanceM) && distMetrics.totalDistanceM >= 0) {
       grid = distMetrics.totalDistanceM / 1000;
     }
+  } else if (
+    currentMetrics.nearestSubstation &&
+    currentMetrics.nearestSubstation.available &&
+    typeof currentMetrics.nearestSubstation.distanceKm === 'number' &&
+    Number.isFinite(currentMetrics.nearestSubstation.distanceKm) &&
+    currentMetrics.nearestSubstation.distanceKm >= 0
+  ) {
+    grid = currentMetrics.nearestSubstation.distanceKm;
   }
 
   const horizon = (
@@ -4828,6 +5179,51 @@ function renderPvMaintenancePopupHtml(pvMaintenance) {
   `;
 }
 
+function renderNearestSubstationPopupHtml(nearest, isLayerActive = powerGridActive, currentZoom = (map ? map.getZoom() : null)) {
+  if (nearest && nearest.available && typeof nearest.distanceKm === 'number' && Number.isFinite(nearest.distanceKm)) {
+    const distFormatted = nearest.distanceKm.toFixed(2).replace('.', ',');
+    const cardinalPart = nearest.cardinal ? ` · ${escapeHtml(nearest.cardinal)}` : '';
+    const toneClass = nearest.tier === 'low' ? 'is-low' : (nearest.tier === 'moderate' ? 'is-moderate' : 'is-high');
+    const subName = nearest.name ? escapeHtml(nearest.name) : 'Subestação OSM';
+    const metaParts = [];
+    if (nearest.voltage) metaParts.push(`Tensão: <b>${escapeHtml(nearest.voltage)}</b>`);
+    if (nearest.operator) metaParts.push(`Operador: <b>${escapeHtml(nearest.operator)}</b>`);
+    const metaHtml = metaParts.length > 0
+      ? `<div class="map-popup-substation-meta">${metaParts.join(' · ')}</div>`
+      : '';
+    return `
+      <div class="map-popup-substation" data-substation-block aria-label="Conexão Elétrica OSM">
+        <div class="map-popup-substation-header">
+          <div class="map-popup-substation-title">Conexão Elétrica (OSM)</div>
+          <span class="map-popup-substation-badge ${toneClass}">${escapeHtml(nearest.tierIcon || '⚡')} ${escapeHtml(nearest.tierLabel || '')}</span>
+        </div>
+        <div class="map-popup-row"><span>Subestação mais próxima</span><b>${distFormatted} km${cardinalPart}</b></div>
+        <div class="map-popup-substation-name">${subName}</div>
+        ${metaHtml}
+      </div>
+    `;
+  }
+
+  if (isLayerActive) {
+    const hintText = (typeof currentZoom === 'number' && currentZoom < POWER_GRID_MIN_ZOOM)
+      ? `Aproxime o zoom (z ≥ ${POWER_GRID_MIN_ZOOM}) para calcular a subestação OSM mais próxima.`
+      : 'Nenhuma subestação OSM carregada na área visível.';
+    return `
+      <div class="map-popup-substation is-empty" data-substation-block aria-label="Conexão Elétrica OSM">
+        <div class="map-popup-substation-title">Conexão Elétrica (OSM)</div>
+        <div class="map-popup-substation-hint">${escapeHtml(hintText)}</div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="map-popup-substation is-inactive" data-substation-block aria-label="Conexão Elétrica OSM">
+      <div class="map-popup-substation-title">Conexão Elétrica (OSM)</div>
+      <div class="map-popup-substation-hint">Ative a camada “Rede Elétrica” (z ≥ ${POWER_GRID_MIN_ZOOM}) para estimar a distância à subestação mais próxima.</div>
+    </div>
+  `;
+}
+
 function updateMarkerPopup() {
   if (!marker) return;
   const title = currentLocationLabel ? escapeHtml(currentLocationLabel) : 'Ponto analisado';
@@ -4927,6 +5323,7 @@ function updateMarkerPopup() {
   }
   const pvMaintenanceHtml = renderPvMaintenancePopupHtml(currentMetrics.pvMaintenance);
   const horizonHtml = renderHorizonPopupHtml();
+  const substationHtml = renderNearestSubstationPopupHtml(currentMetrics.nearestSubstation, powerGridActive, map ? map.getZoom() : null);
   const computedViability = buildCurrentSiteViabilityScore();
   currentMetrics.viabilityScore = computedViability && computedViability.available ? computedViability : null;
   const viabilityHtml = renderViabilityScorePopupHtml(currentMetrics.viabilityScore);
@@ -4939,6 +5336,7 @@ function updateMarkerPopup() {
     ${coordsLine ? `<div class="map-popup-coords">${coordsLine}</div>` : ''}
     <div class="map-popup-grid">${rows.join('')}</div>
     ${viabilityHtml}
+    ${substationHtml}
     ${windProfileHtml}
     ${seasonalityHtml}
     ${pvMaintenanceHtml}
@@ -6625,6 +7023,102 @@ function injectMapCoreStyles() {
       font-weight: 600;
       line-height: 1.35;
     }
+    .power-popup {
+      font-family: inherit;
+      font-size: 11.5px;
+      color: #edf2f7;
+      line-height: 1.4;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(245, 158, 11, 0.42);
+      border-radius: 8px;
+      padding: 8px 9px;
+    }
+    .power-popup-title {
+      font-weight: 700;
+      font-size: 12.5px;
+      margin-bottom: 4px;
+      color: #f8fafc;
+    }
+    .power-popup-meta {
+      margin-bottom: 2px;
+      color: #cbd5e1;
+    }
+    .power-popup-meta b {
+      color: #f8fafc;
+    }
+    .map-popup-substation {
+      margin-top: 8px;
+      padding: 7px 8px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      color: #edf2f7;
+    }
+    .map-popup-substation.is-inactive {
+      background: rgba(15, 23, 42, 0.72);
+      border-style: dashed;
+    }
+    .map-popup-substation-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 4px;
+    }
+    .map-popup-substation-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .map-popup-substation-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .map-popup-substation-badge.is-low {
+      background: rgba(16, 185, 129, 0.20);
+      color: #6ee7b7;
+      border: 1px solid rgba(110, 231, 183, 0.40);
+    }
+    .map-popup-substation-badge.is-moderate {
+      background: rgba(245, 158, 11, 0.20);
+      color: #fcd34d;
+      border: 1px solid rgba(252, 211, 77, 0.40);
+    }
+    .map-popup-substation-badge.is-high {
+      background: rgba(239, 68, 68, 0.22);
+      color: #fca5a5;
+      border: 1px solid rgba(252, 165, 165, 0.42);
+    }
+    .map-popup-substation-name {
+      margin-top: 2px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #f8fafc;
+      word-break: break-word;
+    }
+    .map-popup-substation-meta {
+      margin-top: 2px;
+      font-size: 10px;
+      color: #cbd5e1;
+      line-height: 1.35;
+      word-break: break-word;
+    }
+    .map-popup-substation-meta b {
+      color: #f8fafc;
+    }
+    .map-popup-substation-hint {
+      margin-top: 3px;
+      font-size: 10px;
+      color: #cbd5e1;
+      line-height: 1.35;
+    }
     .map-popup-viability {
       margin-top: 8px;
       padding: 7px 8px;
@@ -6938,6 +7432,13 @@ function injectMapCoreStyles() {
       border: 1px dashed rgba(148, 163, 184, 0.28);
     }
     @media (max-width: 640px) {
+      .map-popup-substation-header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .map-popup-substation-badge {
+        font-size: 9.5px;
+      }
       .map-popup-viability-header {
         flex-direction: column;
         align-items: flex-start;
@@ -11309,6 +11810,7 @@ function getRenewHubState() {
     monthlyLabels: MONTHLY_LABELS_PT.slice(),
     astronomy: currentMetrics.astronomy,
     horizon: currentMetrics.horizon,
+    nearestSubstation: currentMetrics.nearestSubstation,
     viabilityScore: currentMetrics.viabilityScore,
     fpv: (areaMeasureState.active && areaMeasureState.mode === 'fpv') ? areaMeasureState.fpvLastMetrics : null,
     metrics: { ...currentMetrics },
@@ -11329,6 +11831,7 @@ function emitRenewHubUpdate(eventName) {
     seasonality: currentMetrics.seasonality,
     pvMaintenance: currentMetrics.pvMaintenance,
     horizon: currentMetrics.horizon,
+    nearestSubstation: currentMetrics.nearestSubstation,
     viabilityScore: currentMetrics.viabilityScore,
     hourly: latestOpenMeteoHourly
   };
@@ -11465,6 +11968,11 @@ window.RenewHubContext = Object.defineProperties(window.RenewHubContext || {}, {
     enumerable: true,
     configurable: true,
     get() { return currentMetrics.pvMaintenance || null; }
+  },
+  nearestSubstation: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.nearestSubstation || null; }
   },
   viabilityScore: {
     enumerable: true,
