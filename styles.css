@@ -4368,6 +4368,649 @@ body .sim-page .sim-share-status {
   }
 }
 
+
+/* ==========================================================================
+   Simulator BESS / Tarifa Branca 24h, Scenario A vs B, Actions & AI Drawer Polish
+   ========================================================================== */
+
+details#sim-bess-details.sim-bess-details {
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--cyan);
+  border-radius: 10px;
+  transition: border-color 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+details#sim-bess-details.sim-bess-details:hover,
+details#sim-bess-details.sim-bess-details[open] {
+  border-color: var(--border-strong);
+  border-left-color: var(--cyan);
+}
+
+.sim-bess-details .sim-bess-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem 0.85rem;
+  min-height: 52px;
+  padding: 0.95rem 1.2rem;
+  font-weight: 600;
+  font-size: 0.98rem;
+  line-height: 1.35;
+  color: var(--text-primary);
+  background: transparent;
+  user-select: none;
+  transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1), color 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.sim-bess-details .sim-bess-summary:hover {
+  background: var(--bg-hover);
+}
+
+.sim-bess-details .sim-bess-summary:focus-visible {
+  outline: 2px solid var(--cyan-hover);
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+.sim-bess-details .sim-bess-summary-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.sim-bess-details .sim-bess-summary-title::before {
+  content: "▸";
+  display: inline-block;
+  color: var(--cyan);
+  font-size: 0.95rem;
+  transition: transform 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.sim-bess-details[open] .sim-bess-summary-title::before {
+  transform: rotate(90deg);
+}
+
+.sim-bess-details .sim-bess-body {
+  padding: 0.2rem 1.2rem 1.2rem;
+  border-top: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.sim-bess-details .sim-bess-scope {
+  margin: 0.85rem 0 0.95rem;
+  padding: 0.72rem 0.9rem;
+  border-radius: 6px;
+  background: rgba(6, 182, 212, 0.08);
+  border: 1px solid rgba(6, 182, 212, 0.3);
+  border-left: 3px solid var(--cyan);
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.sim-bess-details .sim-bess-scope strong {
+  color: var(--cyan-hover);
+}
+
+.sim-bess-details .sim-bess-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.sim-bess-details .sim-bess-controls .sim-field {
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.sim-bess-details .sim-bess-controls label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  margin-bottom: 0.3rem;
+}
+
+.sim-bess-details .sim-bess-controls input,
+.sim-bess-details .sim-bess-controls select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0.45rem 0.65rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.86rem;
+  transition: border-color 150ms cubic-bezier(0.2, 0, 0, 1), background-color 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.sim-bess-details .sim-bess-controls input:hover,
+.sim-bess-details .sim-bess-controls select:hover {
+  border-color: var(--border-hover);
+}
+
+.sim-bess-details .sim-bess-controls input:focus-visible,
+.sim-bess-details .sim-bess-controls select:focus-visible {
+  outline: 2px solid var(--cyan-hover);
+  outline-offset: 2px;
+  border-color: var(--cyan);
+}
+
+.sim-bess-details .sim-bess-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-bottom: 0.95rem;
+}
+
+.sim-bess-details .sim-bess-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.95rem;
+}
+
+.sim-bess-details .sim-bess-alert {
+  padding: 0.68rem 0.9rem;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  line-height: 1.48;
+  font-weight: 500;
+  border: 1px solid var(--border-strong);
+  border-left-width: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-bess-details .sim-bess-alert.is-danger {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(248, 113, 113, 0.45);
+  border-left: 4px solid #f87171;
+  color: #fee2e2;
+}
+
+.sim-bess-details .sim-bess-alert.is-warn {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(251, 191, 36, 0.48);
+  border-left: 4px dashed #fbbf24;
+  color: #fef3c7;
+}
+
+.sim-bess-details .sim-bess-alert.is-ok {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.45);
+  border-left: 4px solid var(--green);
+  color: #d1fae5;
+}
+
+.sim-bess-details .sim-bess-alert.is-info {
+  background: rgba(6, 182, 212, 0.1);
+  border-color: rgba(56, 189, 248, 0.38);
+  border-left: 4px dotted var(--cyan-hover);
+  color: #e2e8f0;
+}
+
+.sim-bess-details .sim-bess-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 0.95rem;
+}
+
+.sim-bess-details .sim-bess-kpis .sim-metric-box {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.72rem 0.8rem;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.sim-bess-details .sim-bess-kpis .sim-metric-box:hover {
+  border-color: var(--border-strong);
+}
+
+.sim-bess-details .sim-bess-kpis .sim-metric-box.accent-eco {
+  border-color: rgba(16, 185, 129, 0.38);
+  border-left: 3px solid var(--green);
+}
+
+.sim-bess-details .sim-bess-kpis .sim-metric-box span {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.2rem;
+}
+
+.sim-bess-details .sim-bess-kpis .sim-metric-box strong {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 1.04rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.sim-bess-details .sim-bess-kpis .sim-metric-box small {
+  display: block;
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  margin-top: 0.18rem;
+  line-height: 1.35;
+}
+
+.sim-bess-details .sim-bess-chart-wrap {
+  margin-top: 0.85rem;
+  padding: 0.9rem;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.sim-bess-details .sim-bess-chart-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.sim-bess-details .sim-bess-chart-title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.sim-bess-details .sim-bess-canvas-box {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  height: 280px;
+}
+
+.sim-bess-details #sim-hourly-24h-chart {
+  display: block;
+  width: 100% !important;
+  max-width: 100%;
+  height: 100% !important;
+}
+
+/* Simulator Scenario A vs B Comparator */
+#sim-compare-card.sim-card {
+  border-color: var(--border);
+  border-top: 2px solid var(--cyan);
+}
+
+#sim-compare-card .sim-compare-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 0.85rem;
+}
+
+#sim-compare-card .sim-compare-empty {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 6px;
+  background: var(--bg-input);
+  border: 1px dashed var(--border-strong);
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  line-height: 1.48;
+}
+
+#sim-compare-card .sim-compare-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+
+#sim-compare-card .sim-compare-pill {
+  padding: 0.65rem 0.82rem;
+  border-radius: 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--cyan);
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+#sim-compare-card .sim-compare-pill:nth-child(2) {
+  border-left-color: var(--green);
+}
+
+#sim-compare-card .sim-compare-pill strong {
+  display: block;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  margin-bottom: 0.22rem;
+}
+
+#sim-compare-card .sim-compare-pill span {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+#sim-compare-card .sim-compare-table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+#sim-compare-card .sim-compare-table caption {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  margin-bottom: 0.45rem;
+}
+
+#sim-compare-card .sim-compare-table th {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+#sim-compare-card .sim-compare-table td {
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+
+#sim-compare-card .sim-compare-table td:first-child {
+  font-family: var(--font-sans);
+  font-weight: 500;
+}
+
+#sim-compare-card .sim-compare-table tbody tr:hover {
+  background: rgba(22, 32, 51, 0.55);
+}
+
+body .sim-status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.16rem 0.52rem;
+  border-radius: 4px;
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.3;
+  border: 1px solid transparent;
+}
+
+body .sim-status-tag.good {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.5);
+  color: #a7f3d0;
+}
+
+body .sim-status-tag.mid {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px dashed rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+}
+
+body .sim-status-tag.risk {
+  background: rgba(244, 63, 94, 0.18);
+  border: 1px solid rgba(251, 113, 133, 0.55);
+  border-left-width: 3px;
+  color: #fecdd3;
+}
+
+/* Simulator Action & Export Buttons */
+.sim-page .sim-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.sim-page .sim-actions button,
+.sim-page .sim-btn-accent,
+.sim-page .sim-btn-secondary {
+  min-height: 40px;
+  padding: 0.5rem 0.9rem;
+  border-radius: 6px;
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1),
+              border-color 150ms cubic-bezier(0.2, 0, 0, 1),
+              color 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.sim-page .sim-actions #sim-export-btn {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  color: #d1fae5;
+}
+
+.sim-page .sim-actions #sim-export-btn:hover {
+  background: rgba(16, 185, 129, 0.26);
+  border-color: var(--green-soft);
+  color: #ecfdf5;
+}
+
+.sim-page .sim-btn-accent {
+  background: rgba(6, 182, 212, 0.15);
+  border: 1px solid rgba(6, 182, 212, 0.55);
+  color: #cffafe;
+}
+
+.sim-page .sim-btn-accent:hover {
+  background: rgba(6, 182, 212, 0.26);
+  border-color: var(--cyan-hover);
+  color: #ecfeff;
+}
+
+.sim-page .sim-btn-secondary {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+}
+
+.sim-page .sim-btn-secondary:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-hover);
+  color: #ffffff;
+}
+
+.sim-page .sim-actions button:focus-visible,
+.sim-page .sim-btn-accent:focus-visible,
+.sim-page .sim-btn-secondary:focus-visible {
+  outline: 2px solid var(--cyan-hover);
+  outline-offset: 2px;
+}
+
+/* AI Drawer Contextual Chips, Copy, Clear & Export .md Buttons */
+body .ai-context-chip,
+body .ai-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0.34rem 0.68rem;
+  border-radius: 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  max-width: 100%;
+  text-align: left;
+  transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1),
+              border-color 150ms cubic-bezier(0.2, 0, 0, 1),
+              color 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+body .ai-context-chip {
+  border-color: rgba(6, 182, 212, 0.42);
+  background: rgba(6, 182, 212, 0.08);
+  color: #cffafe;
+}
+
+body .ai-context-chip:hover,
+body .ai-chip:hover {
+  background: var(--bg-hover);
+  border-color: var(--cyan);
+  color: var(--text-primary);
+}
+
+body .ai-copy-btn,
+body .ai-clear-btn,
+body .ai-export-md-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-height: 32px;
+  padding: 0.28rem 0.62rem;
+  border-radius: 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+  opacity: 0.92;
+  transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1),
+              border-color 150ms cubic-bezier(0.2, 0, 0, 1),
+              color 150ms cubic-bezier(0.2, 0, 0, 1),
+              opacity 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+body .ai-copy-btn:hover,
+body .ai-clear-btn:hover,
+body .ai-export-md-btn:hover {
+  opacity: 1;
+  background: var(--bg-hover);
+  border-color: var(--cyan);
+  color: var(--text-primary);
+}
+
+body .ai-copy-btn[data-copied="true"],
+body .ai-export-md-btn[data-exported="true"] {
+  opacity: 1;
+  background: rgba(16, 185, 129, 0.15);
+  border-color: var(--green);
+  color: #a7f3d0;
+}
+
+body .ai-context-chip:focus-visible,
+body .ai-chip:focus-visible,
+body .ai-copy-btn:focus-visible,
+body .ai-clear-btn:focus-visible,
+body .ai-export-md-btn:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--cyan-hover);
+  outline-offset: 2px;
+  border-color: var(--cyan);
+}
+
+@media (max-width: 900px) {
+  .sim-bess-details .sim-bess-summary {
+    min-height: 48px;
+    padding: 0.85rem 1rem;
+  }
+
+  .sim-bess-details .sim-bess-body {
+    padding: 0.2rem 1rem 1rem;
+  }
+
+  .sim-bess-details .sim-bess-controls {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+
+  .sim-bess-details .sim-bess-controls input,
+  .sim-bess-details .sim-bess-controls select,
+  .sim-bess-details .sim-bess-actions button,
+  .sim-page .sim-actions button,
+  .sim-page .sim-btn-accent,
+  .sim-page .sim-btn-secondary,
+  #sim-compare-card .sim-compare-actions button,
+  body .ai-context-chip,
+  body .ai-chip,
+  body .ai-copy-btn,
+  body .ai-clear-btn,
+  body .ai-export-md-btn {
+    min-height: 44px;
+  }
+
+  .sim-bess-details .sim-bess-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sim-bess-details .sim-bess-canvas-box {
+    height: 240px;
+  }
+}
+
+@media (max-width: 600px) {
+  .sim-bess-details .sim-bess-controls,
+  .sim-bess-details .sim-bess-kpis,
+  #sim-compare-card .sim-compare-meta {
+    grid-template-columns: 1fr;
+  }
+
+  .sim-bess-details .sim-bess-actions button,
+  .sim-page .sim-actions button,
+  #sim-compare-card .sim-compare-actions button {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+
+  .sim-bess-details .sim-bess-canvas-box {
+    height: 220px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  details#sim-bess-details.sim-bess-details,
+  .sim-bess-details .sim-bess-summary,
+  .sim-bess-details .sim-bess-summary-title::before,
+  .sim-bess-details .sim-bess-controls input,
+  .sim-bess-details .sim-bess-controls select,
+  .sim-bess-details .sim-bess-kpis .sim-metric-box,
+  .sim-page .sim-actions button,
+  .sim-page .sim-btn-accent,
+  .sim-page .sim-btn-secondary,
+  body .ai-context-chip,
+  body .ai-chip,
+  body .ai-copy-btn,
+  body .ai-clear-btn,
+  body .ai-export-md-btn {
+    transition: none !important;
+  }
+}
+
 @media print {
   @page {
     margin: 14mm;
@@ -4774,4 +5417,54 @@ body .sim-page .sim-share-status {
     border-color: #cbd5e1 !important;
     color: #0f172a !important;
   }
+
+  details#sim-bess-details.sim-bess-details,
+  .sim-bess-details .sim-bess-body,
+  .sim-bess-details .sim-bess-scope,
+  .sim-bess-details .sim-bess-alert,
+  .sim-bess-details .sim-bess-kpis .sim-metric-box,
+  .sim-bess-details .sim-bess-chart-wrap,
+  #sim-compare-card.sim-card,
+  #sim-compare-card .sim-compare-pill,
+  #sim-compare-card .sim-compare-empty {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  details#sim-bess-details.sim-bess-details {
+    border-left: 3px solid #0284c7 !important;
+  }
+
+  .sim-bess-details .sim-bess-summary,
+  .sim-bess-details .sim-bess-chart-title,
+  .sim-bess-details .sim-bess-kpis .sim-metric-box strong,
+  #sim-compare-card .sim-compare-pill span,
+  #sim-compare-card .sim-compare-table td {
+    color: #0f172a !important;
+  }
+
+  .sim-bess-details .sim-bess-scope strong,
+  .sim-bess-details .sim-bess-kpis .sim-metric-box span,
+  .sim-bess-details .sim-bess-kpis .sim-metric-box small,
+  #sim-compare-card .sim-compare-pill strong,
+  #sim-compare-card .sim-compare-table th,
+  #sim-compare-card .sim-compare-table caption {
+    color: #334155 !important;
+  }
+
+  .sim-bess-details .sim-bess-controls,
+  .sim-bess-details .sim-bess-actions,
+  .sim-page .sim-actions,
+  #sim-compare-card .sim-compare-actions {
+    display: none !important;
+  }
+
+  .sim-bess-details .sim-bess-canvas-box {
+    height: 220px !important;
+  }
+
 }
