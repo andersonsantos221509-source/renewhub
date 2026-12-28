@@ -1596,6 +1596,131 @@
         </details>
       </section>
 
+      <section class="section" id="dessalinizacao-solar-ro" aria-labelledby="pvro-title">
+        <details id="dessalinizacao-solar-ro-details" class="calc-collapsible" style="border:1px solid rgba(148,163,184,0.22);border-radius:14px;padding:1rem 1.15rem;background:rgba(15,23,42,0.45);">
+          <summary id="pvro-title" style="cursor:pointer;font-size:1.18rem;font-weight:700;list-style-position:outside;">
+            Calculadora de Dessalinização Solar por Osmose Reversa (PV-RO — IRENA / Programa Água Doce MMA)
+          </summary>
+          <p class="section-sub" style="margin-top:0.5rem;">Dimensione demanda de energia (kWh/dia), sistema fotovoltaico (kWp), captação de água bruta, volume de rejeito salino (m³/dia), reservatório de autonomia (1–3 dias), custo nivelado da água (LCOW R$/m³ incluindo O&amp;M e membranas) vs. caminhão-pipa e emissões evitadas (SIN).</p>
+
+          <div class="cable-calc-grid calc-grid" data-pvro-calc style="margin-top:0.9rem;">
+            <form class="cable-calc-form" id="pvro-form" novalidate>
+              <div class="calc-field calc-field-full">
+                <span style="font-size:0.82rem;font-weight:600;display:block;margin-bottom:0.35rem;">Perfis rápidos PV-RO (IRENA / Programa Água Doce MMA)</span>
+                <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-pvro-preset="salobra,10,1.5,55,5.6,2,14000,2.20,35">Comunidade Semiárido — Poço Salobro (10 m³/dia)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-pvro-preset="salobra,30,1.6,58,5.6,2,13000,2.10,35">Fazenda / Agro — Poço Salobro (30 m³/dia)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-pvro-preset="mar,50,3.8,42,5.4,2,24000,3.60,45">Litoral / Ilha — Água do Mar (50 m³/dia)</button>
+                </div>
+              </div>
+
+              <div class="calc-field calc-field-full">
+                <label for="pvro-source">Fonte Hídrica (preenche padrões editáveis)</label>
+                <select id="pvro-source" name="sourceType">
+                  <option value="salobra" selected>Poço Salobro — Semiárido (1.500–8.000 mg/L TDS)</option>
+                  <option value="mar">Água do Mar (~35.000 mg/L TDS, com ERD)</option>
+                </select>
+              </div>
+
+              <div class="calc-field">
+                <label for="pvro-demand">Demanda de Água Potável (m³/dia)</label>
+                <input type="number" id="pvro-demand" name="potableDemandM3Day" value="10" min="0.5" max="50000" step="1" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="pvro-energy">Consumo Específico RO (0,5–8,0 kWh/m³)</label>
+                <input type="number" id="pvro-energy" name="specificEnergyKwhM3" value="1.5" min="0.5" max="8.0" step="0.1" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="pvro-recovery">Taxa de Recuperação RO (25–85%)</label>
+                <input type="number" id="pvro-recovery" name="recoveryPct" value="55" min="25" max="85" step="1" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="pvro-hsp">Irradiação Solar — HSP (kWh/m²·dia)</label>
+                <input type="number" id="pvro-hsp" name="hsp" value="5.6" min="2.0" max="8.0" step="0.1" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="pvro-storage">Autonomia do Reservatório (1–3 dias)</label>
+                <input type="number" id="pvro-storage" name="storageDays" value="2" min="1" max="3" step="0.5" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="pvro-capex">CAPEX Unitário (R$/(m³·dia))</label>
+                <input type="number" id="pvro-capex" name="capexBrlPerM3Day" value="14000" min="500" step="500" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="pvro-om">O&amp;M + Troca de Membranas (R$/m³)</label>
+                <input type="number" id="pvro-om" name="omMembraneBrlM3" value="2.20" min="0" step="0.10" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="pvro-truck">Custo Caminhão-Pipa (R$/m³)</label>
+                <input type="number" id="pvro-truck" name="waterTruckBrlM3" value="35.0" min="1" step="1" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="pvro-wacc">WACC / Taxa de Desconto (% a.a.)</label>
+                <input type="number" id="pvro-wacc" name="waccPct" value="8" min="0" max="30" step="0.5" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="pvro-life">Vida Útil do Sistema (5–30 anos)</label>
+                <input type="number" id="pvro-life" name="lifetimeYears" value="15" min="5" max="30" step="1" inputmode="numeric">
+              </div>
+            </form>
+
+            <div class="cable-calc-result" id="pvro-result" aria-live="polite">
+              <div class="calc-status-row">
+                <span class="calc-status-badge calc-status-ok" data-pvro-status>Calculando Dessalinização Solar PV-RO...</span>
+                <span class="calc-norm-tag">IRENA · Programa Água Doce (MMA)</span>
+              </div>
+
+              <p class="calc-warn-note hidden" role="alert" data-pvro-alert></p>
+
+              <div class="calc-kpi-grid calc-kpi-grid-4">
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>Energia &amp; Sistema FV (kWh/dia &amp; kWp)</span>
+                  <strong data-pvro-kpi-energy>—</strong>
+                  <small data-pvro-kpi-energy-sub></small>
+                </div>
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>Captação Bruta &amp; Rejeito Salino (m³/dia)</span>
+                  <strong data-pvro-kpi-brine>—</strong>
+                  <small data-pvro-kpi-brine-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>Custo da Água (LCOW R$/m³) vs. Pipa</span>
+                  <strong data-pvro-kpi-lcow>—</strong>
+                  <small data-pvro-kpi-lcow-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>Economia Anual &amp; Emissões Evitadas (tCO₂/ano)</span>
+                  <strong data-pvro-kpi-savings>—</strong>
+                  <small data-pvro-kpi-savings-sub></small>
+                </div>
+              </div>
+
+              <div class="compare-table-wrap" style="margin-top:0.85rem;">
+                <table class="spec-table compare-table calc-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Parâmetro Hídrico / Energético / Financeiro / ESG</th>
+                      <th scope="col" class="num">Resultado</th>
+                      <th scope="col">Premissa / Observação Técnica</th>
+                    </tr>
+                  </thead>
+                  <tbody data-pvro-tbody>
+                    <tr><th scope="row">Carregando...</th><td colspan="2">—</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <p class="calc-formula-note" data-pvro-note></p>
+            </div>
+          </div>
+        </details>
+      </section>
+
+
 
 
       <section class="section" id="normas-certificacoes" aria-labelledby="normas-title">

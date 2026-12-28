@@ -10239,6 +10239,424 @@
     render();
   }
 
+
+  const SOLAR_DESALINATION_PROFILES = {
+    salobra: {
+      label: "Poço Salobro — Semiárido (1.500–8.000 mg/L TDS)",
+      specificEnergyKwhM3: 1.5,
+      recoveryPct: 55,
+      capexBrlPerM3Day: 14000,
+      omMembraneBrlM3: 2.20
+    },
+    mar: {
+      label: "Água do Mar (~35.000 mg/L TDS, com ERD)",
+      specificEnergyKwhM3: 3.8,
+      recoveryPct: 42,
+      capexBrlPerM3Day: 24000,
+      omMembraneBrlM3: 3.60
+    }
+  };
+
+  function calculateSolarDesalinationRo(input) {
+    const src = input && typeof input === "object" ? input : {};
+    const parseNum = (raw, fallback) => {
+      if (raw === undefined) return fallback;
+      if (raw === null || raw === "" || typeof raw === "boolean") return NaN;
+      return Number(raw);
+    };
+
+    const sourceType = src.sourceType === undefined || src.sourceType === "" ? "salobra" : String(src.sourceType);
+    const profile = SOLAR_DESALINATION_PROFILES[sourceType];
+    if (!profile) {
+      return { ok: false, error: "Tipo de fonte hídrica inválido. Selecione 'salobra' (Poço Salobro) ou 'mar' (Água do Mar)." };
+    }
+
+    const potableDemandM3Day = parseNum(src.potableDemandM3Day, 10);
+    const specificEnergyKwhM3 = parseNum(src.specificEnergyKwhM3, profile.specificEnergyKwhM3);
+    const recoveryPct = parseNum(src.recoveryPct, profile.recoveryPct);
+    const hsp = parseNum(src.hsp, 5.6);
+    const pr = parseNum(src.pr, 0.78);
+    const storageDays = parseNum(src.storageDays, 2);
+    const capexBrlPerM3Day = parseNum(src.capexBrlPerM3Day, profile.capexBrlPerM3Day);
+    const omMembraneBrlM3 = parseNum(src.omMembraneBrlM3, profile.omMembraneBrlM3);
+    const waccPct = parseNum(src.waccPct, 8);
+    const lifetimeYears = parseNum(src.lifetimeYears, 15);
+    const waterTruckBrlM3 = parseNum(src.waterTruckBrlM3, 35.0);
+
+    if (!Number.isFinite(potableDemandM3Day) || potableDemandM3Day <= 0 || potableDemandM3Day > 50000) {
+      return { ok: false, error: "Demanda de água potável deve ser um número finito maior que 0 e até 50.000 m³/dia." };
+    }
+    if (!Number.isFinite(specificEnergyKwhM3) || specificEnergyKwhM3 < 0.5 || specificEnergyKwhM3 > 8.0) {
+      return { ok: false, error: "Consumo específico de energia (kWh/m³) deve estar estritamente entre 0,5 e 8,0 kWh/m³." };
+    }
+    if (!Number.isFinite(recoveryPct) || recoveryPct < 25 || recoveryPct > 85) {
+      return { ok: false, error: "Taxa de recuperação da osmose reversa (%) deve estar estritamente entre 25% e 85%." };
+    }
+    if (!Number.isFinite(hsp) || hsp < 2.0 || hsp > 8.0) {
+      return { ok: false, error: "Irradiação solar (HSP) deve estar entre 2,0 e 8,0 kWh/m²·dia." };
+    }
+    if (!Number.isFinite(pr) || pr < 0.60 || pr > 0.90) {
+      return { ok: false, error: "Performance Ratio (PR) do sistema FV deve estar entre 0,60 e 0,90." };
+    }
+    if (!Number.isFinite(storageDays) || storageDays < 1 || storageDays > 3) {
+      return { ok: false, error: "Autonomia do reservatório de água potável deve estar entre 1 e 3 dias." };
+    }
+    if (!Number.isFinite(capexBrlPerM3Day) || capexBrlPerM3Day <= 0) {
+      return { ok: false, error: "CAPEX unitário (R$/(m³·dia)) deve ser um número finito maior que 0." };
+    }
+    if (!Number.isFinite(omMembraneBrlM3) || omMembraneBrlM3 < 0) {
+      return { ok: false, error: "Custo de O&M e troca de membranas/pré-filtros (R$/m³) deve ser um número finito maior ou igual a 0." };
+    }
+    if (!Number.isFinite(waccPct) || waccPct < 0 || waccPct > 30) {
+      return { ok: false, error: "Taxa de desconto / WACC (%) deve estar entre 0% e 30%." };
+    }
+    if (!Number.isFinite(lifetimeYears) || !Number.isInteger(lifetimeYears) || lifetimeYears < 5 || lifetimeYears > 30) {
+      return { ok: false, error: "Vida útil do projeto deve ser um número inteiro entre 5 e 30 anos." };
+    }
+    if (!Number.isFinite(waterTruckBrlM3) || waterTruckBrlM3 <= 0) {
+      return { ok: false, error: "Custo comparativo do caminhão-pipa (R$/m³) deve ser um número finito maior que 0." };
+    }
+
+    const recoveryFrac = recoveryPct / 100;
+    const rawIntakeM3Day = potableDemandM3Day / recoveryFrac;
+    const brineRejectM3Day = rawIntakeM3Day - potableDemandM3Day;
+    const brineRejectM3Year = brineRejectM3Day * 365;
+    const potableM3Year = potableDemandM3Day * 365;
+
+    const dailyEnergyKwh = potableDemandM3Day * specificEnergyKwhM3;
+    const annualEnergyKwh = dailyEnergyKwh * 365;
+    const pvKwp = dailyEnergyKwh / (hsp * pr);
+    const reservoirM3 = potableDemandM3Day * storageDays;
+
+    const capexBrl = potableDemandM3Day * capexBrlPerM3Day;
+    const wacc = waccPct / 100;
+    const crf =
+      wacc === 0
+        ? 1 / lifetimeYears
+        : (wacc * Math.pow(1 + wacc, lifetimeYears)) / (Math.pow(1 + wacc, lifetimeYears) - 1);
+    const annualizedCapexBrl = capexBrl * crf;
+    const capexComponentBrlM3 = annualizedCapexBrl / potableM3Year;
+    const lcowBrlM3 = capexComponentBrlM3 + omMembraneBrlM3;
+    const annualOmBrl = potableM3Year * omMembraneBrlM3;
+
+    const annualTruckCostBrl = potableM3Year * waterTruckBrlM3;
+    const annualSavingsVsTruckBrl = annualTruckCostBrl - annualOmBrl;
+    const annualNetBenefitVsTruckBrl = (waterTruckBrlM3 - lcowBrlM3) * potableM3Year;
+    const paybackYears = annualSavingsVsTruckBrl > 0 ? capexBrl / annualSavingsVsTruckBrl : null;
+
+    const gridFactorTco2Mwh =
+      typeof window !== "undefined" &&
+      window.RenewHubBenchmarks &&
+      typeof window.RenewHubBenchmarks.getBrazilCo2Factor === "function"
+        ? window.RenewHubBenchmarks.getBrazilCo2Factor("avoided")
+        : 0.2870;
+    const avoidedTco2Year = (annualEnergyKwh / 1000) * gridFactorTco2Mwh;
+
+    const brineEnvironmentalNote =
+      "Nota ambiental obrigatória (Programa Água Doce / MMA): o rejeito salino (" +
+      brineRejectM3Day.toFixed(1) +
+      " m³/dia) NUNCA deve ser descartado diretamente no solo ou em corpos d'água doce (risco de salinização). Destine-o a tanques de evaporação impermeabilizados, aproveitamento produtivo integrado (cultivo de plantas halófitas como erva-sal / criação de tilápia-rosa em água salobra) ou emissário marinho licenciado (no caso de água do mar).";
+
+    return {
+      ok: true,
+      sourceType,
+      sourceLabel: profile.label,
+      inputs: {
+        sourceType,
+        potableDemandM3Day,
+        specificEnergyKwhM3,
+        recoveryPct,
+        hsp,
+        pr,
+        storageDays,
+        capexBrlPerM3Day,
+        omMembraneBrlM3,
+        waccPct,
+        lifetimeYears,
+        waterTruckBrlM3
+      },
+      recoveryFrac,
+      rawIntakeM3Day,
+      brineRejectM3Day,
+      brineRejectM3Year,
+      potableM3Year,
+      dailyEnergyKwh,
+      annualEnergyKwh,
+      pvKwp,
+      reservoirM3,
+      capexBrl,
+      crf,
+      annualizedCapexBrl,
+      capexComponentBrlM3,
+      lcowBrlM3,
+      annualOmBrl,
+      annualTruckCostBrl,
+      annualSavingsVsTruckBrl,
+      annualNetBenefitVsTruckBrl,
+      paybackYears,
+      gridFactorTco2Mwh,
+      avoidedTco2Year,
+      brineEnvironmentalNote
+    };
+  }
+
+  function initSolarDesalinationRoCalculator() {
+    const root = document.querySelector("[data-pvro-calc]");
+    if (!root) return;
+
+    const form = root.querySelector("#pvro-form");
+    const sourceSelect = root.querySelector("#pvro-source");
+    const demandInput = root.querySelector("#pvro-demand");
+    const energyInput = root.querySelector("#pvro-energy");
+    const recoveryInput = root.querySelector("#pvro-recovery");
+    const hspInput = root.querySelector("#pvro-hsp");
+    const storageInput = root.querySelector("#pvro-storage");
+    const capexInput = root.querySelector("#pvro-capex");
+    const omInput = root.querySelector("#pvro-om");
+    const waccInput = root.querySelector("#pvro-wacc");
+    const lifeInput = root.querySelector("#pvro-life");
+    const truckInput = root.querySelector("#pvro-truck");
+
+    const statusEl = root.querySelector("[data-pvro-status]");
+    const alertEl = root.querySelector("[data-pvro-alert]");
+    const kpiEnergy = root.querySelector("[data-pvro-kpi-energy]");
+    const kpiEnergySub = root.querySelector("[data-pvro-kpi-energy-sub]");
+    const kpiBrine = root.querySelector("[data-pvro-kpi-brine]");
+    const kpiBrineSub = root.querySelector("[data-pvro-kpi-brine-sub]");
+    const kpiLcow = root.querySelector("[data-pvro-kpi-lcow]");
+    const kpiLcowSub = root.querySelector("[data-pvro-kpi-lcow-sub]");
+    const kpiSavings = root.querySelector("[data-pvro-kpi-savings]");
+    const kpiSavingsSub = root.querySelector("[data-pvro-kpi-savings-sub]");
+    const tbodyEl = root.querySelector("[data-pvro-tbody]");
+    const noteEl = root.querySelector("[data-pvro-note]");
+
+    if (!form) return;
+
+    function setAlert(msg, isError) {
+      if (!alertEl) return;
+      if (!msg) {
+        alertEl.textContent = "";
+        alertEl.classList.add("hidden");
+        alertEl.classList.remove("calc-warn-danger");
+      } else {
+        alertEl.textContent = msg;
+        alertEl.classList.remove("hidden");
+        alertEl.classList.toggle("calc-warn-danger", Boolean(isError));
+      }
+    }
+
+    function applySourceDefaults(sourceKey) {
+      const prof = SOLAR_DESALINATION_PROFILES[sourceKey];
+      if (!prof) return;
+      if (energyInput) energyInput.value = String(prof.specificEnergyKwhM3);
+      if (recoveryInput) recoveryInput.value = String(prof.recoveryPct);
+      if (capexInput) capexInput.value = String(prof.capexBrlPerM3Day);
+      if (omInput) omInput.value = String(prof.omMembraneBrlM3.toFixed(2));
+    }
+
+    function render() {
+      const res = calculateSolarDesalinationRo({
+        sourceType: sourceSelect ? sourceSelect.value : "salobra",
+        potableDemandM3Day: demandInput ? demandInput.value : 10,
+        specificEnergyKwhM3: energyInput ? energyInput.value : 1.5,
+        recoveryPct: recoveryInput ? recoveryInput.value : 55,
+        hsp: hspInput ? hspInput.value : 5.6,
+        storageDays: storageInput ? storageInput.value : 2,
+        capexBrlPerM3Day: capexInput ? capexInput.value : 14000,
+        omMembraneBrlM3: omInput ? omInput.value : 2.20,
+        waccPct: waccInput ? waccInput.value : 8,
+        lifetimeYears: lifeInput ? lifeInput.value : 15,
+        waterTruckBrlM3: truckInput ? truckInput.value : 35.0
+      });
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Parâmetro inválido";
+          statusEl.className = "calc-status-badge calc-status-err";
+        }
+        setAlert(res.error, true);
+        if (kpiEnergy) kpiEnergy.textContent = "—";
+        if (kpiEnergySub) kpiEnergySub.textContent = "";
+        if (kpiBrine) kpiBrine.textContent = "—";
+        if (kpiBrineSub) kpiBrineSub.textContent = "";
+        if (kpiLcow) kpiLcow.textContent = "—";
+        if (kpiLcowSub) kpiLcowSub.textContent = "";
+        if (kpiSavings) kpiSavings.textContent = "—";
+        if (kpiSavingsSub) kpiSavingsSub.textContent = "";
+        if (noteEl) noteEl.textContent = "";
+        if (tbodyEl) {
+          tbodyEl.textContent = "";
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = "Corrija os campos";
+          const td = document.createElement("td");
+          td.setAttribute("colspan", "2");
+          td.textContent = res.error;
+          tr.appendChild(th);
+          tr.appendChild(td);
+          tbodyEl.appendChild(tr);
+        }
+        return;
+      }
+
+      const lcowCompetitive = res.lcowBrlM3 < res.inputs.waterTruckBrlM3;
+      if (statusEl) {
+        statusEl.textContent = lcowCompetitive
+          ? "PV-RO viável vs. caminhão-pipa (" + (res.sourceType === "salobra" ? "Água Salobra" : "Água do Mar") + ")"
+          : "LCOW acima do caminhão-pipa — revisar premissas";
+        statusEl.className = "calc-status-badge " + (lcowCompetitive ? "calc-status-ok" : "calc-status-warn");
+      }
+
+      setAlert("", false);
+
+      if (kpiEnergy) {
+        kpiEnergy.textContent = fmtNumBr(res.dailyEnergyKwh, 1) + " kWh/dia · " + fmtNumBr(res.pvKwp, 2) + " kWp";
+      }
+      if (kpiEnergySub) {
+        kpiEnergySub.textContent =
+          fmtNumBr(res.annualEnergyKwh, 0) + " kWh/ano · HSP " + fmtNumBr(res.inputs.hsp, 1) + " · PR " + fmtNumBr(res.inputs.pr * 100, 0) + "%";
+      }
+
+      if (kpiBrine) {
+        kpiBrine.textContent = fmtNumBr(res.rawIntakeM3Day, 1) + " m³/dia · Rejeito " + fmtNumBr(res.brineRejectM3Day, 1) + " m³/dia";
+      }
+      if (kpiBrineSub) {
+        kpiBrineSub.textContent =
+          "Recuperação " + fmtNumBr(res.inputs.recoveryPct, 0) + "% · " + fmtNumBr(res.brineRejectM3Year, 0) + " m³/ano de concentrado";
+      }
+
+      if (kpiLcow) {
+        kpiLcow.textContent = "R$ " + fmtNumBr(res.lcowBrlM3, 2) + "/m³";
+      }
+      if (kpiLcowSub) {
+        kpiLcowSub.textContent =
+          "vs. Pipa R$ " + fmtNumBr(res.inputs.waterTruckBrlM3, 2) + "/m³ (CAPEX R$ " + fmtNumBr(res.capexComponentBrlM3, 2) + " + O&M R$ " + fmtNumBr(res.inputs.omMembraneBrlM3, 2) + ")";
+      }
+
+      if (kpiSavings) {
+        kpiSavings.textContent = "R$ " + fmtNumBr(res.annualSavingsVsTruckBrl, 0) + "/ano";
+      }
+      if (kpiSavingsSub) {
+        kpiSavingsSub.textContent =
+          "CO₂ evitado (SIN): " + fmtNumBr(res.avoidedTco2Year, 2) + " tCO₂/ano · Payback " +
+          (res.paybackYears !== null ? fmtNumBr(res.paybackYears, 1) + " anos" : "N/A");
+      }
+
+      if (noteEl) {
+        noteEl.textContent = res.brineEnvironmentalNote;
+      }
+
+      if (tbodyEl) {
+        tbodyEl.textContent = "";
+        const rows = [
+          [
+            "Fonte hídrica & demanda potável",
+            fmtNumBr(res.inputs.potableDemandM3Day, 1) + " m³/dia (" + fmtNumBr(res.potableM3Year, 0) + " m³/ano)",
+            res.sourceLabel
+          ],
+          [
+            "Captação de água bruta",
+            fmtNumBr(res.rawIntakeM3Day, 2) + " m³/dia",
+            "Taxa de recuperação RO = " + fmtNumBr(res.inputs.recoveryPct, 1) + "%"
+          ],
+          [
+            "Volume de rejeito salino (concentrado)",
+            fmtNumBr(res.brineRejectM3Day, 2) + " m³/dia (" + fmtNumBr(res.brineRejectM3Year, 0) + " m³/ano)",
+            "Destinação ambiental obrigatória (tanque de evaporação / uso integrado / emissário licenciado)"
+          ],
+          [
+            "Energia elétrica & sistema fotovoltaico",
+            fmtNumBr(res.dailyEnergyKwh, 1) + " kWh/dia · " + fmtNumBr(res.pvKwp, 2) + " kWp",
+            fmtNumBr(res.inputs.specificEnergyKwhM3, 2) + " kWh/m³ · " + fmtNumBr(res.annualEnergyKwh, 0) + " kWh/ano"
+          ],
+          [
+            "Reservatório de água potável",
+            fmtNumBr(res.reservoirM3, 1) + " m³ (" + fmtNumBr(res.reservoirM3 * 1000, 0) + " L)",
+            "Autonomia de " + fmtNumBr(res.inputs.storageDays, 1) + " dia(s) (dispensa banco de baterias pesado)"
+          ],
+          [
+            "CAPEX total & parcela anualizada",
+            "R$ " + fmtNumBr(res.capexBrl, 0) + " · R$ " + fmtNumBr(res.capexComponentBrlM3, 2) + "/m³",
+            "WACC " + fmtNumBr(res.inputs.waccPct, 1) + "% a.a. · Vida útil " + res.inputs.lifetimeYears + " anos · CRF = " + fmtNumBr(res.crf, 4)
+          ],
+          [
+            "O&M + troca de membranas / pré-filtros",
+            "R$ " + fmtNumBr(res.inputs.omMembraneBrlM3, 2) + "/m³ (R$ " + fmtNumBr(res.annualOmBrl, 0) + "/ano)",
+            "Inclui limpeza química CIP, cartuchos e reposição periódica de membranas RO"
+          ],
+          [
+            "Custo nivelado da água (LCOW) vs. Caminhão-pipa",
+            "R$ " + fmtNumBr(res.lcowBrlM3, 2) + "/m³ vs. R$ " + fmtNumBr(res.inputs.waterTruckBrlM3, 2) + "/m³",
+            "Benefício líquido anual: R$ " + fmtNumBr(res.annualNetBenefitVsTruckBrl, 0) + "/ano"
+          ],
+          [
+            "Economia operacional anual & payback simples",
+            "R$ " + fmtNumBr(res.annualSavingsVsTruckBrl, 0) + "/ano · " + (res.paybackYears !== null ? fmtNumBr(res.paybackYears, 1) + " anos" : "Sem retorno"),
+            "Custo anual com pipa: R$ " + fmtNumBr(res.annualTruckCostBrl, 0) + "/ano"
+          ],
+          [
+            "Emissões evitadas (Rede SIN — MCTI)",
+            fmtNumBr(res.avoidedTco2Year, 2) + " tCO₂/ano",
+            "Fator SIN = " + fmtNumBr(res.gridFactorTco2Mwh, 4) + " tCO₂/MWh (benchmarks.js)"
+          ]
+        ];
+
+        rows.forEach(([label, val, note]) => {
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = label;
+          const tdVal = document.createElement("td");
+          tdVal.className = "num";
+          tdVal.textContent = val;
+          const tdNote = document.createElement("td");
+          tdNote.textContent = note;
+          tr.appendChild(th);
+          tr.appendChild(tdVal);
+          tr.appendChild(tdNote);
+          tbodyEl.appendChild(tr);
+        });
+      }
+    }
+
+    if (sourceSelect) {
+      sourceSelect.addEventListener("change", () => {
+        applySourceDefaults(sourceSelect.value);
+        render();
+      });
+    }
+
+    form.addEventListener("input", render);
+    form.addEventListener("change", (ev) => {
+      if (ev.target === sourceSelect) return;
+      render();
+    });
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      render();
+    });
+
+    root.querySelectorAll("[data-pvro-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const parts = String(btn.getAttribute("data-pvro-preset") || "").split(",");
+        if (parts.length < 9) return;
+        if (sourceSelect) sourceSelect.value = parts[0];
+        if (demandInput) demandInput.value = parts[1];
+        if (energyInput) energyInput.value = parts[2];
+        if (recoveryInput) recoveryInput.value = parts[3];
+        if (hspInput) hspInput.value = parts[4];
+        if (storageInput) storageInput.value = parts[5];
+        if (capexInput) capexInput.value = parts[6];
+        if (omInput) omInput.value = parts[7];
+        if (truckInput) truckInput.value = parts[8];
+        render();
+      });
+    });
+
+    render();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -10269,7 +10687,8 @@
       calculateAgrivoltaicsLer,
       calculateMvTransformerSizing,
       calculateSolarColdStorage,
-      calculateStringBoxProtection
+      calculateStringBoxProtection,
+      calculateSolarDesalinationRo
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -10302,7 +10721,8 @@
       calculateAgrivoltaicsLer,
       calculateMvTransformerSizing,
       calculateSolarColdStorage,
-      calculateStringBoxProtection
+      calculateStringBoxProtection,
+      calculateSolarDesalinationRo
     };
   }
 
@@ -10337,6 +10757,7 @@
       initAgrivoltaicsLerCalculator();
       initSolarColdStorageCalculator();
       initStringBoxProtectionCalculator();
+      initSolarDesalinationRoCalculator();
       initEsgMctiTable();
       initComparator(catalog);
     });
