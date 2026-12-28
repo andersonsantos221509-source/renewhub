@@ -8697,6 +8697,440 @@
     render();
   }
 
+
+  /*
+   * Calculadora de Agrivoltaico (APV — Uso Duplo do Solo & LER — Fraunhofer ISE / NREL InSPIRE / Embrapa).
+   * Determinística, zero API externa, perfis de cultura explicitamente rotulados como referências editáveis.
+   */
+  const APV_CROP_PROFILES = {
+    hortalicas: {
+      label: "Hortaliças / Folhosas (referência editável)",
+      apvDensityMwpHa: 0.45,
+      yieldRetentionPct: 95,
+      waterSavingsPct: 22,
+      baseWaterM3HaYear: 4500,
+      baseAgriRevenueBrlHaYear: 38000
+    },
+    cafe_fruticultura: {
+      label: "Café / Fruticultura (referência editável)",
+      apvDensityMwpHa: 0.40,
+      yieldRetentionPct: 90,
+      waterSavingsPct: 18,
+      baseWaterM3HaYear: 3200,
+      baseAgriRevenueBrlHaYear: 26000
+    },
+    pastagem: {
+      label: "Pastagem / Pecuária (referência editável)",
+      apvDensityMwpHa: 0.60,
+      yieldRetentionPct: 88,
+      waterSavingsPct: 15,
+      baseWaterM3HaYear: 1200,
+      baseAgriRevenueBrlHaYear: 6500
+    }
+  };
+
+  const APV_REFERENCE_NOTE =
+    "Nota metodológica: os perfis de cultura (densidade APV, retenção agrícola e economia de água) são referências editáveis baseadas em estudos Fraunhofer ISE, NREL InSPIRE e Embrapa; ajuste conforme microclima, espaçamento de fileiras e manejo agronômico local.";
+
+  function calculateAgrivoltaicsLer(input) {
+    const src = input && typeof input === "object" ? input : {};
+    const parseNum = (raw, fallback) => {
+      if (raw === undefined) return fallback;
+      if (raw === null || raw === "" || typeof raw === "boolean") return NaN;
+      return Number(raw);
+    };
+
+    const cropProfileKey = src.cropProfile === undefined ? "hortalicas" : String(src.cropProfile);
+    const profile = Object.prototype.hasOwnProperty.call(APV_CROP_PROFILES, cropProfileKey)
+      ? APV_CROP_PROFILES[cropProfileKey]
+      : null;
+    if (!profile) {
+      return {
+        ok: false,
+        error: "Perfil de cultura inválido. Selecione 'hortalicas', 'cafe_fruticultura' ou 'pastagem'."
+      };
+    }
+
+    const areaHa = parseNum(src.areaHa, 5);
+    const apvDensityMwpHa = parseNum(src.apvDensityMwpHa, profile.apvDensityMwpHa);
+    const monoPvDensityMwpHa = parseNum(src.monoPvDensityMwpHa, 1.0);
+    const yieldRetentionPct = parseNum(src.yieldRetentionPct, profile.yieldRetentionPct);
+    const waterSavingsPct = parseNum(src.waterSavingsPct, profile.waterSavingsPct);
+    const baseWaterM3HaYear = parseNum(src.baseWaterM3HaYear, profile.baseWaterM3HaYear);
+    const hsp = parseNum(src.hsp, 5.2);
+    const pr = parseNum(src.pr, 0.80);
+    const baseAgriRevenueBrlHaYear = parseNum(src.baseAgriRevenueBrlHaYear, profile.baseAgriRevenueBrlHaYear);
+    const energyTariffBrlKwh = parseNum(src.energyTariffBrlKwh, 0.45);
+
+    if (!Number.isFinite(areaHa) || areaHa <= 0 || areaHa > 50000) {
+      return { ok: false, error: "Área cultivada (ha) deve ser um número finito maior que 0 e até 50.000 ha." };
+    }
+    if (!Number.isFinite(apvDensityMwpHa) || apvDensityMwpHa < 0.2 || apvDensityMwpHa > 0.8) {
+      return { ok: false, error: "Densidade fotovoltaica em APV deve estar entre 0,2 e 0,8 MWp/ha." };
+    }
+    if (!Number.isFinite(monoPvDensityMwpHa) || monoPvDensityMwpHa < 0.5 || monoPvDensityMwpHa > 1.5) {
+      return { ok: false, error: "Densidade FV convencional de referência (solo) deve estar entre 0,5 e 1,5 MWp/ha." };
+    }
+    if (!Number.isFinite(yieldRetentionPct) || yieldRetentionPct < 0 || yieldRetentionPct > 120) {
+      return { ok: false, error: "Retenção de produtividade agrícola sob APV deve estar entre 0% e 120%." };
+    }
+    if (!Number.isFinite(waterSavingsPct) || waterSavingsPct < 0 || waterSavingsPct > 50) {
+      return { ok: false, error: "Economia de água de irrigação deve estar entre 0% e 50%." };
+    }
+    if (!Number.isFinite(baseWaterM3HaYear) || baseWaterM3HaYear < 0) {
+      return { ok: false, error: "Demanda base de irrigação (m³/ha·ano) deve ser um número finito maior ou igual a 0." };
+    }
+    if (!Number.isFinite(hsp) || hsp < 2.0 || hsp > 8.0) {
+      return { ok: false, error: "Irradiação solar (HSP) deve estar entre 2,0 e 8,0 kWh/m²·dia." };
+    }
+    if (!Number.isFinite(pr) || pr < 0.60 || pr > 0.90) {
+      return { ok: false, error: "Performance Ratio (PR) deve estar entre 0,60 e 0,90." };
+    }
+    if (!Number.isFinite(baseAgriRevenueBrlHaYear) || baseAgriRevenueBrlHaYear < 0) {
+      return { ok: false, error: "Receita agrícola base (R$/ha·ano) deve ser um número finito maior ou igual a 0." };
+    }
+    if (!Number.isFinite(energyTariffBrlKwh) || energyTariffBrlKwh <= 0) {
+      return { ok: false, error: "Tarifa/PPA de energia elétrica (R$/kWh) deve ser um número finito maior que 0." };
+    }
+
+    const apvPowerMwp = areaHa * apvDensityMwpHa;
+    const apvPowerKwp = apvPowerMwp * 1000;
+    const monoPvPowerMwp = areaHa * monoPvDensityMwpHa;
+    const monoPvPowerKwp = monoPvPowerMwp * 1000;
+
+    const apvAnnualMwh = (apvPowerKwp * hsp * 365 * pr) / 1000;
+    const monoPvAnnualMwh = (monoPvPowerKwp * hsp * 365 * pr) / 1000;
+
+    const agroRatio = yieldRetentionPct / 100;
+    const pvRatio = monoPvAnnualMwh > 0 ? apvAnnualMwh / monoPvAnnualMwh : 0;
+    const ler = agroRatio + pvRatio;
+    const lerGainPct = (ler - 1) * 100;
+
+    const baseWaterM3Year = areaHa * baseWaterM3HaYear;
+    const waterSavedM3Year = baseWaterM3Year * (waterSavingsPct / 100);
+
+    const monoAgriRevenueYearBrl = areaHa * baseAgriRevenueBrlHaYear;
+    const apvAgriRevenueYearBrl = monoAgriRevenueYearBrl * agroRatio;
+    const apvEnergyRevenueYearBrl = apvAnnualMwh * 1000 * energyTariffBrlKwh;
+    const combinedApvRevenueYearBrl = apvAgriRevenueYearBrl + apvEnergyRevenueYearBrl;
+    const revenueDeltaVsMonoAgriBrl = combinedApvRevenueYearBrl - monoAgriRevenueYearBrl;
+    const revenueGainPctVsMonoAgri =
+      monoAgriRevenueYearBrl > 0 ? (revenueDeltaVsMonoAgriBrl / monoAgriRevenueYearBrl) * 100 : null;
+
+    const gridFactorTco2Mwh =
+      typeof window !== "undefined" &&
+      window.RenewHubBenchmarks &&
+      typeof window.RenewHubBenchmarks.getBrazilCo2Factor === "function"
+        ? window.RenewHubBenchmarks.getBrazilCo2Factor("avoided")
+        : 0.2870;
+    const avoidedTco2Year = apvAnnualMwh * gridFactorTco2Mwh;
+
+    return {
+      ok: true,
+      cropProfile: cropProfileKey,
+      cropLabel: profile.label,
+      areaHa,
+      apvDensityMwpHa,
+      monoPvDensityMwpHa,
+      yieldRetentionPct,
+      waterSavingsPct,
+      baseWaterM3HaYear,
+      hsp,
+      pr,
+      baseAgriRevenueBrlHaYear,
+      energyTariffBrlKwh,
+      apvPowerMwp,
+      apvPowerKwp,
+      monoPvPowerMwp,
+      monoPvPowerKwp,
+      apvAnnualMwh,
+      monoPvAnnualMwh,
+      agroRatio,
+      pvRatio,
+      ler,
+      lerGainPct,
+      baseWaterM3Year,
+      waterSavedM3Year,
+      monoAgriRevenueYearBrl,
+      apvAgriRevenueYearBrl,
+      apvEnergyRevenueYearBrl,
+      combinedApvRevenueYearBrl,
+      revenueDeltaVsMonoAgriBrl,
+      revenueGainPctVsMonoAgri,
+      gridFactorTco2Mwh,
+      avoidedTco2Year,
+      referenceNote: APV_REFERENCE_NOTE
+    };
+  }
+
+  function initAgrivoltaicsLerCalculator() {
+    const root = document.querySelector("[data-apv-calc]");
+    if (!root) return;
+
+    const form = root.querySelector("#apv-form");
+    const areaInput = root.querySelector("#apv-area");
+    const profileSelect = root.querySelector("#apv-profile");
+    const densityInput = root.querySelector("#apv-density");
+    const monoDensityInput = root.querySelector("#apv-mono-density");
+    const retentionInput = root.querySelector("#apv-retention");
+    const waterSavInput = root.querySelector("#apv-water-savings");
+    const baseWaterInput = root.querySelector("#apv-base-water");
+    const hspInput = root.querySelector("#apv-hsp");
+    const prInput = root.querySelector("#apv-pr");
+    const agriRevInput = root.querySelector("#apv-agri-revenue");
+    const tariffInput = root.querySelector("#apv-tariff");
+
+    const statusEl = root.querySelector("[data-apv-status]");
+    const alertEl = root.querySelector("[data-apv-alert]");
+    const kpiPower = root.querySelector("[data-apv-kpi-power]");
+    const kpiPowerSub = root.querySelector("[data-apv-kpi-power-sub]");
+    const kpiLer = root.querySelector("[data-apv-kpi-ler]");
+    const kpiLerSub = root.querySelector("[data-apv-kpi-ler-sub]");
+    const kpiWater = root.querySelector("[data-apv-kpi-water]");
+    const kpiWaterSub = root.querySelector("[data-apv-kpi-water-sub]");
+    const kpiRev = root.querySelector("[data-apv-kpi-rev]");
+    const kpiRevSub = root.querySelector("[data-apv-kpi-rev-sub]");
+    const tbodyEl = root.querySelector("[data-apv-tbody]");
+    const noteEl = root.querySelector("[data-apv-note]");
+
+    if (!form) return;
+
+    function applyCropProfileDefaults(profileKey) {
+      const prof = Object.prototype.hasOwnProperty.call(APV_CROP_PROFILES, profileKey)
+        ? APV_CROP_PROFILES[profileKey]
+        : null;
+      if (!prof) return;
+      if (densityInput) densityInput.value = String(prof.apvDensityMwpHa);
+      if (retentionInput) retentionInput.value = String(prof.yieldRetentionPct);
+      if (waterSavInput) waterSavInput.value = String(prof.waterSavingsPct);
+      if (baseWaterInput) baseWaterInput.value = String(prof.baseWaterM3HaYear);
+      if (agriRevInput) agriRevInput.value = String(prof.baseAgriRevenueBrlHaYear);
+    }
+
+    function setAlert(msg, isError) {
+      if (!alertEl) return;
+      if (!msg) {
+        alertEl.textContent = "";
+        alertEl.classList.add("hidden");
+      } else {
+        alertEl.textContent = msg;
+        alertEl.classList.remove("hidden");
+        alertEl.classList.toggle("calc-warn-danger", Boolean(isError));
+      }
+    }
+
+    function render() {
+      const res = calculateAgrivoltaicsLer({
+        areaHa: areaInput ? areaInput.value : 5,
+        cropProfile: profileSelect ? profileSelect.value : "hortalicas",
+        apvDensityMwpHa: densityInput ? densityInput.value : 0.45,
+        monoPvDensityMwpHa: monoDensityInput ? monoDensityInput.value : 1.0,
+        yieldRetentionPct: retentionInput ? retentionInput.value : 95,
+        waterSavingsPct: waterSavInput ? waterSavInput.value : 22,
+        baseWaterM3HaYear: baseWaterInput ? baseWaterInput.value : 4500,
+        hsp: hspInput ? hspInput.value : 5.2,
+        pr: prInput ? prInput.value : 0.80,
+        baseAgriRevenueBrlHaYear: agriRevInput ? agriRevInput.value : 38000,
+        energyTariffBrlKwh: tariffInput ? tariffInput.value : 0.45
+      });
+
+      if (noteEl) noteEl.textContent = APV_REFERENCE_NOTE;
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Parâmetro inválido";
+          statusEl.className = "calc-status-badge calc-status-err";
+        }
+        setAlert(res.error, true);
+        if (kpiPower) kpiPower.textContent = "—";
+        if (kpiPowerSub) kpiPowerSub.textContent = "";
+        if (kpiLer) kpiLer.textContent = "—";
+        if (kpiLerSub) kpiLerSub.textContent = "";
+        if (kpiWater) kpiWater.textContent = "—";
+        if (kpiWaterSub) kpiWaterSub.textContent = "";
+        if (kpiRev) kpiRev.textContent = "—";
+        if (kpiRevSub) kpiRevSub.textContent = "";
+        if (tbodyEl) {
+          tbodyEl.textContent = "";
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = "Corrija os campos";
+          const td = document.createElement("td");
+          td.setAttribute("colspan", "2");
+          td.textContent = res.error;
+          tr.appendChild(th);
+          tr.appendChild(td);
+          tbodyEl.appendChild(tr);
+        }
+        return;
+      }
+
+      const lerPositive = res.ler >= 1.0;
+      if (statusEl) {
+        const gainStr = (res.lerGainPct >= 0 ? "+" : "") + fmtNumBr(res.lerGainPct, 1) + "%";
+        statusEl.textContent =
+          "LER " + fmtNumBr(res.ler, 2) + " (" + gainStr + " uso do solo)";
+        statusEl.className =
+          "calc-status-badge " + (res.ler >= 1.2 ? "calc-status-ok" : lerPositive ? "calc-status-warn" : "calc-status-err");
+      }
+      setAlert(
+        lerPositive
+          ? ""
+          : "LER abaixo de 1,00 indica menor eficiência de uso do solo que monoculturas separadas; revise densidade APV ou retenção agrícola.",
+        !lerPositive
+      );
+
+      if (kpiPower) kpiPower.textContent = fmtNumBr(res.apvPowerKwp, 0) + " kWp";
+      if (kpiPowerSub) {
+        kpiPowerSub.textContent =
+          fmtNumBr(res.apvAnnualMwh, 1) + " MWh/ano (" + fmtNumBr(res.apvPowerMwp, 2) + " MWp)";
+      }
+      if (kpiLer) kpiLer.textContent = fmtNumBr(res.ler, 2);
+      if (kpiLerSub) {
+        kpiLerSub.textContent =
+          (res.lerGainPct >= 0 ? "+" : "") +
+          fmtNumBr(res.lerGainPct, 1) +
+          "% vs. monocultura (Agro " +
+          fmtNumBr(res.agroRatio, 2) +
+          " + FV " +
+          fmtNumBr(res.pvRatio, 2) +
+          ")";
+      }
+      if (kpiWater) kpiWater.textContent = fmtNumBr(res.waterSavedM3Year, 0) + " m³/ano";
+      if (kpiWaterSub) {
+        kpiWaterSub.textContent =
+          fmtNumBr(res.waterSavingsPct, 1) + "% sobre " + fmtNumBr(res.baseWaterM3Year, 0) + " m³/ano";
+      }
+      if (kpiRev) kpiRev.textContent = "R$ " + fmtNumBr(res.combinedApvRevenueYearBrl, 0) + "/ano";
+      if (kpiRevSub) {
+        const deltaSign = res.revenueDeltaVsMonoAgriBrl >= 0 ? "+" : "";
+        const pctTxt =
+          res.revenueGainPctVsMonoAgri !== null
+            ? " (" + deltaSign + fmtNumBr(res.revenueGainPctVsMonoAgri, 1) + "%)"
+            : "";
+        kpiRevSub.textContent =
+          deltaSign +
+          "R$ " +
+          fmtNumBr(res.revenueDeltaVsMonoAgriBrl, 0) +
+          pctTxt +
+          " · " +
+          fmtNumBr(res.avoidedTco2Year, 1) +
+          " tCO₂/ano";
+      }
+
+      if (tbodyEl) {
+        tbodyEl.textContent = "";
+        const rows = [
+          [
+            "Perfil de cultura (referência editável)",
+            res.cropLabel,
+            "Área: " + fmtNumBr(res.areaHa, 2) + " ha · Densidade APV: " + fmtNumBr(res.apvDensityMwpHa, 2) + " MWp/ha"
+          ],
+          [
+            "Potência FV instalada em APV",
+            fmtNumBr(res.apvPowerKwp, 0) + " kWp (" + fmtNumBr(res.apvPowerMwp, 2) + " MWp)",
+            "Ref. FV solo convencional: " + fmtNumBr(res.monoPvPowerKwp, 0) + " kWp (" + fmtNumBr(res.monoPvDensityMwpHa, 2) + " MWp/ha)"
+          ],
+          [
+            "Geração elétrica anual em APV",
+            fmtNumBr(res.apvAnnualMwh, 1) + " MWh/ano",
+            "HSP " + fmtNumBr(res.hsp, 2) + " kWh/m²·dia · PR " + fmtNumBr(res.pr * 100, 0) + "% · Ref. solo: " + fmtNumBr(res.monoPvAnnualMwh, 1) + " MWh/ano"
+          ],
+          [
+            "Parcela agrícola do LER (Y_agro,APV / Y_agro,mono)",
+            fmtNumBr(res.agroRatio, 2),
+            "Retenção agrícola editável: " + fmtNumBr(res.yieldRetentionPct, 1) + "% (faixa 0–120%)"
+          ],
+          [
+            "Parcela FV do LER (E_FV,APV / E_FV,mono)",
+            fmtNumBr(res.pvRatio, 2),
+            "Razão de geração APV vs. usina solo convencional na mesma área"
+          ],
+          [
+            "LER — Land Equivalent Ratio",
+            fmtNumBr(res.ler, 2) + " (" + (res.lerGainPct >= 0 ? "+" : "") + fmtNumBr(res.lerGainPct, 1) + "%)",
+            "LER > 1,00 comprova ganho de produtividade combinada do solo (Fraunhofer ISE / NREL InSPIRE)"
+          ],
+          [
+            "Economia de água de irrigação",
+            fmtNumBr(res.waterSavedM3Year, 0) + " m³/ano",
+            fmtNumBr(res.waterSavingsPct, 1) + "% de redução por microclima/sombreamento sobre " + fmtNumBr(res.baseWaterM3Year, 0) + " m³/ano"
+          ],
+          [
+            "Receita agrícola em monocultura vs. APV",
+            "R$ " + fmtNumBr(res.monoAgriRevenueYearBrl, 0) + " → R$ " + fmtNumBr(res.apvAgriRevenueYearBrl, 0) + "/ano",
+            "Base editável: R$ " + fmtNumBr(res.baseAgriRevenueBrlHaYear, 0) + "/ha·ano"
+          ],
+          [
+            "Receita elétrica anual APV",
+            "R$ " + fmtNumBr(res.apvEnergyRevenueYearBrl, 0) + "/ano",
+            "Tarifa / PPA editável: R$ " + fmtNumBr(res.energyTariffBrlKwh, 2) + "/kWh"
+          ],
+          [
+            "Receita combinada APV vs. monocultura agrícola",
+            "R$ " + fmtNumBr(res.combinedApvRevenueYearBrl, 0) + "/ano",
+            "Delta: " +
+              (res.revenueDeltaVsMonoAgriBrl >= 0 ? "+" : "") +
+              "R$ " +
+              fmtNumBr(res.revenueDeltaVsMonoAgriBrl, 0) +
+              "/ano" +
+              (res.revenueGainPctVsMonoAgri !== null
+                ? " (" + (res.revenueGainPctVsMonoAgri >= 0 ? "+" : "") + fmtNumBr(res.revenueGainPctVsMonoAgri, 1) + "%)"
+                : "")
+          ],
+          [
+            "Emissões evitadas no SIN",
+            fmtNumBr(res.avoidedTco2Year, 2) + " tCO₂/ano",
+            "Fator SIN (benchmarks.js): " + fmtNumBr(res.gridFactorTco2Mwh, 4) + " tCO₂/MWh"
+          ]
+        ];
+        rows.forEach(([label, val, ref]) => {
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = label;
+          const tdVal = document.createElement("td");
+          tdVal.className = "num";
+          tdVal.textContent = val;
+          const tdRef = document.createElement("td");
+          tdRef.textContent = ref;
+          tr.appendChild(th);
+          tr.appendChild(tdVal);
+          tr.appendChild(tdRef);
+          tbodyEl.appendChild(tr);
+        });
+      }
+    }
+
+    if (profileSelect) {
+      profileSelect.addEventListener("change", () => {
+        applyCropProfileDefaults(profileSelect.value);
+        render();
+      });
+    }
+
+    root.querySelectorAll("[data-apv-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const parts = (btn.getAttribute("data-apv-preset") || "").split(",");
+        const [profKey, areaVal] = parts;
+        if (profileSelect && profKey) profileSelect.value = profKey;
+        applyCropProfileDefaults(profKey);
+        if (areaInput && areaVal) areaInput.value = areaVal;
+        render();
+      });
+    });
+
+    form.addEventListener("input", render);
+    form.addEventListener("change", render);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      render();
+    });
+
+    render();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -8723,7 +9157,8 @@
       calculateBiogasCogeneration,
       calculateWindLoadNbr6123,
       calculateMicroHydroCgh,
-      calculatePowerFactorCorrection
+      calculatePowerFactorCorrection,
+      calculateAgrivoltaicsLer
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -8752,7 +9187,8 @@
       calculateBiogasCogeneration,
       calculateWindLoadNbr6123,
       calculateMicroHydroCgh,
-      calculatePowerFactorCorrection
+      calculatePowerFactorCorrection,
+      calculateAgrivoltaicsLer
     };
   }
 
@@ -8783,6 +9219,7 @@
       initBiogasCogenerationCalculator();
       initMicroHydroCghCalculator();
       initPowerFactorCorrectionCalculator();
+      initAgrivoltaicsLerCalculator();
       initEsgMctiTable();
       initComparator(catalog);
     });
