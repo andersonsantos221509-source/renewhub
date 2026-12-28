@@ -15,7 +15,7 @@
       <span class="bolt">⚡</span>
       <h1>RenewHub</h1>
     </div>
-    <p class="tagline">Potencial solar e eólico em qualquer lugar — dados de satélite NASA POWER</p>
+    <p class="tagline">Potencial solar e eólico em qualquer lugar — dados de satélite NASA POWER + previsão Open-Meteo</p>
   </header>
 
   <main>
@@ -38,7 +38,7 @@
           <div class="metric-card solar">
             <h3>Irradiação Solar (GHI)</h3>
             <p class="value" id="ghi-value">—</p>
-            <p class="unit">kWh/m²/dia (média 30 dias)</p>
+            <p class="unit">kWh/m²/dia (média 30 dias NASA)</p>
           </div>
           <div class="metric-card wind">
             <h3>Velocidade do Vento</h3>
@@ -55,15 +55,22 @@
             <p class="value" id="score-value">—</p>
             <p class="unit">/ 100 (solar + vento)</p>
           </div>
+          <div class="metric-card forecast">
+            <h3>Previsão GHI 24h</h3>
+            <p class="value" id="forecast-ghi">—</p>
+            <p class="unit">kWh/m² (próximas 24h)</p>
+          </div>
         </div>
 
-        <div id="loading" class="hidden">Buscando dados de satélite...</div>
+        <div id="loading" class="hidden">Buscando dados de satélite e previsão...</div>
 
         <div class="calculator">
           <h3>Calculadora Rápida de Sistema Solar</h3>
           <label>Tamanho do sistema (kWp): <input type="number" id="system-size" value="5" min="1" max="1000" step="0.5"></label>
           <label>Tarifa média (R$/kWh): <input type="number" id="tariff" value="0.85" min="0.1" step="0.01"></label>
+          <label>Custo por kWp (R$): <input type="number" id="cost-per-kwp" value="4500" min="2000" max="10000" step="100"></label>
           <button id="calc-btn">Calcular Economia</button>
+          <button id="export-btn" style="margin-left: 0.5rem; background: linear-gradient(135deg, #34d399, #059669);">Exportar CSV</button>
           <div id="calc-results"></div>
         </div>
 
@@ -73,7 +80,7 @@
   </main>
 
   <footer>
-    <p>Dados de satélite via NASA POWER API (domínio público). Ideal para triagem de sites por empresas e análise de potencial por qualquer pessoa.</p>
+    <p>Dados: NASA POWER (histórico satélite) + Open-Meteo (previsão). Ideal para triagem de sites por empresas e análise de potencial por qualquer pessoa. Uso não comercial gratuito.</p>
   </footer>
 
   <script src="app.js"></script>
