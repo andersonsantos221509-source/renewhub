@@ -1437,7 +1437,8 @@
       #sim-circular-details,
       #sim-fleet-details,
       #sim-peakshaving-details,
-      #sim-community-details {
+      #sim-community-details,
+      #sim-ppa-details {
         break-inside: avoid;
         page-break-inside: avoid;
       }
@@ -1447,7 +1448,8 @@
       .sim-circ-inputs-grid,
       .sim-fleet-inputs-grid,
       .sim-ps-inputs-grid,
-      .sim-comm-inputs-grid {
+      .sim-comm-inputs-grid,
+      .sim-ppa-inputs-grid {
         display: none !important;
       }
     }
@@ -3394,6 +3396,82 @@
               </div>
 
               <p id="res-comm-footnote" class="sim-prop-tier-note"></p>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-ppa-details" aria-label="Comparador PPA Corporativo / Leasing Solar (0 CAPEX) vs. Usina Própria (CAPEX)">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">PPA Corporativo / Leasing Solar (0 CAPEX) vs. Usina Própria (CAPEX)</span>
+              <span id="res-ppa-summary-badge" class="sim-cat-count">—</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div class="sim-bess-scope" role="note">
+                <strong>Escopo (0 CAPEX vs. Ativo Próprio em 25 anos):</strong>
+                reutiliza o fluxo de caixa real de 25 anos da Usina Própria (degradação anual, Fio B Lei 14.300, O&amp;M e WACC) e compara contra um contrato de <strong>PPA Corporativo / Leasing Solar (0 CAPEX)</strong> com tarifa contratada em <code>R$/MWh</code>, prazo de 10–20 anos e opção de transferência gratuita do ativo (BOOT) ao final do contrato.
+              </div>
+
+              <div class="sim-fin-inputs-grid sim-ppa-inputs-grid">
+                <div class="sim-field">
+                  <label for="sim-ppa-tariff">Tarifa PPA / Leasing (R$/MWh)</label>
+                  <input type="number" id="sim-ppa-tariff" min="100" max="1200" step="10" value="420" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ppa-term">Prazo do contrato PPA / Leasing (anos)</label>
+                  <input type="number" id="sim-ppa-term" min="10" max="20" step="1" value="15" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ppa-escalation">Reajuste anual PPA — IPCA/índice (%/ano)</label>
+                  <input type="number" id="sim-ppa-escalation" min="0" max="12" step="0.5" value="0.0" />
+                  <small class="sim-prop-tier-note">0,0% alinha em termos reais ao WACC real de 8,0% do simulador; eleve até 12% para estresse nominal (IPCA).</small>
+                </div>
+                <div class="sim-field" style="justify-content: center;">
+                  <label class="sim-fin-toggle-label" for="sim-ppa-transfer">
+                    <input type="checkbox" id="sim-ppa-transfer" checked />
+                    <span>Transferência gratuita da usina ao cliente ao fim do contrato (BOOT / Leasing)</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="sim-subgrid-4" style="margin-bottom: 0.85rem;">
+                <div class="sim-metric-box accent-eco">
+                  <span>Economia Acumulada 25a (PPA vs. Própria)</span>
+                  <strong id="res-ppa-cum25">—</strong>
+                  <small id="res-ppa-cum25-sub">—</small>
+                </div>
+                <div class="sim-metric-box accent-eco">
+                  <span>VPL 25a Comparativo (PPA vs. Própria)</span>
+                  <strong id="res-ppa-npv25">—</strong>
+                  <small id="res-ppa-npv25-sub">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>LCOE Efetivo (R$/MWh — PPA vs. Própria)</span>
+                  <strong id="res-ppa-lcoe">—</strong>
+                  <small id="res-ppa-lcoe-sub">—</small>
+                </div>
+                <div class="sim-metric-box accent-eco">
+                  <span>Recomendação Determinística</span>
+                  <strong id="res-ppa-rec">—</strong>
+                  <small id="res-ppa-rec-sub">—</small>
+                </div>
+              </div>
+
+              <div class="sim-table-wrap" style="margin-bottom: 0.75rem;">
+                <table class="sim-table" id="sim-ppa-table" aria-label="Comparativo financeiro entre Usina Própria (CAPEX) e PPA Corporativo / Leasing Solar (0 CAPEX)">
+                  <thead>
+                    <tr>
+                      <th scope="col">Indicador Financeiro (25 anos)</th>
+                      <th scope="col">Usina Própria (CAPEX)</th>
+                      <th scope="col">PPA / Leasing (0 CAPEX)</th>
+                      <th scope="col">Diferença (Própria − PPA)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="res-ppa-table-body"></tbody>
+                </table>
+              </div>
+
+              <div class="sim-bess-scope" role="note" id="res-ppa-rec-note"></div>
+
+              <p id="res-ppa-footnote" class="sim-prop-tier-note"></p>
             </div>
           </details>
 

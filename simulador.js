@@ -1663,7 +1663,8 @@ const SHARE_PARAM_KEYS = [
   'cmw', 'crc', 'cbr', 'crg',
   'fltv', 'fltk', 'fltd', 'flti', 'fltf', 'flte', 'flts', 'fltc',
   'pspk', 'pssh', 'pshr', 'psdt', 'pssp', 'pscx',
-  'cmu', 'cms', 'cmp'
+  'cmu', 'cms', 'cmp',
+  'ppat', 'ppay', 'ppae', 'ppax'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1862,6 +1863,19 @@ function serializeSimulationParams(state) {
   if (state.cmp != null && state.cmp !== '' && Number.isFinite(Number(state.cmp))) {
     params.set('cmp', String(Math.max(1, Math.min(1000, Math.round(Number(state.cmp))))));
   }
+  if (state.ppat != null && state.ppat !== '' && Number.isFinite(Number(state.ppat))) {
+    params.set('ppat', String(Math.max(100, Math.min(1200, Math.round(Number(state.ppat))))));
+  }
+  if (state.ppay != null && state.ppay !== '' && Number.isFinite(Number(state.ppay))) {
+    params.set('ppay', String(Math.max(10, Math.min(20, Math.round(Number(state.ppay))))));
+  }
+  if (state.ppae != null && state.ppae !== '' && Number.isFinite(Number(state.ppae))) {
+    params.set('ppae', Math.max(0, Math.min(12, Number(state.ppae))).toFixed(1));
+  }
+  if (state.ppax !== null && state.ppax !== undefined && state.ppax !== '') {
+    const ppaxBool = state.ppax === true || state.ppax === 1 || state.ppax === '1' || state.ppax === 'true';
+    params.set('ppax', ppaxBool ? '1' : '0');
+  }
   return params;
 }
 
@@ -1954,6 +1968,10 @@ function parseSimulationParams(search) {
   const rawCmu = numOrNull('cmu');
   const rawCms = numOrNull('cms');
   const rawCmp = numOrNull('cmp');
+  const rawPpat = numOrNull('ppat');
+  const rawPpay = numOrNull('ppay');
+  const rawPpae = numOrNull('ppae');
+  const rawPpax = params.has('ppax') ? String(params.get('ppax') || '').toLowerCase() : null;
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -2051,7 +2069,11 @@ function parseSimulationParams(search) {
     pscx: rawPscx !== null ? Math.max(500, Math.min(10000, Math.round(rawPscx))) : null,
     cmu: rawCmu !== null ? Math.max(20, Math.min(2000, Math.round(rawCmu))) : null,
     cms: rawCms !== null ? Math.max(0, Math.min(100, Math.round(rawCms))) : null,
-    cmp: rawCmp !== null ? Math.max(1, Math.min(1000, Math.round(rawCmp))) : null
+    cmp: rawCmp !== null ? Math.max(1, Math.min(1000, Math.round(rawCmp))) : null,
+    ppat: rawPpat !== null ? Math.max(100, Math.min(1200, Math.round(rawPpat))) : null,
+    ppay: rawPpay !== null ? Math.max(10, Math.min(20, Math.round(rawPpay))) : null,
+    ppae: rawPpae !== null ? Math.max(0, Math.min(12, rawPpae)) : null,
+    ppax: rawPpax === null ? null : (rawPpax === '1' || rawPpax === 'true')
   };
 }
 
@@ -3526,6 +3548,227 @@ function computeCommunitySolarImpact(params) {
   };
 }
 
+const PPA_DEFAULTS = {
+  ppaTariffBrlPerMwh: 420,
+  termYears: 15,
+  ppaEscalationPct: 0.0,
+  transferAtEnd: true,
+  waccPct: 8.0
+};
+
+function computeCorporatePpaVsCapex(params) {
+  const p = params || {};
+  const safeNum = (val, fallback) => {
+    const n = Number(val);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const ppaTariffBrlPerMwh = Math.max(
+    100,
+    Math.min(1200, Math.round(safeNum(p.ppaTariffBrlPerMwh, PPA_DEFAULTS.ppaTariffBrlPerMwh)))
+  );
+  const termYears = Math.max(
+    10,
+    Math.min(20, Math.round(safeNum(p.termYears, PPA_DEFAULTS.termYears)))
+  );
+  const ppaEscalationPct = Math.max(
+    0,
+    Math.min(12, safeNum(p.ppaEscalationPct, PPA_DEFAULTS.ppaEscalationPct))
+  );
+  const transferAtEnd = (p.transferAtEnd === undefined || p.transferAtEnd === null)
+    ? PPA_DEFAULTS.transferAtEnd
+    : !(p.transferAtEnd === false || p.transferAtEnd === 0 || p.transferAtEnd === '0' || String(p.transferAtEnd).toLowerCase() === 'false');
+
+  const ownCashflow = (p.ownCashflow && Array.isArray(p.ownCashflow.years))
+    ? p.ownCashflow
+    : computeCashflow25y({
+        annualKwh: Math.max(0, safeNum(p.annualKwh, 0)),
+        tariff: Math.max(0, safeNum(p.tariff, 0.85)),
+        capexBrl: Math.max(0, safeNum(p.totalCapex, 0)),
+        fioBYear: p.fioBYear || '2026',
+        simultaneityPct: p.simultaneityPct !== undefined ? p.simultaneityPct : 35,
+        fioBSharePct: p.fioBSharePct !== undefined ? p.fioBSharePct : 28,
+        degradationAnnualPct: p.degradationAnnualPct !== undefined ? p.degradationAnnualPct : DEFAULT_DEGRADATION_ANNUAL_PCT,
+        waccPct: p.waccPct !== undefined ? p.waccPct : PPA_DEFAULTS.waccPct,
+        omPct: p.omPct !== undefined ? p.omPct : 1.0,
+        fxBrlUsd: p.fxBrlUsd !== undefined ? p.fxBrlUsd : 5.50,
+        tariffEscalationPct: p.tariffEscalationPct !== undefined ? p.tariffEscalationPct : 0.0,
+        invRepEnabled: Boolean(p.invRepEnabled),
+        invRepYear: p.invRepYear !== undefined ? p.invRepYear : 12,
+        invRepPct: p.invRepPct !== undefined ? p.invRepPct : 15
+      });
+
+  const waccPct = Math.max(
+    2,
+    Math.min(20, safeNum(ownCashflow && ownCashflow.waccPct, safeNum(p.waccPct, PPA_DEFAULTS.waccPct)))
+  );
+  const wacc = waccPct / 100;
+
+  const ownYearsMap = new Map();
+  if (Array.isArray(ownCashflow.years)) {
+    ownCashflow.years.forEach((row) => {
+      if (row && Number.isFinite(Number(row.year))) {
+        ownYearsMap.set(Number(row.year), row);
+      }
+    });
+  }
+  const ownYear0 = ownYearsMap.get(0);
+  const ownCapexBrl = ownYear0 && Number.isFinite(Number(ownYear0.cfBrl))
+    ? Math.max(0, -Number(ownYear0.cfBrl))
+    : Math.max(0, safeNum(p.totalCapex, 0));
+
+  const ppaYears = [{
+    year: 0,
+    genKwh: 0,
+    avoidedBillBrl: 0,
+    costBrl: 0,
+    netCashflowBrl: 0,
+    cumNominalBrl: 0
+  }];
+
+  let ppaCum = 0;
+  let ppaNpv25yBrl = 0;
+  let pvPpaCostsBrl = 0;
+  let pvPpaDeliveredMwh = 0;
+  let totalPpaDeliveredMwh = 0;
+  let ppaCum10yBrl = 0;
+  let ppaCum15yBrl = 0;
+  let ppaCum25yBrl = 0;
+
+  let ownCumRunning = -ownCapexBrl;
+  let ownCum10yBrl = ownCumRunning;
+  let ownCum15yBrl = ownCumRunning;
+  let ownCum25yBrl = ownCumRunning;
+
+  for (let y = 1; y <= CASHFLOW_HORIZON_YEARS; y++) {
+    const ownRow = ownYearsMap.get(y);
+    const genKwh = ownRow ? Math.max(0, safeNum(ownRow.genKwh, 0)) : 0;
+    const avoidedBillBrl = ownRow ? Math.max(0, safeNum(ownRow.netSavingsBrl, 0)) : 0;
+    const omBrl = ownRow ? Math.max(0, safeNum(ownRow.omBrl, 0)) : 0;
+    if (ownRow && Number.isFinite(Number(ownRow.cumNominalBrl))) {
+      ownCumRunning = Number(ownRow.cumNominalBrl);
+    }
+
+    let netCashflowY = 0;
+    let costY = 0;
+    let deliveredMwhY = 0;
+
+    if (y <= termYears) {
+      const ppaRateBrlPerKwh = (ppaTariffBrlPerMwh / 1000) * Math.pow(1 + (ppaEscalationPct / 100), y - 1);
+      const ppaPaymentBrl = genKwh * ppaRateBrlPerKwh;
+      netCashflowY = avoidedBillBrl - ppaPaymentBrl;
+      costY = ppaPaymentBrl;
+      deliveredMwhY = genKwh / 1000;
+    } else if (transferAtEnd) {
+      netCashflowY = avoidedBillBrl - omBrl;
+      costY = omBrl;
+      deliveredMwhY = genKwh / 1000;
+    } else {
+      netCashflowY = 0;
+      costY = 0;
+      deliveredMwhY = 0;
+    }
+
+    const discountFactor = Math.pow(1 + wacc, y);
+    ppaCum += netCashflowY;
+    ppaNpv25yBrl += netCashflowY / discountFactor;
+    pvPpaCostsBrl += costY / discountFactor;
+    pvPpaDeliveredMwh += deliveredMwhY / discountFactor;
+    totalPpaDeliveredMwh += deliveredMwhY;
+
+    if (y === 10) {
+      ppaCum10yBrl = ppaCum;
+      ownCum10yBrl = ownCumRunning;
+    }
+    if (y === 15) {
+      ppaCum15yBrl = ppaCum;
+      ownCum15yBrl = ownCumRunning;
+    }
+    if (y === 25) {
+      ppaCum25yBrl = ppaCum;
+      ownCum25yBrl = ownCumRunning;
+    }
+
+    ppaYears.push({
+      year: y,
+      genKwh,
+      avoidedBillBrl,
+      costBrl: costY,
+      netCashflowBrl: netCashflowY,
+      cumNominalBrl: ppaCum
+    });
+  }
+
+  const ownNpv25yBrl = Number.isFinite(Number(ownCashflow && ownCashflow.npv25yBrl))
+    ? Number(ownCashflow.npv25yBrl)
+    : 0;
+  const ownLcoeBrlMwh = (ownCashflow && ownCashflow.lcoeBrlMwh !== null && ownCashflow.lcoeBrlMwh !== undefined && Number.isFinite(Number(ownCashflow.lcoeBrlMwh)))
+    ? Number(ownCashflow.lcoeBrlMwh)
+    : null;
+  const ppaLcoePerMwh = pvPpaDeliveredMwh > 0
+    ? (pvPpaCostsBrl / pvPpaDeliveredMwh)
+    : null;
+
+  const npvDeltaBrl = ownNpv25yBrl - ppaNpv25yBrl;
+  let recommendationKey = 'tie';
+  let recommendationTitle = 'Empate financeiro em VPL';
+  let recommendationText = '';
+
+  const fmtBrlLocal = (v) => {
+    const abs = Math.abs(Number(v) || 0);
+    return (v < 0 ? '-R$ ' : 'R$ ') + abs.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  };
+
+  if (ppaNpv25yBrl <= 0 && ownNpv25yBrl <= 0) {
+    recommendationKey = 'low_attractiveness';
+    recommendationTitle = 'Baixa atratividade na tarifa atual';
+    recommendationText = 'Tanto a Usina Própria (VPL ' + fmtBrlLocal(ownNpv25yBrl) +
+      ') quanto o PPA/Leasing (VPL ' + fmtBrlLocal(ppaNpv25yBrl) +
+      ') apresentam VPL não positivo nas premissas atuais; revise a tarifa da distribuidora, o CAPEX ou a tarifa PPA contratada.';
+  } else if (ownNpv25yBrl > ppaNpv25yBrl + 100) {
+    recommendationKey = 'own_capex';
+    recommendationTitle = 'Usina Própria (CAPEX)';
+    recommendationText = 'Usina Própria entrega o maior VPL em 25 anos (+' + fmtBrlLocal(npvDeltaBrl) +
+      ' sobre o PPA) para empresas com capital disponível. O PPA/Leasing preserva 100% do CAPEX inicial (' +
+      fmtBrlLocal(ownCapexBrl) + ') com VPL de ' + fmtBrlLocal(ppaNpv25yBrl) + '.';
+  } else if (ppaNpv25yBrl > ownNpv25yBrl + 100) {
+    recommendationKey = 'ppa_leasing';
+    recommendationTitle = 'PPA Corporativo / Leasing (0 CAPEX)';
+    recommendationText = 'PPA Corporativo / Leasing supera a Usina Própria em VPL em 25 anos (+' +
+      fmtBrlLocal(Math.abs(npvDeltaBrl)) + ') preservando 100% do CAPEX inicial (' + fmtBrlLocal(ownCapexBrl) +
+      ') e transferindo O&M ao fornecedor durante os ' + termYears + ' anos de contrato.';
+  } else {
+    recommendationKey = 'tie';
+    recommendationTitle = 'Empate financeiro em VPL';
+    recommendationText = 'Empate financeiro em VPL em 25 anos (diferença <= R$ 100): o PPA/Leasing vence em liquidez e preservação de caixa (0 CAPEX), enquanto a Usina Própria vence em controle direto do ativo desde o Ano 0.';
+  }
+
+  return {
+    ppaTariffBrlPerMwh,
+    termYears,
+    ppaEscalationPct,
+    transferAtEnd,
+    waccPct,
+    ownCapexBrl,
+    ppaCapexBrl: 0,
+    ownCum10yBrl,
+    ownCum15yBrl,
+    ownCum25yBrl,
+    ppaCum10yBrl,
+    ppaCum15yBrl,
+    ppaCum25yBrl,
+    ownNpv25yBrl,
+    ppaNpv25yBrl,
+    npvDeltaBrl,
+    ownLcoeBrlMwh,
+    ppaLcoePerMwh,
+    totalPpaDeliveredMwh,
+    recommendationKey,
+    recommendationTitle,
+    recommendationText,
+    ppaYears
+  };
+}
+
 function buildExecutiveSummary(sim, sel, location, shareUrl) {
   if (!sim || !sel) return '';
   const loc = location || { label: 'Localização personalizada', lat: null, lon: null };
@@ -3830,6 +4073,24 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
     'CAPEX/beneficiário: ' + commCapexBenefText + ' | Cota (' + fmtInt(commPlan.sponsors) + ' cotistas): ' +
     fmtBrl(commPlan.capexPerSponsorBrl) + ' | ESG SIN: ' + fmtDec(commPlan.avoidedTco2Year, 2) + ' tCO₂/ano evitadas'
   );
+  const ppaPlan = sim.corporatePpaVsCapex || computeCorporatePpaVsCapex({
+    ownCashflow: sim.cashflow25y,
+    ppaTariffBrlPerMwh: sel && sel.ppaTariffBrlPerMwh != null ? sel.ppaTariffBrlPerMwh : PPA_DEFAULTS.ppaTariffBrlPerMwh,
+    termYears: sel && sel.ppaTermYears != null ? sel.ppaTermYears : PPA_DEFAULTS.termYears,
+    ppaEscalationPct: sel && sel.ppaEscalationPct != null ? sel.ppaEscalationPct : PPA_DEFAULTS.ppaEscalationPct,
+    transferAtEnd: sel && sel.ppaTransferAtEnd != null ? sel.ppaTransferAtEnd : PPA_DEFAULTS.transferAtEnd
+  });
+  const ppaLcoeText = ppaPlan.ppaLcoePerMwh !== null ? (fmtBrl(ppaPlan.ppaLcoePerMwh) + '/MWh') : '—';
+  const ownLcoeText = ppaPlan.ownLcoeBrlMwh !== null ? (fmtBrl(ppaPlan.ownLcoeBrlMwh) + '/MWh') : '—';
+  lines.push(
+    'PPA Corporativo / Leasing (0 CAPEX, ' + fmtInt(ppaPlan.ppaTariffBrlPerMwh) + ' R$/MWh, ' +
+    fmtInt(ppaPlan.termYears) + 'a, reajuste ' + fmtDec(ppaPlan.ppaEscalationPct, 1) + '%/ano, ' +
+    (ppaPlan.transferAtEnd ? 'com BOOT' : 'sem transferência') + ') vs. Usina Própria: ' +
+    'VPL 25a ' + fmtBrl(ppaPlan.ppaNpv25yBrl) + ' vs. ' + fmtBrl(ppaPlan.ownNpv25yBrl) + ' | ' +
+    'LCOE ' + ppaLcoeText + ' vs. ' + ownLcoeText + ' | ' +
+    'Economia 25a ' + fmtBrl(ppaPlan.ppaCum25yBrl) + ' vs. ' + fmtBrl(ppaPlan.ownCum25yBrl) + ' | ' +
+    'Recomendação: ' + ppaPlan.recommendationTitle
+  );
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
   }
@@ -4009,6 +4270,18 @@ function buildProjectJsonPayload(state, exportedAt) {
   }
   if (s.cmp != null && s.cmp !== '' && Number.isFinite(Number(s.cmp))) {
     params.cmp = Math.max(1, Math.min(1000, Math.round(Number(s.cmp))));
+  }
+  if (s.ppat != null && s.ppat !== '' && Number.isFinite(Number(s.ppat))) {
+    params.ppat = Math.max(100, Math.min(1200, Math.round(Number(s.ppat))));
+  }
+  if (s.ppay != null && s.ppay !== '' && Number.isFinite(Number(s.ppay))) {
+    params.ppay = Math.max(10, Math.min(20, Math.round(Number(s.ppay))));
+  }
+  if (s.ppae != null && s.ppae !== '' && Number.isFinite(Number(s.ppae))) {
+    params.ppae = Number(Math.max(0, Math.min(12, Number(s.ppae))).toFixed(1));
+  }
+  if (s.ppax !== null && s.ppax !== undefined && s.ppax !== '') {
+    params.ppax = Boolean(s.ppax === true || s.ppax === 1 || s.ppax === '1' || s.ppax === 'true');
   }
   return {
     schema: PROJECT_JSON_SCHEMA,
@@ -4224,7 +4497,13 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     pscx: clampNum('pscx', 500, 10000, true),
     cmu: clampNum('cmu', 20, 2000, true),
     cms: clampNum('cms', 0, 100, true),
-    cmp: clampNum('cmp', 1, 1000, true)
+    cmp: clampNum('cmp', 1, 1000, true),
+    ppat: clampNum('ppat', 100, 1200, true),
+    ppay: clampNum('ppay', 10, 20, true),
+    ppae: clampNum('ppae', 0, 12, false),
+    ppax: has('ppax')
+      ? (source.ppax === true || source.ppax === 1 || source.ppax === '1' || source.ppax === 'true')
+      : null
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -5693,6 +5972,13 @@ function runSimulationMath(input) {
       avoidedCo2KgPerKwh: co2FactorKgPerKwh,
       inventoryCo2KgPerKwh: co2InventoryFactorKgPerKwh
     }),
+    corporatePpaVsCapex: computeCorporatePpaVsCapex({
+      ownCashflow: cashflow25y,
+      ppaTariffBrlPerMwh: input.ppaTariffBrlPerMwh !== undefined ? input.ppaTariffBrlPerMwh : PPA_DEFAULTS.ppaTariffBrlPerMwh,
+      termYears: input.ppaTermYears !== undefined ? input.ppaTermYears : PPA_DEFAULTS.termYears,
+      ppaEscalationPct: input.ppaEscalationPct !== undefined ? input.ppaEscalationPct : PPA_DEFAULTS.ppaEscalationPct,
+      transferAtEnd: input.ppaTransferAtEnd !== undefined ? input.ppaTransferAtEnd : PPA_DEFAULTS.transferAtEnd
+    }),
     monthlySolar,
     monthlyWind,
     monthlyScee,
@@ -6042,6 +6328,10 @@ function initSimulatorPage() {
   const commUnitKwhInput = document.getElementById('sim-comm-unit-kwh');
   const commSharePctInput = document.getElementById('sim-comm-share-pct');
   const commSponsorsInput = document.getElementById('sim-comm-sponsors');
+  const ppaTariffInput = document.getElementById('sim-ppa-tariff');
+  const ppaTermInput = document.getElementById('sim-ppa-term');
+  const ppaEscalationInput = document.getElementById('sim-ppa-escalation');
+  const ppaTransferInput = document.getElementById('sim-ppa-transfer');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -6399,6 +6689,10 @@ function initSimulatorPage() {
     if (commUnitKwhInput && urlState.cmu != null) commUnitKwhInput.value = String(Math.max(20, Math.min(2000, Math.round(Number(urlState.cmu)))));
     if (commSharePctInput && urlState.cms != null) commSharePctInput.value = String(Math.max(0, Math.min(100, Math.round(Number(urlState.cms)))));
     if (commSponsorsInput && urlState.cmp != null) commSponsorsInput.value = String(Math.max(1, Math.min(1000, Math.round(Number(urlState.cmp)))));
+    if (ppaTariffInput && urlState.ppat != null) ppaTariffInput.value = String(Math.max(100, Math.min(1200, Math.round(Number(urlState.ppat)))));
+    if (ppaTermInput && urlState.ppay != null) ppaTermInput.value = String(Math.max(10, Math.min(20, Math.round(Number(urlState.ppay)))));
+    if (ppaEscalationInput && urlState.ppae != null) ppaEscalationInput.value = Math.max(0, Math.min(12, Number(urlState.ppae))).toFixed(1);
+    if (ppaTransferInput && urlState.ppax !== null && urlState.ppax !== undefined) ppaTransferInput.checked = Boolean(urlState.ppax);
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -6471,7 +6765,8 @@ function initSimulatorPage() {
     fleetVehiclesInput, fleetKmDayInput, fleetDaysMonthInput, fleetIceKmlInput,
     fleetFuelPriceInput, fleetEvKwh100Input, fleetSolarPctInput, fleetChargerCapexInput,
     psPeakKwInput, psShavePctInput, psPeakHoursInput, psDemandTariffInput, psSpreadInput, psBessCapexInput,
-    commUnitKwhInput, commSharePctInput, commSponsorsInput
+    commUnitKwhInput, commSharePctInput, commSponsorsInput,
+    ppaTariffInput, ppaTermInput, ppaEscalationInput, ppaTransferInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -6755,7 +7050,11 @@ function initSimulatorPage() {
       pscx: psBessCapexInput ? psBessCapexInput.value : String(PEAKSHAVING_DEFAULTS.bessCapexPerKwhBrl),
       cmu: commUnitKwhInput ? commUnitKwhInput.value : String(COMMUNITY_DEFAULTS.unitMonthlyKwh),
       cms: commSharePctInput ? commSharePctInput.value : String(COMMUNITY_DEFAULTS.communitySharePct),
-      cmp: commSponsorsInput ? commSponsorsInput.value : String(COMMUNITY_DEFAULTS.sponsors)
+      cmp: commSponsorsInput ? commSponsorsInput.value : String(COMMUNITY_DEFAULTS.sponsors),
+      ppat: ppaTariffInput ? ppaTariffInput.value : String(PPA_DEFAULTS.ppaTariffBrlPerMwh),
+      ppay: ppaTermInput ? ppaTermInput.value : String(PPA_DEFAULTS.termYears),
+      ppae: ppaEscalationInput ? ppaEscalationInput.value : PPA_DEFAULTS.ppaEscalationPct.toFixed(1),
+      ppax: ppaTransferInput ? Boolean(ppaTransferInput.checked) : PPA_DEFAULTS.transferAtEnd
     };
   }
 
@@ -6978,6 +7277,10 @@ function initSimulatorPage() {
       if (commUnitKwhInput) commUnitKwhInput.value = String(COMMUNITY_DEFAULTS.unitMonthlyKwh);
       if (commSharePctInput) commSharePctInput.value = String(COMMUNITY_DEFAULTS.communitySharePct);
       if (commSponsorsInput) commSponsorsInput.value = String(COMMUNITY_DEFAULTS.sponsors);
+      if (ppaTariffInput) ppaTariffInput.value = String(PPA_DEFAULTS.ppaTariffBrlPerMwh);
+      if (ppaTermInput) ppaTermInput.value = String(PPA_DEFAULTS.termYears);
+      if (ppaEscalationInput) ppaEscalationInput.value = PPA_DEFAULTS.ppaEscalationPct.toFixed(1);
+      if (ppaTransferInput) ppaTransferInput.checked = Boolean(PPA_DEFAULTS.transferAtEnd);
     applyPreset('residencial-5kwp');
   });
 
@@ -7426,7 +7729,17 @@ function initSimulatorPage() {
         : COMMUNITY_DEFAULTS.communitySharePct,
       commSponsors: (commSponsorsInput && commSponsorsInput.value !== '' && Number.isFinite(Number(commSponsorsInput.value)))
         ? Math.max(1, Math.min(1000, Math.round(Number(commSponsorsInput.value))))
-        : COMMUNITY_DEFAULTS.sponsors
+        : COMMUNITY_DEFAULTS.sponsors,
+      ppaTariffBrlPerMwh: (ppaTariffInput && ppaTariffInput.value !== '' && Number.isFinite(Number(ppaTariffInput.value)))
+        ? Math.max(100, Math.min(1200, Math.round(Number(ppaTariffInput.value))))
+        : PPA_DEFAULTS.ppaTariffBrlPerMwh,
+      ppaTermYears: (ppaTermInput && ppaTermInput.value !== '' && Number.isFinite(Number(ppaTermInput.value)))
+        ? Math.max(10, Math.min(20, Math.round(Number(ppaTermInput.value))))
+        : PPA_DEFAULTS.termYears,
+      ppaEscalationPct: (ppaEscalationInput && ppaEscalationInput.value !== '' && Number.isFinite(Number(ppaEscalationInput.value)))
+        ? Math.max(0, Math.min(12, Number(ppaEscalationInput.value)))
+        : PPA_DEFAULTS.ppaEscalationPct,
+      ppaTransferAtEnd: ppaTransferInput ? Boolean(ppaTransferInput.checked) : PPA_DEFAULTS.transferAtEnd
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -7623,6 +7936,7 @@ function initSimulatorPage() {
     renderFleetSection(sim);
     renderPeakShavingSection(sim);
     renderCommunitySection(sim);
+    renderPpaSection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -9788,6 +10102,133 @@ if (typeof document !== 'undefined') {
       'Modelagem determinística para projetos de Geração Compartilhada (cooperativas, consórcios, associações e escolas — Lei 14.300/2022). Não substitui estatuto social, cadastro de unidades consumidoras na distribuidora nem verificação de enquadramento na TSEE B1 (Lei 12.212/2010).'
     );
   }
+
+  function renderPpaSection(sim) {
+    if (!sim) return;
+    const ppa = computeCorporatePpaVsCapex({
+      ownCashflow: sim.cashflow25y,
+      ppaTariffBrlPerMwh: (ppaTariffInput && ppaTariffInput.value !== '') ? Number(ppaTariffInput.value) : PPA_DEFAULTS.ppaTariffBrlPerMwh,
+      termYears: (ppaTermInput && ppaTermInput.value !== '') ? Number(ppaTermInput.value) : PPA_DEFAULTS.termYears,
+      ppaEscalationPct: (ppaEscalationInput && ppaEscalationInput.value !== '') ? Number(ppaEscalationInput.value) : PPA_DEFAULTS.ppaEscalationPct,
+      transferAtEnd: ppaTransferInput ? Boolean(ppaTransferInput.checked) : PPA_DEFAULTS.transferAtEnd
+    });
+
+    const fmtSignedBrl = (v) => (v >= 0 ? '+' : '-') + fmtBrl(Math.abs(v));
+    const fmtLcoe = (v) => (v !== null && Number.isFinite(v)) ? (fmtBrl(v) + '/MWh') : '—';
+    const fmtLcoeDiff = (ownLcoe, ppaLcoe) => {
+      if (ownLcoe === null || ppaLcoe === null || !Number.isFinite(ownLcoe) || !Number.isFinite(ppaLcoe)) return '—';
+      return fmtSignedBrl(ownLcoe - ppaLcoe) + '/MWh';
+    };
+
+    setTxt(
+      'res-ppa-summary-badge',
+      fmtInt(ppa.ppaTariffBrlPerMwh) + ' R$/MWh · ' + fmtInt(ppa.termYears) + 'a · ' + ppa.recommendationTitle
+    );
+
+    setTxt('res-ppa-cum25', fmtBrl(ppa.ppaCum25yBrl));
+    setTxt(
+      'res-ppa-cum25-sub',
+      'Própria (CAPEX): ' + fmtBrl(ppa.ownCum25yBrl) + ' · ' + (ppa.transferAtEnd ? 'Com BOOT no Ano ' + fmtInt(ppa.termYears + 1) : 'Sem transferência')
+    );
+
+    setTxt('res-ppa-npv25', fmtSignedBrl(ppa.ppaNpv25yBrl));
+    setTxt(
+      'res-ppa-npv25-sub',
+      'Própria (CAPEX): ' + fmtSignedBrl(ppa.ownNpv25yBrl) + ' (WACC ' + fmtDec(ppa.waccPct, 1) + '%)'
+    );
+
+    setTxt('res-ppa-lcoe', fmtLcoe(ppa.ppaLcoePerMwh));
+    setTxt(
+      'res-ppa-lcoe-sub',
+      'Própria (CAPEX): ' + fmtLcoe(ppa.ownLcoeBrlMwh) + ' · Tarifa PPA ' + fmtInt(ppa.ppaTariffBrlPerMwh) + ' R$/MWh'
+    );
+
+    setTxt('res-ppa-rec', ppa.recommendationTitle);
+    setTxt(
+      'res-ppa-rec-sub',
+      'Δ VPL (Própria − PPA): ' + fmtSignedBrl(ppa.npvDeltaBrl)
+    );
+
+    const tbody = document.getElementById('res-ppa-table-body');
+    if (tbody) {
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      const rows = [
+        {
+          label: 'CAPEX Inicial',
+          own: fmtBrl(ppa.ownCapexBrl),
+          ppaVal: fmtBrl(0) + ' (0 CAPEX)',
+          diff: fmtSignedBrl(ppa.ownCapexBrl)
+        },
+        {
+          label: 'Economia Acumulada — 10 anos',
+          own: fmtBrl(ppa.ownCum10yBrl),
+          ppaVal: fmtBrl(ppa.ppaCum10yBrl),
+          diff: fmtSignedBrl(ppa.ownCum10yBrl - ppa.ppaCum10yBrl)
+        },
+        {
+          label: 'Economia Acumulada — 15 anos',
+          own: fmtBrl(ppa.ownCum15yBrl),
+          ppaVal: fmtBrl(ppa.ppaCum15yBrl),
+          diff: fmtSignedBrl(ppa.ownCum15yBrl - ppa.ppaCum15yBrl)
+        },
+        {
+          label: 'Economia Acumulada — 25 anos',
+          own: fmtBrl(ppa.ownCum25yBrl),
+          ppaVal: fmtBrl(ppa.ppaCum25yBrl),
+          diff: fmtSignedBrl(ppa.ownCum25yBrl - ppa.ppaCum25yBrl)
+        },
+        {
+          label: 'VPL (25 anos)',
+          own: fmtSignedBrl(ppa.ownNpv25yBrl),
+          ppaVal: fmtSignedBrl(ppa.ppaNpv25yBrl),
+          diff: fmtSignedBrl(ppa.npvDeltaBrl)
+        },
+        {
+          label: 'LCOE Efetivo (R$/MWh)',
+          own: fmtLcoe(ppa.ownLcoeBrlMwh),
+          ppaVal: fmtLcoe(ppa.ppaLcoePerMwh),
+          diff: fmtLcoeDiff(ppa.ownLcoeBrlMwh, ppa.ppaLcoePerMwh)
+        }
+      ];
+      rows.forEach((r) => {
+        const tr = document.createElement('tr');
+        const th = document.createElement('th');
+        th.setAttribute('scope', 'row');
+        th.textContent = r.label;
+        const tdOwn = document.createElement('td');
+        tdOwn.textContent = r.own;
+        const tdPpa = document.createElement('td');
+        tdPpa.textContent = r.ppaVal;
+        const tdDiff = document.createElement('td');
+        tdDiff.textContent = r.diff;
+        tr.appendChild(th);
+        tr.appendChild(tdOwn);
+        tr.appendChild(tdPpa);
+        tr.appendChild(tdDiff);
+        tbody.appendChild(tr);
+      });
+    }
+
+    const recNoteEl = document.getElementById('res-ppa-rec-note');
+    if (recNoteEl) {
+      while (recNoteEl.firstChild) recNoteEl.removeChild(recNoteEl.firstChild);
+      const strong = document.createElement('strong');
+      strong.textContent = 'Recomendação (' + ppa.recommendationTitle + '): ';
+      recNoteEl.appendChild(strong);
+      recNoteEl.appendChild(document.createTextNode(ppa.recommendationText));
+    }
+
+    setTxt(
+      'res-ppa-footnote',
+      'Modelagem determinística reutilizando o fluxo de caixa 25a da Usina Própria (Lei 14.300/2022, degradação anual e WACC ' +
+      fmtDec(ppa.waccPct, 1) + '% real). Durante o contrato PPA (' + fmtInt(ppa.termYears) +
+      ' anos, reajuste ' + fmtDec(ppa.ppaEscalationPct, 1) +
+      '%/ano), o O&M é coberto pelo fornecedor; ' +
+      (ppa.transferAtEnd
+        ? 'após o prazo, o cliente assume a usina sem custo de aquisição (BOOT), pagando apenas O&M.'
+        : 'sem transferência ao término, o fluxo líquido após o Ano ' + fmtInt(ppa.termYears) + ' é considerado nulo.')
+    );
+  }
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -9848,6 +10289,8 @@ if (typeof module !== 'undefined' && module.exports) {
     computePeakShavingBess,
     COMMUNITY_DEFAULTS,
     computeCommunitySolarImpact,
+    PPA_DEFAULTS,
+    computeCorporatePpaVsCapex,
     slugifyProjectName,
     computeTiltFactor,
     computeIrrPct,
