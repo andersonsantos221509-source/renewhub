@@ -3838,6 +3838,549 @@
     update();
   }
 
+
+  /* ---------- Calculadora Eólica AEP — Distribuição de Weibull (Rodada 6) ---------- */
+  function fmtNumBr(val, dec) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return "—";
+    const d = typeof dec === "number" ? dec : 1;
+    return n.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  }
+
+
+  function gammaFn(z) {
+    const x = Number(z);
+    if (!Number.isFinite(x) || x <= 0) return NaN;
+    // Lanczos approximation (g = 7, n = 9) — IEEE-754 double precision
+    const p = [
+      0.99999999999980993,
+      676.5203681218851,
+      -1259.1392167224028,
+      771.32342877765313,
+      -176.61502916214059,
+      12.507343278686905,
+      -0.13857109526572012,
+      9.9843695780195716e-6,
+      1.5056327351493116e-7
+    ];
+    if (x < 0.5) {
+      return Math.PI / (Math.sin(Math.PI * x) * gammaFn(1 - x));
+    }
+    const xm = x - 1;
+    let a = p[0];
+    for (let i = 1; i < p.length; i++) {
+      a += p[i] / (xm + i);
+    }
+    const t = xm + 7.5;
+    return Math.sqrt(2 * Math.PI) * Math.pow(t, xm + 0.5) * Math.exp(-t) * a;
+  }
+
+  function resolveTurbineRecord(input) {
+    if (!input || typeof input !== "object") return null;
+    if (input.turbine && typeof input.turbine === "object") return input.turbine;
+    const id = typeof input.turbine === "string"
+      ? input.turbine
+      : (typeof input.turbineId === "string" ? input.turbineId : null);
+    if (!id) return null;
+    const ext = typeof window !== "undefined" && window.RenewHubCatalog && Array.isArray(window.RenewHubCatalog.turbines)
+      ? window.RenewHubCatalog.turbines
+      : DEFAULT_CATALOG.turbines;
+    return ext.find((t) => t && t.id === id) || DEFAULT_CATALOG.turbines.find((t) => t.id === id) || null;
+  }
+
+  function calculateWindWeibullAep(input) {
+    const o = input && typeof input === "object" ? input : {};
+    const turbine = resolveTurbineRecord(o);
+    if (!turbine) {
+      return { ok: false, error: "Aerogerador não encontrado ou inválido." };
+    }
+
+    const cutInMs = toFiniteNum(turbine.cutInMs);
+    const ratedMs = toFiniteNum(turbine.ratedMs);
+    const cutOutMs = toFiniteNum(turbine.cutOutMs);
+    const ratedKw = toFiniteNum(turbine.ratedKw != null ? turbine.ratedKw : turbine.powerKw);
+    const priceBrl = toFiniteNum(turbine.priceBrl);
+    const rotorDiameterM = toFiniteNum(turbine.rotorDiameterM != null ? turbine.rotorDiameterM : turbine.rotorM);
+
+    if (cutInMs == null || ratedMs == null || cutOutMs == null || ratedKw == null) {
+      return { ok: false, error: "Dados da curva de potência ausentes ou inválidos (cut-in, nominal, cut-out ou kW)." };
+    }
+    if (ratedKw <= 0) {
+      return { ok: false, error: "Potência nominal (kW) deve ser maior que zero." };
+    }
+    if (!(cutInMs > 0 && cutInMs < ratedMs && ratedMs < cutOutMs)) {
+      return { ok: false, error: "Curva de potência inválida: exigir 0 < cut-in < nominal < cut-out." };
+    }
+
+    const vMeanMs = o.vMeanMs === undefined ? 6.5 : toFiniteNum(o.vMeanMs);
+    if (vMeanMs == null || vMeanMs <= 0) {
+      return { ok: false, error: "Velocidade média do vento deve ser maior que zero." };
+    }
+
+    const k = o.k === undefined ? 2.0 : toFiniteNum(o.k);
+    if (k == null || k < 1.2 || k > 3.5) {
+      return { ok: false, error: "Fator de forma Weibull (k) deve estar entre 1,2 e 3,5." };
+    }
+
+    const altitudeM = o.altitudeM === undefined ? 100 : toFiniteNum(o.altitudeM);
+    if (altitudeM == null || altitudeM < 0) {
+      return { ok: false, error: "Altitude deve ser maior ou igual a 0 m." };
+    }
+
+    const lossesPct = o.lossesPct === undefined ? 12 : toFiniteNum(o.lossesPct);
+    if (lossesPct == null || lossesPct < 0 || lossesPct > 50) {
+      return { ok: false, error: "Perdas (esteira/elétricas/disponibilidade) devem estar entre 0% e 50%." };
+    }
+
+    const tariffBrlKwh = o.tariffBrlKwh === undefined ? 0.85 : toFiniteNum(o.tariffBrlKwh);
+    if (tariffBrlKwh == null || tariffBrlKwh <= 0) {
+      return { ok: false, error: "Tarifa de energia (R$/kWh) deve ser maior que zero." };
+    }
+
+    const omPctCapex = o.omPctCapex === undefined ? 2.0 : toFiniteNum(o.omPctCapex);
+    if (omPctCapex == null || omPctCapex < 0) {
+      return { ok: false, error: "O&M (% do CAPEX/ano) deve ser maior ou igual a 0." };
+    }
+
+    const lifetimeYears = o.lifetimeYears === undefined ? 20 : toFiniteNum(o.lifetimeYears);
+    if (lifetimeYears == null || lifetimeYears < 1) {
+      return { ok: false, error: "Vida útil deve ser de pelo menos 1 ano." };
+    }
+
+    let capexBrl = null;
+    let capexEstimated = false;
+    const hasOverride = o.capexOverrideBrl !== undefined && o.capexOverrideBrl !== null && o.capexOverrideBrl !== "";
+    if (hasOverride) {
+      capexBrl = toFiniteNum(o.capexOverrideBrl);
+      if (capexBrl == null || capexBrl <= 0) {
+        return { ok: false, error: "CAPEX informado deve ser maior que zero." };
+      }
+    } else if (priceBrl != null && priceBrl > 0) {
+      capexBrl = priceBrl * 1.35;
+      capexEstimated = true;
+    } else {
+      capexBrl = ratedKw * 7500;
+      capexEstimated = true;
+    }
+
+    const gammaValue = gammaFn(1 + 1 / k);
+    if (!Number.isFinite(gammaValue) || gammaValue <= 0) {
+      return { ok: false, error: "Falha numérica no cálculo da função Gama de Weibull." };
+    }
+    const cScaleMs = vMeanMs / gammaValue;
+    if (!Number.isFinite(cScaleMs) || cScaleMs <= 0) {
+      return { ok: false, error: "Fator de escala Weibull (c) inválido." };
+    }
+
+    const rhoKgM3 = 1.225 * Math.exp(-altitudeM / 8500);
+    const rhoRatio = rhoKgM3 / 1.225;
+    const lossFactor = 1 - lossesPct / 100;
+
+    const dv = 0.25;
+    const vMax = Math.max(40, cutOutMs + 5);
+    const steps = Math.ceil(vMax / dv);
+    const cutIn3 = Math.pow(cutInMs, 3);
+    const rated3 = Math.pow(ratedMs, 3);
+    const rampDenom = rated3 - cutIn3;
+    const midRamp = (cutInMs + ratedMs) / 2;
+
+    const regimes = [
+      { key: "belowCutIn", label: "Abaixo do cut-in (parado)", rangeLabel: "< " + fmtNumBr(cutInMs, 1) + " m/s", prob: 0, powerGross: 0 },
+      { key: "rampLow", label: "Rampa parcial baixa", rangeLabel: fmtNumBr(cutInMs, 1) + " – " + fmtNumBr(midRamp, 1) + " m/s", prob: 0, powerGross: 0 },
+      { key: "rampHigh", label: "Rampa parcial alta", rangeLabel: fmtNumBr(midRamp, 1) + " – " + fmtNumBr(ratedMs, 1) + " m/s", prob: 0, powerGross: 0 },
+      { key: "ratedZone", label: "Potência nominal", rangeLabel: fmtNumBr(ratedMs, 1) + " – " + fmtNumBr(cutOutMs, 1) + " m/s", prob: 0, powerGross: 0 },
+      { key: "aboveCutOut", label: "Acima do cut-out (proteção)", rangeLabel: "> " + fmtNumBr(cutOutMs, 1) + " m/s", prob: 0, powerGross: 0 }
+    ];
+
+    let meanPowerKwGross = 0;
+    for (let i = 0; i < steps; i++) {
+      const v = i * dv + dv * 0.5;
+      const ratio = v / cScaleMs;
+      const pdf = (k / cScaleMs) * Math.pow(ratio, k - 1) * Math.exp(-Math.pow(ratio, k));
+      if (!Number.isFinite(pdf) || pdf <= 0) continue;
+      const binProb = pdf * dv;
+
+      let pBin = 0;
+      let regIdx = 0;
+      if (v < cutInMs) {
+        pBin = 0;
+        regIdx = 0;
+      } else if (v < ratedMs) {
+        const frac = (Math.pow(v, 3) - cutIn3) / rampDenom;
+        pBin = Math.min(ratedKw, Math.max(0, ratedKw * frac * rhoRatio));
+        regIdx = v < midRamp ? 1 : 2;
+      } else if (v <= cutOutMs) {
+        pBin = ratedKw;
+        regIdx = 3;
+      } else {
+        pBin = 0;
+        regIdx = 4;
+      }
+
+      const contrib = pBin * binProb;
+      meanPowerKwGross += contrib;
+      regimes[regIdx].prob += binProb;
+      regimes[regIdx].powerGross += contrib;
+    }
+
+    // Tail probability above vMax goes to aboveCutOut (turbine stopped for safety)
+    const tailProb = Math.exp(-Math.pow(vMax / cScaleMs, k));
+    if (Number.isFinite(tailProb) && tailProb > 0) {
+      regimes[4].prob += tailProb;
+    }
+
+    const meanPowerKw = Math.max(0, meanPowerKwGross * lossFactor);
+    const aepKwh = meanPowerKw * 8760;
+    const rawFc = (aepKwh / (ratedKw * 8760)) * 100;
+    const capacityFactorPct = Math.min(100, Math.max(0, Number.isFinite(rawFc) ? rawFc : 0));
+
+    const annualOmBrl = capexBrl * (omPctCapex / 100);
+    const lcoeBrlKwh = aepKwh > 0 ? ((capexBrl / lifetimeYears) + annualOmBrl) / aepKwh : null;
+    const annualGrossSavingsBrl = aepKwh * tariffBrlKwh;
+    const annualNetSavingsBrl = annualGrossSavingsBrl - annualOmBrl;
+    const paybackYears = annualNetSavingsBrl > 0 ? capexBrl / annualNetSavingsBrl : null;
+
+    const warnings = [];
+    if (vMeanMs < cutInMs) {
+      warnings.push("Velocidade média do vento (" + fmtNumBr(vMeanMs, 1) + " m/s) abaixo do cut-in (" + fmtNumBr(cutInMs, 1) + " m/s): geração dependerá apenas de rajadas acima do corte.");
+    }
+    if (capacityFactorPct < 15) {
+      warnings.push("Fator de capacidade baixo (< 15%): avalie torre mais alta ou solução solar FV para melhor retorno.");
+    }
+    if (paybackYears == null || paybackYears > lifetimeYears) {
+      warnings.push("Economia líquida anual não amortiza o CAPEX dentro da vida útil (" + lifetimeYears + " anos).");
+    }
+
+    const bins = regimes.map((r) => {
+      const probPct = Math.min(100, Math.max(0, r.prob * 100));
+      const hoursYear = Math.min(8760, Math.max(0, r.prob * 8760));
+      const binMeanKw = r.prob > 0 ? (r.powerGross / r.prob) * lossFactor : 0;
+      const binAepKwh = Math.max(0, r.powerGross * lossFactor * 8760);
+      const sharePct = aepKwh > 0 ? Math.min(100, Math.max(0, (binAepKwh / aepKwh) * 100)) : 0;
+      return {
+        key: r.key,
+        label: r.label,
+        rangeLabel: r.rangeLabel,
+        probabilityPct: safeRound(probPct, 1),
+        hoursYear: Math.round(hoursYear),
+        meanPowerKw: safeRound(binMeanKw, 2),
+        aepKwh: Math.round(binAepKwh),
+        sharePct: safeRound(sharePct, 1)
+      };
+    });
+
+    return {
+      ok: true,
+      turbine: {
+        id: turbine.id,
+        name: turbine.name,
+        ratedKw,
+        cutInMs,
+        ratedMs,
+        cutOutMs,
+        rotorDiameterM,
+        priceBrl
+      },
+      inputs: {
+        vMeanMs: safeRound(vMeanMs, 2),
+        k: safeRound(k, 2),
+        altitudeM: safeRound(altitudeM, 0),
+        lossesPct: safeRound(lossesPct, 1),
+        tariffBrlKwh: safeRound(tariffBrlKwh, 3),
+        omPctCapex: safeRound(omPctCapex, 2),
+        lifetimeYears: safeRound(lifetimeYears, 0),
+        capexBrl: Math.round(capexBrl),
+        capexEstimated
+      },
+      weibull: {
+        k: safeRound(k, 2),
+        cScaleMs: safeRound(cScaleMs, 4),
+        gammaValue: safeRound(gammaValue, 6),
+        vMeanMs: safeRound(vMeanMs, 2),
+        rhoKgM3: safeRound(rhoKgM3, 4),
+        rhoRatio: safeRound(rhoRatio, 4)
+      },
+      metrics: {
+        meanPowerKw: safeRound(meanPowerKw, 3),
+        aepKwh: Math.round(aepKwh),
+        aepMwh: safeRound(aepKwh / 1000, 2),
+        capacityFactorPct: safeRound(capacityFactorPct, 1),
+        lcoeBrlKwh: lcoeBrlKwh != null ? safeRound(lcoeBrlKwh, 3) : null,
+        annualGrossSavingsBrl: Math.round(annualGrossSavingsBrl),
+        annualOmBrl: Math.round(annualOmBrl),
+        annualNetSavingsBrl: Math.round(annualNetSavingsBrl),
+        paybackYears: paybackYears != null ? safeRound(paybackYears, 1) : null,
+        capexBrl: Math.round(capexBrl)
+      },
+      bins,
+      warnings
+    };
+  }
+
+  function calculateWindGeneration(input) {
+    return calculateWindWeibullAep(input);
+  }
+
+  function initWindWeibullCalculator(catalog) {
+    const root = document.querySelector("[data-wind-weibull-calc]");
+    if (!root) return;
+
+    const turbines = (catalog && Array.isArray(catalog.turbines) && catalog.turbines.length)
+      ? catalog.turbines
+      : DEFAULT_CATALOG.turbines;
+
+    const selectEl = root.querySelector("#ww-turbine");
+    const vMeanEl = root.querySelector("#ww-vmean");
+    const kEl = root.querySelector("#ww-k");
+    const altEl = root.querySelector("#ww-altitude");
+    const lossesEl = root.querySelector("#ww-losses");
+    const tariffEl = root.querySelector("#ww-tariff");
+    const omEl = root.querySelector("#ww-om");
+    const lifeEl = root.querySelector("#ww-lifetime");
+
+    const statusEl = root.querySelector("[data-ww-status]");
+    const aepEl = root.querySelector("[data-ww-aep]");
+    const fcEl = root.querySelector("[data-ww-fc]");
+    const cScaleEl = root.querySelector("[data-ww-cscale]");
+    const lcoeEl = root.querySelector("[data-ww-lcoe-payback]");
+    const tbodyEl = root.querySelector("[data-ww-table-body]");
+    const noteEl = root.querySelector("[data-ww-note]");
+    const warningsEl = root.querySelector("[data-ww-warnings]");
+    const specBtn = root.querySelector("[data-ww-spec]");
+    const simBtn = root.querySelector("[data-ww-sim]");
+
+    if (selectEl) {
+      selectEl.innerHTML = turbines.map((t) => {
+        const kwLabel = t.ratedKw >= 1000 ? fmtNumBr(t.ratedKw / 1000, 1) + " MW" : fmtNumBr(t.ratedKw, t.ratedKw < 10 ? 1 : 0) + " kW";
+        return '<option value="' + esc(t.id) + '">' + esc(t.name) + " (" + kwLabel + " · cut-in " + fmtNumBr(t.cutInMs, 1) + " m/s)</option>";
+      }).join("");
+      const defaultModel = turbines.find((t) => t.id === "turbine-10kw") || turbines[0];
+      if (defaultModel) selectEl.value = defaultModel.id;
+    }
+
+    let currentTurbine = turbines[0] || null;
+
+    function update() {
+      const selectedId = selectEl ? selectEl.value : (turbines[0] && turbines[0].id);
+      currentTurbine = turbines.find((t) => t.id === selectedId) || turbines[0];
+
+      const res = calculateWindWeibullAep({
+        turbine: currentTurbine,
+        vMeanMs: vMeanEl ? vMeanEl.value : 6.5,
+        k: kEl ? kEl.value : 2.0,
+        altitudeM: altEl ? altEl.value : 100,
+        lossesPct: lossesEl ? lossesEl.value : 12,
+        tariffBrlKwh: tariffEl ? tariffEl.value : 0.85,
+        omPctCapex: omEl ? omEl.value : 2.0,
+        lifetimeYears: lifeEl ? lifeEl.value : 20
+      });
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Dados inválidos";
+          statusEl.className = "calc-status-badge status-danger";
+        }
+        if (aepEl) aepEl.textContent = "—";
+        if (fcEl) fcEl.textContent = "—";
+        if (cScaleEl) cScaleEl.textContent = "—";
+        if (lcoeEl) lcoeEl.textContent = "—";
+        if (tbodyEl) {
+          tbodyEl.innerHTML = '<tr><th scope="row">Erro de validação</th><td colspan="4">' + esc(res.error) + "</td></tr>";
+        }
+        if (noteEl) noteEl.textContent = res.error;
+        if (warningsEl) {
+          warningsEl.innerHTML = "";
+          warningsEl.classList.add("hidden");
+        }
+        return;
+      }
+
+      const m = res.metrics;
+      const w = res.weibull;
+      const fcStatus = m.capacityFactorPct >= 28 ? "status-ok" : (m.capacityFactorPct >= 15 ? "status-warn" : "status-danger");
+      const fcLabel = m.capacityFactorPct >= 28 ? "Alto potencial eólico" : (m.capacityFactorPct >= 15 ? "Viabilidade moderada" : "Baixo potencial no local");
+
+      if (statusEl) {
+        statusEl.textContent = fcLabel;
+        statusEl.className = "calc-status-badge " + fcStatus;
+      }
+      if (aepEl) {
+        aepEl.textContent = m.aepKwh >= 100000
+          ? fmtNumBr(m.aepMwh, 1) + " MWh/ano"
+          : fmtNumBr(m.aepKwh, 0) + " kWh/ano";
+      }
+      if (fcEl) fcEl.textContent = fmtNumBr(m.capacityFactorPct, 1) + "%";
+      if (cScaleEl) cScaleEl.textContent = fmtNumBr(w.cScaleMs, 2) + " m/s (k=" + fmtNumBr(w.k, 1) + ")";
+      if (lcoeEl) {
+        const lcoeTxt = m.lcoeBrlKwh != null ? "R$ " + fmtNumBr(m.lcoeBrlKwh, 2) + "/kWh" : "—";
+        const pbTxt = m.paybackYears != null ? fmtNumBr(m.paybackYears, 1) + " anos" : "Sem retorno";
+        lcoeEl.textContent = lcoeTxt + " · " + pbTxt;
+      }
+
+      if (tbodyEl) {
+        tbodyEl.innerHTML = res.bins.map((b) => (
+          "<tr>" +
+            '<th scope="row">' + esc(b.label) + ' <span class="muted">(' + esc(b.rangeLabel) + ")</span></th>" +
+            '<td class="num">' + fmtNumBr(b.probabilityPct, 1) + "%</td>" +
+            '<td class="num">' + fmtNumBr(b.hoursYear, 0) + " h</td>" +
+            '<td class="num">' + fmtNumBr(b.meanPowerKw, 2) + " kW</td>" +
+            '<td class="num">' + fmtNumBr(b.aepKwh, 0) + " kWh (" + fmtNumBr(b.sharePct, 0) + "%)</td>" +
+          "</tr>"
+        )).join("");
+      }
+
+      if (noteEl) {
+        const capexNote = res.inputs.capexEstimated
+          ? "CAPEX instalado estimado (1,35× equipamento): " + fmtBrl(m.capexBrl)
+          : "CAPEX informado: " + fmtBrl(m.capexBrl);
+        noteEl.textContent = "Curva " + res.turbine.name + " (cut-in " + fmtNumBr(res.turbine.cutInMs, 1) +
+          " / nominal " + fmtNumBr(res.turbine.ratedMs, 1) + " / cut-out " + fmtNumBr(res.turbine.cutOutMs, 1) +
+          " m/s) · Densidade do ar " + fmtNumBr(w.rhoKgM3, 3) + " kg/m³ · " + capexNote +
+          " · Economia líquida: " + fmtBrl(m.annualNetSavingsBrl) + "/ano.";
+      }
+
+      if (warningsEl) {
+        if (res.warnings.length) {
+          warningsEl.innerHTML = res.warnings.map((msg) => "<li>" + esc(msg) + "</li>").join("");
+          warningsEl.classList.remove("hidden");
+        } else {
+          warningsEl.innerHTML = "";
+          warningsEl.classList.add("hidden");
+        }
+      }
+    }
+
+    [selectEl, vMeanEl, kEl, altEl, lossesEl, tariffEl, omEl, lifeEl].filter(Boolean).forEach((el) => {
+      el.addEventListener("input", update);
+      el.addEventListener("change", update);
+    });
+
+    root.querySelectorAll("[data-ww-k-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (kEl) {
+          kEl.value = btn.getAttribute("data-ww-k-preset");
+          update();
+        }
+      });
+    });
+
+    root.querySelectorAll("[data-ww-v-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (vMeanEl) {
+          vMeanEl.value = btn.getAttribute("data-ww-v-preset");
+          update();
+        }
+      });
+    });
+
+    if (specBtn) {
+      specBtn.addEventListener("click", () => {
+        if (currentTurbine) openSpecModal(Object.assign({ group: "turbines" }, currentTurbine), specBtn);
+      });
+    }
+
+    if (simBtn) {
+      simBtn.addEventListener("click", () => {
+        if (currentTurbine) saveItemToKit(Object.assign({ group: "turbines" }, currentTurbine));
+      });
+    }
+
+    update();
+  }
+
+  /* ---------- PWA Offline Banner (#rh-offline-banner) Idempotente (QA Rodada 7) ---------- */
+  function initOfflineBanner() {
+    if (typeof document === "undefined" || !document.body) return;
+    let banner = document.getElementById("rh-offline-banner");
+    let dismissBtn = document.getElementById("rh-offline-dismiss");
+
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = "rh-offline-banner";
+      banner.className = "rh-offline-banner";
+      banner.setAttribute("role", "status");
+      banner.setAttribute("aria-live", "polite");
+      banner.hidden = true;
+      banner.style.cssText = [
+        "position:sticky",
+        "top:0",
+        "z-index:1025",
+        "display:none",
+        "align-items:center",
+        "justify-content:center",
+        "gap:0.75rem",
+        "padding:0.55rem 1rem",
+        "background:#1e293b",
+        "border-bottom:1px solid rgba(251,191,36,0.45)",
+        "color:#fde68a",
+        "font-size:0.875rem",
+        "line-height:1.4",
+        "box-sizing:border-box",
+        "max-width:100%"
+      ].join(";");
+
+      const textSpan = document.createElement("span");
+      textSpan.className = "rh-offline-banner-text";
+      textSpan.textContent = "▲ Modo offline ativo — exibindo biblioteca e calculadoras em cache local.";
+
+      dismissBtn = document.createElement("button");
+      dismissBtn.type = "button";
+      dismissBtn.id = "rh-offline-dismiss";
+      dismissBtn.className = "rh-offline-dismiss";
+      dismissBtn.setAttribute("aria-label", "Fechar aviso de modo offline");
+      dismissBtn.textContent = "✕";
+      dismissBtn.style.cssText = [
+        "display:inline-flex",
+        "align-items:center",
+        "justify-content:center",
+        "min-width:32px",
+        "min-height:32px",
+        "background:transparent",
+        "border:1px solid rgba(251,191,36,0.4)",
+        "border-radius:6px",
+        "color:#fde68a",
+        "cursor:pointer",
+        "flex-shrink:0"
+      ].join(";");
+
+      banner.appendChild(textSpan);
+      banner.appendChild(dismissBtn);
+
+      const skipLink = document.body.querySelector(".skip-link");
+      if (skipLink && skipLink.nextSibling) {
+        document.body.insertBefore(banner, skipLink.nextSibling);
+      } else {
+        document.body.insertBefore(banner, document.body.firstChild);
+      }
+    }
+
+    if (banner.dataset.rhOfflineBound === "1") return;
+    banner.dataset.rhOfflineBound = "1";
+
+    let dismissed = false;
+    function syncOffline() {
+      const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+      if (!isOffline) dismissed = false;
+      const show = isOffline && !dismissed;
+      banner.hidden = !show;
+      banner.style.display = show ? "flex" : "none";
+      banner.classList.toggle("hidden", !show);
+    }
+
+    if (dismissBtn) {
+      dismissBtn.addEventListener("click", () => {
+        dismissed = true;
+        syncOffline();
+      });
+    }
+
+    if (typeof window !== "undefined") {
+      window.addEventListener("offline", syncOffline);
+      window.addEventListener("online", syncOffline);
+    }
+    syncOffline();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -3850,7 +4393,10 @@
       sanitizeCsvCell,
       calculateSharedSolar,
       buildSharedSolarCsv,
-      checkHybridBatteryCompatibility
+      checkHybridBatteryCompatibility,
+      gammaFn,
+      calculateWindWeibullAep,
+      calculateWindGeneration
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -3865,12 +4411,16 @@
       sanitizeCsvCell,
       calculateSharedSolar,
       buildSharedSolarCsv,
-      checkHybridBatteryCompatibility
+      checkHybridBatteryCompatibility,
+      gammaFn,
+      calculateWindWeibullAep,
+      calculateWindGeneration
     };
   }
 
   if (typeof document !== "undefined") {
     document.addEventListener("DOMContentLoaded", () => {
+      initOfflineBanner();
       initNav();
       renderKitBar();
       const catalog = initCatalogAndFilters();
@@ -3883,6 +4433,7 @@
       initPanelPerformanceCalculator(catalog);
       initSharedSolarCalculator();
       initHybridBatteryVerifier(catalog);
+      initWindWeibullCalculator(catalog);
       initEsgMctiTable();
       initComparator(catalog);
     });

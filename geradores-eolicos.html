@@ -14,9 +14,11 @@
   <meta property="og:title" content="Geradores Eólicos — Guia e Catálogo — RenewHub">
   <meta property="og:description" content="Guia didático e catálogo de aerogeradores: cut-in, altura 10m vs 50m e viabilidade.">
   <meta property="og:url" content="https://andersonsantos221509-source.github.io/renewhub/geradores-eolicos.html">
+  <meta property="og:image" content="https://andersonsantos221509-source.github.io/renewhub/logo.svg">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Geradores Eólicos — Guia e Catálogo — RenewHub">
   <meta name="twitter:description" content="Guia didático e catálogo de aerogeradores: cut-in, altura 10m vs 50m e viabilidade.">
+  <meta name="twitter:image" content="https://andersonsantos221509-source.github.io/renewhub/logo.svg">
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="stylesheet" href="library.css">
   <script src="data/catalog.js" defer></script>
@@ -110,6 +112,123 @@
               </tr>
             </tbody>
           </table>
+        </div>
+      </section>
+
+
+      <section class="section" id="calculadora-weibull" aria-labelledby="calc-weibull-title">
+        <div class="section-head">
+          <h2 id="calc-weibull-title">Calculadora Eólica AEP (Distribuição de Weibull)</h2>
+          <p class="section-sub">Integre a curva de potência de qualquer aerogerador do catálogo com a distribuição de Weibull (fator de forma k entre 1,2 e 3,5) para estimar AEP anual, fator de capacidade, LCOE e payback.</p>
+        </div>
+
+        <div class="cable-calc-grid" data-wind-weibull-calc>
+          <form class="cable-calc-form" id="wind-weibull-form" novalidate>
+            <div class="calc-field calc-field-full">
+              <label for="ww-turbine">Aerogerador do catálogo (20 modelos)</label>
+              <select id="ww-turbine" name="turbineId"></select>
+            </div>
+
+            <div class="calc-field">
+              <label for="ww-vmean">Velocidade média do vento (m/s)</label>
+              <input type="number" id="ww-vmean" name="vMeanMs" value="6.5" min="1" max="20" step="0.1" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="ww-k">Fator de forma Weibull k (1,2 – 3,5)</label>
+              <input type="number" id="ww-k" name="k" value="2.0" min="1.2" max="3.5" step="0.1" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="ww-altitude">Altitude do local (m)</label>
+              <input type="number" id="ww-altitude" name="altitudeM" value="100" min="0" max="4000" step="50" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="ww-losses">Perdas totais — esteira/elétricas (%)</label>
+              <input type="number" id="ww-losses" name="lossesPct" value="12" min="0" max="50" step="1" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="ww-tariff">Tarifa de energia (R$/kWh)</label>
+              <input type="number" id="ww-tariff" name="tariffBrlKwh" value="0.85" min="0.1" max="5" step="0.05" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="ww-om">O&amp;M anual (% do CAPEX)</label>
+              <input type="number" id="ww-om" name="omPctCapex" value="2.0" min="0" max="15" step="0.5" inputmode="decimal">
+            </div>
+
+            <div class="calc-field calc-field-full">
+              <label for="ww-lifetime">Vida útil econômica (anos)</label>
+              <input type="number" id="ww-lifetime" name="lifetimeYears" value="20" min="5" max="30" step="1" inputmode="numeric">
+            </div>
+
+            <div class="calc-presets calc-field-full" role="group" aria-label="Presets de fator de forma Weibull k">
+              <span class="calc-presets-label">Regime Weibull (k):</span>
+              <button type="button" class="filter-btn calc-preset-btn" data-ww-k-preset="1.5">Vento variável (k=1,5)</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-ww-k-preset="2.0">Rayleigh padrão (k=2,0)</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-ww-k-preset="2.6">Alísios NE (k=2,6)</button>
+            </div>
+
+            <div class="calc-presets calc-field-full" role="group" aria-label="Presets de velocidade média do vento">
+              <span class="calc-presets-label">Vento médio:</span>
+              <button type="button" class="filter-btn calc-preset-btn" data-ww-v-preset="4.5">Interior (4,5 m/s)</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-ww-v-preset="6.5">Litoral / Serras (6,5 m/s)</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-ww-v-preset="8.0">Nordeste 50m (8,0 m/s)</button>
+            </div>
+          </form>
+
+          <div class="cable-calc-result" id="wind-weibull-result" aria-live="polite">
+            <div class="calc-status-row">
+              <span class="calc-status-badge status-ok" data-ww-status>Calculando...</span>
+              <span class="calc-norm-tag">Weibull · IEC 61400-12</span>
+            </div>
+
+            <div class="calc-kpi-grid calc-kpi-grid-4">
+              <div class="calc-kpi calc-kpi-primary">
+                <span>AEP Anual Estimada</span>
+                <strong data-ww-aep>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Fator de Capacidade (FC)</span>
+                <strong data-ww-fc>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Fator de Escala Weibull (c)</span>
+                <strong data-ww-cscale>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>LCOE &amp; Payback</span>
+                <strong data-ww-lcoe-payback>—</strong>
+              </div>
+            </div>
+
+            <div class="compare-table-wrap" style="margin-top:0.85rem;">
+              <table class="spec-table compare-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Faixa de velocidade</th>
+                    <th scope="col" class="num">Probabilidade</th>
+                    <th scope="col" class="num">Horas/ano</th>
+                    <th scope="col" class="num">Potência média</th>
+                    <th scope="col" class="num">Geração anual</th>
+                  </tr>
+                </thead>
+                <tbody data-ww-table-body>
+                  <tr><th scope="row">Calculando faixas...</th><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-top:0.85rem;">
+              <button type="button" class="btn btn-secondary btn-sm" data-ww-spec>Ficha técnica</button>
+              <button type="button" class="btn btn-primary btn-sm" data-ww-sim>Usar no Simulador</button>
+            </div>
+
+            <p class="calc-note" data-ww-note></p>
+            <ul class="rs-warnings hidden" data-ww-warnings></ul>
+          </div>
         </div>
       </section>
 
