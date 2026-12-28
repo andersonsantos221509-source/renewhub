@@ -9,11 +9,27 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header>
-    <div class="logo">
-      <h1 class="brand-heading">
-        <img src="logo.svg" alt="RenewHub" class="site-logo">
-      </h1>
+  <header class="site-header">
+    <div class="nav-inner">
+      <div class="logo">
+        <h1 class="brand-heading">
+          <a class="brand-link" href="index.html" aria-label="RenewHub — Página inicial">
+            <img src="logo.svg" alt="RenewHub" class="site-logo" width="116" height="40">
+          </a>
+        </h1>
+      </div>
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+      <nav id="primary-nav" class="site-nav" aria-label="Navegação principal">
+        <a class="nav-link active" href="index.html" aria-current="page">Início</a>
+        <a class="nav-link" href="simulador.html">Simulador</a>
+        <a class="nav-link" href="biblioteca.html">Biblioteca</a>
+        <a class="nav-link" href="placas-solares.html">Placas</a>
+        <a class="nav-link" href="geradores-eolicos.html">Eólicos</a>
+        <a class="nav-link" href="fios-cabos.html">Cabos</a>
+        <a class="nav-link" href="inversores-baterias.html">Inversores e Baterias</a>
+        <a class="nav-link" href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a class="nav-link" href="materiais.html">Materiais</a>
+      </nav>
     </div>
     <p class="tagline">Levantamento preliminar de recurso solar e eólico por coordenada · NASA POWER (30 dias) e Open-Meteo (24 h)</p>
   </header>
@@ -151,5 +167,16 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <script src="app.js"></script>
   <script src="ai-assistant.js"></script>
+  <script>
+    (function () {
+      var toggle = document.querySelector(".nav-toggle");
+      var nav = document.getElementById("primary-nav");
+      if (!toggle || !nav) return;
+      toggle.addEventListener("click", function () {
+        var open = nav.classList.toggle("is-open");
+        toggle.setAttribute("aria-expanded", String(open));
+      });
+    })();
+  </script>
 </body>
 </html>
