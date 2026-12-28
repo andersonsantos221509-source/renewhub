@@ -1,0 +1,426 @@
+(() => {
+  const STORAGE_KEY = "renewhub_selected_kit";
+
+  const FALLBACK_CATALOG = {
+    panels: [
+      { id: "panel-450-perc", name: "Placa Solar 450W Mono PERC", watts: 450, efficiency: 20.7, tempCoeff: -0.35, areaM2: 2.17, warrantyYears: 25, priceBrl: 620, useCase: "Telhados residenciais compactos e sistemas de entrada (3 a 6 kWp)" },
+      { id: "panel-550-perc", name: "Placa Solar 550W Mono PERC Half-Cell", watts: 550, efficiency: 21.3, tempCoeff: -0.34, areaM2: 2.58, warrantyYears: 25, priceBrl: 740, useCase: "Residências de médio/alto consumo e pequenos comércios" },
+      { id: "panel-580-topcon", name: "Placa Solar 580W N-Type TOPCon", watts: 580, efficiency: 22.5, tempCoeff: -0.29, areaM2: 2.58, warrantyYears: 30, priceBrl: 830, useCase: "Regiões quentes (menor perda térmica) e menor degradação anual" },
+      { id: "panel-600-bifacial", name: "Placa Solar 600W Bifacial N-Type", watts: 600, efficiency: 22.8, tempCoeff: -0.29, areaM2: 2.63, warrantyYears: 30, priceBrl: 890, useCase: "Usinas em solo, carports e superfícies claras com ganho traseiro" }
+    ],
+    turbines: [
+      { id: "turbine-600w", name: "Aerogerador 600W Micro Horizontal", ratedKw: 0.6, cutInMs: 2.5, ratedMs: 11.0, cutOutMs: 25.0, rotorM: 1.75, priceBrl: 3800, useCase: "Sítios off-grid, bombeamento e complemento noturno a sistemas solares" },
+      { id: "turbine-2kw", name: "Aerogerador 2 kW Residencial/Rural", ratedKw: 2.0, cutInMs: 3.0, ratedMs: 10.5, cutOutMs: 25.0, rotorM: 3.2, priceBrl: 14500, useCase: "Propriedades rurais e litorâneas com vento médio acima de 4,5 m/s" },
+      { id: "turbine-10kw", name: "Aerogerador 10 kW Comercial", ratedKw: 10.0, cutInMs: 3.0, ratedMs: 11.0, cutOutMs: 25.0, rotorM: 7.4, priceBrl: 68000, useCase: "Fazendas, pousadas costeiras e pequenos empreendimentos" },
+      { id: "turbine-50kw", name: "Aerogerador 50 kW Industrial/Fazenda", ratedKw: 50.0, cutInMs: 3.2, ratedMs: 11.5, cutOutMs: 25.0, rotorM: 15.0, priceBrl: 310000, useCase: "Agronegócio, cooperativas e microgeração em áreas abertas" }
+    ],
+    cables: [
+      { id: "cable-solar-4mm", name: "Cabo Solar 4 mm² 1500V DC", gaugeMm2: 4, resistanceOhmKm: 4.95, maxCurrentA: 55, pricePerMBrl: 5.9, useCase: "Strings fotovoltaicos curtos até 25 m (cobre estanhado UV, NBR 16612)" },
+      { id: "cable-solar-6mm", name: "Cabo Solar 6 mm² 1500V DC", gaugeMm2: 6, resistanceOhmKm: 3.3, maxCurrentA: 70, pricePerMBrl: 8.6, useCase: "Padrão técnico para trechos de 25 a 60 m com baixa queda de tensão" },
+      { id: "cable-solar-10mm", name: "Cabo Solar 10 mm² 1500V DC", gaugeMm2: 10, resistanceOhmKm: 1.91, maxCurrentA: 98, pricePerMBrl: 14.5, useCase: "Trechos longos (>60 m), barramentos CC e usinas em solo" },
+      { id: "cable-ca-6mm", name: "Cabo Flexível CA 6 mm² 750V", gaugeMm2: 6, resistanceOhmKm: 3.39, maxCurrentA: 41, pricePerMBrl: 7.4, useCase: "Interligação CA do inversor ao quadro geral (QGD)" }
+    ],
+    inverters: [
+      { id: "inv-string-5kw", name: "Inversor String 5 kW Monofásico (2 MPPT)", subtype: "string", ratedKw: 5.0, efficiency: 97.5, specs: "220V CA · IP65 · Wi-Fi integrado", priceBrl: 3900, useCase: "Sistemas residenciais de 3 a 6,5 kWp sem sombreamento parcial" },
+      { id: "inv-micro-2kw", name: "Microinversor 2 kW (4 entradas MLPE)", subtype: "micro", ratedKw: 2.0, efficiency: 96.5, specs: "MPPT individual por módulo · 220V CA · IP67", priceBrl: 2350, useCase: "Telhados com múltiplas águas ou sombreamento parcial" },
+      { id: "inv-hibrido-8kw", name: "Inversor Híbrido 8 kW (On-Grid + Backup)", subtype: "hibrido", ratedKw: 8.0, efficiency: 97.8, specs: "2 MPPT · Compatível com baterias 48V LiFePO4 · <10 ms", priceBrl: 9800, useCase: "Projetos com backup de energia e gestão de armazenamento" }
+    ],
+    batteries: [
+      { id: "mat-bateria-lifepo4", name: "Bateria LiFePO4 5,12 kWh 48V", subtype: "lifepo4", capacityKwh: 5.12, cycles: 6000, specs: "6.000 ciclos @ 80% DoD · BMS integrado · 100 Ah", priceBrl: 7900, useCase: "Backup noturno ou redução de demanda de ponta com inversor híbrido" },
+      { id: "bat-lifepo4-15kwh", name: "Banco Modular LiFePO4 15 kWh", subtype: "lifepo4", capacityKwh: 15.0, cycles: 6000, specs: "6.000+ ciclos @ 90% DoD · CAN/RS485 · IP54", priceBrl: 23500, useCase: "Empresas, clínicas e propriedades rurais com rede instável" }
+    ],
+    structures: [
+      { id: "mat-estrutura-aluminio", name: "Estrutura de Fixação Alumínio Anodizado (kit p/ 4 placas)", subtype: "telhado", specs: "Trilhos 6005-T5, grampos e parafusos inox 304 · Telha cerâmica/metálica", priceBrl: 680, useCase: "Fixação mecânica escalonada conforme quantidade de módulos" },
+      { id: "str-solo-galvanizado", name: "Estrutura de Solo / Carport Galvanizada a Fogo", subtype: "solo", specs: "Inclinação 15°–25° · Aço galvanizado / alumínio · Ideal para bifacial", priceBrl: 1360, useCase: "Quando o telhado não comporta carga ou em usinas de solo" },
+      { id: "str-torre-eolica-18m", name: "Torre Estaiada Galvanizada 18 m para Aerogerador", subtype: "torre", specs: "Aço galvanizado a fogo · Cabos de aço e esticadores · Ventos até 160 km/h", priceBrl: 9200, useCase: "Eleva o rotor acima de árvores e edificações para dobrar a geração eólica" }
+    ],
+    protections: [
+      { id: "mat-stringbox-dps", name: "String Box CC/CA com DPS Classe II e Disjuntor", subtype: "stringbox", specs: "2 entradas/2 saídas · 1000V CC · Proteção contra surtos NBR 16690", priceBrl: 650, useCase: "Seccionamento seguro e proteção contra descargas atmosféricas" },
+      { id: "prot-fusivel-gpv", name: "Kit Porta-Fusível + Fusível gPV 15A 1000V DC", subtype: "fusivel", specs: "Curva gPV específica fotovoltaica · Proteção de strings em paralelo", priceBrl: 140, useCase: "Obrigatório quando 3 ou mais strings são conectadas em paralelo" },
+      { id: "prot-aterramento-bep", name: "Kit Aterramento e Equipotencialização (Haste + BEP)", subtype: "aterramento", specs: "Hastes cobreadas 2,4 m + barramento BEP + cabo verde 16 mm² (NBR 5410)", priceBrl: 480, useCase: "Garante escoamento seguro de surtos dos DPS e trilhos de alumínio" }
+    ],
+    accessories: [
+      { id: "acc-mppt-60a", name: "Controlador de Carga MPPT 60A 12/24/48V", subtype: "mppt", specs: "Eficiência de rastreio 99% · Entrada até 150V DC · Compatível LiFePO4", priceBrl: 1450, useCase: "Sistemas off-grid com banco de baterias" },
+      { id: "acc-smart-meter", name: "Smart Meter Bidirecional RS485 (Grid-Zero)", subtype: "monitoramento", specs: "Medição em tempo real · Controle de injeção zero · Compatível híbridos", priceBrl: 890, useCase: "Empresas com controle de demanda ou sistemas sem injeção na rede" },
+      { id: "acc-wallbox-7kw", name: "Wallbox Carregador Veicular EV 7,4 kW (Tipo 2)", subtype: "wallbox", specs: "Monofásico 32A · Integração solar excedente · IP65 · RFID/App", priceBrl: 3850, useCase: "Carregamento de veículos elétricos usando excedente solar" },
+      { id: "acc-otimizador-600w", name: "Otimizador de Potência MLPE 600W", subtype: "otimizador", specs: "MPPT por módulo em inversores string · Desligamento rápido de segurança", priceBrl: 320, useCase: "Mitiga sombreamento pontual em telhados com chaminés ou platibandas" }
+    ]
+  };
+
+  const GROUP_META = {
+    panels: { label: "Placa Solar", accent: "cyan", slot: "panel" },
+    turbines: { label: "Aerogerador", accent: "emerald", slot: "turbine" },
+    cables: { label: "Cabo / Fio", accent: "cyan", slot: "cable" },
+    inverters: { label: "Inversor", accent: "cyan", slot: "inverter" },
+    batteries: { label: "Bateria", accent: "emerald", slot: "extra" },
+    structures: { label: "Estrutura / Torre", accent: "cyan", slot: "extra" },
+    protections: { label: "Proteção Elétrica", accent: "cyan", slot: "extra" },
+    accessories: { label: "Acessório / Controle", accent: "emerald", slot: "extra" }
+  };
+
+  function inferSubtype(item, group) {
+    const raw = String(item.subtype || item.type || item.tech || item.technology || item.tag || "").toLowerCase();
+    if (raw) return raw;
+    const text = (String(item.name || "") + " " + String(item.specs || "") + " " + String(item.useCase || "")).toLowerCase();
+    if (group === "panels") {
+      if (text.includes("bifacial")) return "bifacial";
+      if (text.includes("topcon") || text.includes("n-type") || text.includes("hjt")) return "topcon";
+      return "perc";
+    }
+    if (group === "turbines") {
+      const kw = Number(item.ratedKw || item.powerKw || 0);
+      if (kw <= 3) return "micro";
+      if (kw <= 25) return "pequeno";
+      return "comercial";
+    }
+    if (group === "cables") {
+      if (text.includes("mc4") || text.includes("conector")) return "conector";
+      if (text.includes(" ca ") || text.includes("750v") || text.includes("ac")) return "ca";
+      return "cc";
+    }
+    if (group === "inverters") {
+      if (text.includes("micro")) return "micro";
+      if (text.includes("híbrido") || text.includes("hibrido") || text.includes("off-grid") || text.includes("offgrid")) return "hibrido";
+      return "string";
+    }
+    if (group === "batteries") {
+      if (text.includes("chumbo") || text.includes("agm") || text.includes("gel")) return "chumbo";
+      return "lifepo4";
+    }
+    if (group === "structures") {
+      if (text.includes("torre") || text.includes("mastro")) return "torre";
+      if (text.includes("solo") || text.includes("carport") || text.includes("tracker")) return "solo";
+      return "telhado";
+    }
+    if (group === "protections") {
+      if (text.includes("string") || text.includes("box")) return "stringbox";
+      if (text.includes("fusível") || text.includes("fusivel") || text.includes("gpv")) return "fusivel";
+      if (text.includes("aterramento") || text.includes("haste") || text.includes("bep")) return "aterramento";
+      return "dps";
+    }
+    if (group === "accessories") {
+      if (text.includes("wallbox") || text.includes("ev") || text.includes("veicular")) return "wallbox";
+      if (text.includes("mppt") || text.includes("controlador")) return "mppt";
+      if (text.includes("otimizador") || text.includes("mlpe")) return "otimizador";
+      return "monitoramento";
+    }
+    return group;
+  }
+
+  function mapLegacyMaterialGroup(m) {
+    const c = String(m.category || "").toLowerCase();
+    if (c.includes("invers")) return "inverters";
+    if (c.includes("bater")) return "batteries";
+    if (c.includes("estrut") || c.includes("torre")) return "structures";
+    if (c.includes("prote") || c.includes("dps") || c.includes("string")) return "protections";
+    return "accessories";
+  }
+
+  function normalizeItem(raw, group) {
+    const meta = GROUP_META[group] || { label: group, accent: "cyan", slot: "extra" };
+    const subtype = inferSubtype(raw, group);
+    return {
+      ...raw,
+      id: raw.id || (group + "-" + String(raw.name || "item").toLowerCase().replace(/[^a-z0-9]+/g, "-")),
+      _group: group,
+      _subtype: subtype,
+      _accent: meta.accent,
+      _slot: meta.slot,
+      _badge: raw.badge || raw.brand || meta.label
+    };
+  }
+
+  function getCatalog() {
+    const ext = window.RenewHubCatalog;
+    const legacyByGroup = { inverters: [], batteries: [], structures: [], protections: [], accessories: [] };
+    if (ext && Array.isArray(ext.materials)) {
+      ext.materials.forEach((m) => {
+        const g = mapLegacyMaterialGroup(m);
+        legacyByGroup[g].push(m);
+      });
+    }
+
+    const pickList = (group, ...extKeys) => {
+      if (ext && typeof ext === "object") {
+        for (const k of extKeys) {
+          if (Array.isArray(ext[k]) && ext[k].length) return ext[k].map((it) => normalizeItem(it, group));
+        }
+        if (legacyByGroup[group] && legacyByGroup[group].length) {
+          return legacyByGroup[group].map((it) => normalizeItem(it, group));
+        }
+      }
+      return (FALLBACK_CATALOG[group] || []).map((it) => normalizeItem(it, group));
+    };
+
+    return {
+      panels: pickList("panels", "panels", "solarPanels", "placas", "solar"),
+      turbines: pickList("turbines", "turbines", "windTurbines", "wind", "eolicos"),
+      cables: pickList("cables", "cables", "fios", "cabos"),
+      inverters: pickList("inverters", "inverters", "inversores"),
+      batteries: pickList("batteries", "batteries", "baterias"),
+      structures: pickList("structures", "structures", "estruturas"),
+      protections: pickList("protections", "protections", "protection", "protecoes"),
+      accessories: pickList("accessories", "accessories", "acessorios")
+    };
+  }
+
+  function readKit() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveItemToKit(item) {
+    const kit = readKit();
+    if (!kit.items || typeof kit.items !== "object") kit.items = {};
+    if (!Array.isArray(kit.extras)) kit.extras = [];
+
+    const group = item._group || "panels";
+    if (group === "panels") kit.panelId = item.id;
+    else if (group === "turbines") { kit.turbineId = item.id; if (!kit.turbineQty) kit.turbineQty = 1; }
+    else if (group === "cables") kit.cableId = item.id;
+    else if (group === "inverters") kit.inverterId = item.id;
+    else if (!kit.extras.includes(item.id)) kit.extras.push(item.id);
+
+    kit.items[group] = {
+      id: item.id,
+      group,
+      name: item.name,
+      priceBrl: item.priceBrl ?? item.pricePerMBrl ?? null
+    };
+    kit.lastSelected = kit.items[group];
+    kit.updatedAt = new Date().toISOString();
+
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(kit)); } catch {}
+    window.location.href = "simulador.html";
+  }
+
+  function esc(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function fmtBrl(val, unit) {
+    if (val == null || Number.isNaN(Number(val))) return "Sob consulta";
+    const n = Number(val);
+    const formatted = n.toLocaleString("pt-BR", { minimumFractionDigits: n < 100 ? 2 : 0, maximumFractionDigits: 2 });
+    return "R$ " + formatted + (unit ? " " + unit : "");
+  }
+
+  function specsForItem(item) {
+    const g = item._group;
+    if (g === "panels") {
+      const w = item.watts || item.powerW;
+      const tc = item.tempCoeff != null ? (typeof item.tempCoeff === "number" ? item.tempCoeff + " %/°C" : item.tempCoeff) : "-0,32 %/°C";
+      const gar = item.warrantyYears ? item.warrantyYears + " anos" : (item.warranty || "25 anos");
+      return [
+        ["Potência", w ? w + " Wp" : "—"],
+        ["Eficiência", item.efficiency ? item.efficiency + " %" : "—"],
+        ["Área / Temp.", (item.areaM2 ? item.areaM2 + " m²" : "—") + " · " + tc],
+        ["Garantia", gar]
+      ];
+    }
+    if (g === "turbines") {
+      const kw = item.ratedKw ?? item.powerKw;
+      return [
+        ["Potência", kw != null ? kw + " kW" : "—"],
+        ["Cut-in", item.cutInMs != null ? item.cutInMs + " m/s" : "—"],
+        ["Vento nom.", item.ratedMs != null ? item.ratedMs + " m/s" : "—"],
+        ["Rotor", item.rotorM != null ? item.rotorM + " m" : (item.towerM || "—")]
+      ];
+    }
+    if (g === "cables") {
+      const mm = item.gaugeMm2 ?? item.sectionMm2;
+      return [
+        ["Seção", mm != null ? mm + " mm²" : "—"],
+        ["Ampacidade", (item.maxCurrentA ?? item.currentA ?? "—") + " A"],
+        ["Resistência", item.resistanceOhmKm != null ? item.resistanceOhmKm + " Ω/km" : (item.voltageRating || "1500 V DC")],
+        ["Tensão", item.voltageRating || (item._subtype === "ca" ? "750 V / 1 kV" : "1500 V DC")]
+      ];
+    }
+    if (g === "inverters") {
+      const kw = item.ratedKw ?? item.powerKw;
+      return [
+        ["Potência", kw != null ? kw + " kW" : "—"],
+        ["Eficiência", item.efficiency ? item.efficiency + " %" : "—"],
+        ["Tipo", item._subtype.toUpperCase()],
+        ["Detalhes", item.mppt ? item.mppt + " MPPT" : (item.voltageV || "220/380V")]
+      ];
+    }
+    if (g === "batteries") {
+      return [
+        ["Capacidade", item.capacityKwh ? item.capacityKwh + " kWh" : "—"],
+        ["Ciclos", item.cycles ? item.cycles.toLocaleString("pt-BR") : "6.000"],
+        ["Química", item._subtype.toUpperCase()],
+        ["Tensão", item.voltageV ? item.voltageV + " V" : "48 V / 51,2 V"]
+      ];
+    }
+    return [
+      ["Categoria", GROUP_META[g] ? GROUP_META[g].label : g],
+      ["Subtipo", item._subtype.toUpperCase()],
+      ["Norma / IP", item.norm || item.ipRating || "ABNT NBR"],
+      ["Aplicação", item.audience || "Residencial / Empresas"]
+    ];
+  }
+
+  function renderCard(item) {
+    const isEmerald = item._accent === "emerald";
+    const specs = specsForItem(item)
+      .map(([k, v]) => "<div><dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd></div>")
+      .join("");
+    const desc = item.specs || item.desc || item.description || "";
+    const when = item.useCase || item.when || "";
+    const priceText = item.priceLabel || (item.pricePerMBrl != null ? fmtBrl(item.pricePerMBrl, "/ m") : fmtBrl(item.priceBrl ?? item.costBrl, ""));
+    const searchBlob = [item.name, item._badge, item._group, item._subtype, desc, when, item.brand, item.norm]
+      .filter(Boolean).join(" ").toLowerCase();
+
+    return "<article class=\"item-card " + (isEmerald ? "accent-emerald" : "") + "\"" +
+      " data-filter-item data-group=\"" + esc(item._group) + "\"" +
+      " data-tag=\"" + esc(item._subtype) + "\"" +
+      " data-search=\"" + esc(searchBlob) + "\">" +
+      "<div><div class=\"item-head\">" +
+      "<span class=\"item-badge\">" + esc(item._badge) + "</span>" +
+      "<span class=\"item-audience\">" + esc(item._subtype.toUpperCase()) + "</span>" +
+      "</div><h3 class=\"item-title\">" + esc(item.name) + "</h3>" +
+      (desc ? "<p class=\"item-desc\">" + esc(desc) + "</p>" : "") +
+      "</div>" +
+      "<dl class=\"spec-list\">" + specs + "</dl>" +
+      (when ? "<p class=\"item-when\"><strong>Aplicação:</strong> " + esc(when) + "</p>" : "") +
+      "<div class=\"item-footer\">" +
+      "<div class=\"item-price\"><span>Referência de mercado</span><strong>" + esc(priceText) + "</strong></div>" +
+      "<button type=\"button\" class=\"btn btn-primary btn-sm\" data-use-kit=\"" + esc(item.id) + "\">Usar no Simulador</button>" +
+      "</div></article>";
+  }
+
+  function initNav() {
+    const toggle = document.querySelector(".nav-toggle");
+    const nav = document.getElementById("primary-nav");
+    if (!toggle || !nav) return;
+    toggle.addEventListener("click", () => {
+      const open = nav.classList.toggle("is-open");
+      toggle.setAttribute("aria-expanded", String(open));
+    });
+  }
+
+  function renderKitBar() {
+    const bar = document.getElementById("kit-bar");
+    if (!bar) return;
+    const kit = readKit();
+    const items = kit.items && typeof kit.items === "object" ? kit.items : {};
+    const entries = Object.keys(GROUP_META)
+      .filter((g) => items[g] && items[g].name)
+      .map((g) => "<span class=\"kit-chip\"><strong>" + GROUP_META[g].label + ":</strong> " + esc(items[g].name) + "</span>");
+
+    if (!entries.length) {
+      bar.classList.add("hidden");
+      return;
+    }
+    bar.classList.remove("hidden");
+    bar.innerHTML = "<div class=\"container kit-bar-inner\">" +
+      "<div class=\"kit-bar-items\"><span>Kit no Simulador:</span>" + entries.join("") + "</div>" +
+      "<div class=\"kit-bar-actions\">" +
+      "<a class=\"btn btn-primary btn-sm\" href=\"simulador.html\">Abrir no Simulador</a>" +
+      "<button type=\"button\" class=\"btn btn-secondary btn-sm\" id=\"kit-clear-btn\">Limpar</button>" +
+      "</div></div>";
+
+    const clearBtn = document.getElementById("kit-clear-btn");
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => {
+        try { localStorage.removeItem(STORAGE_KEY); } catch {}
+        bar.classList.add("hidden");
+      });
+    }
+  }
+
+  function initCatalogAndFilters() {
+    const catalog = getCatalog();
+    const allGroups = Object.keys(GROUP_META);
+    const allItems = allGroups.flatMap((g) => catalog[g] || []);
+    const byId = new Map(allItems.map((it) => [it.id, it]));
+
+    // Update dynamic counts on hub cards if present
+    document.querySelectorAll("[data-count-groups]").forEach((el) => {
+      const groups = (el.getAttribute("data-count-groups") || "").split(",").map((s) => s.trim()).filter(Boolean);
+      const total = groups.reduce((acc, g) => acc + ((catalog[g] || []).length), 0);
+      el.textContent = total + (total === 1 ? " item" : " itens");
+    });
+
+    const mount = document.querySelector("[data-catalog-mount]");
+    if (mount) {
+      const spec = (mount.getAttribute("data-catalog-mount") || "").trim();
+      let list = [];
+      if (spec === "all") list = allItems;
+      else if (spec === "bos") list = [...catalog.inverters, ...catalog.batteries, ...catalog.structures, ...catalog.protections, ...catalog.accessories];
+      else list = spec.split(",").map((s) => s.trim()).flatMap((g) => catalog[g] || []);
+      mount.innerHTML = list.map(renderCard).join("");
+    }
+
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-use-kit]");
+      if (!btn) return;
+      const id = btn.getAttribute("data-use-kit");
+      const item = byId.get(id);
+      if (item) saveItemToKit(item);
+    });
+
+    const searchInput = document.querySelector("[data-search-input]");
+    const filterBtns = Array.from(document.querySelectorAll("[data-filter-btn]"));
+    const countEl = document.querySelector("[data-result-count]");
+    const emptyEl = document.querySelector("[data-empty-state]");
+    let activeFilter = "all";
+
+    function applyFilter() {
+      const q = (searchInput ? searchInput.value : "").trim().toLowerCase();
+      const cards = Array.from(document.querySelectorAll("[data-filter-item]"));
+      const rows = Array.from(document.querySelectorAll("[data-filter-row]"));
+      let visible = 0;
+
+      cards.forEach((el) => {
+        const tag = (el.getAttribute("data-tag") || "").toLowerCase();
+        const grp = (el.getAttribute("data-group") || "").toLowerCase();
+        const hay = (el.getAttribute("data-search") || el.textContent || "").toLowerCase();
+        const matchTag = activeFilter === "all" || tag === activeFilter || grp === activeFilter;
+        const matchQuery = !q || hay.includes(q);
+        const show = matchTag && matchQuery;
+        el.style.display = show ? "" : "none";
+        if (show) visible++;
+      });
+
+      rows.forEach((row) => {
+        const tag = (row.getAttribute("data-tag") || "").toLowerCase();
+        const hay = (row.textContent || "").toLowerCase();
+        const matchTag = activeFilter === "all" || tag === activeFilter;
+        const matchQuery = !q || hay.includes(q);
+        row.style.display = matchTag && matchQuery ? "" : "none";
+      });
+
+      if (countEl) countEl.textContent = visible + " de " + cards.length + " itens";
+      if (emptyEl) emptyEl.style.display = visible === 0 && cards.length > 0 ? "" : "none";
+    }
+
+    filterBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeFilter = (btn.getAttribute("data-filter-btn") || "all").toLowerCase();
+        filterBtns.forEach((b) => b.classList.toggle("active", b === btn));
+        applyFilter();
+      });
+    });
+
+    if (searchInput) searchInput.addEventListener("input", applyFilter);
+    if (mount || searchInput || filterBtns.length) applyFilter();
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    initNav();
+    renderKitBar();
+    initCatalogAndFilters();
+  });
+})();

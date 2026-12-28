@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inversores e Baterias — Guia e Catálogo — RenewHub</title>
+  <meta name="description" content="Guia técnico de inversores (String, Microinversor, Híbrido) e baterias LiFePO4 para backup e armazenamento de energia.">
+  <link rel="stylesheet" href="library.css">
+  <script src="data/catalog.js" defer></script>
+  <script src="library.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="index.html" aria-label="RenewHub — Página inicial">
+        <img src="logo.svg" alt="RenewHub" class="site-logo" width="116" height="40">
+      </a>
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+      <nav id="primary-nav" class="site-nav" aria-label="Navegação principal">
+        <a class="nav-link" href="index.html">Início</a>
+        <a class="nav-link" href="simulador.html">Simulador</a>
+        <a class="nav-link" href="biblioteca.html">Biblioteca</a>
+        <a class="nav-link" href="placas-solares.html">Placas</a>
+        <a class="nav-link" href="geradores-eolicos.html">Eólicos</a>
+        <a class="nav-link" href="fios-cabos.html">Cabos</a>
+        <a class="nav-link active" href="inversores-baterias.html" aria-current="page">Inversores e Baterias</a>
+        <a class="nav-link" href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a class="nav-link" href="materiais.html">Materiais</a>
+      </nav>
+    </div>
+  </header>
+
+  <div id="kit-bar" class="kit-bar hidden" aria-live="polite"></div>
+
+  <main class="page-main">
+    <div class="container">
+      <section class="page-head">
+        <div>
+          <span class="eyebrow">04–05 · Conversão e Armazenamento</span>
+          <h1>Inversores e Baterias LiFePO4</h1>
+          <p class="page-lead">O inversor converte a energia CC das placas em CA para a casa ou empresa; a bateria LiFePO4 armazena excedente para uso noturno, falta de luz ou horário de ponta.</p>
+        </div>
+        <aside class="head-aside aside-wind">
+          <div class="head-aside-label">Escolha sem erro</div>
+          <p>Telhado sem sombra → <strong>String</strong>. Sombra parcial → <strong>Microinversor</strong>. Quedas de energia / backup → <strong>Híbrido + LiFePO4</strong>.</p>
+          <a class="btn btn-primary btn-sm" href="simulador.html">Testar no Simulador</a>
+        </aside>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Comparativo de arquiteturas de inversor</h2>
+          <p class="section-sub">Qual arquitetura entrega melhor retorno e confiabilidade para o seu caso.</p>
+        </div>
+        <div class="table-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>Arquitetura</th>
+                <th class="num">Eficiência</th>
+                <th>Tolerância a sombra</th>
+                <th>Backup sem rede</th>
+                <th>Melhor aplicação</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr data-filter-row data-tag="string">
+                <td><strong>Inversor String On-Grid</strong></td>
+                <td class="num">97,5 – 98,6%</td>
+                <td>Média (por MPPT)</td>
+                <td>Não</td>
+                <td>Residências e galpões com telhado limpo; menor custo por kW.</td>
+              </tr>
+              <tr data-filter-row data-tag="micro">
+                <td><strong class="tag-cyan">Microinversor (MLPE)</strong></td>
+                <td class="num">96,0 – 97,0%</td>
+                <td>Alta (módulo a módulo)</td>
+                <td>Não</td>
+                <td>Telhados com sombra, múltiplas águas ou expansão gradual.</td>
+              </tr>
+              <tr data-filter-row data-tag="hibrido">
+                <td><strong class="tag-ok">Inversor Híbrido</strong></td>
+                <td class="num">97,0 – 98,0%</td>
+                <td>Média / Alta</td>
+                <td>Sim (&lt; 10 ms)</td>
+                <td>Casas com home office, clínicas, agro e tarifa branca/ponta.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Catálogo de inversores e baterias</h2>
+          <p class="section-sub">Filtre por família ou tipo de equipamento e envie direto ao simulador.</p>
+        </div>
+        <div class="toolbar">
+          <div class="search-wrap">
+            <input type="search" class="search-input" data-search-input placeholder="Buscar por 5 kW, microinversor, híbrido, LiFePO4, 48V..." aria-label="Buscar inversores e baterias">
+          </div>
+          <div class="filter-group" role="group" aria-label="Filtrar inversores e baterias">
+            <button type="button" class="filter-btn active" data-filter-btn="all">Todos</button>
+            <button type="button" class="filter-btn" data-filter-btn="inverters">Todos Inversores</button>
+            <button type="button" class="filter-btn" data-filter-btn="string">String</button>
+            <button type="button" class="filter-btn" data-filter-btn="micro">Micro</button>
+            <button type="button" class="filter-btn" data-filter-btn="hibrido">Híbrido</button>
+            <button type="button" class="filter-btn" data-filter-btn="batteries">Baterias</button>
+          </div>
+          <span class="result-count" data-result-count></span>
+        </div>
+        <div class="item-grid" data-catalog-mount="inverters,batteries"></div>
+        <div class="empty-state" data-empty-state style="display:none">Nenhum inversor ou bateria encontrado para esse filtro.</div>
+      </section>
+
+      <section class="section">
+        <div class="guide-grid">
+          <div class="guide-card">
+            <h3>Por que baterias LiFePO4 dominam o setor</h3>
+            <ul class="guide-list">
+              <li><strong>Vida útil:</strong> 6.000 ciclos a 80–90% DoD (10–15 anos) vs ~500 ciclos do chumbo-ácido estacionário.</li>
+              <li><strong>Segurança térmica:</strong> química de fosfato de ferro-lítio não entra em fuga térmica como lítio NMC comum.</li>
+              <li><strong>BMS integrado:</strong> comunica via CAN/RS485 com o inversor híbrido para balancear células automaticamente.</li>
+            </ul>
+          </div>
+          <div class="guide-card">
+            <h3>Dimensionamento rápido de backup</h3>
+            <ul class="guide-list">
+              <li><strong>5 kWh úteis:</strong> mantém geladeira, roteador, notebooks e iluminação por ~8 a 14 horas.</li>
+              <li><strong>10 a 15 kWh:</strong> cobre casa completa com ar-condicionado inverter moderado ou pequeno escritório.</li>
+              <li><strong>Fator de dimensionamento (FDI):</strong> inversores suportam 20%–40% de sobrecarga CC (oversizing) para melhorar geração em dias nublados.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>RenewHub — Biblioteca Técnica de Energia Renovável</span>
+      <div class="footer-links">
+        <a href="simulador.html">Simulador</a>
+        <a href="biblioteca.html">Biblioteca</a>
+        <a href="placas-solares.html">Placas</a>
+        <a href="geradores-eolicos.html">Eólicos</a>
+        <a href="fios-cabos.html">Cabos</a>
+        <a href="inversores-baterias.html">Inversores e Baterias</a>
+        <a href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a href="materiais.html">Materiais</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

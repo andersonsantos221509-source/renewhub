@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Biblioteca Técnica de Materiais — RenewHub</title>
+  <meta name="description" content="Catálogo técnico completo com 8 categorias de equipamentos solares e eólicos para residências e empresas.">
+  <link rel="stylesheet" href="library.css">
+  <script src="data/catalog.js" defer></script>
+  <script src="library.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="index.html" aria-label="RenewHub — Página inicial">
+        <img src="logo.svg" alt="RenewHub" class="site-logo" width="116" height="40">
+      </a>
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+      <nav id="primary-nav" class="site-nav" aria-label="Navegação principal">
+        <a class="nav-link" href="index.html">Início</a>
+        <a class="nav-link" href="simulador.html">Simulador</a>
+        <a class="nav-link active" href="biblioteca.html" aria-current="page">Biblioteca</a>
+        <a class="nav-link" href="placas-solares.html">Placas</a>
+        <a class="nav-link" href="geradores-eolicos.html">Eólicos</a>
+        <a class="nav-link" href="fios-cabos.html">Cabos</a>
+        <a class="nav-link" href="inversores-baterias.html">Inversores e Baterias</a>
+        <a class="nav-link" href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a class="nav-link" href="materiais.html">Materiais</a>
+      </nav>
+    </div>
+  </header>
+
+  <div id="kit-bar" class="kit-bar hidden" aria-live="polite"></div>
+
+  <main class="page-main">
+    <div class="container">
+      <section class="page-head">
+        <div>
+          <span class="eyebrow">Biblioteca Técnica · 8 Categorias</span>
+          <h1>Materiais para geração solar e eólica</h1>
+          <p class="page-lead">Especificações diretas para pessoas comuns e empresas compararem tecnologias, evitarem subdimensionamento e montarem o kit ideal para a irradiação e o vento da sua região.</p>
+        </div>
+        <aside class="head-aside">
+          <div class="head-aside-label">Fluxo integrado</div>
+          <p>Clique em <strong>Usar no Simulador</strong> em qualquer item para enviar o equipamento direto ao cálculo regional.</p>
+          <a class="btn btn-primary btn-sm" href="simulador.html">Abrir Simulador</a>
+        </aside>
+      </section>
+
+      <section class="section" aria-labelledby="steps-title">
+        <div class="section-head">
+          <h2 id="steps-title">Como escolher em 3 passos</h2>
+          <p class="section-sub">Método direto para residências, propriedades rurais e empresas.</p>
+        </div>
+        <div class="steps-grid">
+          <div class="step-card">
+            <span class="step-num">01 / RECURSO LOCAL</span>
+            <h3>Confira sol e vento da região</h3>
+            <p>A maioria das cidades brasileiras tem ótimo potencial solar (4,5–6,0 kWh/m²/dia). Eólica compensa quando o vento médio supera 5 m/s na altura da torre.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">02 / GERAÇÃO E CONVERSÃO</span>
+            <h3>Combine módulos, inversor e bateria</h3>
+            <p>PERC reduz investimento inicial; TOPCon rende mais no calor; Bifacial ganha no solo/laje clara. Escolha inversor String, Micro ou Híbrido (com LiFePO4) conforme sombra e necessidade de backup.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">03 / CABEAMENTO E PROTEÇÃO</span>
+            <h3>Garanta baixa perda e segurança</h3>
+            <p>Cabos 1500V DC (NBR 16612) mantêm queda de tensão ≤ 1,5%. Estruturas certificadas, String Box, DPS Classe II, disjuntores DC e aterramento evitam falhas por 25+ anos.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="cats-title">
+        <div class="section-head">
+          <h2 id="cats-title">Guias por categoria</h2>
+          <p class="section-sub">Cobertura completa das 8 famílias do catálogo técnico.</p>
+        </div>
+        <div class="cat-grid">
+          <a class="cat-card" href="placas-solares.html">
+            <div>
+              <div class="cat-meta"><span>01 · PLACAS SOLARES</span><span data-count-groups="panels">—</span></div>
+              <h3>Placas Solares (PERC, TOPCon, Bifacial)</h3>
+              <p>Eficiência, potência, área por módulo, coeficiente térmico, garantia e quando escolher cada tecnologia.</p>
+            </div>
+            <span class="cat-link-label">Abrir guia de placas →</span>
+          </a>
+
+          <a class="cat-card cat-wind" href="geradores-eolicos.html">
+            <div>
+              <div class="cat-meta"><span>02 · AEROGERADORES</span><span data-count-groups="turbines">—</span></div>
+              <h3>Geradores Eólicos (Micro a Comercial)</h3>
+              <p>Velocidade de corte mínima (cut-in), impacto real de torres 10 m vs 50 m e quando a eólica vence a solar.</p>
+            </div>
+            <span class="cat-link-label">Abrir guia de eólicos →</span>
+          </a>
+
+          <a class="cat-card" href="fios-cabos.html">
+            <div>
+              <div class="cat-meta"><span>03 · CABOS E FIOS</span><span data-count-groups="cables">—</span></div>
+              <h3>Fios, Cabos Solares e Conectores MC4</h3>
+              <p>Bitolas 4 mm², 6 mm² e 10 mm², ampacidade, resistência Ω/km, tabela de queda de tensão e crimpagem MC4.</p>
+            </div>
+            <span class="cat-link-label">Abrir guia de cabos →</span>
+          </a>
+
+          <a class="cat-card cat-wind" href="inversores-baterias.html">
+            <div>
+              <div class="cat-meta"><span>04–05 · INVERSORES E BATERIAS</span><span data-count-groups="inverters,batteries">—</span></div>
+              <h3>Inversores (String, Micro, Híbrido) e Baterias LiFePO4</h3>
+              <p>Conversão de energia, MPPT, backup em menos de 10 ms e dimensionamento de autonomia com baterias de lítio.</p>
+            </div>
+            <span class="cat-link-label">Abrir inversores e baterias →</span>
+          </a>
+
+          <a class="cat-card" href="estruturas-protecoes.html">
+            <div>
+              <div class="cat-meta"><span>06–08 · ESTRUTURAS, PROTEÇÕES E ACESSÓRIOS</span><span data-count-groups="structures,protections,accessories">—</span></div>
+              <h3>Estruturas, Torres, Proteções e Acessórios</h3>
+              <p>Fixação telhado/solo/torres, String Box, DPS, disjuntores DC/AC, fusíveis gPV, aterramento, MPPT, otimizadores, smart meters e wallbox EV.</p>
+            </div>
+            <span class="cat-link-label">Abrir estruturas e proteções →</span>
+          </a>
+
+          <a class="cat-card" href="materiais.html">
+            <div>
+              <div class="cat-meta"><span>VISÃO CONSOLIDADA BOS</span><span data-count-groups="inverters,batteries,structures,protections,accessories">—</span></div>
+              <h3>Todos os Materiais BoS em um só lugar</h3>
+              <p>Compare rapidamente todos os componentes complementares do sistema com filtros por família.</p>
+            </div>
+            <span class="cat-link-label">Ver catálogo BoS completo →</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="global-title">
+        <div class="section-head">
+          <h2 id="global-title">Busca rápida em todas as 8 categorias</h2>
+          <p class="section-sub">Filtre por categoria ou digite potência, bitola, norma ou aplicação.</p>
+        </div>
+        <div class="toolbar">
+          <div class="search-wrap">
+            <input type="search" class="search-input" data-search-input placeholder="Buscar por TOPCon, 6 mm², LiFePO4, híbrido, wallbox, DPS, 10 kW..." aria-label="Buscar materiais no catálogo">
+          </div>
+          <div class="filter-group" role="group" aria-label="Filtrar por categoria">
+            <button type="button" class="filter-btn active" data-filter-btn="all">Todos</button>
+            <button type="button" class="filter-btn" data-filter-btn="panels">Placas</button>
+            <button type="button" class="filter-btn" data-filter-btn="turbines">Eólicos</button>
+            <button type="button" class="filter-btn" data-filter-btn="cables">Cabos</button>
+            <button type="button" class="filter-btn" data-filter-btn="inverters">Inversores</button>
+            <button type="button" class="filter-btn" data-filter-btn="batteries">Baterias</button>
+            <button type="button" class="filter-btn" data-filter-btn="structures">Estruturas</button>
+            <button type="button" class="filter-btn" data-filter-btn="protections">Proteções</button>
+            <button type="button" class="filter-btn" data-filter-btn="accessories">Acessórios</button>
+          </div>
+          <span class="result-count" data-result-count></span>
+        </div>
+        <div class="item-grid" data-catalog-mount="all"></div>
+        <div class="empty-state" data-empty-state style="display:none">Nenhum material encontrado com esse filtro.</div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>RenewHub — Biblioteca Técnica de Energia Renovável</span>
+      <div class="footer-links">
+        <a href="simulador.html">Simulador</a>
+        <a href="biblioteca.html">Biblioteca</a>
+        <a href="placas-solares.html">Placas</a>
+        <a href="geradores-eolicos.html">Eólicos</a>
+        <a href="fios-cabos.html">Cabos</a>
+        <a href="inversores-baterias.html">Inversores e Baterias</a>
+        <a href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a href="materiais.html">Materiais</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

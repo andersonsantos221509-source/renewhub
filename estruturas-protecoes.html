@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Estruturas, Proteções e Acessórios — RenewHub</title>
+  <meta name="description" content="Guia técnico de estruturas de telhado/solo, torres eólicas, String Box, DPS, disjuntores DC/AC, fusíveis gPV, aterramento, MPPT, otimizadores, smart meters e wallbox EV.">
+  <link rel="stylesheet" href="library.css">
+  <script src="data/catalog.js" defer></script>
+  <script src="library.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="index.html" aria-label="RenewHub — Página inicial">
+        <img src="logo.svg" alt="RenewHub" class="site-logo" width="116" height="40">
+      </a>
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+      <nav id="primary-nav" class="site-nav" aria-label="Navegação principal">
+        <a class="nav-link" href="index.html">Início</a>
+        <a class="nav-link" href="simulador.html">Simulador</a>
+        <a class="nav-link" href="biblioteca.html">Biblioteca</a>
+        <a class="nav-link" href="placas-solares.html">Placas</a>
+        <a class="nav-link" href="geradores-eolicos.html">Eólicos</a>
+        <a class="nav-link" href="fios-cabos.html">Cabos</a>
+        <a class="nav-link" href="inversores-baterias.html">Inversores e Baterias</a>
+        <a class="nav-link active" href="estruturas-protecoes.html" aria-current="page">Estruturas e Proteções</a>
+        <a class="nav-link" href="materiais.html">Materiais</a>
+      </nav>
+    </div>
+  </header>
+
+  <div id="kit-bar" class="kit-bar hidden" aria-live="polite"></div>
+
+  <main class="page-main">
+    <div class="container">
+      <section class="page-head">
+        <div>
+          <span class="eyebrow">06–08 · Mecânica, Proteção e Controle</span>
+          <h1>Estruturas, Proteções e Acessórios</h1>
+          <p class="page-lead">Fixação mecânica resistente a ventos, proteção elétrica conforme ABNT NBR 16690/5410 e acessórios inteligentes (MPPT, otimizadores, smart meters e wallbox EV).</p>
+        </div>
+        <aside class="head-aside">
+          <div class="head-aside-label">Segurança obrigatória</div>
+          <p>Nunca substitua <strong>disjuntor DC</strong> ou <strong>fusível gPV</strong> por componentes CA comuns: a corrente contínua mantém arco elétrico sustentado.</p>
+          <a class="btn btn-secondary btn-sm" href="fios-cabos.html">Ver guia de cabos</a>
+        </aside>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Catálogo de estruturas, proteções e acessórios</h2>
+          <p class="section-sub">Filtre por categoria principal ou busque por componente específico.</p>
+        </div>
+        <div class="toolbar">
+          <div class="search-wrap">
+            <input type="search" class="search-input" data-search-input placeholder="Buscar por alumínio, torre, String Box, DPS, gPV, MPPT, wallbox, smart meter..." aria-label="Buscar estruturas, proteções e acessórios">
+          </div>
+          <div class="filter-group" role="group" aria-label="Filtrar categoria">
+            <button type="button" class="filter-btn active" data-filter-btn="all">Todos</button>
+            <button type="button" class="filter-btn" data-filter-btn="structures">Estruturas / Torres</button>
+            <button type="button" class="filter-btn" data-filter-btn="protections">Proteções Elétricas</button>
+            <button type="button" class="filter-btn" data-filter-btn="accessories">Acessórios / Controle</button>
+          </div>
+          <span class="result-count" data-result-count></span>
+        </div>
+        <div class="item-grid" data-catalog-mount="structures,protections,accessories"></div>
+        <div class="empty-state" data-empty-state style="display:none">Nenhum item encontrado para esse filtro.</div>
+      </section>
+
+      <section class="section">
+        <div class="guide-grid">
+          <div class="guide-card">
+            <h3>Estruturas de fixação e torres eólicas</h3>
+            <ul class="guide-list">
+              <li><strong>Telhado cerâmico/metálico:</strong> exija alumínio anodizado 6005-T5 e parafusos aço inox 304 (nunca ferro galvanizado barato em maresia).</li>
+              <li><strong>Fibrocimento:</strong> parafuso estrutural fixado na terça (madeira/aço) com vedação EPDM — nunca apoiar na telha.</li>
+              <li><strong>Solo e torres:</strong> estruturas de solo elevam o ganho bifacial; torres eólicas estaiadas/autoportantes devem superar obstáculos em ≥ 10 m.</li>
+            </ul>
+          </div>
+          <div class="guide-card">
+            <h3>Proteções (NBR 16690 / 5410) e Acessórios</h3>
+            <ul class="guide-list">
+              <li><strong>String Box + DPS Classe II:</strong> protege contra surtos atmosféricos; fusíveis <strong>gPV</strong> são exigidos com 3+ strings em paralelo.</li>
+              <li><strong>Aterramento:</strong> equipotencialize todos os trilhos de alumínio ao BEP com cabo verde ≥ 6 mm² (16 mm² na haste).</li>
+              <li><strong>Acessórios avançados:</strong> controladores MPPT (off-grid), otimizadores (sombra pontual), smart meters (grid-zero) e Wallbox EV (recarga com excedente solar).</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>RenewHub — Biblioteca Técnica de Energia Renovável</span>
+      <div class="footer-links">
+        <a href="simulador.html">Simulador</a>
+        <a href="biblioteca.html">Biblioteca</a>
+        <a href="placas-solares.html">Placas</a>
+        <a href="geradores-eolicos.html">Eólicos</a>
+        <a href="fios-cabos.html">Cabos</a>
+        <a href="inversores-baterias.html">Inversores e Baterias</a>
+        <a href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a href="materiais.html">Materiais</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

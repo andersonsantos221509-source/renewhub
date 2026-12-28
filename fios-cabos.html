@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fios, Cabos Solares e Conectores MC4 — RenewHub</title>
+  <meta name="description" content="Guia prático de cabos solares 4mm², 6mm² e 10mm² (1500V DC, NBR 16612), ampacidade, queda de tensão e conectores MC4.">
+  <link rel="stylesheet" href="library.css">
+  <script src="data/catalog.js" defer></script>
+  <script src="library.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="index.html" aria-label="RenewHub — Página inicial">
+        <img src="logo.svg" alt="RenewHub" class="site-logo" width="116" height="40">
+      </a>
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+      <nav id="primary-nav" class="site-nav" aria-label="Navegação principal">
+        <a class="nav-link" href="index.html">Início</a>
+        <a class="nav-link" href="simulador.html">Simulador</a>
+        <a class="nav-link" href="biblioteca.html">Biblioteca</a>
+        <a class="nav-link" href="placas-solares.html">Placas</a>
+        <a class="nav-link" href="geradores-eolicos.html">Eólicos</a>
+        <a class="nav-link active" href="fios-cabos.html" aria-current="page">Cabos</a>
+        <a class="nav-link" href="inversores-baterias.html">Inversores e Baterias</a>
+        <a class="nav-link" href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a class="nav-link" href="materiais.html">Materiais</a>
+      </nav>
+    </div>
+  </header>
+
+  <div id="kit-bar" class="kit-bar hidden" aria-live="polite"></div>
+
+  <main class="page-main">
+    <div class="container">
+      <section class="page-head">
+        <div>
+          <span class="eyebrow">03 · Cabeamento · NBR 16612</span>
+          <h1>Fios, Cabos Solares e Conectores MC4</h1>
+          <p class="page-lead">Cabos fotovoltaicos 1500V DC com cobre estanhado e dupla isolação XLPE resistem a sol e chuva por 25+ anos. Veja como escolher a bitola correta para evitar perdas e aquecimento.</p>
+        </div>
+        <aside class="head-aside">
+          <div class="head-aside-label">Meta de projeto</div>
+          <p>Mantenha a queda de tensão CC em <strong>≤ 1,5%</strong> (máx. 2%) e CA em <strong>≤ 2%</strong>. Nunca misture conectores MC4 de marcas diferentes.</p>
+          <a class="btn btn-secondary btn-sm" href="estruturas-protecoes.html">Ver String Box e DPS</a>
+        </aside>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Tabela prática: Bitola × Distância × Corrente (Lado CC)</h2>
+          <p class="section-sub">Distância simples (inversor ao arranjo, ida+volta considerada) para queda ≤ 1,5%.</p>
+        </div>
+        <div class="table-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>Tensão da String</th>
+                <th class="num">Corrente (Imp)</th>
+                <th class="num">Até 20 m</th>
+                <th class="num">20 a 35 m</th>
+                <th class="num">35 a 60 m</th>
+                <th class="num">60 a 100 m</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>String 350 V DC</strong> (8–9 placas)</td>
+                <td class="num">13 – 15 A</td>
+                <td class="num tag-ok">4 mm²</td>
+                <td class="num tag-cyan">6 mm²</td>
+                <td class="num tag-cyan">6 – 10 mm²</td>
+                <td class="num">10 mm²</td>
+              </tr>
+              <tr>
+                <td><strong>String 550 V DC</strong> (12–14 placas)</td>
+                <td class="num">13 – 15 A</td>
+                <td class="num tag-ok">4 mm²</td>
+                <td class="num tag-ok">4 – 6 mm²</td>
+                <td class="num tag-cyan">6 mm²</td>
+                <td class="num">10 mm²</td>
+              </tr>
+              <tr>
+                <td><strong>String 700 V DC</strong> (comercial)</td>
+                <td class="num">15 – 18 A</td>
+                <td class="num tag-ok">4 – 6 mm²</td>
+                <td class="num tag-cyan">6 mm²</td>
+                <td class="num tag-cyan">6 mm²</td>
+                <td class="num">10 mm²</td>
+              </tr>
+              <tr>
+                <td><strong>Off-grid 48 V DC</strong> (bateria)</td>
+                <td class="num">40 – 60 A</td>
+                <td class="num">16 – 25 mm²</td>
+                <td class="num">35 mm²</td>
+                <td class="num">Evitar</td>
+                <td class="num">Subir tensão</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Catálogo de cabos e conectores</h2>
+          <p class="section-sub">Compare seção, ampacidade e resistência ôhmica.</p>
+        </div>
+        <div class="toolbar">
+          <div class="search-wrap">
+            <input type="search" class="search-input" data-search-input placeholder="Buscar por 4 mm², 6 mm², 10 mm², CA, MC4..." aria-label="Buscar cabos e fios">
+          </div>
+          <div class="filter-group" role="group" aria-label="Filtrar tipo de cabo">
+            <button type="button" class="filter-btn active" data-filter-btn="all">Todos</button>
+            <button type="button" class="filter-btn" data-filter-btn="cc">Solar CC 1500V</button>
+            <button type="button" class="filter-btn" data-filter-btn="ca">Cabo CA</button>
+            <button type="button" class="filter-btn" data-filter-btn="conector">Conectores MC4</button>
+          </div>
+          <span class="result-count" data-result-count></span>
+        </div>
+        <div class="item-grid" data-catalog-mount="cables"></div>
+        <div class="empty-state" data-empty-state style="display:none">Nenhum cabo encontrado para esse filtro.</div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>RenewHub — Biblioteca Técnica de Energia Renovável</span>
+      <div class="footer-links">
+        <a href="simulador.html">Simulador</a>
+        <a href="biblioteca.html">Biblioteca</a>
+        <a href="placas-solares.html">Placas</a>
+        <a href="geradores-eolicos.html">Eólicos</a>
+        <a href="fios-cabos.html">Cabos</a>
+        <a href="inversores-baterias.html">Inversores e Baterias</a>
+        <a href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a href="materiais.html">Materiais</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

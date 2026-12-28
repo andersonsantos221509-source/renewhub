@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Placas Solares — Guia e Catálogo — RenewHub</title>
+  <meta name="description" content="Comparativo técnico de módulos fotovoltaicos PERC, N-Type TOPCon e Bifacial.">
+  <link rel="stylesheet" href="library.css">
+  <script src="data/catalog.js" defer></script>
+  <script src="library.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="index.html" aria-label="RenewHub — Página inicial">
+        <img src="logo.svg" alt="RenewHub" class="site-logo" width="116" height="40">
+      </a>
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+      <nav id="primary-nav" class="site-nav" aria-label="Navegação principal">
+        <a class="nav-link" href="index.html">Início</a>
+        <a class="nav-link" href="simulador.html">Simulador</a>
+        <a class="nav-link" href="biblioteca.html">Biblioteca</a>
+        <a class="nav-link active" href="placas-solares.html" aria-current="page">Placas</a>
+        <a class="nav-link" href="geradores-eolicos.html">Eólicos</a>
+        <a class="nav-link" href="fios-cabos.html">Cabos</a>
+        <a class="nav-link" href="inversores-baterias.html">Inversores e Baterias</a>
+        <a class="nav-link" href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a class="nav-link" href="materiais.html">Materiais</a>
+      </nav>
+    </div>
+  </header>
+
+  <div id="kit-bar" class="kit-bar hidden" aria-live="polite"></div>
+
+  <main class="page-main">
+    <div class="container">
+      <section class="page-head">
+        <div>
+          <span class="eyebrow">01 · Fotovoltaico · Módulos</span>
+          <h1>Placas Solares: PERC, TOPCon e Bifacial</h1>
+          <p class="page-lead">Compare eficiência, perda por temperatura, área ocupada e garantia para escolher o módulo ideal para telhado residencial, galpão comercial ou usina de solo.</p>
+        </div>
+        <aside class="head-aside">
+          <div class="head-aside-label">Regra rápida</div>
+          <p>Cada 1 °C acima de 25 °C reduz a potência do módulo. Em regiões quentes, células N-Type (-0,29%/°C) produzem mais energia anual real.</p>
+          <a class="btn btn-secondary btn-sm" href="simulador.html">Simular na minha cidade</a>
+        </aside>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Comparativo entre tecnologias</h2>
+          <p class="section-sub">Referência direta para projetos residenciais e corporativos.</p>
+        </div>
+        <div class="table-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>Tecnologia</th>
+                <th class="num">Eficiência</th>
+                <th class="num">Potência típica</th>
+                <th class="num">Coef. Temp.</th>
+                <th class="num">Garantia perf.</th>
+                <th>Quando escolher</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr data-filter-row data-tag="perc">
+                <td><strong>Mono PERC</strong></td>
+                <td class="num">20,5 – 21,5%</td>
+                <td class="num">450 – 555 Wp</td>
+                <td class="num">-0,35 %/°C</td>
+                <td class="num">25 anos (84,8%)</td>
+                <td>Orçamento enxuto e telhado com área disponível.</td>
+              </tr>
+              <tr data-filter-row data-tag="topcon">
+                <td><strong class="tag-cyan">N-Type TOPCon</strong></td>
+                <td class="num">22,3 – 23,2%</td>
+                <td class="num">575 – 620 Wp</td>
+                <td class="num">-0,29 %/°C</td>
+                <td class="num">30 anos (87,4%)</td>
+                <td>Climas quentes, área limitada e menor degradação anual.</td>
+              </tr>
+              <tr data-filter-row data-tag="bifacial">
+                <td><strong class="tag-ok">Bifacial Vidro-Vidro</strong></td>
+                <td class="num">21,9 – 23,0%*</td>
+                <td class="num">570 – 700 Wp</td>
+                <td class="num">-0,29 %/°C</td>
+                <td class="num">30 anos (87,4%)</td>
+                <td>Solo, carport ou laje clara elevada (+8% a +25% pelo verso).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Catálogo de placas solares</h2>
+          <p class="section-sub">Selecione um modelo para levar ao Simulador Regional.</p>
+        </div>
+        <div class="toolbar">
+          <div class="search-wrap">
+            <input type="search" class="search-input" data-search-input placeholder="Filtrar por potência (450, 550, 580, 600), TOPCon, bifacial..." aria-label="Buscar placas solares">
+          </div>
+          <div class="filter-group" role="group" aria-label="Filtrar tecnologia">
+            <button type="button" class="filter-btn active" data-filter-btn="all">Todas</button>
+            <button type="button" class="filter-btn" data-filter-btn="perc">Mono PERC</button>
+            <button type="button" class="filter-btn" data-filter-btn="topcon">N-Type TOPCon</button>
+            <button type="button" class="filter-btn" data-filter-btn="bifacial">Bifacial</button>
+          </div>
+          <span class="result-count" data-result-count></span>
+        </div>
+        <div class="item-grid" data-catalog-mount="panels"></div>
+        <div class="empty-state" data-empty-state style="display:none">Nenhuma placa encontrada para esse filtro.</div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>RenewHub — Biblioteca Técnica de Energia Renovável</span>
+      <div class="footer-links">
+        <a href="simulador.html">Simulador</a>
+        <a href="biblioteca.html">Biblioteca</a>
+        <a href="placas-solares.html">Placas</a>
+        <a href="geradores-eolicos.html">Eólicos</a>
+        <a href="fios-cabos.html">Cabos</a>
+        <a href="inversores-baterias.html">Inversores e Baterias</a>
+        <a href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a href="materiais.html">Materiais</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

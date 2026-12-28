@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Geradores Eólicos — Guia e Catálogo — RenewHub</title>
+  <meta name="description" content="Guia didático e catálogo de aerogeradores: cut-in, altura 10m vs 50m e viabilidade.">
+  <link rel="stylesheet" href="library.css">
+  <script src="data/catalog.js" defer></script>
+  <script src="library.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="index.html" aria-label="RenewHub — Página inicial">
+        <img src="logo.svg" alt="RenewHub" class="site-logo" width="116" height="40">
+      </a>
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+      <nav id="primary-nav" class="site-nav" aria-label="Navegação principal">
+        <a class="nav-link" href="index.html">Início</a>
+        <a class="nav-link" href="simulador.html">Simulador</a>
+        <a class="nav-link" href="biblioteca.html">Biblioteca</a>
+        <a class="nav-link" href="placas-solares.html">Placas</a>
+        <a class="nav-link active" href="geradores-eolicos.html" aria-current="page">Eólicos</a>
+        <a class="nav-link" href="fios-cabos.html">Cabos</a>
+        <a class="nav-link" href="inversores-baterias.html">Inversores e Baterias</a>
+        <a class="nav-link" href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a class="nav-link" href="materiais.html">Materiais</a>
+      </nav>
+    </div>
+  </header>
+
+  <div id="kit-bar" class="kit-bar hidden" aria-live="polite"></div>
+
+  <main class="page-main">
+    <div class="container">
+      <section class="page-head">
+        <div>
+          <span class="eyebrow eyebrow-wind">02 · Eólico · Aerogeradores</span>
+          <h1>Geradores Eólicos: do Micro ao Comercial</h1>
+          <p class="page-lead">A energia do vento cresce ao cubo da velocidade (P ∝ v³). Entenda velocidade de corte mínima (cut-in), altura da torre e quando investir em eólica no Brasil.</p>
+        </div>
+        <aside class="head-aside aside-wind">
+          <div class="head-aside-label">Física prática</div>
+          <p>Dobrar a velocidade do vento (ex.: de 4 para 8 m/s) multiplica a energia disponível por <strong>8×</strong>. A torre define o retorno do investimento.</p>
+          <a class="btn btn-secondary btn-sm" href="simulador.html">Checar vento da minha região</a>
+        </aside>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Altura da torre: 10 m vs 50 m</h2>
+          <p class="section-sub">O cisalhamento do vento reduz a velocidade perto do solo, árvores e construções.</p>
+        </div>
+        <div class="table-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>Altura da torre</th>
+                <th>Perfil do vento</th>
+                <th class="num">Velocidade típica</th>
+                <th class="num">Energia relativa (v³)</th>
+                <th>Aplicação realista</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>10 m (mastro baixo)</strong></td>
+                <td>Alta turbulência e obstáculos próximos</td>
+                <td class="num">3,5 – 4,5 m/s</td>
+                <td class="num">1,0× (base)</td>
+                <td>Micro eólico off-grid apenas em áreas totalmente abertas ou litoral.</td>
+              </tr>
+              <tr>
+                <td><strong>20 – 30 m (torre rural)</strong></td>
+                <td>Escoamento limpo acima das copas</td>
+                <td class="num">5,0 – 6,2 m/s</td>
+                <td class="num tag-cyan">2,4× – 2,9×</td>
+                <td>Aerogeradores de 2 a 20 kW em fazendas, sítios e agroindústrias.</td>
+              </tr>
+              <tr>
+                <td><strong class="tag-ok">50 m (torre comercial)</strong></td>
+                <td>Vento laminar, constante e denso</td>
+                <td class="num">6,5 – 8,0+ m/s</td>
+                <td class="num tag-ok">4,5× – 6,0×</td>
+                <td>Turbinas de 50–100+ kW em zonas de alto potencial eólico.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Catálogo de aerogeradores</h2>
+          <p class="section-sub">Compare cut-in, velocidade nominal e diâmetro de rotor.</p>
+        </div>
+        <div class="toolbar">
+          <div class="search-wrap">
+            <input type="search" class="search-input" data-search-input placeholder="Buscar por 600W, 2 kW, 10 kW, 50 kW, rural..." aria-label="Buscar aerogeradores">
+          </div>
+          <div class="filter-group" role="group" aria-label="Filtrar porte">
+            <button type="button" class="filter-btn active" data-filter-btn="all">Todos</button>
+            <button type="button" class="filter-btn" data-filter-btn="micro">Micro (≤ 3 kW)</button>
+            <button type="button" class="filter-btn" data-filter-btn="pequeno">Pequeno (4–25 kW)</button>
+            <button type="button" class="filter-btn" data-filter-btn="comercial">Comercial (> 25 kW)</button>
+          </div>
+          <span class="result-count" data-result-count></span>
+        </div>
+        <div class="item-grid" data-catalog-mount="turbines"></div>
+        <div class="empty-state" data-empty-state style="display:none">Nenhum aerogerador encontrado para esse filtro.</div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>RenewHub — Biblioteca Técnica de Energia Renovável</span>
+      <div class="footer-links">
+        <a href="simulador.html">Simulador</a>
+        <a href="biblioteca.html">Biblioteca</a>
+        <a href="placas-solares.html">Placas</a>
+        <a href="geradores-eolicos.html">Eólicos</a>
+        <a href="fios-cabos.html">Cabos</a>
+        <a href="inversores-baterias.html">Inversores e Baterias</a>
+        <a href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a href="materiais.html">Materiais</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

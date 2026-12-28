@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Materiais Essenciais (BoS) — Catálogo Completo — RenewHub</title>
+  <meta name="description" content="Visão consolidada de inversores, baterias, estruturas, proteções e acessórios para sistemas renováveis.">
+  <link rel="stylesheet" href="library.css">
+  <script src="data/catalog.js" defer></script>
+  <script src="library.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="index.html" aria-label="RenewHub — Página inicial">
+        <img src="logo.svg" alt="RenewHub" class="site-logo" width="116" height="40">
+      </a>
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+      <nav id="primary-nav" class="site-nav" aria-label="Navegação principal">
+        <a class="nav-link" href="index.html">Início</a>
+        <a class="nav-link" href="simulador.html">Simulador</a>
+        <a class="nav-link" href="biblioteca.html">Biblioteca</a>
+        <a class="nav-link" href="placas-solares.html">Placas</a>
+        <a class="nav-link" href="geradores-eolicos.html">Eólicos</a>
+        <a class="nav-link" href="fios-cabos.html">Cabos</a>
+        <a class="nav-link" href="inversores-baterias.html">Inversores e Baterias</a>
+        <a class="nav-link" href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a class="nav-link active" href="materiais.html" aria-current="page">Materiais</a>
+      </nav>
+    </div>
+  </header>
+
+  <div id="kit-bar" class="kit-bar hidden" aria-live="polite"></div>
+
+  <main class="page-main">
+    <div class="container">
+      <section class="page-head">
+        <div>
+          <span class="eyebrow">BoS · Balance of System</span>
+          <h1>Todos os Materiais Essenciais (BoS)</h1>
+          <p class="page-lead">Visão unificada dos 5 grupos complementares do sistema: inversores, baterias, estruturas/torres, proteções elétricas e acessórios inteligentes.</p>
+        </div>
+        <aside class="head-aside">
+          <div class="head-aside-label">Guias dedicados</div>
+          <p>Precisa de explicação passo a passo? Acesse os guias específicos de <a href="inversores-baterias.html">Inversores e Baterias</a> ou <a href="estruturas-protecoes.html">Estruturas e Proteções</a>.</p>
+          <a class="btn btn-primary btn-sm" href="simulador.html">Abrir Simulador</a>
+        </aside>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Catálogo BoS unificado</h2>
+          <p class="section-sub">Filtre por família e clique em “Usar no Simulador” para montar seu kit.</p>
+        </div>
+        <div class="toolbar">
+          <div class="search-wrap">
+            <input type="search" class="search-input" data-search-input placeholder="Buscar por inversor, bateria, estrutura, DPS, wallbox, MPPT..." aria-label="Buscar materiais BoS">
+          </div>
+          <div class="filter-group" role="group" aria-label="Filtrar família de material">
+            <button type="button" class="filter-btn active" data-filter-btn="all">Todos</button>
+            <button type="button" class="filter-btn" data-filter-btn="inverters">Inversores</button>
+            <button type="button" class="filter-btn" data-filter-btn="batteries">Baterias</button>
+            <button type="button" class="filter-btn" data-filter-btn="structures">Estruturas</button>
+            <button type="button" class="filter-btn" data-filter-btn="protections">Proteções</button>
+            <button type="button" class="filter-btn" data-filter-btn="accessories">Acessórios</button>
+          </div>
+          <span class="result-count" data-result-count></span>
+        </div>
+        <div class="item-grid" data-catalog-mount="bos"></div>
+        <div class="empty-state" data-empty-state style="display:none">Nenhum material encontrado para esse filtro.</div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>RenewHub — Biblioteca Técnica de Energia Renovável</span>
+      <div class="footer-links">
+        <a href="simulador.html">Simulador</a>
+        <a href="biblioteca.html">Biblioteca</a>
+        <a href="placas-solares.html">Placas</a>
+        <a href="geradores-eolicos.html">Eólicos</a>
+        <a href="fios-cabos.html">Cabos</a>
+        <a href="inversores-baterias.html">Inversores e Baterias</a>
+        <a href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a href="materiais.html">Materiais</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
