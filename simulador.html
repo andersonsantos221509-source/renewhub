@@ -1432,12 +1432,14 @@
         color: #334155 !important;
       }
       #sim-esg-details,
-      #sim-subscription-details {
+      #sim-subscription-details,
+      #sim-expansion-details {
         break-inside: avoid;
         page-break-inside: avoid;
       }
       .sim-esg-inputs-grid,
-      .sim-sub-inputs-grid {
+      .sim-sub-inputs-grid,
+      .sim-exp-inputs-grid {
         display: none !important;
       }
     }
@@ -2973,6 +2975,82 @@
               <p id="res-sub-footnote" class="sim-prop-tier-note"></p>
             </div>
           </details>
+
+          <details class="sim-card sim-bess-details" id="sim-expansion-details" aria-label="Planejador de Expansão em 2 Fases (Fase Única Hoje vs. Escalonada)">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Planejador de Expansão em 2 Fases (Fase Única Hoje vs. Escalonada)</span>
+              <span id="res-exp-summary-badge" class="sim-cat-count">—</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div class="sim-bess-scope" role="note">
+                <strong>Crescimento planejado (EV, climatização ou ampliação comercial):</strong>
+                compara instalar <strong>100% da potência hoje (Ano 0)</strong> vs. dividir em <strong>Fase 1 (Ano 0) + Fase 2 no Ano N</strong>,
+                reutilizando o mesmo fluxo de caixa de 25 anos (Lei 14.300 / Fio B, degradação, O&amp;M, WACC e reajuste tarifário).
+              </div>
+
+              <div class="sim-fin-inputs-grid sim-exp-inputs-grid">
+                <div class="sim-field">
+                  <label for="sim-exp-phase1-pct">Potência na Fase 1 — Ano 0 (%)</label>
+                  <input type="number" id="sim-exp-phase1-pct" min="20" max="80" step="5" value="60" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-exp-phase2-year">Ano N da Fase 2 (anos)</label>
+                  <input type="number" id="sim-exp-phase2-year" min="2" max="10" step="1" value="4" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-exp-price-drop">Redução de preço FV (%/ano)</label>
+                  <input type="number" id="sim-exp-price-drop" min="0" max="8" step="0.5" value="3.0" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-exp-mob-cost">Custo extra mobilização/homologação Fase 2 (R$)</label>
+                  <input type="number" id="sim-exp-mob-cost" min="0" max="50000" step="250" value="2500" />
+                </div>
+              </div>
+
+              <div class="sim-fin-kpi-grid" aria-label="Indicadores comparativos Expansão em 2 Fases">
+                <div class="sim-metric-box">
+                  <span>Divisão de Potência (Fase 1 + Fase 2)</span>
+                  <strong id="res-exp-split-kwp">—</strong>
+                  <small id="res-exp-split-sub">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Economia de CAPEX (Valor Presente)</span>
+                  <strong id="res-exp-capex-pv-diff">—</strong>
+                  <small id="res-exp-capex-nom-sub">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Delta VPL em 25 anos (Escalonada − Única)</span>
+                  <strong id="res-exp-npv-delta">—</strong>
+                  <small id="res-exp-fiob-sub">—</small>
+                </div>
+                <div class="sim-metric-box accent-eco">
+                  <span>Recomendação Financeira</span>
+                  <strong id="res-exp-rec-winner">—</strong>
+                  <small id="res-exp-rec-sub">—</small>
+                </div>
+              </div>
+
+              <div id="res-exp-rec-note" class="sim-bess-scope" role="status"></div>
+
+              <div class="sim-table-wrap">
+                <table class="sim-table" id="res-exp-table">
+                  <caption>Comparativo Financeiro (25 anos): Fase Única Hoje vs. Expansão Escalonada em 2 Fases</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Indicador</th>
+                      <th scope="col">Fase Única (100% Hoje)</th>
+                      <th scope="col" id="res-exp-phased-col-head">Escalonada (Ano 0 + Ano 4)</th>
+                      <th scope="col">Diferença (Escalonada − Única)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="res-exp-table-body"></tbody>
+                </table>
+              </div>
+
+              <p id="res-exp-footnote" class="sim-prop-tier-note"></p>
+            </div>
+          </details>
+
 
 
           <div class="sim-card" aria-label="Resumo de perdas e eficiência">

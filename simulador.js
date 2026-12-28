@@ -1658,7 +1658,8 @@ const SHARE_PARAM_KEYS = [
   'mg', 'mgld', 'mgau', 'mgdp', 'mgsf', 'mgod',
   'pcl', 'pct', 'put', 'pen', 'pval',
   'irec',
-  'subd', 'subh'
+  'subd', 'subh',
+  'exp1', 'expy', 'expd', 'expm'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1782,6 +1783,18 @@ function serializeSimulationParams(state) {
   if (state.subh != null && state.subh !== '' && Number.isFinite(Number(state.subh))) {
     params.set('subh', String(Math.max(1, Math.min(25, Math.round(Number(state.subh))))));
   }
+  if (state.exp1 != null && state.exp1 !== '' && Number.isFinite(Number(state.exp1))) {
+    params.set('exp1', String(Math.max(20, Math.min(80, Math.round(Number(state.exp1))))));
+  }
+  if (state.expy != null && state.expy !== '' && Number.isFinite(Number(state.expy))) {
+    params.set('expy', String(Math.max(2, Math.min(10, Math.round(Number(state.expy))))));
+  }
+  if (state.expd != null && state.expd !== '' && Number.isFinite(Number(state.expd))) {
+    params.set('expd', Math.max(0, Math.min(8, Number(state.expd))).toFixed(1));
+  }
+  if (state.expm != null && state.expm !== '' && Number.isFinite(Number(state.expm))) {
+    params.set('expm', String(Math.max(0, Math.min(50000, Math.round(Number(state.expm))))));
+  }
   return params;
 }
 
@@ -1849,6 +1862,10 @@ function parseSimulationParams(search) {
   const rawIrec = numOrNull('irec');
   const rawSubd = numOrNull('subd');
   const rawSubh = numOrNull('subh');
+  const rawExp1 = numOrNull('exp1');
+  const rawExpy = numOrNull('expy');
+  const rawExpd = numOrNull('expd');
+  const rawExpm = numOrNull('expm');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -1921,7 +1938,11 @@ function parseSimulationParams(search) {
     mgod: rawMgod !== null ? Math.max(1, Math.min(365, Math.round(rawMgod))) : null,
     irec: rawIrec !== null ? Math.max(0, Math.min(500, rawIrec)) : null,
     subd: rawSubd !== null ? Math.max(0, Math.min(40, rawSubd)) : null,
-    subh: rawSubh !== null ? Math.max(1, Math.min(25, Math.round(rawSubh))) : null
+    subh: rawSubh !== null ? Math.max(1, Math.min(25, Math.round(rawSubh))) : null,
+    exp1: rawExp1 !== null ? Math.max(20, Math.min(80, Math.round(rawExp1))) : null,
+    expy: rawExpy !== null ? Math.max(2, Math.min(10, Math.round(rawExpy))) : null,
+    expd: rawExpd !== null ? Math.max(0, Math.min(8, rawExpd)) : null,
+    expm: rawExpm !== null ? Math.max(0, Math.min(50000, Math.round(rawExpm))) : null
   };
 }
 
@@ -2519,6 +2540,286 @@ function computeIrrPct(cashflowsOrCapex, maybeYears) {
   return Number.isFinite(irrPct) ? irrPct : null;
 }
 
+
+const EXPANSION_DEFAULTS = {
+  phase1Pct: 60,
+  phase2Year: 4,
+  priceDropPct: 3.0,
+  mobCostBrl: 2500,
+  minPhase1Pct: 20,
+  maxPhase1Pct: 80,
+  minPhase2Year: 2,
+  maxPhase2Year: 10,
+  minPriceDropPct: 0,
+  maxPriceDropPct: 8,
+  minMobCostBrl: 0,
+  maxMobCostBrl: 50000
+};
+
+function computePhasedExpansion(params) {
+  const p = params || {};
+  const clamp = (val, min, max, fallback, isInt) => {
+    if (val === '' || val === null || val === undefined) return fallback;
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    const clamped = Math.max(min, Math.min(max, n));
+    return isInt ? Math.round(clamped) : clamped;
+  };
+
+  const totalCapexRaw = p.totalCapex !== undefined ? p.totalCapex : p.capexBrl;
+  const totalCapex = (Number.isFinite(Number(totalCapexRaw)) && Number(totalCapexRaw) > 0) ? Number(totalCapexRaw) : 0;
+
+  const totalKwpRaw = p.totalKwp !== undefined ? p.totalKwp : p.solarKwp;
+  const totalKwp = (Number.isFinite(Number(totalKwpRaw)) && Number(totalKwpRaw) > 0) ? Number(totalKwpRaw) : 0;
+
+  const totalAnnualKwhRaw = p.totalAnnualKwh !== undefined ? p.totalAnnualKwh : p.annualKwh;
+  const totalAnnualKwh = (Number.isFinite(Number(totalAnnualKwhRaw)) && Number(totalAnnualKwhRaw) > 0) ? Number(totalAnnualKwhRaw) : 0;
+
+  const safeTariff = (Number.isFinite(Number(p.tariff)) && Number(p.tariff) >= 0) ? Number(p.tariff) : 0.85;
+  const fioBYearKey = String(p.fioBYear || '2026');
+  const safeSim = clamp(p.simultaneityPct, 0, 100, 35, false);
+  const safeFioBShare = clamp(p.fioBSharePct, 10, 45, 28, false);
+  const safeDeg = clamp(p.degradationAnnualPct, 0, 5, DEFAULT_DEGRADATION_ANNUAL_PCT, false);
+  const safeWaccPct = clamp(p.waccPct, 2, 20, 8.0, false);
+  const safeOmPct = clamp(p.omPct, 0, 5, 1.0, false);
+  const safeFx = clamp(p.fxBrlUsd, 3, 10, 5.50, false);
+  const safeTariffEscPct = clamp(p.tariffEscalationPct, 0, 20, 0.0, false);
+  const safeInvRepEnabled = Boolean(p.invRepEnabled);
+  const safeInvRepYear = clamp(p.invRepYear, 10, 15, 12, true);
+  const safeInvRepPct = clamp(p.invRepPct, 0, 40, 15, false);
+
+  const phase1Pct = clamp(
+    p.phase1Pct,
+    EXPANSION_DEFAULTS.minPhase1Pct,
+    EXPANSION_DEFAULTS.maxPhase1Pct,
+    EXPANSION_DEFAULTS.phase1Pct,
+    true
+  );
+  const phase2Pct = 100 - phase1Pct;
+  const phase2Year = clamp(
+    p.phase2Year,
+    EXPANSION_DEFAULTS.minPhase2Year,
+    EXPANSION_DEFAULTS.maxPhase2Year,
+    EXPANSION_DEFAULTS.phase2Year,
+    true
+  );
+  const priceDropPct = clamp(
+    p.priceDropPct,
+    EXPANSION_DEFAULTS.minPriceDropPct,
+    EXPANSION_DEFAULTS.maxPriceDropPct,
+    EXPANSION_DEFAULTS.priceDropPct,
+    false
+  );
+  const mobCostBrl = clamp(
+    p.mobCostBrl,
+    EXPANSION_DEFAULTS.minMobCostBrl,
+    EXPANSION_DEFAULTS.maxMobCostBrl,
+    EXPANSION_DEFAULTS.mobCostBrl,
+    false
+  );
+
+  const baseStartYear = fioBYearKey === '2028' ? 2028 : (fioBYearKey === '2027' ? 2027 : 2026);
+  const phase2CalYear = baseStartYear + phase2Year;
+  const phase2FioBYear = phase2CalYear <= 2026 ? '2026' : (phase2CalYear === 2027 ? '2027' : '2028');
+  const fioBYear0Pct = Math.round(getFioBMultiplierForProjectYear(fioBYearKey, 1) * 100);
+  const fioBYearNPct = Math.round(getFioBMultiplierForProjectYear(phase2FioBYear, 1) * 100);
+
+  const singleCf = (p.singlePhaseCashflow && Array.isArray(p.singlePhaseCashflow.years) && p.singlePhaseCashflow.years.length >= 26)
+    ? p.singlePhaseCashflow
+    : computeCashflow25y({
+      annualKwh: totalAnnualKwh,
+      tariff: safeTariff,
+      capexBrl: totalCapex,
+      fioBYear: fioBYearKey,
+      simultaneityPct: safeSim,
+      fioBSharePct: safeFioBShare,
+      degradationAnnualPct: safeDeg,
+      waccPct: safeWaccPct,
+      omPct: safeOmPct,
+      fxBrlUsd: safeFx,
+      tariffEscalationPct: safeTariffEscPct,
+      invRepEnabled: safeInvRepEnabled,
+      invRepYear: safeInvRepYear,
+      invRepPct: safeInvRepPct,
+      horizonYears: 25
+    });
+
+  const share1 = phase1Pct / 100;
+  const share2 = phase2Pct / 100;
+  const kwp1 = totalKwp * share1;
+  const kwp2 = totalKwp * share2;
+  const capex1 = totalCapex * share1;
+  const annualKwh1 = totalAnnualKwh * share1;
+  const annualKwh2 = totalAnnualKwh * share2;
+
+  const phase1Cf = computeCashflow25y({
+    annualKwh: annualKwh1,
+    tariff: safeTariff,
+    capexBrl: capex1,
+    fioBYear: fioBYearKey,
+    simultaneityPct: safeSim,
+    fioBSharePct: safeFioBShare,
+    degradationAnnualPct: safeDeg,
+    waccPct: safeWaccPct,
+    omPct: safeOmPct,
+    fxBrlUsd: safeFx,
+    tariffEscalationPct: safeTariffEscPct,
+    invRepEnabled: safeInvRepEnabled,
+    invRepYear: safeInvRepYear,
+    invRepPct: safeInvRepPct,
+    horizonYears: 25
+  });
+
+  const wacc = safeWaccPct / 100;
+  const capex2EquipmentNominal = totalCapex * share2 * Math.pow(1 - (priceDropPct / 100), phase2Year);
+  const capex2Nominal = capex2EquipmentNominal + mobCostBrl;
+  const capex2Pv = capex2Nominal / Math.pow(1 + wacc, phase2Year);
+
+  const phase2Horizon = Math.max(1, 25 - phase2Year);
+  const phase2Tariff = safeTariff * Math.pow(1 + (safeTariffEscPct / 100), phase2Year);
+  const phase2Cf = computeCashflow25y({
+    annualKwh: annualKwh2,
+    tariff: phase2Tariff,
+    capexBrl: capex2Nominal,
+    fioBYear: phase2FioBYear,
+    simultaneityPct: safeSim,
+    fioBSharePct: safeFioBShare,
+    degradationAnnualPct: safeDeg,
+    waccPct: safeWaccPct,
+    omPct: safeOmPct,
+    fxBrlUsd: safeFx,
+    tariffEscalationPct: safeTariffEscPct,
+    invRepEnabled: safeInvRepEnabled,
+    invRepYear: safeInvRepYear,
+    invRepPct: safeInvRepPct,
+    horizonYears: phase2Horizon
+  });
+
+  const combinedYears = [];
+  let cumNominal = 0;
+  let cumDiscounted = 0;
+
+  for (let y = 0; y <= 25; y++) {
+    let cfBrl = 0;
+    if (y === 0) {
+      cfBrl = -capex1;
+    } else if (y < phase2Year) {
+      cfBrl = phase1Cf.years[y] ? (Number(phase1Cf.years[y].cfBrl) || 0) : 0;
+    } else if (y === phase2Year) {
+      const p1Cf = phase1Cf.years[y] ? (Number(phase1Cf.years[y].cfBrl) || 0) : 0;
+      cfBrl = p1Cf - capex2Nominal;
+    } else {
+      const p1Cf = phase1Cf.years[y] ? (Number(phase1Cf.years[y].cfBrl) || 0) : 0;
+      const p2Idx = y - phase2Year;
+      const p2Cf = phase2Cf.years[p2Idx] ? (Number(phase2Cf.years[p2Idx].cfBrl) || 0) : 0;
+      cfBrl = p1Cf + p2Cf;
+    }
+    const safeCf = Number.isFinite(cfBrl) ? cfBrl : 0;
+    const discCf = safeCf / Math.pow(1 + wacc, y);
+    cumNominal += safeCf;
+    cumDiscounted += discCf;
+    combinedYears.push({
+      year: y,
+      cfBrl: safeCf,
+      discountedCfBrl: discCf,
+      cumNominalBrl: cumNominal,
+      cumDiscountedBrl: cumDiscounted
+    });
+  }
+
+  const phasedPaybackYears = (capex1 === 0 && capex2Nominal === 0)
+    ? 0
+    : computeSustainedPayback(combinedYears, 'cumNominalBrl');
+  const phasedDiscountedPaybackYears = (capex1 === 0 && capex2Nominal === 0)
+    ? 0
+    : computeSustainedPayback(combinedYears, 'cumDiscountedBrl');
+
+  const singleNpv25y = Number.isFinite(Number(singleCf.npv25yBrl)) ? Number(singleCf.npv25yBrl) : 0;
+  const phasedNpv25y = Number.isFinite(cumDiscounted) ? cumDiscounted : 0;
+
+  const single = {
+    capexNominal: totalCapex,
+    capexPv: totalCapex,
+    npv25y: singleNpv25y,
+    paybackYears: singleCf.nominalPaybackYears !== undefined ? singleCf.nominalPaybackYears : null,
+    discountedPaybackYears: singleCf.discountedPaybackYears !== undefined ? singleCf.discountedPaybackYears : null
+  };
+
+  const phased = {
+    capex1Nominal: capex1,
+    capex2Nominal,
+    capex2Pv,
+    capexNominal: capex1 + capex2Nominal,
+    capexPv: capex1 + capex2Pv,
+    npv25y: phasedNpv25y,
+    paybackYears: phasedPaybackYears,
+    discountedPaybackYears: phasedDiscountedPaybackYears
+  };
+
+  const npvDeltaBrl = phased.npv25y - single.npv25y;
+  const capexPvSavingsBrl = single.capexPv - phased.capexPv;
+  const capexNominalDeltaBrl = phased.capexNominal - single.capexNominal;
+  const paybackDeltaYears = (phased.paybackYears !== null && single.paybackYears !== null)
+    ? (phased.paybackYears - single.paybackYears)
+    : null;
+
+  let recommendation;
+  if (npvDeltaBrl > 100) {
+    recommendation = {
+      winner: 'phased',
+      headline: 'Expansão em 2 Fases (Ano 0 + Ano ' + phase2Year + ')',
+      detail: 'A estratégia escalonada supera a fase única em +' + fmtBrl(npvDeltaBrl) +
+        ' de VPL em 25 anos, com economia de ' + fmtBrl(Math.max(0, capexPvSavingsBrl)) +
+        ' no CAPEX a valor presente (WACC ' + fmtDec(safeWaccPct, 1) + '%/ano e queda FV de ' +
+        fmtDec(priceDropPct, 1) + '%/ano), preservando caixa no Ano 0.'
+    };
+  } else if (npvDeltaBrl < -100) {
+    const drivers = ['geração não capturada nos Anos 1–' + phase2Year];
+    if (mobCostBrl > 0) drivers.push('custo extra de mobilização/homologação (' + fmtBrl(mobCostBrl) + ')');
+    if (fioBYearNPct > fioBYear0Pct) drivers.push('Fio B maior na Fase 2 (' + fioBYear0Pct + '% → ' + fioBYearNPct + '%)');
+    recommendation = {
+      winner: 'single',
+      headline: 'Fase Única (100% Hoje)',
+      detail: 'Instalar 100% hoje entrega +' + fmtBrl(Math.abs(npvDeltaBrl)) +
+        ' de VPL em 25 anos frente à expansão escalonada: ' + drivers.join(', ') +
+        ' superam a redução de preço FV de ' + fmtDec(priceDropPct, 1) + '%/ano.'
+    };
+  } else {
+    recommendation = {
+      winner: 'tie',
+      headline: 'Empate financeiro (< R$ 100)',
+      detail: 'Diferença de VPL inferior a R$ 100 (' + fmtBrl(npvDeltaBrl) +
+        '). A expansão escalonada preserva liquidez inicial (Fase 1 de ' + phase1Pct +
+        '%), enquanto a fase única simplifica a obra e a homologação em um único parecer na distribuidora.'
+    };
+  }
+
+  return {
+    phase1Pct,
+    phase2Pct,
+    phase2Year,
+    priceDropPct,
+    mobCostBrl,
+    totalKwp,
+    kwp1,
+    kwp2,
+    waccPct: safeWaccPct,
+    tariffEscalationPct: safeTariffEscPct,
+    fioBYearKey,
+    phase2FioBYear,
+    fioBYear0Pct,
+    fioBYearNPct,
+    single,
+    phased,
+    npvDeltaBrl,
+    capexPvSavingsBrl,
+    capexNominalDeltaBrl,
+    paybackDeltaYears,
+    recommendation,
+    combinedYears
+  };
+}
+
 function buildExecutiveSummary(sim, sel, location, shareUrl) {
   if (!sim || !sel) return '';
   const loc = location || { label: 'Localização personalizada', lat: null, lon: null };
@@ -2702,6 +3003,34 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
     subCmp.crossoverCashText + ' | Recomendação (' + subCmp.horizonYears + 'a): ' +
     subCmp.recommendation.headline
   );
+  const expPlan = sim.phasedExpansion || computePhasedExpansion({
+    totalCapex: Number(sim.totalCostBrl) || 0,
+    totalKwp: Number(sim.solarKwp) || 0,
+    totalAnnualKwh: Number(sim.totalAnnualKwh) || 0,
+    tariff: Number(sel && sel.tariff) || 0.85,
+    fioBYear: sel && sel.fioBYear ? sel.fioBYear : '2026',
+    simultaneityPct: sel && sel.simultaneityPct != null ? sel.simultaneityPct : 35,
+    fioBSharePct: sel && sel.fioBSharePct != null ? sel.fioBSharePct : 28,
+    degradationAnnualPct: sim.degradationAnnualPct != null ? sim.degradationAnnualPct : DEFAULT_DEGRADATION_ANNUAL_PCT,
+    waccPct: sim.cashflow25y ? sim.cashflow25y.waccPct : 8.0,
+    omPct: sim.cashflow25y ? sim.cashflow25y.omPct : 1.0,
+    fxBrlUsd: sim.cashflow25y ? sim.cashflow25y.fxBrlUsd : 5.50,
+    tariffEscalationPct: sim.cashflow25y ? sim.cashflow25y.tariffEscalationPct : 0,
+    invRepEnabled: sim.cashflow25y ? sim.cashflow25y.invRepEnabled : false,
+    invRepYear: sim.cashflow25y ? sim.cashflow25y.invRepYear : 12,
+    invRepPct: sim.cashflow25y ? sim.cashflow25y.invRepPct : 15,
+    singlePhaseCashflow: sim.cashflow25y || null,
+    phase1Pct: sel && sel.expPhase1Pct != null ? sel.expPhase1Pct : EXPANSION_DEFAULTS.phase1Pct,
+    phase2Year: sel && sel.expPhase2Year != null ? sel.expPhase2Year : EXPANSION_DEFAULTS.phase2Year,
+    priceDropPct: sel && sel.expPriceDropPct != null ? sel.expPriceDropPct : EXPANSION_DEFAULTS.priceDropPct,
+    mobCostBrl: sel && sel.expMobCostBrl != null ? sel.expMobCostBrl : EXPANSION_DEFAULTS.mobCostBrl
+  });
+  lines.push(
+    'Expansão em 2 Fases (' + expPlan.phase1Pct + '% Ano 0 + ' + expPlan.phase2Pct + '% Ano ' + expPlan.phase2Year +
+    '): CAPEX VP ' + fmtBrl(expPlan.phased.capexPv) + ' vs. ' + fmtBrl(expPlan.single.capexPv) +
+    ' (Fase Única) | Delta VPL 25a: ' + (expPlan.npvDeltaBrl >= 0 ? '+' : '') + fmtBrl(expPlan.npvDeltaBrl) +
+    ' | Recomendação: ' + expPlan.recommendation.headline
+  );
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
   }
@@ -2806,6 +3135,18 @@ function buildProjectJsonPayload(state, exportedAt) {
   }
   if (s.subh != null && s.subh !== '' && Number.isFinite(Number(s.subh))) {
     params.subh = Math.max(1, Math.min(25, Math.round(Number(s.subh))));
+  }
+  if (s.exp1 != null && s.exp1 !== '' && Number.isFinite(Number(s.exp1))) {
+    params.exp1 = Math.max(20, Math.min(80, Math.round(Number(s.exp1))));
+  }
+  if (s.expy != null && s.expy !== '' && Number.isFinite(Number(s.expy))) {
+    params.expy = Math.max(2, Math.min(10, Math.round(Number(s.expy))));
+  }
+  if (s.expd != null && s.expd !== '' && Number.isFinite(Number(s.expd))) {
+    params.expd = Number(Math.max(0, Math.min(8, Number(s.expd))).toFixed(1));
+  }
+  if (s.expm != null && s.expm !== '' && Number.isFinite(Number(s.expm))) {
+    params.expm = Math.max(0, Math.min(50000, Math.round(Number(s.expm))));
   }
   return {
     schema: PROJECT_JSON_SCHEMA,
@@ -2996,7 +3337,11 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     pval: clampNum('pval', 1, 180, true),
     irec: clampNum('irec', 0, 500, false),
     subd: clampNum('subd', 0, 40, false),
-    subh: clampNum('subh', 1, 25, true)
+    subh: clampNum('subh', 1, 25, true),
+    exp1: clampNum('exp1', 20, 80, true),
+    expy: clampNum('expy', 2, 10, true),
+    expd: clampNum('expd', 0, 8, false),
+    expm: clampNum('expm', 0, 50000, true)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -4394,6 +4739,28 @@ function runSimulationMath(input) {
       cashflowCash: cashflow25y,
       cashflowFinanced: financing && financing.active ? financing : null
     }),
+    phasedExpansion: computePhasedExpansion({
+      totalCapex: totalCostBrl,
+      totalKwp: solarKwp,
+      totalAnnualKwh,
+      tariff,
+      fioBYear,
+      simultaneityPct,
+      fioBSharePct,
+      degradationAnnualPct,
+      waccPct,
+      omPct,
+      fxBrlUsd,
+      tariffEscalationPct,
+      invRepEnabled,
+      invRepYear,
+      invRepPct,
+      singlePhaseCashflow: cashflow25y,
+      phase1Pct: input.expPhase1Pct !== undefined ? input.expPhase1Pct : EXPANSION_DEFAULTS.phase1Pct,
+      phase2Year: input.expPhase2Year !== undefined ? input.expPhase2Year : EXPANSION_DEFAULTS.phase2Year,
+      priceDropPct: input.expPriceDropPct !== undefined ? input.expPriceDropPct : EXPANSION_DEFAULTS.priceDropPct,
+      mobCostBrl: input.expMobCostBrl !== undefined ? input.expMobCostBrl : EXPANSION_DEFAULTS.mobCostBrl
+    }),
     monthlySolar,
     monthlyWind,
     monthlyScee,
@@ -4718,6 +5085,10 @@ function initSimulatorPage() {
   const esgIrecPriceInput = document.getElementById('sim-esg-irec-price');
   const subDiscountInput = document.getElementById('sim-sub-discount');
   const subHorizonInput = document.getElementById('sim-sub-horizon');
+  const expPhase1Input = document.getElementById('sim-exp-phase1-pct');
+  const expPhase2YearInput = document.getElementById('sim-exp-phase2-year');
+  const expPriceDropInput = document.getElementById('sim-exp-price-drop');
+  const expMobCostInput = document.getElementById('sim-exp-mob-cost');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -5050,6 +5421,10 @@ function initSimulatorPage() {
     if (esgIrecPriceInput && urlState.irec != null) esgIrecPriceInput.value = String(Math.max(0, Math.min(500, Number(urlState.irec))));
     if (subDiscountInput && urlState.subd != null) subDiscountInput.value = String(Math.max(0, Math.min(40, Number(urlState.subd))));
     if (subHorizonInput && urlState.subh != null) subHorizonInput.value = String(Math.max(1, Math.min(25, Math.round(Number(urlState.subh)))));
+    if (expPhase1Input && urlState.exp1 != null) expPhase1Input.value = String(Math.max(20, Math.min(80, Math.round(Number(urlState.exp1)))));
+    if (expPhase2YearInput && urlState.expy != null) expPhase2YearInput.value = String(Math.max(2, Math.min(10, Math.round(Number(urlState.expy)))));
+    if (expPriceDropInput && urlState.expd != null) expPriceDropInput.value = String(Math.max(0, Math.min(8, Number(urlState.expd))));
+    if (expMobCostInput && urlState.expm != null) expMobCostInput.value = String(Math.max(0, Math.min(50000, Math.round(Number(urlState.expm)))));
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -5116,7 +5491,8 @@ function initSimulatorPage() {
     mgEnabledInput, mgLoadKwhInput, mgAutonomyDaysInput, mgDieselPriceInput, mgDieselSfcInput, mgOpDaysInput,
     propClientInput, propCityInput, propUtilityInput, propEngineerInput, propValidityInput,
     esgIrecPriceInput,
-    subDiscountInput, subHorizonInput
+    subDiscountInput, subHorizonInput,
+    expPhase1Input, expPhase2YearInput, expPriceDropInput, expMobCostInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -5375,7 +5751,11 @@ function initSimulatorPage() {
       pval: propValidityInput ? propValidityInput.value : String(PROPOSAL_DEFAULTS.validityDays),
       irec: esgIrecPriceInput ? esgIrecPriceInput.value : String(ESG_DEFAULTS.irecPriceBrlPerMwh),
       subd: subDiscountInput ? subDiscountInput.value : String(SUBSCRIPTION_DEFAULTS.discountPct),
-      subh: subHorizonInput ? subHorizonInput.value : String(SUBSCRIPTION_DEFAULTS.horizonYears)
+      subh: subHorizonInput ? subHorizonInput.value : String(SUBSCRIPTION_DEFAULTS.horizonYears),
+      exp1: expPhase1Input ? expPhase1Input.value : String(EXPANSION_DEFAULTS.phase1Pct),
+      expy: expPhase2YearInput ? expPhase2YearInput.value : String(EXPANSION_DEFAULTS.phase2Year),
+      expd: expPriceDropInput ? expPriceDropInput.value : String(EXPANSION_DEFAULTS.priceDropPct),
+      expm: expMobCostInput ? expMobCostInput.value : String(EXPANSION_DEFAULTS.mobCostBrl)
     };
   }
 
@@ -5573,6 +5953,10 @@ function initSimulatorPage() {
     if (esgIrecPriceInput) esgIrecPriceInput.value = String(ESG_DEFAULTS.irecPriceBrlPerMwh);
     if (subDiscountInput) subDiscountInput.value = String(SUBSCRIPTION_DEFAULTS.discountPct);
     if (subHorizonInput) subHorizonInput.value = String(SUBSCRIPTION_DEFAULTS.horizonYears);
+    if (expPhase1Input) expPhase1Input.value = String(EXPANSION_DEFAULTS.phase1Pct);
+    if (expPhase2YearInput) expPhase2YearInput.value = String(EXPANSION_DEFAULTS.phase2Year);
+    if (expPriceDropInput) expPriceDropInput.value = String(EXPANSION_DEFAULTS.priceDropPct.toFixed(1));
+    if (expMobCostInput) expMobCostInput.value = String(EXPANSION_DEFAULTS.mobCostBrl);
     applyPreset('residencial-5kwp');
   });
 
@@ -5946,7 +6330,19 @@ function initSimulatorPage() {
         : SUBSCRIPTION_DEFAULTS.discountPct,
       subHorizonYears: (subHorizonInput && subHorizonInput.value !== '' && Number.isFinite(Number(subHorizonInput.value)))
         ? Math.max(1, Math.min(25, Math.round(Number(subHorizonInput.value))))
-        : SUBSCRIPTION_DEFAULTS.horizonYears
+        : SUBSCRIPTION_DEFAULTS.horizonYears,
+      expPhase1Pct: (expPhase1Input && expPhase1Input.value !== '' && Number.isFinite(Number(expPhase1Input.value)))
+        ? Math.max(20, Math.min(80, Math.round(Number(expPhase1Input.value))))
+        : EXPANSION_DEFAULTS.phase1Pct,
+      expPhase2Year: (expPhase2YearInput && expPhase2YearInput.value !== '' && Number.isFinite(Number(expPhase2YearInput.value)))
+        ? Math.max(2, Math.min(10, Math.round(Number(expPhase2YearInput.value))))
+        : EXPANSION_DEFAULTS.phase2Year,
+      expPriceDropPct: (expPriceDropInput && expPriceDropInput.value !== '' && Number.isFinite(Number(expPriceDropInput.value)))
+        ? Math.max(0, Math.min(8, Number(expPriceDropInput.value)))
+        : EXPANSION_DEFAULTS.priceDropPct,
+      expMobCostBrl: (expMobCostInput && expMobCostInput.value !== '' && Number.isFinite(Number(expMobCostInput.value)))
+        ? Math.max(0, Math.min(50000, Math.round(Number(expMobCostInput.value))))
+        : EXPANSION_DEFAULTS.mobCostBrl
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -6138,6 +6534,7 @@ function initSimulatorPage() {
     renderProposalSection(sim, sel);
     renderEsgSection(sim);
     renderSubscriptionSection(sim);
+    renderExpansionSection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -7325,6 +7722,129 @@ function initSimulatorPage() {
     );
   }
 
+
+  function renderExpansionSection(sim) {
+    const exp = sim && sim.phasedExpansion;
+    if (!exp) return;
+
+    const setTxt = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    };
+
+    const fmtPayback = (val) => (val !== null && Number.isFinite(val))
+      ? (fmtDec(val, 1) + ' anos')
+      : '> 25 anos';
+
+    const fmtSignedBrl = (val) => {
+      const n = Number.isFinite(val) ? val : 0;
+      if (n > 0) return '+' + fmtBrl(n);
+      if (n < 0) return '-' + fmtBrl(Math.abs(n));
+      return fmtBrl(0);
+    };
+
+    setTxt(
+      'res-exp-summary-badge',
+      exp.phase1Pct + '%/' + exp.phase2Pct + '% (Ano ' + exp.phase2Year + ') · ΔVPL ' +
+      fmtSignedBrl(exp.npvDeltaBrl) + ' · ' + exp.recommendation.headline
+    );
+
+    setTxt(
+      'res-exp-split-kwp',
+      fmtDec(exp.kwp1, 2) + ' + ' + fmtDec(exp.kwp2, 2) + ' kWp'
+    );
+    setTxt(
+      'res-exp-split-sub',
+      'Fase 1: ' + exp.phase1Pct + '% (Ano 0) · Fase 2: ' + exp.phase2Pct + '% (Ano ' + exp.phase2Year + ')'
+    );
+
+    setTxt('res-exp-capex-pv-diff', fmtSignedBrl(exp.capexPvSavingsBrl));
+    setTxt(
+      'res-exp-capex-nom-sub',
+      'CAPEX nominal: ' + fmtBrl(exp.phased.capexNominal) + ' vs. ' + fmtBrl(exp.single.capexNominal)
+    );
+
+    setTxt('res-exp-npv-delta', fmtSignedBrl(exp.npvDeltaBrl));
+    setTxt(
+      'res-exp-fiob-sub',
+      'Fio B Lei 14.300: ' + exp.fioBYear0Pct + '% (Ano 0) → ' + exp.fioBYearNPct + '% (Ano ' + exp.phase2Year + ')'
+    );
+
+    setTxt('res-exp-rec-winner', exp.recommendation.headline);
+    setTxt(
+      'res-exp-rec-sub',
+      'Queda FV ' + fmtDec(exp.priceDropPct, 1) + '%/ano · Mobilização ' + fmtBrl(exp.mobCostBrl)
+    );
+
+    const recNote = document.getElementById('res-exp-rec-note');
+    if (recNote) {
+      while (recNote.firstChild) recNote.removeChild(recNote.firstChild);
+      const strong = document.createElement('strong');
+      strong.textContent = 'Recomendação: ';
+      recNote.appendChild(strong);
+      recNote.appendChild(document.createTextNode(exp.recommendation.detail));
+    }
+
+    setTxt('res-exp-phased-col-head', 'Escalonada (Ano 0 + Ano ' + exp.phase2Year + ')');
+
+    const tbody = document.getElementById('res-exp-table-body');
+    if (tbody) {
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      const paybackDiffText = (exp.paybackDeltaYears !== null && Number.isFinite(exp.paybackDeltaYears))
+        ? ((exp.paybackDeltaYears > 0 ? '+' : '') + fmtDec(exp.paybackDeltaYears, 1) + ' anos')
+        : '—';
+      const rows = [
+        {
+          label: 'CAPEX Nominal',
+          single: fmtBrl(exp.single.capexNominal),
+          phased: fmtBrl(exp.phased.capexNominal),
+          diff: fmtSignedBrl(exp.capexNominalDeltaBrl)
+        },
+        {
+          label: 'CAPEX a Valor Presente (WACC ' + fmtDec(exp.waccPct, 1) + '%)',
+          single: fmtBrl(exp.single.capexPv),
+          phased: fmtBrl(exp.phased.capexPv),
+          diff: fmtSignedBrl(exp.phased.capexPv - exp.single.capexPv)
+        },
+        {
+          label: 'VPL (25 anos)',
+          single: fmtBrl(exp.single.npv25y),
+          phased: fmtBrl(exp.phased.npv25y),
+          diff: fmtSignedBrl(exp.npvDeltaBrl)
+        },
+        {
+          label: 'Payback Estimado (Nominal)',
+          single: fmtPayback(exp.single.paybackYears),
+          phased: fmtPayback(exp.phased.paybackYears),
+          diff: paybackDiffText
+        }
+      ];
+      rows.forEach((row) => {
+        const tr = document.createElement('tr');
+        const th = document.createElement('th');
+        th.setAttribute('scope', 'row');
+        th.textContent = row.label;
+        tr.appendChild(th);
+
+        [row.single, row.phased, row.diff].forEach((val) => {
+          const td = document.createElement('td');
+          td.textContent = val;
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+
+    setTxt(
+      'res-exp-footnote',
+      'Premissas: janela comparativa idêntica de 25 anos (Fase 2 opera por ' + (25 - exp.phase2Year) +
+      ' anos a partir do Ano ' + exp.phase2Year + '), taxa de desconto real WACC ' + fmtDec(exp.waccPct, 1) +
+      '%/ano, reajuste tarifário de ' + fmtDec(exp.tariffEscalationPct, 1) +
+      '%/ano, curva de queda de preço FV de ' + fmtDec(exp.priceDropPct, 1) +
+      '%/ano e evolução do Fio B Lei 14.300 (' + exp.fioBYear0Pct + '% → ' + exp.fioBYearNPct + '%).'
+    );
+  }
+
   function renderMicrogridSection(sim) {
     const mg = sim.hybridMicrogrid;
     if (!mg) return;
@@ -7657,6 +8177,8 @@ if (typeof module !== 'undefined' && module.exports) {
     computeEsgAndCarbonCredits,
     SUBSCRIPTION_DEFAULTS,
     computeSubscriptionVsOwnPv,
+    EXPANSION_DEFAULTS,
+    computePhasedExpansion,
     slugifyProjectName,
     computeTiltFactor,
     computeIrrPct,
