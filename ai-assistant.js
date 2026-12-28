@@ -91,6 +91,18 @@
       title: 'Biblioteca Técnica: Inversores e Baterias',
       tags: ['inversor', 'inversores', 'microinversor', 'microinversores', 'hibrido', 'overload', 'fdi', 'bateria', 'baterias', 'lfp', 'lifepo4', 'litio', 'chumbo', 'acido', 'backup', 'offgrid', 'ciclos', 'descarga', 'biblioteca', 'material', 'materiais'],
       content: 'Inversor string: menor custo em telhados sem sombra; microinversor: otimização por módulo com sombreamento; híbrido: integra backup/baterias. FDI/overload típico: 1,1-1,3. Baterias LFP (LiFePO4): 80-90% DoD e 4.000-6.000 ciclos, superando chumbo-ácido (50% DoD, ~500-1.000 ciclos).'
+    },
+    {
+      id: 'simulador-financeiro',
+      title: 'Simulador: Payback, Fio B (Lei 14.300) e Sensibilidade',
+      tags: ['fiob', '14300', 'tir', 'vpl', 'lcoe', 'sensibilidade', 'simultaneidade', 'wacc', 'payback', 'simulador', 'tarifa', 'capex'],
+      content: 'Na Lei 14.300, o Fio B incide progressivamente sobre a energia injetada e compensada na rede; maior simultaneidade (autoconsumo instantâneo) reduz esse custo. A análise de sensibilidade (Tarifa × CAPEX × Geração) mostra o impacto em Payback, VPL, TIR e LCOE ao longo de 25 anos com degradação linear.'
+    },
+    {
+      id: 'eficiencia-derating',
+      title: 'Biblioteca Técnica: Eficiência e Derating',
+      tags: ['derating', 'eficiencia', 'termico', 'temperatura', 'perdas', 'pr', 'coeficiente', 'perc', 'topcon', 'bifacial', 'inversor', 'biblioteca'],
+      content: 'Eficiência STC típica: PERC 20-21,5% (-0,35%/°C), TOPCon N-Type 22-23,2% (-0,29%/°C), HJT/HPBC 22,5-24% (-0,26%/°C). Derating total (PR ~80-85%) combina temperatura da célula (>25°C), derating térmico do inversor (>45-50°C), sujeira (2-4%), mismatch (1-2%), queda em cabos (<=2% CC) e clipping (FDI 1,1-1,3).'
     }
   ];
 
@@ -110,7 +122,9 @@
     'mapa', 'coordenada', 'coordenadas', 'latitude', 'longitude',
     'hibrido', 'turbina', 'turbinas', 'aerogerador', 'aerogeradores', 'cutin', 'rugosidade', 'microeolica',
     'energia', 'renovavel', 'renovaveis', 'geracao', 'csv', 'exportar',
-    'biblioteca', 'catalogo', 'simulador', 'simulacao', 'material', 'materiais'
+    'biblioteca', 'catalogo', 'simulador', 'simulacao', 'material', 'materiais',
+    'fiob', '14300', 'tir', 'vpl', 'lcoe', 'sensibilidade', 'simultaneidade', 'wacc',
+    'derating', 'meteorologico', 'meteorologicos'
   ]);
 
   let chatHistory = []; // Memória de janela deslizante (máx 6 mensagens)
@@ -1022,6 +1036,121 @@
     return bullets.join('\n');
   }
 
+  function getSimulatorLiveContext() {
+    if (typeof document === 'undefined') return null;
+    const readText = (id) => {
+      const el = document.getElementById(id);
+      const t = el && typeof el.textContent === 'string' ? el.textContent.trim() : '';
+      return t && t !== '—' && t !== '-' ? t : '';
+    };
+    const readVal = (id) => {
+      const el = document.getElementById(id);
+      return el && typeof el.value === 'string' ? el.value.trim() : '';
+    };
+    const data = {
+      location: readText('sim-loc-label'),
+      payback: readText('res-payback'),
+      savingsAnnual: readText('res-savings-annual'),
+      totalAnnual: readText('res-total-annual'),
+      cableDrop: readText('res-cable-drop'),
+      tariff: readVal('sim-tariff'),
+      fiobYear: readVal('sim-fiob-year'),
+      simultaneity: readVal('sim-simultaneity'),
+      fiobShare: readVal('sim-fiob-share'),
+      wacc: readVal('sim-wacc')
+    };
+    const hasAny = Object.values(data).some(Boolean);
+    return hasAny ? data : null;
+  }
+
+  function buildSimulatorFinanceResponse(q, state) {
+    const sim = getSimulatorLiveContext();
+    const bullets = [];
+    if (/tir|vpl/.test(q)) {
+      bullets.push('- **Como melhorar TIR e VPL no Simulador:**');
+      bullets.push('- **Aumente a simultaneidade (autoconsumo instantâneo):** deslocar cargas (climatização, bombas, recarga) para o horário solar reduz a parcela injetada sujeita ao Fio B (Lei 14.300).');
+      bullets.push('- **Otimize CAPEX (R$/kWp) e perdas:** compare módulos TOPCon/PERC e mantenha queda de tensão CC <= 2% (bitola 6 mm² ou 10 mm² em trechos longos) e FDI do inversor entre 1,1 e 1,3.');
+      bullets.push('- **Sensibilidade ao WACC e tarifa:** reduzir o custo de capital (WACC) eleva diretamente o VPL; tarifas regionais mais altas encurtam o payback descontado e aumentam a TIR.');
+    } else if (/fios*b|fiob|14.?300/.test(q) && !/sensibilidade|payback/.test(q)) {
+      bullets.push('- **Impacto do Fio B (Lei 14.300 / GD):**');
+      bullets.push('- **Regra de transição:** incide sobre a parcela de energia **injetada na rede** e compensada posteriormente, com escalonamento anual progressivo sobre o componente TUSD Fio B.');
+      bullets.push('- **Autoconsumo isento:** a energia consumida instantaneamente durante a geração solar **não paga Fio B** — por isso a taxa de simultaneidade é a principal alavanca econômica.');
+      bullets.push('- **Mitigação técnica:** combine gestão de carga diurna, dimensionamento aderente ao perfil de consumo e, quando aplicável, armazenamento LFP (LiFePO4) para deslocamento de ponta.');
+    } else {
+      bullets.push('- **Payback, Fio B (Lei 14.300) e Sensibilidade (25 anos):**');
+      bullets.push('- **Payback simples vs descontado:** o payback simples mede o retorno nominal do CAPEX; o descontado aplica o **WACC** e a degradação linear anual (~0,4%–0,55%/ano), refletindo o retorno real junto ao **VPL**, **TIR** e **LCOE**.');
+      bullets.push('- **Fio B (Lei 14.300):** cobra parcela progressiva da TUSD Fio B apenas sobre a energia injetada na rede; elevar a **simultaneidade** (autoconsumo instantâneo) reduz o impacto na fatura.');
+      bullets.push('- **Matriz de sensibilidade (3×3):** cruzar variações de Tarifa, CAPEX e Irradiação/Geração permite testar cenários conservadores e identificar o ponto de equilíbrio do projeto.');
+    }
+    if (sim) {
+      const parts = [];
+      if (sim.payback) parts.push(`Payback: **${sim.payback}**`);
+      if (sim.savingsAnnual) parts.push(`Economia anual: **${sim.savingsAnnual}**`);
+      if (sim.simultaneity) parts.push(`Simultaneidade: **${sim.simultaneity}%**`);
+      if (sim.fiobYear) parts.push(`Ano Fio B: **${sim.fiobYear}**`);
+      if (sim.wacc) parts.push(`WACC: **${sim.wacc}%**`);
+      if (parts.length) {
+        bullets.push(`- **Contexto vivo do Simulador:** ${parts.join(' · ')}.`);
+      }
+    } else if (state && state.calc && Number.isFinite(state.calc.payback)) {
+      bullets.push(`- **Contexto atual da calculadora:** ${state.calc.size} kWp · Payback estimado **${state.calc.payback.toFixed(1)} anos**.`);
+    }
+    return bullets.join('\n');
+  }
+
+  function buildEfficiencyDeratingResponse(ragChunks, hasLocation) {
+    const bullets = [
+      '- **Comparativo de Eficiência (STC) e Derating Térmico:**',
+      '- **Módulos FV:** PERC (~20–21,5%, coef. térmico ~-0,35%/°C), **TOPCon N-Type** (~22–23,2%, ~-0,29%/°C, menor degradação) e **HJT/HPBC** (~22,5–24%, ~-0,26%/°C). Bifaciais somam +5% a +15% com alto albedo.',
+      '- **Derating térmico e de sistema (PR ~80–85%):** acima de 25 °C na célula (operação típica 45–65 °C), a potência cai conforme o coeficiente térmico; inversores também aplicam derating acima de ~45–50 °C ambiente.',
+      '- **Outras perdas de PR:** sujeira (2–4%), mismatch (1–2%), queda de tensão em cabos (manter <=2% CC pela NBR 16612) e clipping em inversores com FDI > 1,3.'
+    ];
+    const extra = (ragChunks || [])
+      .filter((c) => c.source === 'catalog' || c.source === 'benchmark')
+      .slice(0, 2);
+    extra.forEach((c) => bullets.push(`- **${c.title}:** ${c.content}`));
+    if (!hasLocation) {
+      bullets.push('- Selecione um ponto no mapa para cruzar este derating com a temperatura máxima 24h e o GHI locais.');
+    }
+    return bullets.join('\n');
+  }
+
+  function buildWeatherAlertsResponse(state) {
+    const hasLocation = Number.isFinite(state?.lat) && Number.isFinite(state?.lon);
+    if (!hasLocation) {
+      return [
+        '- Nenhum ponto selecionado no mapa para consultar alertas meteorológicos 24h.',
+        '- Busque uma cidade ou clique no mapa na Home para carregar a previsão **Open-Meteo 24h** (radiação e temperatura máxima) e vento **NASA POWER**.'
+      ].join('\n');
+    }
+    const m = state.metrics || {};
+    const f24 = readValidMetric(m.forecastGhi24h);
+    const fTemp = readValidMetric(m.forecastMaxTemp24h);
+    const wind10 = readValidMetric(m.wind);
+    const locName = state.locationLabel ? state.locationLabel.split(',')[0] : `${state.lat.toFixed(2)}, ${state.lon.toFixed(2)}`;
+    const bullets = [`- **Alertas Meteorológicos 24h — ${locName}** (Open-Meteo / NASA POWER):`];
+    if (f24 !== null) {
+      const irrAlert = f24 < 3.5
+        ? 'Nebulosidade elevada prevista: espere geração FV abaixo da média climatológica.'
+        : f24 >= 5.5
+          ? 'Céu favorável / alta radiação prevista: pico de geração FV nas horas centrais.'
+          : 'Radiação moderada prevista para as próximas 24h.';
+      bullets.push(`- **Radiação 24h:** **${f24.toFixed(2)} kWh/m²** — ${irrAlert}`);
+    } else {
+      bullets.push('- **Radiação 24h:** dado Open-Meteo indisponível no momento.');
+    }
+    if (fTemp !== null) {
+      const tempAlert = fTemp >= 32
+        ? `Alerta de calor (**${fTemp.toFixed(1)} °C**): derating térmico relevante nos módulos (~0,3%–0,45%/°C acima de 25 °C na célula); garanta ventilação traseira.`
+        : `Temperatura máxima prevista de **${fTemp.toFixed(1)} °C**: baixo impacto de derating térmico extremo.`;
+      bullets.push(`- **Temperatura 24h:** ${tempAlert}`);
+    }
+    if (wind10 !== null) {
+      bullets.push(`- **Vento de referência (10 m):** **${wind10.toFixed(2)} m/s** (${wind10 >= 8 ? 'atenção a cargas de vento em estruturas' : 'condição operacional normal'}).`);
+    }
+    return bullets.join('\n');
+  }
+
   function generateLocalResponse(query, state, ragChunks) {
     const q = normalizeText(query);
     const m = state.metrics || {};
@@ -1057,6 +1186,20 @@
         '- Para respostas completas com **Gemini** sobre qualquer tema geral ou técnico, configure `GEMINI_API_KEY` no servidor ou clique em **API** acima para testes locais (`sessionStorage`).',
         '- Enquanto isso, o motor local responde instantaneamente sobre dados de satélite (NASA POWER / Open-Meteo), dimensionamento solar/eólico e a Biblioteca Técnica.'
       ].join('\n');
+    }
+
+    const asksSimFinance = /\b(fio\s*b|fiob|14\.?300|sensibilidade|tir|vpl|lcoe|simultaneidade|wacc)\b/.test(q);
+    const asksDerating = /\bderating\b/.test(q) || (/\beficiencia\b/.test(q) && /\b(compar|perda|perdas|termic|temperatura|pr|biblioteca)\b/.test(q));
+    const asksWeatherAlerts = /\b(alerta|alertas|meteorologic)\b/.test(q) || (/\b24h\b/.test(q) && /\b(previsao|clima|tempo|calor|nuve)\b/.test(q));
+
+    if (asksSimFinance) {
+      return buildSimulatorFinanceResponse(q, state);
+    }
+    if (asksDerating) {
+      return buildEfficiencyDeratingResponse(ragChunks, hasLocation);
+    }
+    if (asksWeatherAlerts) {
+      return buildWeatherAlertsResponse(state);
     }
 
     const asksPanelsTech = /\b(perc|topcon|bifacial|albedo)\b/.test(q) ||
@@ -1401,6 +1544,13 @@
       '@keyframes rh-mascot-blink{0%,44%,50%,100%{transform:scaleY(1);}47%{transform:scaleY(0.14);}}' +
       '@keyframes rh-mascot-spark{0%,100%{opacity:0.65;}50%{opacity:1;}}' +
       '@keyframes rh-typing-bounce{0%,60%,100%{transform:translateY(0);opacity:0.4;}30%{transform:translateY(-3.5px);opacity:1;background:#10b981;}}' +
+      '.ai-msg-footer{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-top:0.38rem;flex-wrap:wrap;}' +
+      '.ai-copy-btn{margin-left:auto;padding:0.16rem 0.5rem;font-size:0.72rem;line-height:1.25;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:transparent;color:inherit;cursor:pointer;opacity:0.82;transition:opacity 0.15s,border-color 0.15s,color 0.15s;}' +
+      '.ai-copy-btn:hover,.ai-copy-btn:focus-visible{opacity:1;border-color:#06b6d4;outline:none;}' +
+      '.ai-copy-btn[data-copied="true"]{opacity:1;border-color:#10b981;color:#10b981;}' +
+      '.ai-clear-btn{padding:0.22rem 0.58rem;font-size:0.78rem;line-height:1.25;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:transparent;color:inherit;cursor:pointer;}' +
+      '.ai-clear-btn:hover,.ai-clear-btn:focus-visible{border-color:#06b6d4;outline:none;}' +
+      '.ai-context-chip{cursor:pointer;}' +
       '@media (prefers-reduced-motion: reduce){.rh-typing-avatar,.ai-typing-mascot,.rh-mascot-eyes,.rh-mascot-spark,.rh-typing-dots span,.ai-typing-dot{animation:none;}.rh-typing-dots span,.ai-typing-dot{opacity:0.85;}}';
     document.head.appendChild(style);
   }
@@ -1482,16 +1632,93 @@
   window.RenewHubLoader = RenewHubLoader;
   window.RenewHubMascot = { getSvg: getMascotSvg, createTypingIndicator };
 
+  function stripMarkdownForCopy(text) {
+    return String(text || '')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\r\n/g, '\n')
+      .trim();
+  }
+
+  async function copyTextToClipboard(text) {
+    const value = String(text || '');
+    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(value);
+        return true;
+      } catch {
+        // Fallback abaixo
+      }
+    }
+    if (typeof document === 'undefined' || !document.body) return false;
+    let ta = null;
+    try {
+      ta = document.createElement('textarea');
+      ta.value = value;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      ta.style.pointerEvents = 'none';
+      document.body.appendChild(ta);
+      if (typeof ta.focus === 'function') ta.focus();
+      if (typeof ta.select === 'function') ta.select();
+      const ok = typeof document.execCommand === 'function' ? Boolean(document.execCommand('copy')) : false;
+      return ok;
+    } catch {
+      return false;
+    } finally {
+      if (ta && ta.parentNode) {
+        ta.parentNode.removeChild(ta);
+      }
+    }
+  }
+
+  function createCopyButton(rawText) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ai-copy-btn';
+    btn.setAttribute('aria-label', 'Copiar resposta');
+    btn.textContent = 'Copiar';
+    let resetTimer = null;
+    btn.addEventListener('click', async () => {
+      const clean = stripMarkdownForCopy(rawText);
+      const copied = await copyTextToClipboard(clean);
+      if (copied) {
+        btn.textContent = 'Copiado';
+        btn.dataset.copied = 'true';
+        if (resetTimer) clearTimeout(resetTimer);
+        resetTimer = setTimeout(() => {
+          btn.textContent = 'Copiar';
+          delete btn.dataset.copied;
+          resetTimer = null;
+        }, 1500);
+      }
+    });
+    return btn;
+  }
+
   function appendMessage(role, text, meta, isLoading) {
     const box = document.getElementById('ai-messages');
     if (!box) return null;
-    const item = isLoading && role === 'bot'
+    const isAssistantRole = role === 'bot' || role === 'assistant' || role === 'model';
+    const item = isLoading && isAssistantRole
       ? createTypingIndicator(text)
       : (() => {
           const el = document.createElement('div');
           el.className = `ai-msg ai-msg-${role}${isLoading ? ' ai-msg-loading' : ''}`;
           el.innerHTML = formatSafeMarkdown(text);
-          if (meta) {
+          if (isAssistantRole && !isLoading) {
+            const footer = document.createElement('div');
+            footer.className = 'ai-msg-footer';
+            if (meta) {
+              const metaEl = document.createElement('span');
+              metaEl.className = 'ai-msg-meta';
+              metaEl.textContent = String(meta);
+              footer.appendChild(metaEl);
+            }
+            footer.appendChild(createCopyButton(text));
+            el.appendChild(footer);
+          } else if (meta) {
             const metaEl = document.createElement('span');
             metaEl.className = 'ai-msg-meta';
             metaEl.textContent = String(meta);
@@ -1627,6 +1854,168 @@
     out.innerHTML = formatSafeMarkdown(buildExplainNumbersResponse(state));
   }
 
+  function detectCurrentPage() {
+    const path = (typeof window !== 'undefined' && window.location && typeof window.location.pathname === 'string')
+      ? window.location.pathname.toLowerCase()
+      : '';
+    if (path.includes('simulador')) return 'simulador';
+    if (path.includes('biblioteca')) return 'biblioteca';
+    if (typeof document !== 'undefined') {
+      if (document.getElementById('sim-panel-select') || document.getElementById('sim-fiob-year') || document.getElementById('res-payback')) {
+        return 'simulador';
+      }
+      if (document.getElementById('benchmarks-heading') || document.getElementById('cats-title') || document.getElementById('kit-bar')) {
+        return 'biblioteca';
+      }
+    }
+    return 'home';
+  }
+
+  function getContextualPrompts(page, state) {
+    if (page === 'simulador') {
+      return [
+        {
+          label: 'Explicar payback/Fio B/sensibilidade',
+          prompt: 'Explicar payback/Fio B/sensibilidade'
+        },
+        {
+          label: 'Como melhorar TIR e VPL?',
+          prompt: 'Como melhorar TIR e VPL?'
+        },
+        {
+          label: 'Avaliar impacto do Fio B (Lei 14.300)',
+          prompt: 'Avaliar impacto do Fio B (Lei 14.300)'
+        }
+      ];
+    }
+    if (page === 'biblioteca') {
+      return [
+        {
+          label: 'Comparar eficiência e derating',
+          prompt: 'Comparar eficiência e derating'
+        },
+        {
+          label: 'Painel TOPCon vs PERC vs Bifacial',
+          prompt: 'Painel TOPCon vs PERC vs Bifacial'
+        },
+        {
+          label: 'Cabo solar 4 mm² vs 6 mm² (NBR 16612)',
+          prompt: 'Cabo solar 4 mm² vs 6 mm² (NBR 16612)'
+        }
+      ];
+    }
+    // Home (index.html / mapa)
+    const st = state || getState();
+    const hasLoc = Number.isFinite(st?.lat) && Number.isFinite(st?.lon);
+    const shortLoc = hasLoc
+      ? (st.locationLabel
+          ? String(st.locationLabel).split(',')[0].trim().slice(0, 28)
+          : `${st.lat.toFixed(2)}, ${st.lon.toFixed(2)}`)
+      : '';
+    const mapLabel = shortLoc
+      ? `Analisar este ponto do mapa (${shortLoc})`
+      : 'Analisar este ponto do mapa';
+    return [
+      {
+        label: mapLabel,
+        prompt: mapLabel
+      },
+      {
+        label: 'Dimensionar sistema para este local',
+        prompt: 'Dimensionar sistema para este local'
+      },
+      {
+        label: 'Alertas meteorológicos 24h',
+        prompt: 'Alertas meteorológicos 24h'
+      }
+    ];
+  }
+
+  function ensureQuickPromptsContainer() {
+    if (typeof document === 'undefined') return null;
+    let container = document.querySelector('.ai-quick-prompts');
+    if (container) return container;
+    const messagesBox = document.getElementById('ai-messages');
+    if (!messagesBox || !messagesBox.parentNode) return null;
+    container = document.createElement('div');
+    container.className = 'ai-quick-prompts';
+    container.setAttribute('role', 'group');
+    container.setAttribute('aria-label', 'Perguntas rápidas');
+    messagesBox.parentNode.insertBefore(container, messagesBox);
+    return container;
+  }
+
+  function renderContextualChips(state) {
+    const container = ensureQuickPromptsContainer();
+    if (!container) return;
+    const page = detectCurrentPage();
+    const prompts = getContextualPrompts(page, state || getState());
+    const explainBtn = document.getElementById('ai-explain-numbers-btn');
+
+    // Remove chips antigos sem remover o botão "Explicar estes números" nem duplicar
+    Array.from(container.querySelectorAll('.ai-chip')).forEach((el) => {
+      if (el.id === 'ai-explain-numbers-btn') return;
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+
+    const insertBeforeNode = explainBtn && explainBtn.parentNode === container ? explainBtn : null;
+    for (const item of prompts) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ai-chip ai-context-chip';
+      btn.dataset.prompt = item.prompt;
+      btn.dataset.rhContextChip = 'true';
+      btn.dataset.page = page;
+      btn.dataset.rhBound = 'true';
+      btn.textContent = item.label;
+      btn.addEventListener('click', () => handleUserPrompt(btn.dataset.prompt || btn.textContent));
+      if (insertBeforeNode) {
+        container.insertBefore(btn, insertBeforeNode);
+      } else {
+        container.appendChild(btn);
+      }
+    }
+  }
+
+  function mountClearButton() {
+    if (typeof document === 'undefined') return null;
+    let clearBtn = document.getElementById('ai-clear-btn');
+    if (!clearBtn) {
+      const chatRoot = document.getElementById('ai-assistant');
+      const headerActions =
+        (chatRoot && chatRoot.querySelector('.ai-header-actions')) ||
+        document.querySelector('.ai-header-actions') ||
+        (chatRoot && chatRoot.querySelector('.ai-card-header')) ||
+        document.querySelector('.ai-quick-prompts');
+      const messagesBox = document.getElementById('ai-messages');
+      if (!headerActions && (!messagesBox || !messagesBox.parentNode)) return null;
+
+      clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.id = 'ai-clear-btn';
+      clearBtn.className = 'ai-btn-ghost ai-clear-btn';
+      clearBtn.title = 'Limpar conversa';
+      clearBtn.setAttribute('aria-label', 'Limpar conversa');
+      clearBtn.textContent = 'Limpar conversa';
+
+      if (headerActions) {
+        headerActions.appendChild(clearBtn);
+      } else {
+        messagesBox.parentNode.insertBefore(clearBtn, messagesBox);
+      }
+    } else {
+      clearBtn.setAttribute('aria-label', 'Limpar conversa');
+      clearBtn.title = 'Limpar conversa';
+      clearBtn.textContent = 'Limpar conversa';
+    }
+
+    if (!clearBtn.dataset.rhBound) {
+      clearBtn.dataset.rhBound = 'true';
+      clearBtn.addEventListener('click', () => resetConversation(true));
+    }
+    return clearBtn;
+  }
+
   function mountExplainButton() {
     if (document.getElementById('ai-explain-numbers-btn')) {
       updateExplainButtonState(getState());
@@ -1691,6 +2080,7 @@
   function handleLocationUpdate(state) {
     renderRecommendations(state);
     updateExplainButtonState(state);
+    renderContextualChips(state);
     if (!Number.isFinite(state.lat) || !Number.isFinite(state.lon)) return;
 
     saveLocationToSession(state);
@@ -1714,7 +2104,9 @@
       lastLocationKey = `${restoredLocationState.lat.toFixed(3)},${restoredLocationState.lon.toFixed(3)}`;
     }
     restoreConversationFromSession();
+    renderContextualChips(getState());
     mountExplainButton();
+    mountClearButton();
     if (restoredLocationState) {
       renderRecommendations(getState());
       updateExplainButtonState(getState());
@@ -1731,11 +2123,10 @@
     }
 
     document.querySelectorAll('.ai-chip').forEach((btn) => {
+      if (btn.id === 'ai-explain-numbers-btn' || btn.dataset.rhBound) return;
+      btn.dataset.rhBound = 'true';
       btn.addEventListener('click', () => handleUserPrompt(btn.dataset.prompt || btn.textContent));
     });
-
-    const clearBtn = document.getElementById('ai-clear-btn');
-    if (clearBtn) clearBtn.addEventListener('click', () => resetConversation(true));
 
     const settingsToggle = document.getElementById('ai-settings-toggle');
     const settingsPanel = document.getElementById('ai-settings-panel');
