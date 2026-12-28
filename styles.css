@@ -6488,6 +6488,488 @@ details#sim-groupa-details.sim-bess-details {
   }
 }
 
+/* ==========================================================================
+   Rodada 7: P50/P75/P90 + DSCR + Reposição de Inversor, Horizonte 360° SVG,
+   e Auditor de Orçamento Solar (WCAG AA · 0 overflow · tabular-nums)
+   ========================================================================== */
+
+/* --- 1. Simulador: P50/P75/P90 + DSCR + Reposição de Inversor (#sim-p90-details) --- */
+details#sim-p90-details,
+#sim-p90-details {
+  margin-top: 1rem;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-left: 3px solid #22d3ee;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.94), rgba(11, 18, 32, 0.96));
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+#sim-p90-details > summary {
+  cursor: pointer;
+  padding: 0.85rem 1rem;
+  font-weight: 600;
+  color: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  list-style: none;
+  min-height: 44px;
+}
+
+#sim-p90-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+#sim-p90-details > summary:focus-visible,
+#sim-p90-details input:focus-visible,
+#sim-p90-details select:focus-visible,
+#sim-p90-details button:focus-visible,
+#sim-p90-details .sim-p90-table-wrap:focus-visible,
+#sim-p90-details .sim-fin-compare-wrap:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#sim-p90-details .sim-p90-body,
+#sim-p90-details .sim-bess-body {
+  padding: 0.25rem 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+#sim-p90-details .sim-p90-grid,
+#sim-p90-details .sim-p90-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+#sim-p90-details .sim-p90-card,
+#sim-p90-details .sim-p90-pill {
+  background: rgba(11, 18, 32, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 10px;
+  padding: 0.75rem 0.85rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+#sim-p90-details .sim-p90-card.is-p50,
+#sim-p90-details .sim-p90-pill.is-p50 {
+  border-color: rgba(34, 211, 238, 0.45);
+}
+
+#sim-p90-details .sim-p90-card.is-p75,
+#sim-p90-details .sim-p90-pill.is-p75 {
+  border-color: rgba(52, 211, 153, 0.42);
+}
+
+#sim-p90-details .sim-p90-card.is-p90,
+#sim-p90-details .sim-p90-pill.is-p90 {
+  border-color: rgba(251, 191, 36, 0.48);
+}
+
+#sim-p90-details .sim-p90-card strong,
+#sim-p90-details .sim-p90-pill strong,
+#sim-p90-details .sim-dscr-value,
+#sim-p90-details td,
+#sim-p90-details th {
+  font-variant-numeric: tabular-nums;
+}
+
+#sim-p90-details .sim-p90-card span,
+#sim-p90-details .sim-p90-card small {
+  color: #cbd5e1;
+}
+
+#sim-p90-details .sim-dscr-badge,
+.sim-dscr-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid transparent;
+}
+
+#sim-p90-details .sim-dscr-badge.is-ok,
+#sim-p90-details .sim-dscr-badge.is-bankable,
+.sim-dscr-badge.is-ok,
+.sim-dscr-badge.is-bankable {
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+  border-color: rgba(52, 211, 153, 0.55);
+}
+
+#sim-p90-details .sim-dscr-badge.is-ok::before,
+#sim-p90-details .sim-dscr-badge.is-bankable::before,
+.sim-dscr-badge.is-ok::before,
+.sim-dscr-badge.is-bankable::before {
+  content: "✓";
+  font-weight: 700;
+}
+
+#sim-p90-details .sim-dscr-badge.is-warn,
+#sim-p90-details .sim-dscr-badge.is-tight,
+.sim-dscr-badge.is-warn,
+.sim-dscr-badge.is-tight {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.55);
+}
+
+#sim-p90-details .sim-dscr-badge.is-warn::before,
+#sim-p90-details .sim-dscr-badge.is-tight::before,
+.sim-dscr-badge.is-warn::before,
+.sim-dscr-badge.is-tight::before {
+  content: "⚠";
+}
+
+#sim-p90-details .sim-dscr-badge.is-risk,
+#sim-p90-details .sim-dscr-badge.is-danger,
+.sim-dscr-badge.is-risk,
+.sim-dscr-badge.is-danger {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fecaca;
+  border-color: rgba(248, 113, 113, 0.55);
+}
+
+#sim-p90-details .sim-dscr-badge.is-risk::before,
+#sim-p90-details .sim-dscr-badge.is-danger::before,
+.sim-dscr-badge.is-risk::before,
+.sim-dscr-badge.is-danger::before {
+  content: "✕";
+  font-weight: 700;
+}
+
+#sim-p90-details .sim-p90-table-wrap,
+#sim-p90-details .sim-fin-compare-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+/* --- 2. Mapa: Horizonte Topográfico 360° Polar SVG (.map-popup-horizon) --- */
+.map-popup-horizon,
+[data-horizon-block] {
+  margin-top: 0.65rem;
+  padding: 0.65rem 0.7rem;
+  border-radius: 10px;
+  background: rgba(11, 18, 32, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.map-popup-horizon-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.45rem;
+}
+
+.map-popup-horizon-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #e2e8f0;
+  letter-spacing: 0.01em;
+}
+
+.map-popup-horizon-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.25;
+  border: 1px solid transparent;
+}
+
+.map-popup-horizon-badge.is-free {
+  background: rgba(16, 185, 129, 0.18);
+  color: #a7f3d0;
+  border-color: rgba(52, 211, 153, 0.55);
+}
+
+.map-popup-horizon-badge.is-free::before {
+  content: "✓";
+}
+
+.map-popup-horizon-badge.is-mild {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.55);
+}
+
+.map-popup-horizon-badge.is-mild::before {
+  content: "⚠";
+}
+
+.map-popup-horizon-badge.is-relevant {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fecaca;
+  border-color: rgba(248, 113, 113, 0.58);
+}
+
+.map-popup-horizon-badge.is-relevant::before {
+  content: "▲";
+  font-size: 0.65rem;
+}
+
+.map-popup-horizon-chart {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.4rem 0 0.55rem;
+  max-width: 100%;
+}
+
+.map-popup-horizon-svg {
+  display: block;
+  width: min(176px, 100%);
+  max-width: 100%;
+  height: auto;
+}
+
+.map-popup-horizon-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem 0.7rem;
+  font-size: 0.7rem;
+  color: #cbd5e1;
+}
+
+.map-popup-horizon-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.map-popup-horizon-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.map-popup-horizon-legend i.is-ridge {
+  background: #f87171;
+}
+
+.map-popup-horizon-legend i.is-summer {
+  background: #f59e0b;
+}
+
+.map-popup-horizon-legend i.is-winter {
+  background: #00d4ff;
+}
+
+.map-popup-horizon .map-popup-row b {
+  font-variant-numeric: tabular-nums;
+}
+
+.map-popup-horizon-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.48rem 0.75rem;
+  min-height: 38px;
+  border-radius: 8px;
+  border: 1px solid rgba(34, 211, 238, 0.5);
+  background: rgba(14, 41, 59, 0.88);
+  color: #e0f2fe;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.map-popup-horizon-btn:hover:not(:disabled) {
+  background: rgba(8, 145, 178, 0.32);
+  border-color: #22d3ee;
+}
+
+.map-popup-horizon-btn:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+.map-popup-horizon-btn:disabled {
+  opacity: 0.72;
+  cursor: wait;
+}
+
+.map-popup-horizon-note {
+  margin-top: 0.35rem;
+  font-size: 0.72rem;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+
+.map-popup-horizon-error {
+  margin-bottom: 0.45rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 8px;
+  background: rgba(127, 29, 29, 0.36);
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  color: #fecaca;
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+/* --- 3. Drawer IA: Auditor de Orçamento Solar (#ai-quote-auditor / .ai-quote-auditor) --- */
+#ai-quote-auditor,
+.ai-quote-auditor,
+[data-ai-quote-auditor] {
+  margin: 0.65rem 0;
+  padding: 0.75rem 0.85rem;
+  border-radius: 10px;
+  background: rgba(11, 18, 32, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  max-width: 100%;
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+}
+
+#ai-quote-auditor .ai-auditor-grid,
+.ai-quote-auditor .ai-auditor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+#ai-quote-auditor input,
+#ai-quote-auditor select,
+.ai-quote-auditor input,
+.ai-quote-auditor select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: rgba(15, 23, 42, 0.95);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 8px;
+  padding: 0.48rem 0.6rem;
+  font-variant-numeric: tabular-nums;
+}
+
+#ai-quote-auditor input:focus-visible,
+#ai-quote-auditor select:focus-visible,
+#ai-quote-auditor button:focus-visible,
+.ai-quote-auditor input:focus-visible,
+.ai-quote-auditor select:focus-visible,
+.ai-quote-auditor button:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+.ai-auditor-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.24rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+
+.ai-auditor-verdict.is-justo,
+.ai-auditor-verdict.is-fair,
+.ai-auditor-verdict.is-ok {
+  background: rgba(16, 185, 129, 0.18);
+  color: #a7f3d0;
+  border-color: rgba(52, 211, 153, 0.55);
+}
+
+.ai-auditor-verdict.is-justo::before,
+.ai-auditor-verdict.is-fair::before,
+.ai-auditor-verdict.is-ok::before {
+  content: "✓";
+}
+
+.ai-auditor-verdict.is-acima,
+.ai-auditor-verdict.is-above,
+.ai-auditor-verdict.is-warn {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.55);
+}
+
+.ai-auditor-verdict.is-acima::before,
+.ai-auditor-verdict.is-above::before,
+.ai-auditor-verdict.is-warn::before {
+  content: "⚠";
+}
+
+.ai-auditor-verdict.is-atencao,
+.ai-auditor-verdict.is-alert,
+.ai-auditor-verdict.is-risk {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fecaca;
+  border-color: rgba(248, 113, 113, 0.58);
+}
+
+.ai-auditor-verdict.is-atencao::before,
+.ai-auditor-verdict.is-alert::before,
+.ai-auditor-verdict.is-risk::before {
+  content: "✕";
+}
+
+@media (max-width: 768px) {
+  #sim-p90-details .sim-p90-grid,
+  #sim-p90-details .sim-p90-cards {
+    grid-template-columns: 1fr;
+  }
+
+  #sim-p90-details input,
+  #sim-p90-details select,
+  #sim-p90-details button,
+  .map-popup-horizon-btn,
+  #ai-quote-auditor input,
+  #ai-quote-auditor select,
+  #ai-quote-auditor button,
+  .ai-quote-auditor input,
+  .ai-quote-auditor select,
+  .ai-quote-auditor button {
+    min-height: 44px;
+  }
+
+  #sim-p90-details .sim-p90-table-wrap,
+  #sim-p90-details .sim-fin-compare-wrap {
+    background-image: linear-gradient(to left, rgba(11, 18, 32, 0.9), transparent 18px);
+    background-position: right center;
+    background-repeat: no-repeat;
+    background-size: 24px 100%;
+  }
+
+  #ai-quote-auditor .ai-auditor-grid,
+  .ai-quote-auditor .ai-auditor-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
 @media (prefers-contrast: more) {
   :root {
@@ -6527,6 +7009,17 @@ details#sim-groupa-details.sim-bess-details {
   .map-popup .map-popup-season-chart,
   .map-popup .map-popup-season-badge {
     border-color: #94a3b8 !important;
+  }
+
+  details#sim-p90-details,
+  #sim-p90-details .sim-p90-card,
+  #sim-p90-details .sim-p90-pill,
+  .map-popup-horizon,
+  #ai-quote-auditor,
+  .ai-quote-auditor {
+    border-color: #94a3b8 !important;
+    background: #04070d !important;
+    color: #ffffff !important;
   }
 
   a:focus-visible,
@@ -7205,7 +7698,33 @@ details#sim-groupa-details.sim-bess-details {
   #map .map-area-panel,
   #ai-tone-toggle,
   #ai-memorial-btn,
-  #ai-export-md-btn {
+  #ai-export-md-btn,
+  .map-popup-horizon-btn,
+  #ai-quote-auditor,
+  .ai-quote-auditor {
     display: none !important;
+  }
+
+  details#sim-p90-details,
+  #sim-p90-details .sim-p90-card,
+  #sim-p90-details .sim-p90-pill,
+  #sim-p90-details .sim-p90-table-wrap,
+  #sim-p90-details .sim-table th,
+  #sim-p90-details .sim-table td {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  details#sim-p90-details {
+    border-left: 3px solid #0284c7 !important;
+  }
+
+  #sim-p90-details .sim-dscr-badge {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+    border-color: #64748b !important;
   }
 }
