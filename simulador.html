@@ -7,36 +7,6 @@
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="stylesheet" href="styles.css">
   <style>
-    .site-nav {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 0.35rem;
-    }
-
-    .site-nav a {
-      color: var(--text-secondary);
-      text-decoration: none;
-      font-size: 0.84rem;
-      font-weight: 500;
-      padding: 0.42rem 0.72rem;
-      border-radius: 6px;
-      border: 1px solid transparent;
-      transition: color var(--t-fast), background-color var(--t-fast), border-color var(--t-fast);
-    }
-
-    .site-nav a:hover {
-      color: var(--text-primary);
-      background: var(--bg-hover);
-      border-color: var(--border);
-    }
-
-    .site-nav a.active {
-      color: var(--text-primary);
-      background: var(--bg-elevated);
-      border-color: var(--cyan);
-    }
-
     .sim-location-bar {
       background: var(--bg-surface);
       border-bottom: 1px solid var(--border);
@@ -589,23 +559,28 @@
   </style>
 </head>
 <body>
-  <header>
-    <div class="logo">
-      <a href="index.html" class="brand-heading" aria-label="RenewHub — Página inicial">
-        <img src="logo.svg" alt="RenewHub" class="site-logo">
-      </a>
+  <header class="site-header">
+    <div class="nav-inner">
+      <div class="logo">
+        <h1 class="brand-heading">
+          <a class="brand-link" href="index.html" aria-label="RenewHub — Página inicial">
+            <img src="logo.svg" alt="RenewHub" class="site-logo" width="116" height="40" decoding="async" fetchpriority="high">
+          </a>
+        </h1>
+      </div>
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+      <nav id="primary-nav" class="site-nav" aria-label="Navegação principal">
+        <a class="nav-link" href="index.html">Início</a>
+        <a class="nav-link active" href="simulador.html" aria-current="page">Simulador</a>
+        <a class="nav-link" href="biblioteca.html">Biblioteca</a>
+        <a class="nav-link" href="placas-solares.html">Placas</a>
+        <a class="nav-link" href="geradores-eolicos.html">Eólicos</a>
+        <a class="nav-link" href="fios-cabos.html">Cabos</a>
+        <a class="nav-link" href="inversores-baterias.html">Inversores e Baterias</a>
+        <a class="nav-link" href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a class="nav-link" href="materiais.html">Materiais</a>
+      </nav>
     </div>
-    <nav id="primary-nav" class="site-nav" aria-label="Navegação principal">
-      <a class="nav-link" href="index.html">Início</a>
-      <a class="nav-link active" href="simulador.html" aria-current="page">Simulador</a>
-      <a class="nav-link" href="biblioteca.html">Biblioteca</a>
-      <a class="nav-link" href="placas-solares.html">Placas</a>
-      <a class="nav-link" href="geradores-eolicos.html">Eólicos</a>
-      <a class="nav-link" href="fios-cabos.html">Cabos</a>
-      <a class="nav-link" href="inversores-baterias.html">Inversores e Baterias</a>
-      <a class="nav-link" href="estruturas-protecoes.html">Estruturas e Proteções</a>
-      <a class="nav-link" href="materiais.html">Materiais</a>
-    </nav>
   </header>
 
   <main>
@@ -903,5 +878,16 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <script src="data/catalog.js"></script>
   <script src="simulador.js"></script>
+  <script>
+    (function () {
+      var toggle = document.querySelector(".nav-toggle");
+      var nav = document.getElementById("primary-nav");
+      if (!toggle || !nav) return;
+      toggle.addEventListener("click", function () {
+        var open = nav.classList.toggle("is-open");
+        toggle.setAttribute("aria-expanded", String(open));
+      });
+    })();
+  </script>
 </body>
 </html>
