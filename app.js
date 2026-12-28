@@ -23,6 +23,16 @@ const POWER_GRID_DEBOUNCE_MS = 550;
 const POWER_GRID_LAYER_LABEL = 'Rede Elétrica (Subestações e Linhas)';
 const NASA_MONTH_KEYS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const MONTHLY_LABELS_PT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+const WGS84_RADIUS_M = 6378137;
+const AREA_MODULE_WP = 550;
+const AREA_MODULE_AREA_M2 = 2.58;
+const AREA_KWP_MIN = 0.5;
+const AREA_KWP_MAX = 50000;
+const AREA_GCR_PROFILES = {
+  roof: { id: 'roof', label: 'Telhado inclinado', gcr: 0.85 },
+  ground: { id: 'ground', label: 'Solo fixo', gcr: 0.45 },
+  tracker: { id: 'tracker', label: 'Tracker 1-eixo', gcr: 0.35 }
+};
 
 const RENEWABLE_HUBS = [
   { name: 'Petrolina / Juazeiro (PE-BA)', label: 'Petrolina, PE-BA, Brasil', type: 'Solar FV • Semiárido', kind: 'solar', lat: -9.3891, lon: -40.5030, zoom: 9 },
@@ -64,6 +74,15 @@ const compareState = {
   locationA: null,
   locationB: null,
   markerA: null,
+  controlBtn: null,
+  panelEl: null
+};
+
+const areaMeasureState = {
+  active: false,
+  points: [],
+  gcrProfile: 'roof',
+  layerGroup: null,
   controlBtn: null,
   panelEl: null
 };
@@ -261,6 +280,29 @@ function initMap() {
   });
   new CompareControl().addTo(map);
 
+  areaMeasureState.layerGroup = L.layerGroup().addTo(map);
+
+  const AreaMeasureControl = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd() {
+      const container = L.DomUtil.create('div', 'leaflet-control map-area-control');
+      const btn = L.DomUtil.create('button', 'map-area-btn', container);
+      btn.type = 'button';
+      btn.id = 'map-area-measure-btn';
+      btn.title = 'Medir área de telhado ou terreno (polígono geodésico)';
+      btn.setAttribute('aria-pressed', 'false');
+      btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 19 6 21 18 4 20 5 4"/><circle cx="5" cy="4" r="1.5" fill="currentColor"/><circle cx="19" cy="6" r="1.5" fill="currentColor"/><circle cx="21" cy="18" r="1.5" fill="currentColor"/><circle cx="4" cy="20" r="1.5" fill="currentColor"/></svg><span>Medir área</span>';
+      L.DomEvent.disableClickPropagation(container);
+      L.DomEvent.on(btn, 'click', (ev) => {
+        L.DomEvent.stop(ev);
+        toggleAreaMeasureMode();
+      });
+      areaMeasureState.controlBtn = btn;
+      return container;
+    }
+  });
+  new AreaMeasureControl().addTo(map);
+
   const mapContainer = map.getContainer();
   if (mapContainer) {
     const comparePanel = document.createElement('div');
@@ -276,7 +318,23 @@ function initMap() {
     comparePanel.addEventListener('keydown', handleComparePanelKeydown);
     mapContainer.appendChild(comparePanel);
     compareState.panelEl = comparePanel;
+
+    const areaPanel = document.createElement('div');
+    areaPanel.id = 'map-area-panel';
+    areaPanel.className = 'map-area-panel is-hidden';
+    areaPanel.setAttribute('role', 'region');
+    areaPanel.setAttribute('aria-label', 'Medidor de área de telhado e terreno');
+    areaPanel.setAttribute('aria-live', 'polite');
+    areaPanel.setAttribute('tabindex', '-1');
+    L.DomEvent.disableClickPropagation(areaPanel);
+    L.DomEvent.disableScrollPropagation(areaPanel);
+    areaPanel.addEventListener('click', handleAreaPanelClick);
+    areaPanel.addEventListener('keydown', handleAreaPanelKeydown);
+    mapContainer.appendChild(areaPanel);
+    areaMeasureState.panelEl = areaPanel;
   }
+
+  document.addEventListener('keydown', handleAreaMeasureGlobalKeydown);
 
   const PowerGridNoticeControl = L.Control.extend({
     options: { position: 'topleft' },
@@ -388,6 +446,10 @@ function initMap() {
     const wrapped = e.latlng.wrap();
     const coords = normalizeCoords(wrapped.lat, wrapped.lng);
     updateCoordsBadge(coords.lat, coords.lon, true);
+    if (areaMeasureState.active) {
+      addAreaMeasureVertex(coords.lat, coords.lon);
+      return;
+    }
     currentLocationLabel = '';
     setLocation(coords.lat, coords.lon);
   });
@@ -456,6 +518,11 @@ function createRenewableHubsLayer() {
     );
     hubMarker.on('click', (e) => {
       L.DomEvent.stopPropagation(e);
+      if (areaMeasureState.active) {
+        const coords = normalizeCoords(hub.lat, hub.lon);
+        addAreaMeasureVertex(coords.lat, coords.lon);
+        return;
+      }
       setLocation(hub.lat, hub.lon, hub.label, { zoom: hub.zoom || 8, fly: true });
     });
     hubMarker.addTo(group);
@@ -2144,6 +2211,228 @@ function injectMapCoreStyles() {
     .map-powergrid-notice.is-ok {
       border-color: rgba(52, 211, 153, 0.65);
     }
+    .leaflet-container.is-area-measuring {
+      cursor: crosshair;
+    }
+    .map-area-control {
+      margin-top: 8px;
+    }
+    .map-area-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(52, 211, 153, 0.48);
+      background: rgba(7, 11, 20, 0.92);
+      color: #eef4fb;
+      font: 600 12px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .map-area-btn:hover {
+      background: rgba(15, 23, 42, 0.96);
+      border-color: #34d399;
+      color: #34d399;
+    }
+    .map-area-btn:focus-visible,
+    .map-area-panel button:focus-visible,
+    .map-area-panel a:focus-visible {
+      outline: 2px solid #00d4ff;
+      outline-offset: 2px;
+    }
+    .map-area-btn.is-active {
+      background: rgba(52, 211, 153, 0.2);
+      border-color: #34d399;
+      color: #34d399;
+      box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.25), 0 4px 14px rgba(0, 0, 0, 0.45);
+    }
+    .map-area-vertex-icon {
+      background: transparent;
+      border: none;
+    }
+    .map-area-vertex-dot {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: rgba(7, 11, 20, 0.92);
+      border: 2px solid #00d4ff;
+      color: #eef4fb;
+      font: 700 10px/1 system-ui, -apple-system, sans-serif;
+      box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.32), 0 2px 6px rgba(0, 0, 0, 0.55);
+    }
+    .map-area-panel {
+      position: absolute;
+      left: 12px;
+      bottom: 52px;
+      z-index: 655;
+      width: min(360px, calc(100vw - 24px));
+      max-height: min(68vh, 460px);
+      overflow-y: auto;
+      background: rgba(7, 11, 20, 0.95);
+      color: #e2e8f0;
+      border: 1px solid rgba(52, 211, 153, 0.48);
+      border-radius: 12px;
+      padding: 12px 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(10px);
+      font: 400 12px/1.4 system-ui, -apple-system, sans-serif;
+    }
+    .map-area-panel.is-hidden {
+      display: none;
+    }
+    .map-area-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .map-area-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+      margin: 0;
+    }
+    .map-area-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(0, 212, 255, 0.14);
+      color: #7dd3fc;
+      border: 1px solid rgba(0, 212, 255, 0.32);
+    }
+    .map-area-hint {
+      margin: 0 0 10px;
+      color: #cbd5e1;
+      font-size: 12px;
+    }
+    .map-area-gcr-group {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .map-area-gcr-btn {
+      min-height: 36px;
+      padding: 5px 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      background: rgba(15, 23, 42, 0.85);
+      color: #cbd5e1;
+      font: 600 11px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+      text-align: center;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .map-area-gcr-btn:hover {
+      border-color: #00d4ff;
+      color: #f8fafc;
+    }
+    .map-area-gcr-btn.is-selected {
+      background: rgba(0, 212, 255, 0.18);
+      border-color: #00d4ff;
+      color: #e0f2fe;
+    }
+    .map-area-gcr-sub {
+      display: block;
+      font-size: 10px;
+      font-weight: 500;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    .map-area-gcr-btn.is-selected .map-area-gcr-sub {
+      color: #7dd3fc;
+    }
+    .map-area-metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .map-area-metric {
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 8px;
+      padding: 7px 9px;
+    }
+    .map-area-metric-label {
+      display: block;
+      font-size: 10.5px;
+      color: #94a3b8;
+      margin-bottom: 2px;
+    }
+    .map-area-metric-value {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .map-area-metric-value.is-accent {
+      color: #34d399;
+    }
+    .map-area-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .map-area-action-btn {
+      min-height: 36px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(15, 23, 42, 0.9);
+      color: #e2e8f0;
+      font: 600 12px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+    }
+    .map-area-action-btn:hover:not(:disabled) {
+      border-color: #00d4ff;
+      color: #00d4ff;
+    }
+    .map-area-action-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .map-area-sim-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 1 1 100%;
+      min-height: 36px;
+      margin-top: 2px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(52, 211, 153, 0.7);
+      background: rgba(16, 185, 129, 0.22);
+      color: #ecfdf5;
+      font: 700 12px/1.2 system-ui, -apple-system, sans-serif;
+      text-decoration: none;
+      text-align: center;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .map-area-sim-link:hover {
+      background: rgba(16, 185, 129, 0.34);
+      border-color: #34d399;
+      color: #ffffff;
+    }
+    .map-area-sim-link.is-disabled {
+      pointer-events: none;
+      opacity: 0.48;
+      border-color: rgba(148, 163, 184, 0.35);
+      background: rgba(15, 23, 42, 0.7);
+      color: #94a3b8;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -2296,7 +2585,7 @@ function captureCurrentLocationSnapshot() {
     : currentMetrics.wind;
   const solarPotential = currentMetrics.solarPotential !== null
     ? currentMetrics.solarPotential
-    : (ghiAnnual !== null ? Math.round(ghiAnnual * 365 * 0.80) : null);
+    : (ghiAnnual !== null ? Math.round(ghiAnnual * 365 * 0.85) : null);
 
   return {
     lat: currentLat,
@@ -2378,6 +2667,9 @@ function toggleCompareMode() {
   if (compareState.active) {
     clearCompareMode();
     return;
+  }
+  if (areaMeasureState.active) {
+    exitAreaMeasureMode();
   }
   pinCurrentAsLocationA();
 }
@@ -2726,6 +3018,272 @@ function handleComparePanelClick(ev) {
     renderComparePanel();
   } else if (action === 'new-a') {
     pinCurrentAsLocationA();
+  }
+}
+
+
+function normalizeLon180(lon) {
+  const num = Number(lon);
+  if (!Number.isFinite(num)) return 0;
+  return ((((num + 180) % 360) + 360) % 360) - 180;
+}
+
+function computeGeodesicPolygonAreaM2(points) {
+  if (!Array.isArray(points) || points.length < 3) return 0;
+  const RAD = Math.PI / 180;
+  const n = points.length;
+  let sum = 0;
+  for (let i = 0; i < n; i++) {
+    const p1 = points[i];
+    const p2 = points[(i + 1) % n];
+    const lat1 = p1.lat * RAD;
+    const lat2 = p2.lat * RAD;
+    const lon1 = normalizeLon180(p1.lon) * RAD;
+    const lon2 = normalizeLon180(p2.lon) * RAD;
+    let dLon = lon2 - lon1;
+    if (dLon > Math.PI) dLon -= 2 * Math.PI;
+    if (dLon < -Math.PI) dLon += 2 * Math.PI;
+    sum += dLon * (2 + Math.sin(lat1) + Math.sin(lat2));
+  }
+  const area = Math.abs((sum * WGS84_RADIUS_M * WGS84_RADIUS_M) / 2);
+  return Number.isFinite(area) ? area : 0;
+}
+
+function sanitizeSimulatorKwp(rawKwp) {
+  const num = Number(rawKwp);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  const clamped = Math.min(AREA_KWP_MAX, Math.max(AREA_KWP_MIN, num));
+  return clamped.toFixed(2);
+}
+
+function buildSimulatorKwpUrl(rawKwp) {
+  const safeKwp = sanitizeSimulatorKwp(rawKwp);
+  if (!safeKwp) return null;
+  return `simulador.html?kwp=${encodeURIComponent(safeKwp)}`;
+}
+
+function computeAreaPvEstimate(points, profileId) {
+  const profile = AREA_GCR_PROFILES[profileId] || AREA_GCR_PROFILES.roof;
+  const totalAreaM2 = computeGeodesicPolygonAreaM2(points);
+  const usableAreaM2 = totalAreaM2 * profile.gcr;
+  const modules = Math.floor(usableAreaM2 / AREA_MODULE_AREA_M2);
+  const kwp = (modules * AREA_MODULE_WP) / 1000;
+  return {
+    profile,
+    totalAreaM2,
+    usableAreaM2,
+    modules,
+    kwp,
+    simulatorKwp: sanitizeSimulatorKwp(kwp),
+    simulatorUrl: buildSimulatorKwpUrl(kwp)
+  };
+}
+
+function formatAreaM2Display(areaM2) {
+  if (!Number.isFinite(areaM2) || areaM2 <= 0) return '0 m²';
+  if (areaM2 >= 10000) {
+    const ha = areaM2 / 10000;
+    return `${ha.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ha (${Math.round(areaM2).toLocaleString('pt-BR')} m²)`;
+  }
+  const digits = areaM2 < 100 ? 1 : 0;
+  return `${areaM2.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits })} m²`;
+}
+
+function updateAreaMeasureButtonState() {
+  if (areaMeasureState.controlBtn) {
+    areaMeasureState.controlBtn.classList.toggle('is-active', areaMeasureState.active);
+    areaMeasureState.controlBtn.setAttribute('aria-pressed', areaMeasureState.active ? 'true' : 'false');
+  }
+  if (map && map.getContainer()) {
+    map.getContainer().classList.toggle('is-area-measuring', areaMeasureState.active);
+  }
+}
+
+function renderAreaMeasureGeometry() {
+  if (!areaMeasureState.layerGroup) return;
+  areaMeasureState.layerGroup.clearLayers();
+  const pts = areaMeasureState.points;
+  if (!pts.length) return;
+
+  const latLngs = pts.map((p) => [p.lat, p.lon]);
+  if (pts.length >= 3) {
+    L.polygon(latLngs, {
+      color: '#00d4ff',
+      weight: 2.5,
+      fillColor: '#34d399',
+      fillOpacity: 0.24,
+      interactive: false
+    }).addTo(areaMeasureState.layerGroup);
+  } else if (pts.length === 2) {
+    L.polyline(latLngs, {
+      color: '#00d4ff',
+      weight: 2,
+      dashArray: '6 5',
+      interactive: false
+    }).addTo(areaMeasureState.layerGroup);
+  }
+
+  pts.forEach((p, idx) => {
+    L.marker([p.lat, p.lon], {
+      icon: L.divIcon({
+        className: 'map-area-vertex-icon',
+        html: `<span class="map-area-vertex-dot">${idx + 1}</span>`,
+        iconSize: [22, 22],
+        iconAnchor: [11, 11]
+      }),
+      interactive: false,
+      keyboard: false
+    }).addTo(areaMeasureState.layerGroup);
+  });
+}
+
+function renderAreaMeasurePanel() {
+  const panel = areaMeasureState.panelEl;
+  if (!panel) return;
+  if (!areaMeasureState.active) {
+    panel.classList.add('is-hidden');
+    panel.innerHTML = '';
+    return;
+  }
+
+  panel.classList.remove('is-hidden');
+  const count = areaMeasureState.points.length;
+  const hasPolygon = count >= 3;
+  const est = computeAreaPvEstimate(areaMeasureState.points, areaMeasureState.gcrProfile);
+
+  const gcrButtonsHtml = Object.values(AREA_GCR_PROFILES).map((prof) => {
+    const selected = prof.id === est.profile.id;
+    return `<button type="button" class="map-area-gcr-btn ${selected ? 'is-selected' : ''}" data-area-gcr="${prof.id}" aria-pressed="${selected ? 'true' : 'false'}">${escapeHtml(prof.label)}<span class="map-area-gcr-sub">GCR ${prof.gcr.toFixed(2)}</span></button>`;
+  }).join('');
+
+  const metricsHtml = hasPolygon
+    ? `
+      <div class="map-area-metrics">
+        <div class="map-area-metric">
+          <span class="map-area-metric-label">Área total</span>
+          <span class="map-area-metric-value">${escapeHtml(formatAreaM2Display(est.totalAreaM2))}</span>
+        </div>
+        <div class="map-area-metric">
+          <span class="map-area-metric-label">Área útil (GCR ${est.profile.gcr.toFixed(2)})</span>
+          <span class="map-area-metric-value">${escapeHtml(formatAreaM2Display(est.usableAreaM2))}</span>
+        </div>
+        <div class="map-area-metric">
+          <span class="map-area-metric-label">Módulos (${AREA_MODULE_WP} Wp • 2,58 m²)</span>
+          <span class="map-area-metric-value">${est.modules.toLocaleString('pt-BR')} un.</span>
+        </div>
+        <div class="map-area-metric">
+          <span class="map-area-metric-label">Potência instalável</span>
+          <span class="map-area-metric-value is-accent">${est.kwp.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kWp</span>
+        </div>
+      </div>
+    `
+    : `<p class="map-area-hint">Clique ou toque no mapa para marcar os vértices do telhado ou terreno. Mínimo de <strong>3 vértices</strong> para calcular (faltam ${Math.max(0, 3 - count)}).</p>`;
+
+  const simActionHtml = (hasPolygon && est.simulatorUrl && est.kwp > 0)
+    ? `<a class="map-area-sim-link" href="${escapeHtml(est.simulatorUrl)}">Abrir no Simulador (${escapeHtml(est.simulatorKwp)} kWp)</a>`
+    : `<span class="map-area-sim-link is-disabled" aria-disabled="true">Abrir no Simulador (mín. 3 vértices)</span>`;
+
+  panel.innerHTML = `
+    <div class="map-area-header">
+      <h3 class="map-area-title">Medidor de Área PV</h3>
+      <span class="map-area-badge">Vértices: ${count}</span>
+    </div>
+    <div class="map-area-gcr-group" role="group" aria-label="Perfil GCR (PVLIB)">${gcrButtonsHtml}</div>
+    ${metricsHtml}
+    <div class="map-area-actions">
+      <button type="button" class="map-area-action-btn" data-area-action="undo" ${count === 0 ? 'disabled' : ''}>Desfazer</button>
+      <button type="button" class="map-area-action-btn" data-area-action="clear" ${count === 0 ? 'disabled' : ''}>Limpar</button>
+      <button type="button" class="map-area-action-btn" data-area-action="close">Fechar</button>
+      ${simActionHtml}
+    </div>
+  `;
+}
+
+function addAreaMeasureVertex(lat, lon) {
+  const safeLat = Number(lat);
+  const safeLon = normalizeLon180(lon);
+  if (!Number.isFinite(safeLat) || !Number.isFinite(safeLon)) return;
+  areaMeasureState.points.push({ lat: safeLat, lon: safeLon });
+  renderAreaMeasureGeometry();
+  renderAreaMeasurePanel();
+}
+
+function clearAreaMeasurePolygon() {
+  areaMeasureState.points = [];
+  if (areaMeasureState.layerGroup) {
+    areaMeasureState.layerGroup.clearLayers();
+  }
+  renderAreaMeasurePanel();
+}
+
+function enterAreaMeasureMode() {
+  if (compareState.active) {
+    clearCompareMode();
+  }
+  areaMeasureState.active = true;
+  updateAreaMeasureButtonState();
+  renderAreaMeasureGeometry();
+  renderAreaMeasurePanel();
+}
+
+function exitAreaMeasureMode() {
+  areaMeasureState.active = false;
+  areaMeasureState.points = [];
+  if (areaMeasureState.layerGroup) {
+    areaMeasureState.layerGroup.clearLayers();
+  }
+  updateAreaMeasureButtonState();
+  renderAreaMeasurePanel();
+}
+
+function toggleAreaMeasureMode() {
+  if (areaMeasureState.active) {
+    exitAreaMeasureMode();
+  } else {
+    enterAreaMeasureMode();
+  }
+}
+
+function handleAreaPanelClick(ev) {
+  const gcrBtn = ev.target && ev.target.closest ? ev.target.closest('[data-area-gcr]') : null;
+  if (gcrBtn) {
+    const profileId = gcrBtn.getAttribute('data-area-gcr');
+    if (profileId && AREA_GCR_PROFILES[profileId]) {
+      areaMeasureState.gcrProfile = profileId;
+      renderAreaMeasurePanel();
+    }
+    return;
+  }
+  const actionBtn = ev.target && ev.target.closest ? ev.target.closest('[data-area-action]') : null;
+  if (!actionBtn) return;
+  const action = actionBtn.getAttribute('data-area-action');
+  if (action === 'undo') {
+    if (areaMeasureState.points.length > 0) {
+      areaMeasureState.points.pop();
+      renderAreaMeasureGeometry();
+      renderAreaMeasurePanel();
+    }
+  } else if (action === 'clear') {
+    clearAreaMeasurePolygon();
+  } else if (action === 'close') {
+    exitAreaMeasureMode();
+    if (areaMeasureState.controlBtn) areaMeasureState.controlBtn.focus();
+  }
+}
+
+function handleAreaPanelKeydown(ev) {
+  if (ev.key === 'Escape' && areaMeasureState.active) {
+    ev.preventDefault();
+    exitAreaMeasureMode();
+    if (areaMeasureState.controlBtn) areaMeasureState.controlBtn.focus();
+  }
+}
+
+function handleAreaMeasureGlobalKeydown(ev) {
+  if (ev.key === 'Escape' && areaMeasureState.active) {
+    ev.preventDefault();
+    exitAreaMeasureMode();
+    if (areaMeasureState.controlBtn) areaMeasureState.controlBtn.focus();
   }
 }
 
