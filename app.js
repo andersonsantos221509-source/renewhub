@@ -344,6 +344,7 @@ let currentMetrics = {
   viabilityScore: null,
   fixedVsTracker: null,
   roofOrientation: null,
+  obstacleShadow: null,
   nasaError: false,
   climatologyError: false,
   openMeteoError: false,
@@ -887,6 +888,13 @@ function initMap() {
         addCurrentLocationToSiteRanking(rankingBtn);
         return;
       }
+      const obstacleToggleBtn = ev.target && ev.target.closest ? ev.target.closest('[data-obstacle-shadow-toggle]') : null;
+      if (obstacleToggleBtn) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        toggleObstacleShadowOverlay(obstacleToggleBtn);
+        return;
+      }
       const summaryBtn = ev.target && ev.target.closest ? ev.target.closest('[data-copy-pin-summary]') : null;
       if (summaryBtn) {
         ev.preventDefault();
@@ -903,22 +911,38 @@ function initMap() {
 
     mapElForLinks.addEventListener('input', (ev) => {
       const tiltEl = ev.target && ev.target.closest ? ev.target.closest('[data-roof-tilt-range], [data-roof-tilt-input]') : null;
-      if (!tiltEl) return;
-      ev.stopPropagation();
-      handleRoofOrientationTiltEvent(tiltEl, false);
+      if (tiltEl) {
+        ev.stopPropagation();
+        handleRoofOrientationTiltEvent(tiltEl, false);
+        return;
+      }
+      const obstacleHeightEl = ev.target && ev.target.closest ? ev.target.closest('[data-obstacle-height-input]') : null;
+      if (obstacleHeightEl) {
+        ev.stopPropagation();
+        handleObstacleShadowInputEvent(obstacleHeightEl, false);
+      }
     });
 
     mapElForLinks.addEventListener('change', (ev) => {
       const tiltEl = ev.target && ev.target.closest ? ev.target.closest('[data-roof-tilt-range], [data-roof-tilt-input]') : null;
-      if (!tiltEl) return;
-      ev.stopPropagation();
-      handleRoofOrientationTiltEvent(tiltEl, true);
+      if (tiltEl) {
+        ev.stopPropagation();
+        handleRoofOrientationTiltEvent(tiltEl, true);
+        return;
+      }
+      const obstacleCtrlEl = ev.target && ev.target.closest ? ev.target.closest('[data-obstacle-height-input], [data-obstacle-quadrant-select]') : null;
+      if (obstacleCtrlEl) {
+        ev.stopPropagation();
+        handleObstacleShadowInputEvent(obstacleCtrlEl, true);
+      }
     });
 
     mapElForLinks.addEventListener('toggle', (ev) => {
       const detailsEl = ev.target;
       if (detailsEl && detailsEl.matches && detailsEl.matches('[data-roof-rose-block]')) {
         roofOrientationDetailsOpen = Boolean(detailsEl.open);
+      } else if (detailsEl && detailsEl.matches && detailsEl.matches('[data-obstacle-shadow-block]')) {
+        obstacleShadowDetailsOpen = Boolean(detailsEl.open);
       }
     }, true);
   }
@@ -1923,6 +1947,9 @@ function setLocation(lat, lon, label = '', options = {}) {
   currentLon = coords.lon;
   currentLocationLabel = label;
   resetHorizonState();
+  clearObstacleShadowOverlay();
+  obstacleShadowOverlayActive = false;
+  obstacleShadowQuadrant = null;
   currentMetrics.astronomy = computeSolarTelemetry(coords.lat, coords.lon);
   updateCoordsBadge(coords.lat, coords.lon, true);
   updateSavedLocationsControlState();
@@ -2752,6 +2779,7 @@ async function fetchLocationData(lat, lon) {
     viabilityScore: null,
     fixedVsTracker: null,
     roofOrientation: null,
+    obstacleShadow: null,
     nasaError: false,
     climatologyError: false,
     openMeteoError: false,
@@ -2785,6 +2813,7 @@ async function fetchLocationData(lat, lon) {
       viabilityScore: null,
       fixedVsTracker: null,
       roofOrientation: null,
+      obstacleShadow: null,
       hourly: null
     };
   }
@@ -5413,6 +5442,9 @@ function updateMarkerPopup() {
   const computedRoofRose = computeCurrentRoofOrientationRose();
   currentMetrics.roofOrientation = computedRoofRose && computedRoofRose.available ? computedRoofRose : null;
   const roofOrientationHtml = renderRoofOrientationPopupHtml(currentMetrics.roofOrientation);
+  const computedObstacleShadow = computeCurrentObstacleShadowSetback();
+  currentMetrics.obstacleShadow = computedObstacleShadow && computedObstacleShadow.available ? computedObstacleShadow : null;
+  const obstacleShadowHtml = renderObstacleShadowPopupHtml(currentMetrics.obstacleShadow);
 
   const html = `<div class="map-popup">
     <div class="map-popup-header">
@@ -5428,6 +5460,7 @@ function updateMarkerPopup() {
     ${pvMaintenanceHtml}
     ${fixedVsTrackerHtml}
     ${roofOrientationHtml}
+    ${obstacleShadowHtml}
     ${astroHtml}
     ${horizonHtml}
     <div class="map-popup-actions">
@@ -8161,6 +8194,170 @@ function injectMapCoreStyles() {
       }
     }
 
+    .map-popup-obstacle-shadow {
+      margin-top: 8px;
+      border-radius: 8px;
+      border: 1px solid rgba(245, 158, 11, 0.36);
+      background: #0b1220;
+      color: #f8fafc;
+      font-size: 11px;
+    }
+    .map-popup-obstacle-shadow-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 7px 9px;
+      cursor: pointer;
+      list-style: none;
+      font-weight: 700;
+      color: #f8fafc;
+      user-select: none;
+    }
+    .map-popup-obstacle-shadow-summary::-webkit-details-marker {
+      display: none;
+    }
+    .map-popup-obstacle-shadow-title {
+      font-size: 11px;
+      line-height: 1.25;
+      color: #f8fafc;
+    }
+    .map-popup-obstacle-shadow-pill {
+      flex-shrink: 0;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 1px solid rgba(245, 158, 11, 0.48);
+      color: #fde68a;
+      font-size: 10px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .map-popup-obstacle-shadow-body {
+      padding: 0 9px 9px;
+      border-top: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .map-popup-obstacle-shadow-ctrls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 8px 0 7px;
+    }
+    .map-popup-obstacle-shadow-field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .map-popup-obstacle-shadow-field label {
+      font-size: 10px;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+    .map-popup-obstacle-shadow-num,
+    .map-popup-obstacle-shadow-select {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 4px 6px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.48);
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .map-popup-obstacle-shadow-metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 7px;
+    }
+    .map-popup-obstacle-shadow-card {
+      padding: 6px 7px;
+      border-radius: 6px;
+      background: #0f172a;
+      border: 1px solid rgba(148, 163, 184, 0.26);
+    }
+    .map-popup-obstacle-shadow-card-label {
+      font-size: 9.5px;
+      color: #cbd5e1;
+      margin-bottom: 2px;
+    }
+    .map-popup-obstacle-shadow-card-val {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+      font-variant-numeric: tabular-nums;
+    }
+    .map-popup-obstacle-shadow-card-sub {
+      font-size: 9.5px;
+      color: #cbd5e1;
+      margin-top: 1px;
+      font-variant-numeric: tabular-nums;
+    }
+    .map-popup-obstacle-shadow-alert {
+      padding: 5px 7px;
+      border-radius: 6px;
+      font-size: 10px;
+      line-height: 1.35;
+      font-weight: 600;
+      margin-bottom: 6px;
+      background: #3b0a18;
+      border: 1px solid #fb7185;
+      color: #ffe4e6;
+    }
+    .map-popup-obstacle-shadow-alert.is-ok {
+      background: #062c22;
+      border-color: #34d399;
+      color: #d1fae5;
+    }
+    .map-popup-obstacle-shadow-alert.is-warn {
+      background: #3b2307;
+      border-color: #f59e0b;
+      color: #fef3c7;
+    }
+    .map-popup-obstacle-shadow-toggle {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid #38bdf8;
+      background: #0c2a3e;
+      color: #e0f2fe;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+    }
+    .map-popup-obstacle-shadow-toggle:hover:not(:disabled) {
+      background: #103a56;
+    }
+    .map-popup-obstacle-shadow-toggle.is-active {
+      background: #3b0a18;
+      border-color: #fb7185;
+      color: #ffe4e6;
+    }
+    .map-popup-obstacle-shadow-toggle:disabled {
+      opacity: 0.72;
+      cursor: not-allowed;
+      background: #1e293b;
+      border-color: rgba(148, 163, 184, 0.4);
+      color: #cbd5e1;
+    }
+    .map-popup-obstacle-shadow-ref {
+      margin-top: 5px;
+      font-size: 9.5px;
+      color: #cbd5e1;
+    }
+    @media (max-width: 640px) {
+      .map-popup-obstacle-shadow-summary {
+        font-size: 10.5px;
+      }
+      .map-popup-obstacle-shadow-ctrls,
+      .map-popup-obstacle-shadow-metrics {
+        grid-template-columns: 1fr;
+      }
+    }
+
   `;
   document.head.appendChild(style);
 }
@@ -9301,19 +9498,23 @@ function computeRoofOrientationRose(lat, ghiKwhM2Day, tiltDeg = ROOF_ORIENTATION
     }
   }
 
+  const allFacesEqual = safeTilt === 0;
   const faces = rawFaces.map((f, i) => {
-    const relativePct = safeTilt === 0 || maxRawYield <= 0
+    const relativePct = allFacesEqual || maxRawYield <= 0
       ? 100
       : Math.min(100, Math.round(((f.rawYield / maxRawYield) * 100) * 10) / 10);
-    const lossPct = safeTilt === 0
+    const lossPct = allFacesEqual
       ? 0
       : Math.max(0, Math.round((100 - relativePct) * 10) / 10);
     const highLossAlert = lossPct > ROOF_ORIENTATION_HIGH_LOSS_PCT;
-    const isBest = i === bestIdx || (safeTilt > 0 && lossPct < 0.5);
+    const isBest = allFacesEqual ? true : (i === bestIdx || lossPct < 0.5);
 
     let statusLabel = 'Bom';
     let statusIcon = '✓';
-    if (isBest) {
+    if (allFacesEqual) {
+      statusLabel = 'Igual (0°)';
+      statusIcon = '★';
+    } else if (isBest) {
       statusLabel = 'Melhor';
       statusIcon = '★';
     } else if (highLossAlert) {
@@ -9348,6 +9549,7 @@ function computeRoofOrientationRose(lat, ghiKwhM2Day, tiltDeg = ROOF_ORIENTATION
     lat: Math.round(lat * 10000) / 10000,
     ghiKwhM2Day: Math.round(ghiKwhM2Day * 1000) / 1000,
     tiltDeg: safeTilt,
+    allFacesEqual,
     hemisphere,
     bestFace,
     worstFace,
@@ -9365,6 +9567,14 @@ function computeCurrentRoofOrientationRose(explicitTiltDeg = currentRoofTiltDeg)
   return computeRoofOrientationRose(currentLat, ghi, explicitTiltDeg);
 }
 
+function getRoofOrientationPillText(rose) {
+  if (!rose || !rose.available) return '';
+  if (rose.allFacesEqual) {
+    return `Todas ★ • ${rose.tiltDeg}°`;
+  }
+  return `${rose.bestFace.code} ★ • ${rose.tiltDeg}°`;
+}
+
 function buildRoofOrientationRoseSvg(rose) {
   if (!rose || !rose.available || !Array.isArray(rose.faces) || rose.faces.length !== 8) {
     return '';
@@ -9378,7 +9588,10 @@ function buildRoofOrientationRoseSvg(rose) {
   const highLossText = rose.highLossFaces.length > 0
     ? `. Perda acima de 15% nas faces: ${rose.highLossFaces.join(', ')}`
     : '. Nenhuma face com perda acima de 15%';
-  const ariaLabel = `Rosa de rendimento por orientação de telhado para inclinação ${rose.tiltDeg} graus, hemisfério ${rose.hemisphere}. Melhor face: ${rose.bestFace.code} (${rose.bestFace.specificYieldKwhKwp} kWh/kWp ao ano, 100%)${highLossText}.`;
+  const bestSummaryText = rose.allFacesEqual
+    ? `Todas as 8 faces empatam em 100% (${rose.bestFace.specificYieldKwhKwp} kWh/kWp ao ano)`
+    : `Melhor face: ${rose.bestFace.code} (${rose.bestFace.specificYieldKwhKwp} kWh/kWp ao ano, 100%)`;
+  const ariaLabel = `Rosa de rendimento por orientação de telhado para inclinação ${rose.tiltDeg} graus, hemisfério ${rose.hemisphere}. ${bestSummaryText}${highLossText}.`;
 
   const ringLevels = [
     { pct: 70, dash: '2,2', stroke: 'rgba(148,163,184,0.32)' },
@@ -9433,13 +9646,17 @@ function buildRoofOrientationRoseSvg(rose) {
   return `<svg class="map-popup-roof-rose-svg" viewBox="0 0 220 220" role="img" aria-label="${escapeHtml(ariaLabel)}" xmlns="http://www.w3.org/2000/svg"><title>${escapeHtml(ariaLabel)}</title><rect x="0" y="0" width="220" height="220" rx="8" fill="#0f172a" />${ringsSvg}${spokes.join('')}<polygon points="${points.join(' ')}" fill="rgba(56,189,248,0.22)" stroke="#38bdf8" stroke-width="2" stroke-linejoin="round" />${dots.join('')}${ringLabelsSvg}${labels.join('')}</svg>`;
 }
 
-function renderRoofOrientationPopupInnerHtml(rose) {
+function renderRoofOrientationOutputHtml(rose) {
   if (!rose || !rose.available) return '';
   const tiltStr = String(rose.tiltDeg);
   const svgHtml = buildRoofOrientationRoseSvg(rose);
   const alertHtml = rose.highLossFaces.length > 0
     ? `<div class="map-popup-roof-rose-alert" role="status">⚠️ Perda &gt;15% nas faces: <b>${escapeHtml(rose.highLossFaces.join(', '))}</b></div>`
     : `<div class="map-popup-roof-rose-alert is-ok" role="status">✓ Nenhuma face com perda &gt;15% nesta inclinação (${escapeHtml(tiltStr)}°)</div>`;
+
+  const bestMetaHtml = rose.allFacesEqual
+    ? `<span>Melhor: <b>★ Todas iguais (0°)</b> (${escapeHtml(rose.bestFace.specificYieldKwhKwp.toLocaleString('pt-BR'))} kWh/kWp·ano)</span>`
+    : `<span>Melhor: <b>★ ${escapeHtml(rose.bestFace.code)}</b> (${escapeHtml(rose.bestFace.specificYieldKwhKwp.toLocaleString('pt-BR'))} kWh/kWp·ano)</span>`;
 
   const rowsHtml = rose.faces.map((face) => {
     const rowClass = face.isBest ? 'is-best' : (face.highLossAlert ? 'is-high-loss' : '');
@@ -9455,21 +9672,9 @@ function renderRoofOrientationPopupInnerHtml(rose) {
   }).join('');
 
   return `
-    <summary class="map-popup-roof-rose-summary">
-      <span class="map-popup-roof-rose-summary-title">🧭 Rosa de Orientação do Telhado (8 Faces)</span>
-      <span class="map-popup-roof-rose-pill">${escapeHtml(rose.bestFace.code)} ★ • ${escapeHtml(tiltStr)}°</span>
-    </summary>
-    <div class="map-popup-roof-rose-body">
-      <label class="map-popup-roof-rose-ctrl">
-        <span>Inclinação do telhado (0°–60°)</span>
-        <span class="map-popup-roof-rose-ctrl-inputs">
-          <input type="range" class="map-popup-roof-rose-range" min="0" max="60" step="1" value="${escapeHtml(tiltStr)}" data-roof-tilt-range aria-label="Inclinação do telhado em graus" />
-          <input type="number" class="map-popup-roof-rose-num" min="0" max="60" step="1" value="${escapeHtml(tiltStr)}" data-roof-tilt-input aria-label="Valor numérico da inclinação do telhado em graus" />
-        </span>
-      </label>
       <div class="map-popup-roof-rose-meta-row">
         <span>Hemisfério: <b>${escapeHtml(rose.hemisphere)}</b></span>
-        <span>Melhor: <b>★ ${escapeHtml(rose.bestFace.code)}</b> (${escapeHtml(rose.bestFace.specificYieldKwhKwp.toLocaleString('pt-BR'))} kWh/kWp·ano)</span>
+        ${bestMetaHtml}
       </div>
       ${alertHtml}
       <div class="map-popup-roof-rose-svg-wrap">${svgHtml}</div>
@@ -9485,6 +9690,27 @@ function renderRoofOrientationPopupInnerHtml(rose) {
         <tbody>${rowsHtml}</tbody>
       </table>
       <div class="map-popup-roof-rose-ref">${escapeHtml(rose.referenceLabel)} • PR 80%</div>
+  `;
+}
+
+function renderRoofOrientationPopupInnerHtml(rose) {
+  if (!rose || !rose.available) return '';
+  const tiltStr = String(rose.tiltDeg);
+  const pillText = getRoofOrientationPillText(rose);
+  return `
+    <summary class="map-popup-roof-rose-summary">
+      <span class="map-popup-roof-rose-summary-title">🧭 Rosa de Orientação do Telhado (8 Faces)</span>
+      <span class="map-popup-roof-rose-pill" data-roof-rose-pill>${escapeHtml(pillText)}</span>
+    </summary>
+    <div class="map-popup-roof-rose-body">
+      <div class="map-popup-roof-rose-ctrl" role="group" aria-label="Inclinação do telhado (0°–60°)">
+        <span>Inclinação do telhado (0°–60°)</span>
+        <span class="map-popup-roof-rose-ctrl-inputs">
+          <input type="range" class="map-popup-roof-rose-range" min="0" max="60" step="1" value="${escapeHtml(tiltStr)}" data-roof-tilt-range aria-label="Inclinação do telhado em graus" />
+          <input type="number" class="map-popup-roof-rose-num" min="0" max="60" step="1" value="${escapeHtml(tiltStr)}" data-roof-tilt-input aria-label="Valor numérico da inclinação do telhado em graus" />
+        </span>
+      </div>
+      <div class="map-popup-roof-rose-output" data-roof-rose-output>${renderRoofOrientationOutputHtml(rose)}</div>
     </div>
   `;
 }
@@ -9516,23 +9742,452 @@ function handleRoofOrientationTiltEvent(targetEl, isCommit) {
   const nextRose = computeCurrentRoofOrientationRose(currentRoofTiltDeg);
   currentMetrics.roofOrientation = nextRose && nextRose.available ? nextRose : null;
 
-  const isRange = targetEl.hasAttribute('data-roof-tilt-range');
   const block = targetEl.closest ? targetEl.closest('[data-roof-rose-block]') : null;
   if (block && currentMetrics.roofOrientation) {
     roofOrientationDetailsOpen = true;
     block.open = true;
-    block.innerHTML = renderRoofOrientationPopupInnerHtml(currentMetrics.roofOrientation);
-    const focusSelector = isRange ? '[data-roof-tilt-range]' : '[data-roof-tilt-input]';
-    const nextInput = block.querySelector(focusSelector);
-    if (nextInput && typeof nextInput.focus === 'function') {
-      try {
-        nextInput.focus({ preventScroll: true });
-      } catch {
-        nextInput.focus();
+    const tiltStr = String(currentMetrics.roofOrientation.tiltDeg);
+    const pillEl = block.querySelector('[data-roof-rose-pill]');
+    if (pillEl) {
+      pillEl.textContent = getRoofOrientationPillText(currentMetrics.roofOrientation);
+    }
+    const outputEl = block.querySelector('[data-roof-rose-output]');
+    if (outputEl) {
+      outputEl.innerHTML = renderRoofOrientationOutputHtml(currentMetrics.roofOrientation);
+    }
+    const rangeEl = block.querySelector('[data-roof-tilt-range]');
+    const numEl = block.querySelector('[data-roof-tilt-input]');
+    if (rangeEl && rangeEl !== targetEl) {
+      rangeEl.value = tiltStr;
+    }
+    if (numEl && numEl !== targetEl) {
+      numEl.value = tiltStr;
+    }
+    if (isCommit) {
+      targetEl.value = tiltStr;
+    }
+  }
+
+  emitRenewHubUpdate('renewhub:updated');
+}
+
+// ===== Recuo de Sombra de Obstáculo Local no Solstício de Inverno (Duffie & Beckman / PVLIB) =====
+const OBSTACLE_SHADOW_MIN_HEIGHT_M = 0.1;
+const OBSTACLE_SHADOW_MAX_HEIGHT_M = 200;
+const OBSTACLE_SHADOW_DEFAULT_HEIGHT_M = 3.0;
+const OBSTACLE_SHADOW_MIN_ELEV_DEG = 0.5;
+const OBSTACLE_SHADOW_SOLSTICE_DECL_DEG = 23.44;
+const OBSTACLE_SHADOW_WINDOW_HOUR_ANGLE_DEG = 45;
+const OBSTACLE_SHADOW_MAX_DRAW_RADIUS_M = 5000;
+const OBSTACLE_SHADOW_QUADRANTS = [
+  { code: 'N', name: 'Norte' },
+  { code: 'NE', name: 'Nordeste' },
+  { code: 'L', name: 'Leste' },
+  { code: 'SE', name: 'Sudeste' },
+  { code: 'S', name: 'Sul' },
+  { code: 'SO', name: 'Sudoeste' },
+  { code: 'O', name: 'Oeste' },
+  { code: 'NO', name: 'Noroeste' }
+];
+const OBSTACLE_SHADOW_QUADRANT_CODES = OBSTACLE_SHADOW_QUADRANTS.map((q) => q.code);
+
+let obstacleShadowHeightM = OBSTACLE_SHADOW_DEFAULT_HEIGHT_M;
+let obstacleShadowQuadrant = null;
+let obstacleShadowDetailsOpen = false;
+let obstacleShadowOverlayActive = false;
+let obstacleShadowLayerGroup = null;
+
+function computeObstacleShadowSetback(lat, deltaHM = OBSTACLE_SHADOW_DEFAULT_HEIGHT_M, quadrant = null) {
+  if (typeof lat !== 'number' || !Number.isFinite(lat) || lat < -90 || lat > 90) {
+    return { available: false };
+  }
+
+  let parsedHeight = OBSTACLE_SHADOW_DEFAULT_HEIGHT_M;
+  if (deltaHM !== null && deltaHM !== undefined && String(deltaHM).trim() !== '') {
+    const numH = Number(deltaHM);
+    if (Number.isFinite(numH)) {
+      parsedHeight = numH;
+    }
+  }
+  const safeDeltaHM = Math.round(
+    Math.min(OBSTACLE_SHADOW_MAX_HEIGHT_M, Math.max(OBSTACLE_SHADOW_MIN_HEIGHT_M, parsedHeight)) * 100
+  ) / 100;
+
+  const isSouth = lat < 0;
+  const defaultQuadrant = isSouth ? 'N' : 'S';
+  let safeQuadrant = defaultQuadrant;
+  if (typeof quadrant === 'string') {
+    const normalized = quadrant.trim().toUpperCase();
+    if (OBSTACLE_SHADOW_QUADRANT_CODES.includes(normalized)) {
+      safeQuadrant = normalized;
+    }
+  }
+
+  const declDeg = isSouth ? OBSTACLE_SHADOW_SOLSTICE_DECL_DEG : -OBSTACLE_SHADOW_SOLSTICE_DECL_DEG;
+  const solsticeDateLabel = isSouth ? '21/Jun (Solstício de Inverno Sul)' : '21/Dez (Solstício de Inverno Norte)';
+  const DEG2RAD = Math.PI / 180;
+  const RAD2DEG = 180 / Math.PI;
+  const phi = lat * DEG2RAD;
+  const delta = declDeg * DEG2RAD;
+  const sinPhi = Math.sin(phi);
+  const cosPhi = Math.cos(phi);
+  const sinDelta = Math.sin(delta);
+  const cosDelta = Math.cos(delta);
+
+  const calcElevationDeg = (omegaDeg) => {
+    const cosOmega = Math.cos(omegaDeg * DEG2RAD);
+    const sinAlpha = Math.max(-1, Math.min(1, sinPhi * sinDelta + cosPhi * cosDelta * cosOmega));
+    return Math.asin(sinAlpha) * RAD2DEG;
+  };
+
+  const noonElevRaw = calcElevationDeg(0);
+  const windowElevRaw = calcElevationDeg(OBSTACLE_SHADOW_WINDOW_HOUR_ANGLE_DEG);
+  const noonElevationDeg = Math.round(noonElevRaw * 100) / 100;
+  const windowElevationDeg = Math.round(windowElevRaw * 100) / 100;
+
+  const noonPolarNight = !Number.isFinite(noonElevRaw) || noonElevRaw <= OBSTACLE_SHADOW_MIN_ELEV_DEG;
+  let noonSetbackM = null;
+  if (!noonPolarNight) {
+    const tanNoon = Math.tan(noonElevRaw * DEG2RAD);
+    if (Number.isFinite(tanNoon) && tanNoon > 0) {
+      const rawNoon = safeDeltaHM / tanNoon;
+      if (Number.isFinite(rawNoon) && rawNoon > 0) {
+        noonSetbackM = Math.round(rawNoon * 100) / 100;
       }
     }
   }
 
+  const windowPolarOrLowSun = !Number.isFinite(windowElevRaw) || windowElevRaw <= OBSTACLE_SHADOW_MIN_ELEV_DEG;
+  let windowSetbackM = null;
+  if (!windowPolarOrLowSun) {
+    const tanWindow = Math.tan(windowElevRaw * DEG2RAD);
+    if (Number.isFinite(tanWindow) && tanWindow > 0) {
+      const rawWindow = safeDeltaHM / tanWindow;
+      if (Number.isFinite(rawWindow) && rawWindow > 0) {
+        windowSetbackM = Math.round(rawWindow * 100) / 100;
+      }
+    }
+  }
+
+  const noonWarning = noonPolarNight
+    ? 'Noite polar / sol rasante ao meio-dia solar no solstício (alta latitude)'
+    : null;
+  const windowWarning = windowPolarOrLowSun
+    ? 'Sol abaixo do horizonte na janela 09h–15h (alta latitude)'
+    : null;
+
+  let equatorialRisk = false;
+  let riskLabel = '✓ Quadrante fora da trajetória equatorial principal';
+  if (lat <= -5) {
+    equatorialRisk = safeQuadrant === 'N' || safeQuadrant === 'NE' || safeQuadrant === 'NO';
+    if (equatorialRisk) {
+      riskLabel = '⚠️ Obstáculo no quadrante equatorial (Norte): alto risco de sombra no inverno';
+    }
+  } else if (lat >= 5) {
+    equatorialRisk = safeQuadrant === 'S' || safeQuadrant === 'SE' || safeQuadrant === 'SO';
+    if (equatorialRisk) {
+      riskLabel = '⚠️ Obstáculo no quadrante equatorial (Sul): alto risco de sombra no inverno';
+    }
+  } else {
+    equatorialRisk = safeQuadrant === 'N' || safeQuadrant === 'S';
+    riskLabel = equatorialRisk
+      ? '⚠️ Faixa equatorial (|lat| < 5°): sol passa ao Norte e ao Sul ao longo do ano'
+      : '✓ Faixa equatorial (|lat| < 5°): quadrante lateral com menor impacto no meio-dia solar';
+  }
+
+  const hemisphere = Math.abs(lat) < 5
+    ? 'Equatorial (|lat| < 5°)'
+    : (isSouth ? 'Sul' : 'Norte');
+
+  return {
+    available: true,
+    lat: Math.round(lat * 10000) / 10000,
+    deltaHM: safeDeltaHM,
+    quadrant: safeQuadrant,
+    hemisphere,
+    solsticeDateLabel,
+    declinationDeg: declDeg,
+    noonElevationDeg,
+    noonSetbackM,
+    noonPolarNight,
+    noonWarning,
+    windowElevationDeg,
+    windowSetbackM,
+    windowPolarOrLowSun,
+    windowWarning,
+    equatorialRisk,
+    riskLabel,
+    referenceLabel: 'Referência: Duffie & Beckman / PVLIB'
+  };
+}
+
+function computeCurrentObstacleShadowSetback(
+  explicitHeightM = obstacleShadowHeightM,
+  explicitQuadrant = obstacleShadowQuadrant
+) {
+  if (typeof currentLat !== 'number' || !Number.isFinite(currentLat)) {
+    return { available: false };
+  }
+  return computeObstacleShadowSetback(currentLat, explicitHeightM, explicitQuadrant);
+}
+
+function clearObstacleShadowOverlay() {
+  if (obstacleShadowLayerGroup) {
+    if (typeof obstacleShadowLayerGroup.clearLayers === 'function') {
+      obstacleShadowLayerGroup.clearLayers();
+    }
+    if (map && typeof map.removeLayer === 'function') {
+      try {
+        map.removeLayer(obstacleShadowLayerGroup);
+      } catch {
+        // ignore if already detached
+      }
+    }
+    obstacleShadowLayerGroup = null;
+  }
+}
+
+function renderObstacleShadowOverlay(setback) {
+  clearObstacleShadowOverlay();
+  if (!obstacleShadowOverlayActive || !map || typeof L === 'undefined' || !setback || !setback.available) {
+    return false;
+  }
+  if (typeof currentLat !== 'number' || !Number.isFinite(currentLat) || typeof currentLon !== 'number' || !Number.isFinite(currentLon)) {
+    return false;
+  }
+
+  const group = L.layerGroup();
+  let added = 0;
+
+  if (
+    typeof setback.noonSetbackM === 'number' &&
+    Number.isFinite(setback.noonSetbackM) &&
+    setback.noonSetbackM > 0 &&
+    setback.noonSetbackM <= OBSTACLE_SHADOW_MAX_DRAW_RADIUS_M
+  ) {
+    const noonCircle = L.circle([currentLat, currentLon], {
+      radius: setback.noonSetbackM,
+      color: '#38bdf8',
+      weight: 2,
+      fillColor: '#38bdf8',
+      fillOpacity: 0.14,
+      interactive: true
+    });
+    const noonLabel = `Recuo meio-dia solar: ${setback.noonSetbackM.toFixed(1).replace('.', ',')} m (Δh ${setback.deltaHM.toFixed(1).replace('.', ',')} m, ${setback.quadrant})`;
+    if (typeof noonCircle.bindTooltip === 'function') {
+      noonCircle.bindTooltip(noonLabel, { sticky: true });
+    }
+    group.addLayer(noonCircle);
+    added += 1;
+  }
+
+  if (
+    typeof setback.windowSetbackM === 'number' &&
+    Number.isFinite(setback.windowSetbackM) &&
+    setback.windowSetbackM > 0 &&
+    setback.windowSetbackM <= OBSTACLE_SHADOW_MAX_DRAW_RADIUS_M
+  ) {
+    const winCircle = L.circle([currentLat, currentLon], {
+      radius: setback.windowSetbackM,
+      color: '#f59e0b',
+      weight: 2,
+      dashArray: '6, 5',
+      fillColor: '#f59e0b',
+      fillOpacity: 0.06,
+      interactive: true
+    });
+    const winLabel = `Recuo janela 09h–15h: ${setback.windowSetbackM.toFixed(1).replace('.', ',')} m (Δh ${setback.deltaHM.toFixed(1).replace('.', ',')} m, ${setback.quadrant})`;
+    if (typeof winCircle.bindTooltip === 'function') {
+      winCircle.bindTooltip(winLabel, { sticky: true });
+    }
+    group.addLayer(winCircle);
+    added += 1;
+  }
+
+  if (added > 0) {
+    group.addTo(map);
+    obstacleShadowLayerGroup = group;
+    return true;
+  }
+  return false;
+}
+
+function getObstacleShadowPillText(setback) {
+  if (!setback || !setback.available) return '';
+  if (typeof setback.noonSetbackM === 'number' && Number.isFinite(setback.noonSetbackM)) {
+    return `${setback.noonSetbackM.toFixed(1).replace('.', ',')} m • ${setback.quadrant}`;
+  }
+  return `Alta lat. • ${setback.quadrant}`;
+}
+
+function renderObstacleShadowOutputHtml(setback) {
+  if (!setback || !setback.available) return '';
+
+  const noonValStr = typeof setback.noonSetbackM === 'number' && Number.isFinite(setback.noonSetbackM)
+    ? `${setback.noonSetbackM.toFixed(2).replace('.', ',')} m`
+    : 'N/D';
+  const noonSubStr = setback.noonPolarNight
+    ? `αₛ ${setback.noonElevationDeg.toFixed(1).replace('.', ',')}° (noite polar)`
+    : `αₛ ${setback.noonElevationDeg.toFixed(1).replace('.', ',')}° (ω = 0°)`;
+
+  const winValStr = typeof setback.windowSetbackM === 'number' && Number.isFinite(setback.windowSetbackM)
+    ? `${setback.windowSetbackM.toFixed(2).replace('.', ',')} m`
+    : 'N/D';
+  const winSubStr = setback.windowPolarOrLowSun
+    ? `αₛ ${setback.windowElevationDeg.toFixed(1).replace('.', ',')}° (sol baixo)`
+    : `αₛ ${setback.windowElevationDeg.toFixed(1).replace('.', ',')}° (ω = ±45°)`;
+
+  const warnHtml = setback.noonWarning
+    ? `<div class="map-popup-obstacle-shadow-alert is-warn" role="status">⚠️ ${escapeHtml(setback.noonWarning)}</div>`
+    : (setback.windowWarning
+      ? `<div class="map-popup-obstacle-shadow-alert is-warn" role="status">⚠️ ${escapeHtml(setback.windowWarning)}</div>`
+      : '');
+
+  const riskClass = setback.equatorialRisk ? '' : ' is-ok';
+  const riskHtml = `<div class="map-popup-obstacle-shadow-alert${riskClass}" role="status">${escapeHtml(setback.riskLabel)}</div>`;
+
+  const canDraw = (
+    (typeof setback.noonSetbackM === 'number' && Number.isFinite(setback.noonSetbackM) && setback.noonSetbackM > 0 && setback.noonSetbackM <= OBSTACLE_SHADOW_MAX_DRAW_RADIUS_M) ||
+    (typeof setback.windowSetbackM === 'number' && Number.isFinite(setback.windowSetbackM) && setback.windowSetbackM > 0 && setback.windowSetbackM <= OBSTACLE_SHADOW_MAX_DRAW_RADIUS_M)
+  );
+  const toggleBtnHtml = canDraw
+    ? `<button type="button" class="map-popup-obstacle-shadow-toggle${obstacleShadowOverlayActive ? ' is-active' : ''}" data-obstacle-shadow-toggle aria-pressed="${obstacleShadowOverlayActive ? 'true' : 'false'}">${obstacleShadowOverlayActive ? '✕ Remover recuo' : '📐 Desenhar recuo no mapa'}</button>`
+    : `<button type="button" class="map-popup-obstacle-shadow-toggle" data-obstacle-shadow-toggle disabled aria-pressed="false">📐 Recuo indisponível no mapa (alta latitude)</button>`;
+
+  return `
+      <div class="map-popup-obstacle-shadow-metrics">
+        <div class="map-popup-obstacle-shadow-card">
+          <div class="map-popup-obstacle-shadow-card-label">Meio-dia solar</div>
+          <div class="map-popup-obstacle-shadow-card-val">${escapeHtml(noonValStr)}</div>
+          <div class="map-popup-obstacle-shadow-card-sub">${escapeHtml(noonSubStr)}</div>
+        </div>
+        <div class="map-popup-obstacle-shadow-card">
+          <div class="map-popup-obstacle-shadow-card-label">Janela 09h–15h</div>
+          <div class="map-popup-obstacle-shadow-card-val">${escapeHtml(winValStr)}</div>
+          <div class="map-popup-obstacle-shadow-card-sub">${escapeHtml(winSubStr)}</div>
+        </div>
+      </div>
+      ${warnHtml}
+      ${riskHtml}
+      ${toggleBtnHtml}
+      <div class="map-popup-obstacle-shadow-ref">${escapeHtml(setback.solsticeDateLabel)} • ${escapeHtml(setback.referenceLabel)}</div>
+  `;
+}
+
+function renderObstacleShadowPopupInnerHtml(setback) {
+  if (!setback || !setback.available) return '';
+  const pillText = getObstacleShadowPillText(setback);
+  const optionsHtml = OBSTACLE_SHADOW_QUADRANTS.map((q) => {
+    const selectedAttr = q.code === setback.quadrant ? ' selected' : '';
+    return `<option value="${escapeHtml(q.code)}"${selectedAttr}>${escapeHtml(q.code)} — ${escapeHtml(q.name)}</option>`;
+  }).join('');
+
+  return `
+    <summary class="map-popup-obstacle-shadow-summary">
+      <span class="map-popup-obstacle-shadow-title">🧱 Recuo de Sombra de Obstáculo (Solstício)</span>
+      <span class="map-popup-obstacle-shadow-pill" data-obstacle-shadow-pill>${escapeHtml(pillText)}</span>
+    </summary>
+    <div class="map-popup-obstacle-shadow-body">
+      <div class="map-popup-obstacle-shadow-ctrls" role="group" aria-label="Parâmetros do obstáculo local">
+        <div class="map-popup-obstacle-shadow-field">
+          <label for="obstacle-shadow-height-input">Altura Δh (m)</label>
+          <input id="obstacle-shadow-height-input" type="number" class="map-popup-obstacle-shadow-num" min="0.1" max="200" step="0.5" value="${escapeHtml(String(setback.deltaHM))}" data-obstacle-height-input aria-label="Altura do obstáculo acima dos painéis em metros (0,1 a 200)" />
+        </div>
+        <div class="map-popup-obstacle-shadow-field">
+          <label for="obstacle-shadow-quadrant-select">Quadrante</label>
+          <select id="obstacle-shadow-quadrant-select" class="map-popup-obstacle-shadow-select" data-obstacle-quadrant-select aria-label="Quadrante do obstáculo local">${optionsHtml}</select>
+        </div>
+      </div>
+      <div class="map-popup-obstacle-shadow-output" data-obstacle-shadow-output>${renderObstacleShadowOutputHtml(setback)}</div>
+    </div>
+  `;
+}
+
+function renderObstacleShadowPopupHtml(setback) {
+  if (!setback || !setback.available) return '';
+  const openAttr = obstacleShadowDetailsOpen ? ' open' : '';
+  return `<details class="map-popup-obstacle-shadow" data-obstacle-shadow-block${openAttr} aria-label="Recuo de sombra de obstáculo local no solstício de inverno">${renderObstacleShadowPopupInnerHtml(setback)}</details>`;
+}
+
+function handleObstacleShadowInputEvent(targetEl, isCommit) {
+  if (!targetEl) return;
+  if (targetEl.hasAttribute('data-obstacle-height-input')) {
+    const raw = String(targetEl.value ?? '').trim();
+    if (raw === '') {
+      if (!isCommit) return;
+      obstacleShadowHeightM = OBSTACLE_SHADOW_DEFAULT_HEIGHT_M;
+    } else {
+      const parsed = Number(raw);
+      if (!Number.isFinite(parsed)) {
+        if (!isCommit) return;
+        obstacleShadowHeightM = OBSTACLE_SHADOW_DEFAULT_HEIGHT_M;
+      } else {
+        obstacleShadowHeightM = Math.round(
+          Math.min(OBSTACLE_SHADOW_MAX_HEIGHT_M, Math.max(OBSTACLE_SHADOW_MIN_HEIGHT_M, parsed)) * 100
+        ) / 100;
+      }
+    }
+  } else if (targetEl.hasAttribute('data-obstacle-quadrant-select')) {
+    const rawQ = String(targetEl.value ?? '').trim().toUpperCase();
+    if (OBSTACLE_SHADOW_QUADRANT_CODES.includes(rawQ)) {
+      obstacleShadowQuadrant = rawQ;
+    }
+  }
+
+  const nextSetback = computeCurrentObstacleShadowSetback(obstacleShadowHeightM, obstacleShadowQuadrant);
+  currentMetrics.obstacleShadow = nextSetback && nextSetback.available ? nextSetback : null;
+
+  if (obstacleShadowOverlayActive) {
+    renderObstacleShadowOverlay(currentMetrics.obstacleShadow);
+  }
+
+  const block = targetEl.closest ? targetEl.closest('[data-obstacle-shadow-block]') : null;
+  if (block && currentMetrics.obstacleShadow) {
+    obstacleShadowDetailsOpen = true;
+    block.open = true;
+    const pillEl = block.querySelector('[data-obstacle-shadow-pill]');
+    if (pillEl) {
+      pillEl.textContent = getObstacleShadowPillText(currentMetrics.obstacleShadow);
+    }
+    const outputEl = block.querySelector('[data-obstacle-shadow-output]');
+    if (outputEl) {
+      outputEl.innerHTML = renderObstacleShadowOutputHtml(currentMetrics.obstacleShadow);
+    }
+    if (isCommit && targetEl.hasAttribute('data-obstacle-height-input')) {
+      targetEl.value = String(currentMetrics.obstacleShadow.deltaHM);
+    }
+  }
+
+  emitRenewHubUpdate('renewhub:updated');
+}
+
+function toggleObstacleShadowOverlay(btnEl) {
+  const setback = currentMetrics.obstacleShadow || computeCurrentObstacleShadowSetback();
+  if (!setback || !setback.available) {
+    obstacleShadowOverlayActive = false;
+    clearObstacleShadowOverlay();
+    return;
+  }
+  currentMetrics.obstacleShadow = setback;
+
+  if (obstacleShadowOverlayActive) {
+    obstacleShadowOverlayActive = false;
+    clearObstacleShadowOverlay();
+  } else {
+    obstacleShadowOverlayActive = true;
+    const drawn = renderObstacleShadowOverlay(setback);
+    if (!drawn) {
+      obstacleShadowOverlayActive = false;
+    }
+  }
+
+  const block = btnEl && btnEl.closest ? btnEl.closest('[data-obstacle-shadow-block]') : null;
+  if (block) {
+    const outputEl = block.querySelector('[data-obstacle-shadow-output]');
+    if (outputEl) {
+      outputEl.innerHTML = renderObstacleShadowOutputHtml(setback);
+    }
+  }
   emitRenewHubUpdate('renewhub:updated');
 }
 
@@ -11971,7 +12626,7 @@ function computeRouteElevationMetrics(samples, elevations) {
         if (slope > maxSlopePct) {
           maxSlopePct = slope;
         }
-        if (slope > ROUTE_SLOPE_STEEP_ALERT_PCT) {
+        if (roundedSlope > ROUTE_SLOPE_STEEP_ALERT_PCT) {
           steepSegmentCount += 1;
         }
       } else {
@@ -13784,6 +14439,7 @@ function getRenewHubState() {
     viabilityScore: currentMetrics.viabilityScore,
     fixedVsTracker: currentMetrics.fixedVsTracker || areaMeasureState.fvtLastMetrics || null,
     roofOrientation: currentMetrics.roofOrientation || null,
+    obstacleShadow: currentMetrics.obstacleShadow || null,
     fpv: (areaMeasureState.active && areaMeasureState.mode === 'fpv') ? areaMeasureState.fpvLastMetrics : null,
     windFarm: (areaMeasureState.active && areaMeasureState.mode === 'wind') ? areaMeasureState.windFarmLastMetrics : null,
     routeElevation: (distanceMeasureState.active && distanceMeasureState.elevationStatus === 'ready' && distanceMeasureState.elevationData) ? distanceMeasureState.elevationData : null,
@@ -13809,6 +14465,7 @@ function emitRenewHubUpdate(eventName) {
     viabilityScore: currentMetrics.viabilityScore,
     fixedVsTracker: currentMetrics.fixedVsTracker || areaMeasureState.fvtLastMetrics || null,
     roofOrientation: currentMetrics.roofOrientation || null,
+    obstacleShadow: currentMetrics.obstacleShadow || null,
     hourly: latestOpenMeteoHourly
   };
   window.dispatchEvent(new CustomEvent(eventName, { detail: state }));
@@ -13964,6 +14621,11 @@ window.RenewHubContext = Object.defineProperties(window.RenewHubContext || {}, {
     enumerable: true,
     configurable: true,
     get() { return currentMetrics.roofOrientation || null; }
+  },
+  obstacleShadow: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.obstacleShadow || null; }
   },
   fpv: {
     enumerable: true,
