@@ -920,6 +920,262 @@ a:hover {
 }
 
 
+/* ============================================================
+   Library Rich Upgrades — Grid Texture, Icons, Profiles & Footer
+   ============================================================ */
+.page-head-rich {
+  background-color: #101620;
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
+  border: 1px solid #222e40;
+  border-radius: 8px;
+  padding: 1.75rem;
+  margin-bottom: 2.25rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.hero-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.7rem;
+  margin-top: 1.35rem;
+}
+
+.hero-stat {
+  background: rgba(10, 14, 20, 0.85);
+  border: 1px solid #222e40;
+  border-radius: 6px;
+  padding: 0.65rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.hero-stat strong {
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.hero-stat span {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.aside-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+}
+
+.cat-grid-8 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.cat-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.65rem;
+}
+
+.cat-card-top .cat-meta {
+  margin-bottom: 0;
+  flex: 1;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+
+.cat-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cyan);
+  background: rgba(6, 182, 212, 0.1);
+  border: 1px solid rgba(6, 182, 212, 0.28);
+  flex-shrink: 0;
+}
+
+.cat-icon-wind {
+  color: var(--emerald);
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.28);
+}
+
+.cat-card {
+  background: #141c28;
+  border-color: #222e40;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+/* Profile Quick Guide */
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.profile-card {
+  background: #141c28;
+  border: 1px solid #222e40;
+  border-radius: 8px;
+  padding: 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.profile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.profile-badge {
+  font-size: 0.71rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #67e8f9;
+  background: rgba(6, 182, 212, 0.1);
+  border: 1px solid rgba(6, 182, 212, 0.3);
+  border-radius: 4px;
+  padding: 0.2rem 0.5rem;
+}
+
+.profile-badge-emerald {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+.profile-range {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.profile-card h3 {
+  margin: 0;
+  font-size: 0.98rem;
+  color: var(--text);
+}
+
+.profile-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  flex: 1;
+}
+
+.profile-list strong {
+  color: var(--text);
+}
+
+/* Structured Multi-Column Footer */
+.site-footer-rich {
+  background: #080c12;
+  border-top: 1px solid #1d293e;
+  padding: 2.5rem 0 1.5rem;
+}
+
+.footer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr));
+  gap: 2rem;
+  padding-bottom: 1.65rem;
+  border-bottom: 1px solid #1b2535;
+}
+
+.footer-logo {
+  display: block;
+  height: 36px;
+  width: auto;
+  mix-blend-mode: lighten;
+  margin-bottom: 0.65rem;
+}
+
+.footer-brand p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: var(--text-muted);
+  max-width: 34ch;
+}
+
+.footer-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.footer-col h4 {
+  margin: 0 0 0.25rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text);
+}
+
+.footer-col a,
+.footer-col span {
+  font-size: 0.81rem;
+  color: var(--text-muted);
+}
+
+.footer-col a:hover {
+  color: var(--cyan);
+}
+
+.footer-bottom {
+  padding-top: 1rem;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+
+@media (max-width: 1024px) {
+  .cat-grid-8 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hero-stats-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .profile-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .page-head-rich {
+    padding: 1.2rem;
+  }
+
+  .cat-grid-8,
+  .hero-stats-bar,
+  .footer-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+
 /* Technical Datasheet Modal & Card Actions */
 .item-actions {
   display: flex;
