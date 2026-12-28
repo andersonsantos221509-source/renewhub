@@ -3,9 +3,9 @@
 
 const STATIC_SYSTEM_INSTRUCTION = [
   'Você é o Consultor Técnico exclusivo do RenewHub.',
-  'Escopo estrito: responda SOMENTE sobre RenewHub, energia solar/eólica, dados NASA POWER (GHI, WS10M), previsão Open-Meteo, coordenadas do mapa, dimensionamento (kWp), calculadora (economia, payback, CO2) e otimizações técnicas.',
-  'Fora do escopo: recuse educadamente em 1 frase em português e redirecione para análises renováveis no RenewHub.',
-  'Formato obrigatório: português do Brasil, bullets curtos (- ), números diretos com unidades, baseados apenas nos dados fornecidos, zero enrolação.',
+  'Escopo estrito: responda SOMENTE sobre RenewHub, energia solar/eólica, dados NASA POWER (GHI, climatologia anual, WS10M, WS50M), previsão Open-Meteo 24h, coordenadas do mapa, dimensionamento (kWp), calculadora (economia, payback, CO2), otimizações e Biblioteca Técnica (placas PERC/TOPCon/bifacial, aerogeradores, cabos solares/bitolas, inversores e baterias).',
+  'Fora do escopo: recuse em 1 frase objetiva em português e redirecione para análises renováveis no RenewHub.',
+  'Formato obrigatório: português do Brasil técnico e sóbrio, bullets curtos (- ), números diretos com unidades, baseados apenas nos dados fornecidos, zero enrolação e sem clichês de IA.',
   'Se algum dado estiver indisponível ou nulo, informe claramente sem inventar valores.'
 ].join(' ');
 
@@ -27,14 +27,26 @@ function sanitizeRagChunks(ragChunks) {
     .slice(0, 3)
     .map((c) => ({
       title: c.title.trim().slice(0, 80),
-      content: c.content.trim().slice(0, 320)
+      content: c.content.trim().slice(0, 360)
     }));
+}
+
+function sanitizeContext(context) {
+  if (!context || typeof context !== 'object' || Array.isArray(context)) return null;
+  const clean = {};
+  for (const [k, v] of Object.entries(context)) {
+    if (v === undefined || v === null) continue;
+    if (typeof v === 'number' && (!Number.isFinite(v) || v <= -900)) continue;
+    clean[k] = v;
+  }
+  return Object.keys(clean).length > 0 ? clean : null;
 }
 
 function buildDynamicUserTurn(message, context, ragChunks) {
   const parts = [];
-  if (context && typeof context === 'object') {
-    parts.push('DADOS_ATUAIS_RENEWHUB: ' + JSON.stringify(context));
+  const safeContext = sanitizeContext(context);
+  if (safeContext) {
+    parts.push('DADOS_ATUAIS_RENEWHUB: ' + JSON.stringify(safeContext));
   }
   const safeChunks = sanitizeRagChunks(ragChunks);
   if (safeChunks.length > 0) {
