@@ -32,6 +32,22 @@ const COORD_CACHE_TTL_MS = 15 * 60 * 1000;
 const COORD_CACHE_MAX_ENTRIES = 80;
 const POWER_GRID_DEBOUNCE_MS = 550;
 const POWER_GRID_LAYER_LABEL = 'Rede Elétrica (Subestações e Linhas)';
+const ENV_LAYER_MIN_ZOOM = 11;
+const ENV_LAYER_TIMEOUT_MS = 10000;
+const ENV_LAYER_DEBOUNCE_MS = 650;
+const ENV_LAYER_CACHE_TTL_MS = 15 * 60 * 1000;
+const ENV_LAYER_CACHE_MAX_ENTRIES = 40;
+const ENV_LAYER_MAX_ELEMENTS = 180;
+const ENV_LAYER_LABEL = 'Áreas Protegidas/Hídricas (OSM)';
+const ENV_SCREENING_DISCLAIMER = 'Triagem preliminar (OSM) — não substitui licenciamento ambiental oficial (CAR/IBAMA/ICMBio).';
+const VIABILITY_SCORE_DISCLAIMER = 'Triagem preliminar — não substitui licenciamento ambiental oficial (CAR/IBAMA/ICMBio).';
+const SITE_VIABILITY_WEIGHTS = Object.freeze({
+  solar: 0.35,
+  wind: 0.25,
+  slope: 0.15,
+  grid: 0.15,
+  horizon: 0.10
+});
 const NASA_MONTH_KEYS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const MONTHLY_LABELS_PT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 const SEASONALITY_MONTH_CODES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
@@ -101,6 +117,13 @@ let powerGridNoticeEl = null;
 let powerGridDebounceTimer = null;
 let powerGridAbortController = null;
 let powerGridLastBboxKey = '';
+let envLayer = null;
+let envLayerActive = false;
+let envLayerNoticeEl = null;
+let envLayerDebounceTimer = null;
+let envLayerAbortController = null;
+let envLayerLastBboxKey = '';
+const envLayerCache = new Map();
 let coordsBadgeEl = null;
 let baseLayers = {};
 let activeLayerName = 'Escuro';
@@ -207,6 +230,7 @@ let currentMetrics = {
   windDirection80mCardinal: null,
   astronomy: null,
   horizon: null,
+  viabilityScore: null,
   nasaError: false,
   climatologyError: false,
   openMeteoError: false,
@@ -338,12 +362,14 @@ function initMap() {
   hubsLayer.addTo(map);
 
   powerGridLayer = L.layerGroup();
+  envLayer = L.layerGroup();
 
   L.control.layers(
     baseLayers,
     {
       'Polos Renováveis': hubsLayer,
-      [POWER_GRID_LAYER_LABEL]: powerGridLayer
+      [POWER_GRID_LAYER_LABEL]: powerGridLayer,
+      [ENV_LAYER_LABEL]: envLayer
     },
     {
       position: 'topright',
@@ -540,6 +566,19 @@ function initMap() {
   });
   new PowerGridNoticeControl().addTo(map);
 
+  const EnvLayerNoticeControl = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd() {
+      const container = L.DomUtil.create('div', 'leaflet-control map-powergrid-notice map-env-notice');
+      container.setAttribute('role', 'status');
+      container.setAttribute('aria-live', 'polite');
+      L.DomEvent.disableClickPropagation(container);
+      envLayerNoticeEl = container;
+      return container;
+    }
+  });
+  new EnvLayerNoticeControl().addTo(map);
+
   L.control.zoom({ position: 'bottomright' }).addTo(map);
 
   const CoordsBadgeControl = L.Control.extend({
@@ -604,6 +643,10 @@ function initMap() {
       powerGridActive = true;
       powerGridLastBboxKey = '';
       schedulePowerGridFetch(true);
+    } else if (e.layer === envLayer) {
+      envLayerActive = true;
+      envLayerLastBboxKey = '';
+      scheduleEnvLayerFetch(true);
     }
   });
 
@@ -614,12 +657,21 @@ function initMap() {
       if (powerGridLayer) powerGridLayer.clearLayers();
       powerGridLastBboxKey = '';
       hidePowerGridNotice();
+    } else if (e.layer === envLayer) {
+      envLayerActive = false;
+      cancelEnvLayerWork();
+      if (envLayer) envLayer.clearLayers();
+      envLayerLastBboxKey = '';
+      hideEnvLayerNotice();
     }
   });
 
   map.on('moveend', () => {
     if (powerGridActive) {
       schedulePowerGridFetch(false);
+    }
+    if (envLayerActive) {
+      scheduleEnvLayerFetch(false);
     }
   });
 
@@ -1006,6 +1058,342 @@ async function fetchPowerGridForCurrentView() {
   } finally {
     if (powerGridAbortController === controller) {
       powerGridAbortController = null;
+    }
+  }
+}
+
+function showEnvLayerNotice(message, tone = 'info') {
+  if (!envLayerNoticeEl) return;
+  const safeTone = ['info', 'warn', 'error', 'ok'].includes(tone) ? tone : 'info';
+  envLayerNoticeEl.classList.remove('is-info', 'is-warn', 'is-error', 'is-ok');
+  envLayerNoticeEl.classList.add('is-visible', `is-${safeTone}`);
+  envLayerNoticeEl.textContent = message;
+}
+
+function hideEnvLayerNotice() {
+  if (!envLayerNoticeEl) return;
+  envLayerNoticeEl.classList.remove('is-visible', 'is-info', 'is-warn', 'is-error', 'is-ok');
+  envLayerNoticeEl.textContent = '';
+}
+
+function cancelEnvLayerWork() {
+  if (envLayerDebounceTimer) {
+    clearTimeout(envLayerDebounceTimer);
+    envLayerDebounceTimer = null;
+  }
+  if (envLayerAbortController) {
+    try {
+      envLayerAbortController.abort();
+    } catch (_) {}
+    envLayerAbortController = null;
+  }
+}
+
+function getCachedEnvLayerData(key) {
+  if (!key || !envLayerCache.has(key)) return null;
+  const entry = envLayerCache.get(key);
+  if (!entry || (Date.now() - entry.ts) > ENV_LAYER_CACHE_TTL_MS) {
+    envLayerCache.delete(key);
+    return null;
+  }
+  // LRU refresh
+  envLayerCache.delete(key);
+  envLayerCache.set(key, entry);
+  return entry.elements;
+}
+
+function setCachedEnvLayerData(key, elements) {
+  if (!key || !Array.isArray(elements)) return;
+  if (envLayerCache.has(key)) {
+    envLayerCache.delete(key);
+  }
+  envLayerCache.set(key, { ts: Date.now(), elements });
+  while (envLayerCache.size > ENV_LAYER_CACHE_MAX_ENTRIES) {
+    const oldestKey = envLayerCache.keys().next().value;
+    envLayerCache.delete(oldestKey);
+  }
+}
+
+function classifyEnvOsmFeature(tags = {}) {
+  if (!tags || typeof tags !== 'object') return null;
+  if (tags.boundary === 'protected_area') {
+    return { kind: 'protected', label: 'Área Protegida (UC)' };
+  }
+  if (tags.leisure === 'nature_reserve') {
+    return { kind: 'protected', label: 'Reserva Natural' };
+  }
+  if (tags.natural === 'wetland') {
+    return { kind: 'water', label: 'Área Úmida / Brejo' };
+  }
+  if (tags.natural === 'water') {
+    return { kind: 'water', label: 'Corpo Hídrico' };
+  }
+  return null;
+}
+
+function buildEnvFeatureTooltipHtml(featureInfo, tags = {}) {
+  const name = tags.name || tags.official_name || featureInfo.label;
+  const lines = [`<strong>${escapeHtml(name)}</strong>`];
+  if (tags.name || tags.official_name) {
+    lines.push(`<span>${escapeHtml(featureInfo.label)}</span>`);
+  }
+  return `<div class="hub-tooltip">${lines.join('<br>')}</div>`;
+}
+
+function buildEnvFeaturePopupHtml(featureInfo, tags = {}) {
+  const name = tags.name || tags.official_name || featureInfo.label;
+  const details = [];
+  details.push(`<div class="env-popup-meta"><span>Categoria:</span> <b>${escapeHtml(featureInfo.label)}</b></div>`);
+  if (tags.protect_class) {
+    details.push(`<div class="env-popup-meta"><span>Classe de proteção:</span> <b>${escapeHtml(String(tags.protect_class))}</b></div>`);
+  }
+  if (tags.wetland) {
+    details.push(`<div class="env-popup-meta"><span>Tipo:</span> <b>${escapeHtml(String(tags.wetland))}</b></div>`);
+  } else if (tags.water) {
+    details.push(`<div class="env-popup-meta"><span>Tipo hídrico:</span> <b>${escapeHtml(String(tags.water))}</b></div>`);
+  }
+  if (tags.operator) {
+    details.push(`<div class="env-popup-meta"><span>Gestor:</span> <b>${escapeHtml(String(tags.operator))}</b></div>`);
+  }
+  return `<div class="env-popup">
+    <div class="env-popup-title">${escapeHtml(name)}</div>
+    ${details.join('')}
+    <div class="env-popup-disclaimer">${escapeHtml(ENV_SCREENING_DISCLAIMER)}</div>
+  </div>`;
+}
+
+function getEnvFeatureStyle(kind) {
+  if (kind === 'protected') {
+    return {
+      color: '#d97706',
+      fillColor: '#65a30d',
+      fillOpacity: 0.24,
+      weight: 2,
+      dashArray: '4 3'
+    };
+  }
+  return {
+    color: '#0284c7',
+    fillColor: '#38bdf8',
+    fillOpacity: 0.26,
+    weight: 1.8
+  };
+}
+
+function renderEnvLayerElements(elements) {
+  if (!envLayer) return { protectedCount: 0, waterCount: 0 };
+  envLayer.clearLayers();
+  const safeElements = Array.isArray(elements) ? elements.slice(0, ENV_LAYER_MAX_ELEMENTS) : [];
+  let protectedCount = 0;
+  let waterCount = 0;
+
+  safeElements.forEach((el) => {
+    if (!el || typeof el !== 'object') return;
+    const tags = el.tags || {};
+    const info = classifyEnvOsmFeature(tags);
+    if (!info) return;
+
+    const style = getEnvFeatureStyle(info.kind);
+    const popupHtml = buildEnvFeaturePopupHtml(info, tags);
+    const tooltipHtml = buildEnvFeatureTooltipHtml(info, tags);
+    let rendered = false;
+
+    const attachAndAdd = (layer) => {
+      layer.bindPopup(popupHtml, { maxWidth: 280 });
+      layer.bindTooltip(tooltipHtml, {
+        sticky: true,
+        opacity: 0.95,
+        className: 'renew-hub-tooltip'
+      });
+      layer.addTo(envLayer);
+      rendered = true;
+    };
+
+    if (el.type === 'way' && Array.isArray(el.geometry) && el.geometry.length >= 3) {
+      const latlngs = el.geometry
+        .filter((pt) => pt && Number.isFinite(pt.lat) && Number.isFinite(pt.lon))
+        .map((pt) => [pt.lat, pt.lon]);
+      if (latlngs.length >= 3) {
+        attachAndAdd(L.polygon(latlngs, style));
+      }
+    } else if (el.type === 'relation' && Array.isArray(el.members)) {
+      const rings = [];
+      el.members.forEach((m) => {
+        if (m && m.role !== 'inner' && Array.isArray(m.geometry) && m.geometry.length >= 3) {
+          const ring = m.geometry
+            .filter((pt) => pt && Number.isFinite(pt.lat) && Number.isFinite(pt.lon))
+            .map((pt) => [pt.lat, pt.lon]);
+          if (ring.length >= 3) rings.push(ring);
+        }
+      });
+      if (rings.length > 0) {
+        rings.slice(0, 6).forEach((ring) => attachAndAdd(L.polygon(ring, style)));
+      } else if (el.bounds && Number.isFinite(el.bounds.minlat) && Number.isFinite(el.bounds.maxlat) && Number.isFinite(el.bounds.minlon) && Number.isFinite(el.bounds.maxlon)) {
+        const cLat = (el.bounds.minlat + el.bounds.maxlat) / 2;
+        const cLon = (el.bounds.minlon + el.bounds.maxlon) / 2;
+        attachAndAdd(L.circleMarker([cLat, cLon], {
+          radius: 7,
+          color: style.color,
+          fillColor: style.fillColor,
+          fillOpacity: 0.65,
+          weight: 2
+        }));
+      }
+    } else if (el.type === 'node' && Number.isFinite(el.lat) && Number.isFinite(el.lon)) {
+      attachAndAdd(L.circleMarker([el.lat, el.lon], {
+        radius: 6,
+        color: style.color,
+        fillColor: style.fillColor,
+        fillOpacity: 0.65,
+        weight: 2
+      }));
+    }
+
+    if (rendered) {
+      if (info.kind === 'protected') protectedCount++;
+      else waterCount++;
+    }
+  });
+
+  return { protectedCount, waterCount };
+}
+
+function scheduleEnvLayerFetch(immediate = false) {
+  if (!envLayerActive || !map || !envLayer) return;
+
+  if (map.getZoom() < ENV_LAYER_MIN_ZOOM) {
+    cancelEnvLayerWork();
+    envLayer.clearLayers();
+    envLayerLastBboxKey = '';
+    showEnvLayerNotice(`Aproxime o mapa (zoom ≥ ${ENV_LAYER_MIN_ZOOM}) para carregar Áreas Protegidas/Hídricas (OSM)`, 'warn');
+    return;
+  }
+
+  if (envLayerDebounceTimer) {
+    clearTimeout(envLayerDebounceTimer);
+    envLayerDebounceTimer = null;
+  }
+
+  const delay = immediate ? 80 : ENV_LAYER_DEBOUNCE_MS;
+  envLayerDebounceTimer = setTimeout(() => {
+    envLayerDebounceTimer = null;
+    fetchEnvLayerForCurrentView();
+  }, delay);
+}
+
+async function fetchEnvLayerForCurrentView() {
+  if (!envLayerActive || !map || !envLayer) return;
+  if (map.getZoom() < ENV_LAYER_MIN_ZOOM) {
+    showEnvLayerNotice(`Aproxime o mapa (zoom ≥ ${ENV_LAYER_MIN_ZOOM}) para carregar Áreas Protegidas/Hídricas (OSM)`, 'warn');
+    return;
+  }
+
+  const bounds = map.getBounds();
+  const sw = bounds.getSouthWest().wrap();
+  const ne = bounds.getNorthEast().wrap();
+  const south = Math.max(-85, Math.min(85, sw.lat));
+  const north = Math.max(-85, Math.min(85, ne.lat));
+  let west = sw.lng;
+  let east = ne.lng;
+  if (west > east) {
+    east = 180;
+  }
+
+  const bboxKey = [south, west, north, east].map((n) => n.toFixed(3)).join(',');
+  if (bboxKey === envLayerLastBboxKey) return;
+
+  cancelEnvLayerWork();
+
+  const cachedElements = getCachedEnvLayerData(bboxKey);
+  if (cachedElements) {
+    const counts = renderEnvLayerElements(cachedElements);
+    envLayerLastBboxKey = bboxKey;
+    if (counts.protectedCount === 0 && counts.waterCount === 0) {
+      showEnvLayerNotice('Nenhuma área protegida ou corpo hídrico mapeado nesta área (OSM).', 'info');
+    } else {
+      showEnvLayerNotice(`Triagem OSM: ${counts.protectedCount} área(s) protegida(s) • ${counts.waterCount} hídrica(s)`, 'ok');
+    }
+    return;
+  }
+
+  const controller = new AbortController();
+  envLayerAbortController = controller;
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    try {
+      controller.abort();
+    } catch (_) {}
+  }, ENV_LAYER_TIMEOUT_MS);
+
+  showEnvLayerNotice('Carregando Áreas Protegidas/Hídricas (OSM/Overpass)…', 'info');
+
+  const bbox = `${south.toFixed(5)},${west.toFixed(5)},${north.toFixed(5)},${east.toFixed(5)}`;
+  const query = `[out:json][timeout:10];(way["boundary"="protected_area"](${bbox});relation["boundary"="protected_area"](${bbox});way["leisure"="nature_reserve"](${bbox});relation["leisure"="nature_reserve"](${bbox});way["natural"="wetland"](${bbox});relation["natural"="wetland"](${bbox});way["natural"="water"](${bbox}););out geom qt ${ENV_LAYER_MAX_ELEMENTS};`;
+
+  try {
+    const res = await fetch(OVERPASS_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+      body: `data=${encodeURIComponent(query)}`,
+      signal: controller.signal
+    });
+
+    clearTimeout(timeoutId);
+
+    if (!envLayerActive || envLayerAbortController !== controller) return;
+
+    if (res.status === 429) {
+      showEnvLayerNotice('Overpass API com limite de requisições (HTTP 429) para triagem ambiental. Aguarde e mova o mapa novamente.', 'warn');
+      return;
+    }
+    if (res.status === 504) {
+      showEnvLayerNotice('Overpass API sobrecarregada (HTTP 504). Aproxime mais o mapa e tente novamente.', 'warn');
+      return;
+    }
+    if (!res.ok) {
+      throw new Error(`Overpass HTTP ${res.status}`);
+    }
+
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (contentType && !contentType.includes('json')) {
+      showEnvLayerNotice('Overpass API retornou resposta fora do padrão JSON. Mapa operando normalmente.', 'warn');
+      return;
+    }
+
+    let data;
+    try {
+      data = await res.json();
+    } catch (_) {
+      showEnvLayerNotice('Não foi possível interpretar a resposta da Overpass API. Mapa operando normalmente.', 'warn');
+      return;
+    }
+    if (!envLayerActive || envLayerAbortController !== controller) return;
+
+    const elements = Array.isArray(data?.elements) ? data.elements.slice(0, ENV_LAYER_MAX_ELEMENTS) : [];
+    setCachedEnvLayerData(bboxKey, elements);
+    const counts = renderEnvLayerElements(elements);
+    envLayerLastBboxKey = bboxKey;
+
+    if (counts.protectedCount === 0 && counts.waterCount === 0) {
+      showEnvLayerNotice('Nenhuma área protegida ou corpo hídrico mapeado nesta área (OSM).', 'info');
+    } else {
+      showEnvLayerNotice(`Triagem OSM: ${counts.protectedCount} área(s) protegida(s) • ${counts.waterCount} hídrica(s)`, 'ok');
+    }
+  } catch (err) {
+    clearTimeout(timeoutId);
+    if (!envLayerActive || envLayerAbortController !== controller) return;
+    if (err && err.name === 'AbortError') {
+      if (timedOut) {
+        showEnvLayerNotice('Tempo esgotado na Overpass API (triagem ambiental). Aproxime mais o mapa e tente novamente.', 'warn');
+      }
+      return;
+    }
+    console.warn('Erro Overpass Áreas Protegidas/Hídricas:', err);
+    showEnvLayerNotice('Triagem ambiental OSM indisponível no momento (Overpass). Mapa operando normalmente.', 'error');
+  } finally {
+    if (envLayerAbortController === controller) {
+      envLayerAbortController = null;
     }
   }
 }
@@ -1638,6 +2026,7 @@ async function fetchLocationData(lat, lon) {
     windDirection80mCardinal: null,
     astronomy: computeSolarTelemetry(lat, lon),
     horizon: null,
+    viabilityScore: null,
     nasaError: false,
     climatologyError: false,
     openMeteoError: false,
@@ -1667,6 +2056,7 @@ async function fetchLocationData(lat, lon) {
       wind80m: null,
       windProfile: null,
       seasonality: null,
+      viabilityScore: null,
       hourly: null
     };
   }
@@ -1689,6 +2079,8 @@ async function fetchLocationData(lat, lon) {
   currentMetrics.windProfile = computedWindProfile && computedWindProfile.available ? computedWindProfile : null;
   const computedSeasonality = computeSeasonalComplementarity(currentMetrics.monthlyGhi, currentMetrics.monthlyWind);
   currentMetrics.seasonality = computedSeasonality && computedSeasonality.available ? computedSeasonality : null;
+  const computedViability = buildCurrentSiteViabilityScore();
+  currentMetrics.viabilityScore = computedViability && computedViability.available ? computedViability : null;
   saveLocationToStorage();
 
   if (loading) loading.classList.add('hidden');
@@ -3488,6 +3880,208 @@ async function analyzeCurrentLocationHorizon() {
   }
 }
 
+function scoreSiteViabilitySolar(ghi) {
+  return clampNumber(((ghi - 2.5) / (6.5 - 2.5)) * 100, 0, 100);
+}
+
+function scoreSiteViabilityWind(windMs) {
+  return clampNumber(((windMs - 2.0) / (9.0 - 2.0)) * 100, 0, 100);
+}
+
+function scoreSiteViabilitySlope(slopePct) {
+  if (slopePct <= 3) return 100;
+  if (slopePct <= 15) return clampNumber(100 - ((slopePct - 3) / (15 - 3)) * 60, 40, 100);
+  if (slopePct <= 30) return clampNumber(40 - ((slopePct - 15) / (30 - 15)) * 40, 0, 40);
+  return 0;
+}
+
+function scoreSiteViabilityGrid(gridKm) {
+  if (gridKm <= 1) return 100;
+  if (gridKm <= 10) return clampNumber(100 - ((gridKm - 1) / (10 - 1)) * 70, 30, 100);
+  if (gridKm <= 25) return clampNumber(30 - ((gridKm - 10) / (25 - 10)) * 30, 0, 30);
+  return 0;
+}
+
+function scoreSiteViabilityHorizon(lossPct) {
+  if (lossPct <= 0) return 100;
+  if (lossPct <= 15) return clampNumber(100 - (lossPct / 15) * 100, 0, 100);
+  return 0;
+}
+
+function computeSiteViabilityScore(inputs = {}) {
+  const safeInputs = inputs && typeof inputs === 'object' ? inputs : {};
+  const factorSpecs = [
+    { key: 'solar', label: 'Solar', baseWeight: SITE_VIABILITY_WEIGHTS.solar, raw: safeInputs.solar, scoreFn: scoreSiteViabilitySolar, unit: 'kWh/m²/d' },
+    { key: 'wind', label: 'Eólico', baseWeight: SITE_VIABILITY_WEIGHTS.wind, raw: safeInputs.wind, scoreFn: scoreSiteViabilityWind, unit: 'm/s' },
+    { key: 'slope', label: 'Declividade', baseWeight: SITE_VIABILITY_WEIGHTS.slope, raw: safeInputs.slope, scoreFn: scoreSiteViabilitySlope, unit: '%' },
+    { key: 'grid', label: 'Rede', baseWeight: SITE_VIABILITY_WEIGHTS.grid, raw: safeInputs.grid, scoreFn: scoreSiteViabilityGrid, unit: 'km' },
+    { key: 'horizon', label: 'Horizonte 360°', baseWeight: SITE_VIABILITY_WEIGHTS.horizon, raw: safeInputs.horizon, scoreFn: scoreSiteViabilityHorizon, unit: '%' }
+  ];
+
+  const active = [];
+  const pendingFactors = [];
+  let activeWeightSum = 0;
+
+  for (let i = 0; i < factorSpecs.length; i++) {
+    const spec = factorSpecs[i];
+    const val = spec.raw;
+    if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+      const factorScore = spec.scoreFn(val);
+      if (Number.isFinite(factorScore)) {
+        activeWeightSum += spec.baseWeight;
+        active.push({
+          key: spec.key,
+          label: spec.label,
+          value: val,
+          unit: spec.unit,
+          baseWeight: spec.baseWeight,
+          score: Math.round(clampNumber(factorScore, 0, 100) * 10) / 10
+        });
+        continue;
+      }
+    }
+    pendingFactors.push({
+      key: spec.key,
+      label: spec.label,
+      baseWeight: spec.baseWeight
+    });
+  }
+
+  if (active.length === 0 || !Number.isFinite(activeWeightSum) || activeWeightSum <= 0) {
+    return {
+      available: false,
+      score: null,
+      classification: null,
+      classificationKey: null,
+      factors: [],
+      pendingFactors,
+      activeWeightSum: 0,
+      effectiveWeightSum: 0,
+      disclaimer: VIABILITY_SCORE_DISCLAIMER
+    };
+  }
+
+  let weightedSum = 0;
+  let effectiveWeightSum = 0;
+  const factors = active.map((f) => {
+    const effectiveWeight = f.baseWeight / activeWeightSum;
+    effectiveWeightSum += effectiveWeight;
+    weightedSum += f.score * effectiveWeight;
+    return {
+      ...f,
+      effectiveWeight,
+      effectiveWeightPct: Math.round(effectiveWeight * 1000) / 10
+    };
+  });
+
+  const score = Number.isFinite(weightedSum) ? Math.round(clampNumber(weightedSum, 0, 100)) : null;
+  if (score === null) {
+    return {
+      available: false,
+      score: null,
+      classification: null,
+      classificationKey: null,
+      factors: [],
+      pendingFactors,
+      activeWeightSum: 0,
+      effectiveWeightSum: 0,
+      disclaimer: VIABILITY_SCORE_DISCLAIMER
+    };
+  }
+
+  let classification = 'Viabilidade restrita';
+  let classificationKey = 'low';
+  if (score >= 75) {
+    classification = 'Alta viabilidade';
+    classificationKey = 'high';
+  } else if (score >= 50) {
+    classification = 'Viabilidade moderada';
+    classificationKey = 'moderate';
+  }
+
+  return {
+    available: true,
+    score,
+    classification,
+    classificationKey,
+    factors,
+    pendingFactors,
+    activeWeightSum: Math.round(activeWeightSum * 10000) / 10000,
+    effectiveWeightSum: Math.round(effectiveWeightSum * 10000) / 10000,
+    disclaimer: VIABILITY_SCORE_DISCLAIMER
+  };
+}
+
+function buildCurrentSiteViabilityScore() {
+  const solar = (typeof currentMetrics.climatologyGhi === 'number' && Number.isFinite(currentMetrics.climatologyGhi) && currentMetrics.climatologyGhi >= 0)
+    ? currentMetrics.climatologyGhi
+    : ((typeof currentMetrics.ghi === 'number' && Number.isFinite(currentMetrics.ghi) && currentMetrics.ghi >= 0) ? currentMetrics.ghi : null);
+
+  const wind = (typeof currentMetrics.ws50m === 'number' && Number.isFinite(currentMetrics.ws50m) && currentMetrics.ws50m >= 0)
+    ? currentMetrics.ws50m
+    : ((typeof currentMetrics.windSpeed80mAvg === 'number' && Number.isFinite(currentMetrics.windSpeed80mAvg) && currentMetrics.windSpeed80mAvg >= 0) ? currentMetrics.windSpeed80mAvg : null);
+
+  const slope = (
+    areaMeasureState &&
+    areaMeasureState.terrainStatus === 'ready' &&
+    areaMeasureState.terrainData &&
+    typeof areaMeasureState.terrainData.slopePct === 'number' &&
+    Number.isFinite(areaMeasureState.terrainData.slopePct) &&
+    areaMeasureState.terrainData.slopePct >= 0
+  ) ? areaMeasureState.terrainData.slopePct : null;
+
+  let grid = null;
+  if (distanceMeasureState && Array.isArray(distanceMeasureState.points) && distanceMeasureState.points.length >= 2) {
+    const distMetrics = computeGeodesicPathMetrics(distanceMeasureState.points);
+    if (distMetrics && typeof distMetrics.totalDistanceM === 'number' && Number.isFinite(distMetrics.totalDistanceM) && distMetrics.totalDistanceM >= 0) {
+      grid = distMetrics.totalDistanceM / 1000;
+    }
+  }
+
+  const horizon = (
+    currentMetrics.horizon &&
+    currentMetrics.horizon.available &&
+    typeof currentMetrics.horizon.annualShadingLossPct === 'number' &&
+    Number.isFinite(currentMetrics.horizon.annualShadingLossPct) &&
+    currentMetrics.horizon.annualShadingLossPct >= 0
+  ) ? currentMetrics.horizon.annualShadingLossPct : null;
+
+  return computeSiteViabilityScore({ solar, wind, slope, grid, horizon });
+}
+
+function renderViabilityScorePopupHtml(viability) {
+  if (!viability || !viability.available || typeof viability.score !== 'number' || !Number.isFinite(viability.score)) {
+    return '';
+  }
+
+  const toneClass = viability.classificationKey === 'high'
+    ? 'is-high'
+    : (viability.classificationKey === 'moderate' ? 'is-moderate' : 'is-low');
+
+  const weightsText = viability.factors
+    .map((f) => `${escapeHtml(f.label)} ${Math.round(f.effectiveWeight * 100)}%`)
+    .join(' · ');
+
+  const pendingHtml = Array.isArray(viability.pendingFactors) && viability.pendingFactors.length > 0
+    ? `<div class="map-popup-viability-pending">Opcionais pendentes (renormalizados): ${viability.pendingFactors.map((p) => escapeHtml(p.label)).join(', ')}</div>`
+    : '';
+
+  return `
+    <div class="map-popup-viability" data-viability-block>
+      <div class="map-popup-viability-header">
+        <div class="map-popup-viability-title">Viabilidade do Sítio (0–100)</div>
+        <span class="map-popup-viability-badge ${toneClass}">${viability.score}/100 · ${escapeHtml(viability.classification)}</span>
+      </div>
+      <div class="map-popup-viability-bar" role="progressbar" aria-valuenow="${viability.score}" aria-valuemin="0" aria-valuemax="100" aria-label="Score de viabilidade do sítio: ${viability.score} de 100">
+        <span class="map-popup-viability-fill ${toneClass}" style="width:${viability.score}%"></span>
+      </div>
+      <div class="map-popup-viability-weights">Pesos efetivos: ${weightsText}</div>
+      ${pendingHtml}
+      <div class="map-popup-viability-disclaimer">${escapeHtml(viability.disclaimer || VIABILITY_SCORE_DISCLAIMER)}</div>
+    </div>
+  `;
+}
+
 function updateMarkerPopup() {
   if (!marker) return;
   const title = currentLocationLabel ? escapeHtml(currentLocationLabel) : 'Ponto analisado';
@@ -3582,6 +4176,9 @@ function updateMarkerPopup() {
   }
   const seasonalityHtml = renderSeasonalityPopupHtml(currentMetrics.seasonality, currentMetrics.monthlyGhi, currentMetrics.monthlyWind);
   const horizonHtml = renderHorizonPopupHtml();
+  const computedViability = buildCurrentSiteViabilityScore();
+  currentMetrics.viabilityScore = computedViability && computedViability.available ? computedViability : null;
+  const viabilityHtml = renderViabilityScorePopupHtml(currentMetrics.viabilityScore);
 
   const html = `<div class="map-popup">
     <div class="map-popup-header">
@@ -3590,6 +4187,7 @@ function updateMarkerPopup() {
     </div>
     ${coordsLine ? `<div class="map-popup-coords">${coordsLine}</div>` : ''}
     <div class="map-popup-grid">${rows.join('')}</div>
+    ${viabilityHtml}
     ${windProfileHtml}
     ${seasonalityHtml}
     ${astroHtml}
@@ -5025,7 +5623,125 @@ function injectMapCoreStyles() {
       border-color: rgba(245, 158, 11, 0.35);
       background: rgba(245, 158, 11, 0.1);
     }
+    .map-env-notice {
+      max-width: 310px;
+    }
+    .env-popup {
+      font-family: inherit;
+      font-size: 11.5px;
+      color: #0f172a;
+      line-height: 1.4;
+    }
+    .env-popup-title {
+      font-weight: 700;
+      font-size: 12.5px;
+      margin-bottom: 4px;
+      color: #0f172a;
+    }
+    .env-popup-meta {
+      margin-bottom: 2px;
+      color: #334155;
+    }
+    .env-popup-meta b {
+      color: #0f172a;
+    }
+    .env-popup-disclaimer {
+      margin-top: 6px;
+      padding-top: 5px;
+      border-top: 1px solid rgba(15, 23, 42, 0.14);
+      font-size: 10px;
+      color: #92400e;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+    .map-popup-viability {
+      margin-top: 8px;
+      padding: 7px 8px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.05);
+      border: 1px solid rgba(15, 23, 42, 0.12);
+    }
+    .map-popup-viability-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+    .map-popup-viability-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .map-popup-viability-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .map-popup-viability-badge.is-high {
+      background: rgba(16, 185, 129, 0.16);
+      color: #047857;
+    }
+    .map-popup-viability-badge.is-moderate {
+      background: rgba(245, 158, 11, 0.18);
+      color: #b45309;
+    }
+    .map-popup-viability-badge.is-low {
+      background: rgba(239, 68, 68, 0.15);
+      color: #b91c1c;
+    }
+    .map-popup-viability-bar {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.3);
+      overflow: hidden;
+      margin-bottom: 5px;
+    }
+    .map-popup-viability-fill {
+      display: block;
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.2s ease;
+    }
+    .map-popup-viability-fill.is-high {
+      background: #10b981;
+    }
+    .map-popup-viability-fill.is-moderate {
+      background: #f59e0b;
+    }
+    .map-popup-viability-fill.is-low {
+      background: #ef4444;
+    }
+    .map-popup-viability-weights {
+      font-size: 10px;
+      color: #334155;
+      line-height: 1.35;
+    }
+    .map-popup-viability-pending {
+      margin-top: 3px;
+      font-size: 9.5px;
+      color: #64748b;
+      line-height: 1.3;
+    }
+    .map-popup-viability-disclaimer {
+      margin-top: 4px;
+      padding-top: 4px;
+      border-top: 1px dashed rgba(15, 23, 42, 0.14);
+      font-size: 9.5px;
+      color: #92400e;
+      line-height: 1.3;
+    }
     @media (max-width: 640px) {
+      .map-popup-viability-header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .map-popup-viability-badge {
+        font-size: 9.5px;
+      }
       .map-distance-panel {
         left: 8px;
         bottom: 44px;
@@ -6891,6 +7607,10 @@ function handleAreaMeasureGlobalKeydown(ev) {
   if (aiDrawer && (aiDrawer.classList.contains('open') || aiDrawer.getAttribute('aria-hidden') === 'false')) {
     return;
   }
+  const resultsPanel = document.getElementById('results-panel');
+  if (resultsPanel && resultsPanel.getAttribute('aria-hidden') === 'false' && !resultsPanel.classList.contains('hidden')) {
+    return;
+  }
   if (savedLocationsState.open) {
     ev.preventDefault();
     closeSavedLocationsPanel();
@@ -8150,6 +8870,7 @@ function getRenewHubState() {
     monthlyLabels: MONTHLY_LABELS_PT.slice(),
     astronomy: currentMetrics.astronomy,
     horizon: currentMetrics.horizon,
+    viabilityScore: currentMetrics.viabilityScore,
     metrics: { ...currentMetrics },
     calc: currentCalc ? { ...currentCalc } : null
   };
@@ -8167,6 +8888,7 @@ function emitRenewHubUpdate(eventName) {
     windProfile: currentMetrics.windProfile,
     seasonality: currentMetrics.seasonality,
     horizon: currentMetrics.horizon,
+    viabilityScore: currentMetrics.viabilityScore,
     hourly: latestOpenMeteoHourly
   };
   window.dispatchEvent(new CustomEvent(eventName, { detail: state }));
@@ -8287,6 +9009,11 @@ window.RenewHubContext = Object.defineProperties(window.RenewHubContext || {}, {
     enumerable: true,
     configurable: true,
     get() { return currentMetrics.horizon || null; }
+  },
+  viabilityScore: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.viabilityScore || null; }
   },
   getState: {
     enumerable: true,
