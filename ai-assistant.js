@@ -4,10 +4,12 @@
 
 (function () {
   const AI_CONFIG = {
-    proxyEndpoint: '/api/ai-chat',
+    proxyEndpoint: './api/ai-chat',
     geminiModel: 'gemini-2.0-flash',
     geminiEndpoint: 'https://generativelanguage.googleapis.com/v1beta/models',
     sessionKeyName: 'renewhub_dev_gemini_key', // Apenas sessionStorage (opcional/dev)
+    historyStorageKey: 'renewhub_ai_history_v1',
+    locationStorageKey: 'renewhub_ai_location_v1',
     defaultMonthlyConsumptionKwh: 350,
     assumedPrPercent: 85, // Consistente com app.js (ghi * 365 * 0.85)
     maxHistoryMessages: 6,
@@ -112,9 +114,20 @@
   ]);
 
   let chatHistory = []; // Memória de janela deslizante (máx 6 mensagens)
+  let restoredLocationState = null; // Último snapshot restaurado via sessionStorage
   let lastLocationKey = '';
   let lastSuggestedKwp = null;
   let proxyAvailable = null; // null = ainda não testado, true/false = cacheado
+  let kbIndexCache = null;
+  let dynamicIndexCache = { catalogRef: null, benchmarksRef: null, chunks: [] };
+
+  const GENERIC_TAG_BLOCKLIST = new Set([
+    'sistema', 'sistemas', 'dados', 'dado', 'uso', 'tipo', 'tipos', 'fonte', 'fontes',
+    'modelo', 'modelos', 'classe', 'aberto', 'aberta', 'abertos', 'abertas', 'python',
+    'codigo', 'web', 'rede', 'padrao', 'geral', 'referencia', 'kit', 'par', 'para',
+    'com', 'sem', 'ate', 'alta', 'alto', 'baixa', 'baixo', 'medio', 'media', 'grande',
+    'pequeno', 'area', 'areas', 'energia', 'eletrica', 'brasil', 'brasileiro'
+  ]);
 
   function normalizeText(str) {
     return String(str || '')
@@ -157,27 +170,338 @@
     };
   }
 
-  // RAG local enxuto com filtro estrito por limiar de relevância
+  function truncateChunk(text, maxLen = 256) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (clean.length <= maxLen) return clean;
+    const cut = clean.slice(0, maxLen - 1);
+    const lastSep = Math.max(cut.lastIndexOf(' · '), cut.lastIndexOf(' '), maxLen - 32);
+    return (lastSep > 80 ? cut.slice(0, lastSep) : cut).replace(/[·,;:\s-]+$/, '') + '…';
+  }
+
+  function extractSpecificTags(parts) {
+    const tags = new Set();
+    for (const part of parts) {
+      if (!part) continue;
+      for (const tok of tokenize(part)) {
+        if (tok.length >= 2 && !GENERIC_TAG_BLOCKLIST.has(tok)) {
+          tags.add(tok);
+        }
+      }
+    }
+    return tags;
+  }
+
+  function formatCatalogItemChunk(categoryKey, item) {
+    if (!item || typeof item !== 'object') return null;
+    const id = String(item.id || '').trim();
+    const name = String(item.name || '').trim();
+    if (!id || !name) return null;
+
+    const categoryMeta = {
+      panels: { label: 'Placa Solar', aliases: ['placa', 'placas', 'painel', 'paineis', 'modulo', 'modulos', 'fv'] },
+      turbines: { label: 'Aerogerador', aliases: ['aerogerador', 'aerogeradores', 'turbina', 'turbinas', 'eolico', 'eolica', 'vento'] },
+      cables: { label: 'Cabo Solar', aliases: ['cabo', 'cabos', 'fio', 'fios', 'conector', 'mc4', 'bitola'] },
+      inverters: { label: 'Inversor', aliases: ['inversor', 'inversores', 'microinversor', 'mppt'] },
+      batteries: { label: 'Bateria', aliases: ['bateria', 'baterias', 'lfp', 'lifepo4', 'bess', 'armazenamento'] },
+      structures: { label: 'Estrutura', aliases: ['estrutura', 'estruturas', 'trilho', 'tracker', 'torre', 'fixacao'] },
+      protections: { label: 'Proteção', aliases: ['protecao', 'dps', 'stringbox', 'disjuntor', 'aterramento', 'spda'] },
+      accessories: { label: 'Acessório', aliases: ['acessorio', 'otimizador', 'mlpe', 'piranometro', 'medidor', 'monitoramento'] }
+    };
+    const meta = categoryMeta[categoryKey] || { label: 'Material', aliases: ['material', 'catalogo'] };
+    const details = [];
+
+    if (categoryKey === 'panels') {
+      if (item.watts) details.push(`${item.watts}W`);
+      if (item.efficiency) details.push(`efic. ${item.efficiency}%`);
+      if (item.tempCoeff) details.push(`coef. ${item.tempCoeff}%/°C`);
+      if (item.vocV) details.push(`Voc ${item.vocV}V`);
+      if (item.warrantyYears) details.push(`garantia ${item.warrantyYears}a`);
+      if (item.degradationAnnualPct) details.push(`degr. ${item.degradationAnnualPct}%/a`);
+    } else if (categoryKey === 'turbines') {
+      if (item.ratedKw) details.push(`${item.ratedKw} kW`);
+      if (item.cutInMs) details.push(`cut-in ${item.cutInMs} m/s`);
+      if (item.ratedMs) details.push(`nominal ${item.ratedMs} m/s`);
+      if (item.rotorM) details.push(`rotor ${item.rotorM} m`);
+      if (item.iecClass) details.push(item.iecClass);
+    } else if (categoryKey === 'cables') {
+      if (item.gaugeMm2) details.push(`${item.gaugeMm2} mm²`);
+      if (item.maxCurrentA) details.push(`${item.maxCurrentA} A`);
+      if (item.voltageRating) details.push(item.voltageRating);
+      if (item.resistanceOhmKm) details.push(`R ${item.resistanceOhmKm} Ω/km`);
+    } else if (categoryKey === 'inverters') {
+      if (item.ratedKw) details.push(`${item.ratedKw} kW`);
+      if (item.efficiency) details.push(`efic. ${item.efficiency}%`);
+      if (item.mppt) details.push(`${item.mppt} MPPT`);
+      if (item.mpptMinV && item.mpptMaxV) details.push(`${item.mpptMinV}-${item.mpptMaxV}V`);
+      if (item.maxInputV) details.push(`máx ${item.maxInputV}V`);
+      if (item.ipRating) details.push(item.ipRating);
+    } else if (categoryKey === 'batteries') {
+      if (item.capacityKwh) details.push(`${item.capacityKwh} kWh`);
+      if (item.voltageV) details.push(`${item.voltageV}V`);
+      if (item.cycles) details.push(`${item.cycles} ciclos`);
+      if (item.dodPct) details.push(`DoD ${item.dodPct}%`);
+      if (item.roundTripEffPct) details.push(`efic. ${item.roundTripEffPct}%`);
+    } else if (categoryKey === 'structures') {
+      if (item.material) details.push(item.material);
+      if (item.windLoadMs) details.push(`vento até ${item.windLoadMs} m/s`);
+      if (item.warrantyYears) details.push(`garantia ${item.warrantyYears}a`);
+    } else if (categoryKey === 'protections') {
+      if (item.voltageRating) details.push(item.voltageRating);
+      if (item.breakingCapacity) details.push(item.breakingCapacity);
+      if (item.ipRating) details.push(item.ipRating);
+    } else if (item.specs) {
+      details.push(item.specs);
+    }
+
+    if (item.norm) details.push(item.norm);
+    if (item.useCase) details.push(`Uso: ${item.useCase}`);
+
+    const title = `${meta.label}: ${name}`;
+    const content = truncateChunk(details.join(' · '), 256);
+    const titleTokens = extractSpecificTags([name, item.brand, item.subtype]);
+    const tagSet = extractSpecificTags([
+      ...meta.aliases,
+      item.id,
+      item.brand,
+      item.subtype,
+      item.category,
+      item.norm,
+      item.gaugeMm2 ? `${item.gaugeMm2}mm2` : ''
+    ]);
+    const contentTokens = new Set(tokenize(title + ' ' + content));
+
+    return {
+      id: `cat:${id}`,
+      title,
+      content,
+      source: 'catalog',
+      titleTokens,
+      tagSet,
+      contentTokens
+    };
+  }
+
+  function buildCatalogChunks(catalog) {
+    if (!catalog || typeof catalog !== 'object') return [];
+    const buckets = [
+      'panels', 'turbines', 'cables', 'inverters',
+      'batteries', 'structures', 'protections', 'accessories'
+    ];
+    const seen = new Set();
+    const out = [];
+
+    for (const bucket of buckets) {
+      const list = catalog[bucket];
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        if (!item || !item.id || seen.has(item.id)) continue;
+        seen.add(item.id);
+        const chunk = formatCatalogItemChunk(bucket, item);
+        if (chunk) out.push(chunk);
+      }
+    }
+
+    if (Array.isArray(catalog.materials)) {
+      const catToBucket = {
+        inversor: 'inverters',
+        bateria: 'batteries',
+        estrutura: 'structures',
+        protecao: 'protections',
+        acessorio: 'accessories'
+      };
+      for (const item of catalog.materials) {
+        if (!item || !item.id || seen.has(item.id)) continue;
+        seen.add(item.id);
+        const mapped = catToBucket[item.category] || 'accessories';
+        const chunk = formatCatalogItemChunk(mapped, item);
+        if (chunk) out.push(chunk);
+      }
+    }
+
+    return out;
+  }
+
+  function buildBenchmarkChunks(benchmarks) {
+    if (!benchmarks || typeof benchmarks !== 'object') return [];
+    const out = [];
+
+    if (Array.isArray(benchmarks.atb)) {
+      for (const item of benchmarks.atb) {
+        if (!item || !item.id || !item.technology) continue;
+        const title = `Benchmark NREL ATB: ${item.technology} (${item.atbClass || item.category || 'ATB'})`;
+        const parts = [];
+        if (item.capexUsdKw !== undefined) parts.push(`CAPEX $${item.capexUsdKw}/kW`);
+        if (item.fixedOmUsdKwYr !== undefined) parts.push(`O&M $${item.fixedOmUsdKwYr}/kW·ano`);
+        if (item.capacityFactorPct !== undefined) parts.push(`FC ${item.capacityFactorPct}%`);
+        if (item.lcoeUsdMwh !== undefined) parts.push(`LCOE $${item.lcoeUsdMwh}/MWh`);
+        if (item.lifetimeYr !== undefined) parts.push(`Vida ${item.lifetimeYr}a`);
+        if (item.notes) parts.push(item.notes);
+        const content = truncateChunk(parts.join(' · '), 256);
+        const titleTokens = extractSpecificTags([item.technology, item.atbClass, 'nrel', 'atb']);
+        const tagSet = extractSpecificTags(['nrel', 'atb', 'benchmark', 'lcoe', 'capex', item.category, item.id, item.technology, item.atbClass]);
+        out.push({
+          id: `bench:${item.id}`,
+          title,
+          content,
+          source: 'benchmark',
+          titleTokens,
+          tagSet,
+          contentTokens: new Set(tokenize(title + ' ' + content))
+        });
+      }
+    }
+
+    if (benchmarks.pvwattsLosses && typeof benchmarks.pvwattsLosses === 'object') {
+      const pv = benchmarks.pvwattsLosses;
+      const topItems = Array.isArray(pv.items)
+        ? pv.items.slice(0, 5).map((i) => `${i.label || i.key} ${i.defaultPct}%`).join(', ')
+        : '';
+      const title = `Benchmark NREL ${pv.version || 'PVWatts'}: Perdas de Sistema`;
+      const content = truncateChunk(
+        `Perdas multiplicativas ${pv.totalMultiplicativePct}% · Inversor padrão ${pv.inverterDefaultEffPct}%${topItems ? ' · Itens: ' + topItems : ''}`,
+        256
+      );
+      const titleTokens = extractSpecificTags(['pvwatts', 'perdas', 'nrel', pv.version]);
+      const tagSet = extractSpecificTags(['pvwatts', 'perdas', 'soiling', 'mismatch', 'inversor', 'nrel', 'benchmark', 'pr']);
+      out.push({
+        id: 'bench:pvwatts-losses',
+        title,
+        content,
+        source: 'benchmark',
+        titleTokens,
+        tagSet,
+        contentTokens: new Set(tokenize(title + ' ' + content))
+      });
+    }
+
+    if (Array.isArray(benchmarks.modelingReferences)) {
+      for (const ref of benchmarks.modelingReferences) {
+        if (!ref || !ref.id || !ref.name) continue;
+        const title = `Referência Modelagem: ${ref.name}`;
+        const content = truncateChunk(`${ref.org || ''} · Modelos: ${ref.models || ''} · Uso: ${ref.useCase || ''}`, 256);
+        const titleTokens = extractSpecificTags([ref.name, ref.org]);
+        const tagSet = extractSpecificTags(['benchmark', 'modelagem', 'simulacao', ref.name, ref.org, ref.id]);
+        out.push({
+          id: `bench:${ref.id}`,
+          title,
+          content,
+          source: 'benchmark',
+          titleTokens,
+          tagSet,
+          contentTokens: new Set(tokenize(title + ' ' + content))
+        });
+      }
+    }
+
+    if (Array.isArray(benchmarks.openSources)) {
+      for (const src of benchmarks.openSources) {
+        if (!src || !src.id || !src.name) continue;
+        const title = `Fonte Aberta: ${src.name}`;
+        const content = truncateChunk(`${src.type || ''} (${src.maintainer || ''}) · ${src.description || ''}`, 256);
+        const titleTokens = extractSpecificTags([src.name, src.maintainer]);
+        const tagSet = extractSpecificTags(['benchmark', 'dataset', src.name, src.maintainer, src.id]);
+        out.push({
+          id: `bench:${src.id}`,
+          title,
+          content,
+          source: 'benchmark',
+          titleTokens,
+          tagSet,
+          contentTokens: new Set(tokenize(title + ' ' + content))
+        });
+      }
+    }
+
+    return out;
+  }
+
+  function getIndexedChunks() {
+    if (!kbIndexCache) {
+      kbIndexCache = RENEWHUB_KB.map((chunk) => ({
+        id: chunk.id,
+        title: chunk.title,
+        content: chunk.content,
+        source: 'kb',
+        titleTokens: extractSpecificTags([chunk.title]),
+        tagSet: new Set(chunk.tags),
+        contentTokens: new Set(tokenize(chunk.title + ' ' + chunk.content))
+      }));
+    }
+
+    const catRef = typeof window !== 'undefined' ? window.RenewHubCatalog || null : null;
+    const benchRef = typeof window !== 'undefined'
+      ? (window.RenewHubBenchmarks || (catRef && catRef.benchmarks) || null)
+      : null;
+
+    if (catRef !== dynamicIndexCache.catalogRef || benchRef !== dynamicIndexCache.benchmarksRef) {
+      try {
+        const dynamicChunks = [
+          ...buildCatalogChunks(catRef),
+          ...buildBenchmarkChunks(benchRef)
+        ];
+        dynamicIndexCache = { catalogRef: catRef, benchmarksRef: benchRef, chunks: dynamicChunks };
+      } catch {
+        dynamicIndexCache = { catalogRef: catRef, benchmarksRef: benchRef, chunks: [] };
+      }
+    }
+
+    return kbIndexCache.concat(dynamicIndexCache.chunks);
+  }
+
+  // RAG local enxuto com filtro estrito por limiar de relevância (KB + catálogo + benchmarks lazy)
   function retrieveRelevantChunks(query) {
     const qTokens = tokenize(query);
     if (qTokens.length === 0) return [];
     const qSet = new Set(qTokens);
+    const allChunks = getIndexedChunks();
 
-    const scored = RENEWHUB_KB.map((chunk) => {
-      const tagSet = new Set(chunk.tags);
-      const contentTokens = new Set(tokenize(chunk.title + ' ' + chunk.content));
+    const scored = [];
+    for (const chunk of allChunks) {
       let hits = 0;
+      let strongHits = 0;
+      let contentHits = 0;
+
       for (const tok of qSet) {
-        if (tagSet.has(tok)) hits += 1.5;
-        else if (contentTokens.has(tok)) hits += 0.8;
+        if (chunk.titleTokens.has(tok)) {
+          hits += 1.8;
+          strongHits += 1;
+        } else if (chunk.tagSet.has(tok)) {
+          hits += 1.4;
+          strongHits += 1;
+        } else if (chunk.contentTokens.has(tok)) {
+          hits += 0.7;
+          contentHits += 1;
+        }
       }
+
+      if (hits <= 0) continue;
+
+      // Bônus leve quando a consulta cita especificamente produto/norma/benchmark
+      if ((chunk.source === 'catalog' || chunk.source === 'benchmark') && strongHits >= 2) {
+        hits += 0.6;
+      }
+
       const denom = Math.max(2, Math.min(qSet.size, 5));
       const score = hits / denom;
-      return { id: chunk.id, title: chunk.title, content: chunk.content, score };
-    });
+
+      // Trava anti-ruído: catálogo/benchmark exige ao menos 1 match forte (título/tag) e relevância real
+      if (chunk.source === 'catalog' || chunk.source === 'benchmark') {
+        if (strongHits === 0) continue;
+        if (strongHits === 1 && contentHits === 0 && score < 0.45) continue;
+      }
+
+      if (score >= AI_CONFIG.ragMinScore) {
+        scored.push({
+          id: chunk.id,
+          title: chunk.title,
+          content: chunk.content,
+          source: chunk.source,
+          score: Number(score.toFixed(3))
+        });
+      }
+    }
 
     return scored
-      .filter((c) => c.score >= AI_CONFIG.ragMinScore)
       .sort((a, b) => b.score - a.score)
       .slice(0, AI_CONFIG.ragTopK);
   }
@@ -199,13 +523,128 @@
     const hasLocation = Number.isFinite(state?.lat) && Number.isFinite(state?.lon);
     if (!hasLocation) return false;
     if (isRenewHubQuery(query, ragChunks)) return true;
-    // Referência implícita ao ponto selecionado no mapa (ex.: "esse lugar é bom?")
-    return /\b(esse|este|essa|esta|aqui|daqui|ponto|lugar|local|regiao|cidade)\b/.test(normalizeText(query));
+    // Referência implícita ao ponto selecionado no mapa ou pedido de explicação dos números calculados
+    const nq = normalizeText(query);
+    if (isExplainNumbersQuery(nq)) return true;
+    return /\b(esse|este|essa|esta|aqui|daqui|ponto|lugar|local|regiao|cidade|estes|esses|numeros|resultados|calculos)\b/.test(nq);
+  }
+
+  function safeSessionGet(key) {
+    try {
+      return typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(key) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function safeSessionSet(key, value) {
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(key, value);
+      }
+    } catch {}
+  }
+
+  function safeSessionRemove(key) {
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem(key);
+      }
+    } catch {}
+  }
+
+  function saveHistoryToSession() {
+    const clean = sanitizeHistory(chatHistory, AI_CONFIG.maxHistoryMessages);
+    if (clean.length === 0) {
+      safeSessionRemove(AI_CONFIG.historyStorageKey);
+      return;
+    }
+    try {
+      safeSessionSet(AI_CONFIG.historyStorageKey, JSON.stringify(clean));
+    } catch {}
+  }
+
+  function loadHistoryFromSession() {
+    const raw = safeSessionGet(AI_CONFIG.historyStorageKey);
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return sanitizeHistory(parsed, AI_CONFIG.maxHistoryMessages);
+    } catch {
+      return [];
+    }
+  }
+
+  function saveLocationToSession(state) {
+    if (!state || !Number.isFinite(state.lat) || !Number.isFinite(state.lon)) return;
+    try {
+      const snapshot = buildCompactSnapshot(state);
+      const payload = {
+        v: 1,
+        snapshot,
+        state: {
+          lat: Number(state.lat.toFixed(4)),
+          lon: Number(state.lon.toFixed(4)),
+          locationLabel: String(state.locationLabel || '').slice(0, 140),
+          metrics: {
+            ghi: readValidMetric(state.metrics?.ghi),
+            ghiMin: readValidMetric(state.metrics?.ghiMin),
+            ghiMax: readValidMetric(state.metrics?.ghiMax),
+            wind: readValidMetric(state.metrics?.wind),
+            ws50m: getOptionalMetrics(state).ws50m,
+            climatologyGhi: getOptionalMetrics(state).climatologyGhi,
+            solarPotential: readValidMetric(state.metrics?.solarPotential),
+            score: readValidMetric(state.metrics?.score),
+            forecastGhi24h: readValidMetric(state.metrics?.forecastGhi24h),
+            forecastMaxTemp24h: readValidMetric(state.metrics?.forecastMaxTemp24h)
+          },
+          calc: state.calc && Number.isFinite(state.calc.size) ? {
+            size: state.calc.size,
+            tariff: readValidMetric(state.calc.tariff),
+            costPerKwp: readValidMetric(state.calc.costPerKwp),
+            annualSavings: readValidMetric(state.calc.annualSavings),
+            payback: readValidMetric(state.calc.payback),
+            co2SavingsTons: readValidMetric(state.calc.co2SavingsTons)
+          } : null
+        }
+      };
+      restoredLocationState = payload.state;
+      safeSessionSet(AI_CONFIG.locationStorageKey, JSON.stringify(payload));
+    } catch {}
+  }
+
+  function loadLocationFromSession() {
+    const raw = safeSessionGet(AI_CONFIG.locationStorageKey);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      const st = parsed && typeof parsed === 'object' ? (parsed.state || null) : null;
+      if (!st || !Number.isFinite(st.lat) || !Number.isFinite(st.lon)) return null;
+      return {
+        lat: st.lat,
+        lon: st.lon,
+        locationLabel: typeof st.locationLabel === 'string' ? st.locationLabel.slice(0, 140) : '',
+        metrics: st.metrics && typeof st.metrics === 'object' ? st.metrics : {},
+        calc: st.calc && typeof st.calc === 'object' && Number.isFinite(st.calc.size) ? st.calc : null
+      };
+    } catch {
+      return null;
+    }
   }
 
   function getState() {
     if (window.RenewHubContext && typeof window.RenewHubContext.getState === 'function') {
-      return window.RenewHubContext.getState();
+      const live = window.RenewHubContext.getState();
+      if (live && Number.isFinite(live.lat) && Number.isFinite(live.lon)) {
+        return live;
+      }
+      if (restoredLocationState) {
+        return restoredLocationState;
+      }
+      return live || { lat: null, lon: null, locationLabel: '', metrics: {}, calc: null };
+    }
+    if (restoredLocationState) {
+      return restoredLocationState;
     }
     return { lat: null, lon: null, locationLabel: '', metrics: {}, calc: null };
   }
@@ -484,12 +923,100 @@
     return Number.isFinite(val) && val >= 30 && val <= 100000 ? val : null;
   }
 
+  function hasDeterministicNumbers(state) {
+    if (!state || typeof state !== 'object') return false;
+    const m = state.metrics || {};
+    const opt = getOptionalMetrics(state);
+    const hasMetrics = Number.isFinite(state.lat) && Number.isFinite(state.lon) && (
+      readValidMetric(m.ghi) !== null ||
+      opt.climatologyGhi !== null ||
+      readValidMetric(m.wind) !== null ||
+      opt.ws50m !== null ||
+      readValidMetric(m.solarPotential) !== null ||
+      readValidMetric(m.score) !== null ||
+      readValidMetric(m.forecastGhi24h) !== null
+    );
+    const hasCalc = Boolean(state.calc && Number.isFinite(state.calc.size));
+    return hasMetrics || hasCalc;
+  }
+
+  function isExplainNumbersQuery(normalizedQuery) {
+    return /\b(explicar|explique|entender|interpretar|significam)\b.*\b(numeros|resultados|calculos|metricas|valores)\b/.test(normalizedQuery) ||
+      /^explicar\s+(estes|esses|os)\s+numeros\b/.test(normalizedQuery.trim());
+  }
+
+  function buildExplainNumbersResponse(state) {
+    if (!hasDeterministicNumbers(state)) {
+      return [
+        '- Ainda não há números determinísticos carregados nesta página.',
+        '- Selecione um ponto no mapa ou execute a calculadora/simulador para eu explicar cada métrica calculada (GHI, vento, score, geração e payback).'
+      ].join('\n');
+    }
+
+    const m = state.metrics || {};
+    const ghi30d = readValidMetric(m.ghi);
+    const wind10m = readValidMetric(m.wind);
+    const solarPot = readValidMetric(m.solarPotential);
+    const score = readValidMetric(m.score);
+    const f24 = readValidMetric(m.forecastGhi24h);
+    const fTemp = readValidMetric(m.forecastMaxTemp24h);
+    const { ws50m, climatologyGhi } = getOptionalMetrics(state);
+    const locName = state.locationLabel
+      ? state.locationLabel.split(',')[0]
+      : (Number.isFinite(state.lat) && Number.isFinite(state.lon)
+        ? `${state.lat.toFixed(2)}, ${state.lon.toFixed(2)}`
+        : 'Simulação atual');
+
+    const bullets = [`- **Leitura didática dos números — ${locName}** (valores determinísticos já calculados):`];
+
+    if (ghi30d !== null || climatologyGhi !== null) {
+      const ghiTxt = ghi30d !== null ? `GHI 30d de **${ghi30d.toFixed(2)} kWh/m²/dia**` : '';
+      const climTxt = climatologyGhi !== null ? `climatologia anual de **${climatologyGhi.toFixed(2)} kWh/m²/dia**` : '';
+      const sep = ghiTxt && climTxt ? ' e ' : '';
+      const potTxt = solarPot !== null ? ` Com PR ${AI_CONFIG.assumedPrPercent}%, isso corresponde ao rendimento específico de **${solarPot} kWh/kWp/ano**.` : '';
+      bullets.push(`- **Irradiação Solar:** ${ghiTxt}${sep}${climTxt} indica a energia solar média incidente por m² ao dia.${potTxt}`);
+    }
+
+    if (ws50m !== null || wind10m !== null) {
+      const w50Txt = ws50m !== null ? `**${ws50m.toFixed(2)} m/s** a 50 m (referência comercial >= 6,0 m/s)` : '';
+      const w10Txt = wind10m !== null ? `**${wind10m.toFixed(2)} m/s** a 10 m` : '';
+      const sep = w50Txt && w10Txt ? ' e ' : '';
+      bullets.push(`- **Vento:** ${w50Txt}${sep}${w10Txt}. Turbinas costumam partir (cut-in) em ~3–4 m/s; alturas maiores reduzem perdas por rugosidade.`);
+    }
+
+    if (score !== null) {
+      bullets.push(`- **Score (${score}/100):** combina o recurso solar (até 70 pts, ref. 6 kWh/m²/dia) e eólico (até 30 pts, ref. 7 m/s) para triagem rápida do local.`);
+    }
+
+    if (state.calc && Number.isFinite(state.calc.size)) {
+      const sav = readValidMetric(state.calc.annualSavings);
+      const pb = readValidMetric(state.calc.payback);
+      const co2 = readValidMetric(state.calc.co2SavingsTons);
+      const parts = [`sistema de **${state.calc.size} kWp**`];
+      if (sav !== null) parts.push(`economia estimada de **R$ ${Math.round(sav).toLocaleString('pt-BR')}/ano**`);
+      if (pb !== null) parts.push(`payback simples de **${pb.toFixed(1)} anos**`);
+      if (co2 !== null) parts.push(`**${co2.toFixed(2)} t CO₂/ano** evitadas (fator 0,45 kg/kWh)`);
+      bullets.push(`- **Simulação Financeira:** ${parts.join(' · ')}.`);
+    }
+
+    if (f24 !== null) {
+      const tempNote = fTemp !== null && fTemp >= 32
+        ? ` Temperatura máx. de **${fTemp.toFixed(1)}°C** pode reduzir a eficiência FV (~0,35%–0,45%/°C acima de 25°C).`
+        : '';
+      bullets.push(`- **Previsão 24h (Open-Meteo):** **${f24.toFixed(2)} kWh/m²** esperados nas próximas 24h.${tempNote}`);
+    }
+
+    return bullets.join('\n');
+  }
+
   function buildLibraryResponseFromChunks(ragChunks, hasLocation) {
     const libIds = new Set(['panels-tech', 'wind-turbines', 'solar-cables', 'inverters-batteries']);
-    const relevant = (ragChunks || []).filter((c) => libIds.has(c.id));
+    const relevant = (ragChunks || []).filter(
+      (c) => c.source === 'catalog' || c.source === 'benchmark' || libIds.has(c.id)
+    );
     if (relevant.length === 0) return null;
     const bullets = relevant.map((c) => `- **${c.title}:** ${c.content}`);
-    if (!hasLocation) {
+    if (!hasLocation && relevant.some((c) => c.source !== 'benchmark')) {
       bullets.push('- Selecione um ponto no mapa para cruzar essas especificações com GHI e vento locais.');
     }
     return bullets.join('\n');
@@ -512,10 +1039,14 @@
       ].join('\n');
     }
 
+    if (isExplainNumbersQuery(q)) {
+      return buildExplainNumbersResponse(state);
+    }
+
     if (/^(oi|ola|bom dia|boa tarde|boa noite|ajuda|help)\b/.test(q.trim())) {
       return [
         '- Olá! Sou o assistente técnico integrado ao **RenewHub**.',
-        '- Com o Gemini ativo (`/api/ai-chat` ou **API**), respondo a **qualquer pergunta** (temas gerais, código, engenharia, ciência ou negócios).',
+        '- Com o Gemini ativo (`./api/ai-chat` ou **API**), respondo a **qualquer pergunta** (temas gerais, código, engenharia, ciência ou negócios).',
         '- Em modo local estático, analiso na hora dados **NASA POWER** (GHI, WS10M, WS50M), **Open-Meteo 24h**, dimensionamento (`kWp`) e a **Biblioteca Técnica**.'
       ].join('\n');
     }
@@ -535,8 +1066,16 @@
     const asksLibraryGeneral = /\b(biblioteca|catalogo|materiais)\b/.test(q);
     const asksWind = /vento|eolic|hibrid|turbina|aerogerador|cut[\s-]*in|ws50m|50m|rugosidade/.test(q);
 
-    // Biblioteca Técnica (funciona com ou sem ponto selecionado no mapa)
-    if (asksPanelsTech || asksCables || asksInverterBattery || (asksLibraryGeneral && !hasLocation)) {
+    const hasCatalogOrBenchmarkMatch = (ragChunks || []).some(
+      (c) => c.source === 'catalog' || c.source === 'benchmark'
+    );
+    const asksLocationSizing = Boolean(customConsumption) || /\b(dimension|quantos|sugere|aqui|neste|local|ponto)\b/.test(q);
+
+    // Biblioteca Técnica, Catálogo Dinâmico e Benchmarks NREL (funciona com ou sem ponto no mapa)
+    if (
+      (hasCatalogOrBenchmarkMatch && !asksLocationSizing) ||
+      asksPanelsTech || asksCables || asksInverterBattery || (asksLibraryGeneral && !hasLocation)
+    ) {
       const libReply = buildLibraryResponseFromChunks(ragChunks, hasLocation);
       if (libReply) return libReply;
     }
@@ -744,7 +1283,7 @@
           message,
           history: sanitizeHistory(chatHistory),
           context: snapshot,
-          ragChunks
+          ragChunks: (ragChunks || []).map(({ id, title, content, score }) => ({ id, title, content, score }))
         })
       });
       if (res.status === 404 || res.status === 405 || res.status === 503) {
@@ -951,7 +1490,13 @@
       : (() => {
           const el = document.createElement('div');
           el.className = `ai-msg ai-msg-${role}${isLoading ? ' ai-msg-loading' : ''}`;
-          el.innerHTML = formatSafeMarkdown(text) + (meta ? `<span class="ai-msg-meta">${escapeHtml(meta)}</span>` : '');
+          el.innerHTML = formatSafeMarkdown(text);
+          if (meta) {
+            const metaEl = document.createElement('span');
+            metaEl.className = 'ai-msg-meta';
+            metaEl.textContent = String(meta);
+            el.appendChild(metaEl);
+          }
           return el;
         })();
     box.appendChild(item);
@@ -976,6 +1521,7 @@
     while (chatHistory.length > 0 && chatHistory[0].role !== 'user') {
       chatHistory.shift();
     }
+    saveHistoryToSession();
   }
 
   async function handleUserPrompt(rawPrompt) {
@@ -1005,7 +1551,7 @@
       // 1. Tenta proxy serverless seguro (/api/ai-chat) primeiro
       reply = await callServerProxy(prompt, snapshot, ragChunks);
       if (reply) {
-        meta = 'Gemini · /api/ai-chat';
+        meta = 'Gemini · ./api/ai-chat';
       }
 
       // 2. Se sem proxy, tenta chave dev temporária (sessionStorage) se o usuário informou
@@ -1048,17 +1594,106 @@
     if (box) box.scrollTop = box.scrollHeight;
   }
 
-  function resetConversation() {
+  function updateExplainButtonState(state) {
+    const btn = document.getElementById('ai-explain-numbers-btn');
+    if (!btn) return;
+    btn.disabled = !hasDeterministicNumbers(state || getState());
+  }
+
+  function handleExplainNumbersClick() {
+    const state = getState();
+    const chatBox = document.getElementById('ai-messages');
+    if (chatBox) {
+      const chatPanel = document.getElementById('ai-assistant');
+      if (chatPanel && typeof chatPanel.scrollIntoView === 'function') {
+        chatPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      handleUserPrompt('Explicar estes números');
+      return;
+    }
+
+    // Páginas sem chat completo (ex.: biblioteca.html / simulador.html): exibe explicação sanitizada inline
+    const btn = document.getElementById('ai-explain-numbers-btn');
+    if (!btn || !btn.parentNode) return;
+    let out = document.getElementById('ai-explain-output');
+    if (!out) {
+      out = document.createElement('div');
+      out.id = 'ai-explain-output';
+      out.className = 'ai-explain-output ai-msg ai-msg-bot';
+      out.setAttribute('role', 'status');
+      out.setAttribute('aria-live', 'polite');
+      btn.parentNode.insertBefore(out, btn.nextSibling);
+    }
+    out.innerHTML = formatSafeMarkdown(buildExplainNumbersResponse(state));
+  }
+
+  function mountExplainButton() {
+    if (document.getElementById('ai-explain-numbers-btn')) {
+      updateExplainButtonState(getState());
+      return;
+    }
+    const applyBtn = document.getElementById('ai-apply-size-btn');
+    const quickPrompts = document.querySelector('.ai-quick-prompts');
+    const fallbackContainer =
+      document.getElementById('ai-recs-body') ||
+      document.getElementById('calc-results') ||
+      document.getElementById('sim-results') ||
+      document.querySelector('[data-deterministic-results]');
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'ai-explain-numbers-btn';
+    btn.className = 'ai-btn-secondary ai-explain-btn';
+    btn.textContent = 'Explicar estes números';
+    btn.addEventListener('click', handleExplainNumbersClick);
+
+    if (applyBtn && applyBtn.parentNode) {
+      applyBtn.parentNode.insertBefore(btn, applyBtn.nextSibling);
+    } else if (quickPrompts) {
+      btn.className = 'ai-chip ai-explain-btn';
+      quickPrompts.appendChild(btn);
+    } else if (fallbackContainer && fallbackContainer.parentNode) {
+      fallbackContainer.parentNode.insertBefore(btn, fallbackContainer.nextSibling);
+    } else {
+      return;
+    }
+    updateExplainButtonState(getState());
+  }
+
+  function resetConversation(clearStorage = true) {
     chatHistory = [];
+    if (clearStorage) {
+      safeSessionRemove(AI_CONFIG.historyStorageKey);
+    }
     const box = document.getElementById('ai-messages');
-    if (box) box.innerHTML = '';
+    if (box) box.textContent = '';
     appendMessage('bot', '- Assistente técnico **RenewHub** pronto.\n- Pergunte sobre **qualquer tema** (geral, técnico, código, ciência) ou selecione um ponto no mapa para analisar GHI, vento (10 m / 50 m), kWp e a Biblioteca Técnica.');
+  }
+
+  function restoreConversationFromSession() {
+    const restored = loadHistoryFromSession();
+    if (restored.length === 0) {
+      resetConversation(false);
+      return;
+    }
+    chatHistory = restored;
+    const box = document.getElementById('ai-messages');
+    if (box) box.textContent = '';
+    for (const turn of chatHistory) {
+      if (turn.role === 'user') {
+        appendMessage('user', turn.text);
+      } else {
+        appendMessage('bot', turn.text, 'Sessão restaurada');
+      }
+    }
   }
 
   function handleLocationUpdate(state) {
     renderRecommendations(state);
+    updateExplainButtonState(state);
     if (!Number.isFinite(state.lat) || !Number.isFinite(state.lon)) return;
 
+    saveLocationToSession(state);
     const locKey = `${state.lat.toFixed(3)},${state.lon.toFixed(3)}`;
     if (locKey !== lastLocationKey) {
       lastLocationKey = locKey;
@@ -1074,7 +1709,16 @@
     if (initialLoader && initialLoader.getAttribute('data-auto-dismiss') === 'true') {
       setTimeout(() => RenewHubLoader.hide(), 360);
     }
-    resetConversation();
+    restoredLocationState = loadLocationFromSession();
+    if (restoredLocationState) {
+      lastLocationKey = `${restoredLocationState.lat.toFixed(3)},${restoredLocationState.lon.toFixed(3)}`;
+    }
+    restoreConversationFromSession();
+    mountExplainButton();
+    if (restoredLocationState) {
+      renderRecommendations(getState());
+      updateExplainButtonState(getState());
+    }
     if (getDevSessionKey()) setModeBadge('Gemini (dev)', true);
 
     const form = document.getElementById('ai-chat-form');
@@ -1091,7 +1735,7 @@
     });
 
     const clearBtn = document.getElementById('ai-clear-btn');
-    if (clearBtn) clearBtn.addEventListener('click', resetConversation);
+    if (clearBtn) clearBtn.addEventListener('click', () => resetConversation(true));
 
     const settingsToggle = document.getElementById('ai-settings-toggle');
     const settingsPanel = document.getElementById('ai-settings-panel');
@@ -1150,7 +1794,12 @@
     }
 
     window.addEventListener('renewhub:data-updated', (e) => handleLocationUpdate(e.detail || getState()));
-    window.addEventListener('renewhub:calc-updated', (e) => renderRecommendations(e.detail || getState()));
+    window.addEventListener('renewhub:calc-updated', (e) => {
+      const st = e.detail || getState();
+      renderRecommendations(st);
+      updateExplainButtonState(st);
+      saveLocationToSession(st);
+    });
   }
 
   document.addEventListener('DOMContentLoaded', initAssistant);
