@@ -265,6 +265,10 @@ function processPowerData(data) {
   if (validEntries.length === 0) return;
 
   const ctx = document.getElementById('irradiance-chart').getContext('2d');
+  const gradient = ctx.createLinearGradient(0, 0, 0, 240);
+  gradient.addColorStop(0, 'rgba(0, 212, 255, 0.32)');
+  gradient.addColorStop(1, 'rgba(0, 212, 255, 0.01)');
+
   chart = new Chart(ctx, {
     type: 'line',
     data: {
@@ -272,18 +276,43 @@ function processPowerData(data) {
       datasets: [{
         label: 'GHI diário (kWh/m²)',
         data: chartData,
-        borderColor: '#fbbf24',
-        backgroundColor: 'rgba(251, 191, 36, 0.1)',
+        borderColor: '#00d4ff',
+        backgroundColor: gradient,
+        pointBackgroundColor: '#00ff88',
+        pointBorderColor: '#00d4ff',
+        pointHoverBackgroundColor: '#00ff88',
+        pointHoverBorderColor: '#eef4fb',
+        pointRadius: 3,
+        pointHoverRadius: 5,
+        borderWidth: 2,
         fill: true,
-        tension: 0.3
+        tension: 0.32
       }]
     },
     options: {
       responsive: true,
-      plugins: { legend: { labels: { color: '#e0e6ed' } } },
+      plugins: {
+        legend: {
+          labels: { color: '#eef4fb' }
+        },
+        tooltip: {
+          backgroundColor: 'rgba(15, 23, 42, 0.95)',
+          borderColor: 'rgba(0, 212, 255, 0.45)',
+          borderWidth: 1,
+          titleColor: '#00d4ff',
+          bodyColor: '#eef4fb'
+        }
+      },
       scales: {
-        x: { ticks: { color: '#9ca3af' }, grid: { color: '#374151' } },
-        y: { beginAtZero: true, ticks: { color: '#9ca3af' }, grid: { color: '#374151' } }
+        x: {
+          ticks: { color: '#9fb0c7' },
+          grid: { color: 'rgba(30, 45, 68, 0.7)' }
+        },
+        y: {
+          beginAtZero: true,
+          ticks: { color: '#9fb0c7' },
+          grid: { color: 'rgba(30, 45, 68, 0.7)' }
+        }
       }
     }
   });
