@@ -11034,6 +11034,450 @@
     render();
   }
 
+
+  // =====================================================================
+  // CALCULADORA DE SECAGEM SOLAR AGROINDUSTRIAL (FAO / EMBRAPA / EPE)
+  // =====================================================================
+  const SOLAR_AGRO_DRYING_CROPS = {
+    cafe: {
+      label: "Café Cereja / Pergaminho (editável)",
+      uiPct: 60,
+      ufPct: 12,
+      batchWetKg: 2000,
+      dryingDays: 5,
+      batchesPerYear: 20
+    },
+    milho: {
+      label: "Milho / Grãos (editável)",
+      uiPct: 24,
+      ufPct: 13,
+      batchWetKg: 5000,
+      dryingDays: 3,
+      batchesPerYear: 30
+    },
+    frutas: {
+      label: "Frutas — Banana / Manga / Tomate (editável)",
+      uiPct: 80,
+      ufPct: 18,
+      batchWetKg: 400,
+      dryingDays: 3,
+      batchesPerYear: 45
+    },
+    cacau: {
+      label: "Amêndoas de Cacau (editável)",
+      uiPct: 55,
+      ufPct: 7,
+      batchWetKg: 1500,
+      dryingDays: 5,
+      batchesPerYear: 24
+    }
+  };
+
+  const SOLAR_AGRO_DRYING_FUELS = {
+    glp: {
+      label: "GLP (Gás Liquefeito de Petróleo)",
+      unit: "kg",
+      pciKwhPerUnit: 12.8,
+      burnerEff: 0.84,
+      co2KgPerUnit: 2.98,
+      defaultPriceBrl: 9.50
+    },
+    diesel: {
+      label: "Óleo Diesel (secador a ar quente)",
+      unit: "L",
+      pciKwhPerUnit: 10.0,
+      burnerEff: 0.82,
+      co2KgPerUnit: 2.68,
+      defaultPriceBrl: 6.20
+    }
+  };
+
+  function calculateSolarAgroDrying(input) {
+    const raw = input && typeof input === "object" ? input : {};
+    const cropKey = raw.crop !== undefined && raw.crop !== null && raw.crop !== "" ? String(raw.crop).toLowerCase() : "cafe";
+    const cropProfile = SOLAR_AGRO_DRYING_CROPS[cropKey];
+    if (!cropProfile) {
+      return { ok: false, error: "Cultura inválida. Selecione cafe, milho, frutas ou cacau." };
+    }
+
+    const fuelKey = raw.fuelType !== undefined && raw.fuelType !== null && raw.fuelType !== "" ? String(raw.fuelType).toLowerCase() : "glp";
+    const fuelProfile = SOLAR_AGRO_DRYING_FUELS[fuelKey];
+    if (!fuelProfile) {
+      return { ok: false, error: "Combustível inválido. Selecione glp ou diesel." };
+    }
+
+    const parseField = (val, fallback) => {
+      if (val === undefined || val === null) return fallback;
+      if (typeof val === "string" && val.trim() === "") return NaN;
+      return Number(val);
+    };
+
+    const uiPct = parseField(raw.uiPct, cropProfile.uiPct);
+    const ufPct = parseField(raw.ufPct, cropProfile.ufPct);
+    const batchWetKg = parseField(raw.batchWetKg, cropProfile.batchWetKg);
+    const dryingDays = parseField(raw.dryingDays, cropProfile.dryingDays);
+    const batchesPerYear = parseField(raw.batchesPerYear, cropProfile.batchesPerYear);
+    const dryerEffPct = parseField(raw.dryerEffPct, 45);
+    const hsp = parseField(raw.hsp, 5.2);
+    const fuelPriceBrl = parseField(raw.fuelPriceBrl, fuelProfile.defaultPriceBrl);
+
+    if (!Number.isFinite(uiPct) || uiPct <= 0 || uiPct > 98) {
+      return { ok: false, error: "Umidade inicial (U_i) deve estar entre > 0% e 98% (base úmida)." };
+    }
+    if (!Number.isFinite(ufPct) || ufPct < 0 || ufPct >= 95) {
+      return { ok: false, error: "Umidade final (U_f) deve estar entre 0% e < 95% (base úmida)." };
+    }
+    if (uiPct <= ufPct) {
+      return { ok: false, error: "Umidade inicial (U_i) deve ser estritamente maior que a umidade final (U_f)." };
+    }
+    if (!Number.isFinite(batchWetKg) || batchWetKg <= 0 || batchWetKg > 500000) {
+      return { ok: false, error: "Massa úmida por lote (m_0) deve ser > 0 e <= 500.000 kg." };
+    }
+    if (!Number.isFinite(dryingDays) || dryingDays < 1 || dryingDays > 30) {
+      return { ok: false, error: "Dias de secagem por lote deve estar entre 1 e 30 dias." };
+    }
+    if (!Number.isFinite(batchesPerYear) || !Number.isInteger(batchesPerYear) || batchesPerYear < 1 || batchesPerYear > 365) {
+      return { ok: false, error: "Lotes por ano deve ser um inteiro entre 1 e 365." };
+    }
+    if (!Number.isFinite(dryerEffPct) || dryerEffPct < 20 || dryerEffPct > 70) {
+      return { ok: false, error: "Eficiência térmica do secador solar deve estar entre 20% e 70%." };
+    }
+    if (!Number.isFinite(hsp) || hsp < 2.0 || hsp > 8.0) {
+      return { ok: false, error: "Irradiação solar (HSP) deve estar entre 2,0 e 8,0 kWh/m²·dia." };
+    }
+    if (!Number.isFinite(fuelPriceBrl) || fuelPriceBrl <= 0) {
+      return { ok: false, error: "Preço do combustível substituído (R$) deve ser maior que zero." };
+    }
+
+    const H_FG_KJ_KG = 2260;
+    const H_FG_KWH_KG = H_FG_KJ_KG / 3600;
+
+    const waterEvapKgBatch = batchWetKg * ((uiPct - ufPct) / (100 - ufPct));
+    const finalDryMassKgBatch = batchWetKg - waterEvapKgBatch;
+    const waterEvapKgDay = waterEvapKgBatch / dryingDays;
+    const waterEvapKgYear = waterEvapKgBatch * batchesPerYear;
+    const finalDryMassKgYear = finalDryMassKgBatch * batchesPerYear;
+
+    const thermalKwhBatch = waterEvapKgBatch * H_FG_KWH_KG;
+    const thermalKwhDay = thermalKwhBatch / dryingDays;
+    const thermalKwhYear = thermalKwhBatch * batchesPerYear;
+
+    const dryerEff = dryerEffPct / 100;
+    const collectorAreaM2 = thermalKwhDay / (hsp * dryerEff);
+
+    const usefulKwhPerFuelUnit = fuelProfile.pciKwhPerUnit * fuelProfile.burnerEff;
+    const fuelSavedPerBatch = thermalKwhBatch / usefulKwhPerFuelUnit;
+    const fuelSavedPerYear = fuelSavedPerBatch * batchesPerYear;
+    const annualSavingsBrl = fuelSavedPerYear * fuelPriceBrl;
+    const avoidedTco2Year = (fuelSavedPerYear * fuelProfile.co2KgPerUnit) / 1000;
+
+    const allNumbers = [
+      waterEvapKgBatch, finalDryMassKgBatch, waterEvapKgDay, waterEvapKgYear, finalDryMassKgYear,
+      thermalKwhBatch, thermalKwhDay, thermalKwhYear, collectorAreaM2,
+      fuelSavedPerBatch, fuelSavedPerYear, annualSavingsBrl, avoidedTco2Year
+    ];
+    if (allNumbers.some((v) => !Number.isFinite(v))) {
+      return { ok: false, error: "Erro numérico no cálculo de secagem solar. Revise os parâmetros." };
+    }
+
+    return {
+      ok: true,
+      crop: cropKey,
+      cropLabel: cropProfile.label,
+      fuelType: fuelKey,
+      fuelLabel: fuelProfile.label,
+      fuelUnit: fuelProfile.unit,
+      fuelCo2KgPerUnit: fuelProfile.co2KgPerUnit,
+      fuelPciKwhPerUnit: fuelProfile.pciKwhPerUnit,
+      fuelBurnerEff: fuelProfile.burnerEff,
+      hFgKjKg: H_FG_KJ_KG,
+      hFgKwhKg: H_FG_KWH_KG,
+      inputs: {
+        crop: cropKey,
+        uiPct,
+        ufPct,
+        batchWetKg,
+        dryingDays,
+        batchesPerYear,
+        dryerEffPct,
+        hsp,
+        fuelType: fuelKey,
+        fuelPriceBrl
+      },
+      waterEvapKgBatch,
+      finalDryMassKgBatch,
+      waterEvapKgDay,
+      waterEvapKgYear,
+      finalDryMassKgYear,
+      thermalKwhBatch,
+      thermalKwhDay,
+      thermalKwhYear,
+      collectorAreaM2,
+      fuelSavedPerBatch,
+      fuelSavedPerYear,
+      annualSavingsBrl,
+      avoidedTco2Year,
+      technicalNote:
+        "Nota técnica (FAO / Embrapa / EPE): calor latente de vaporização h_fg = 2.260 kJ/kg (≈ 0,628 kWh/kg). " +
+        "A área do coletor solar de ar considera a carga térmica diária (E_lote / dias de secagem) dividida por HSP × η_secador; " +
+        "para café e grãos de alta qualidade, recomenda-se controle de temperatura do ar (40–60 °C) e ventilação forçada ou híbrida."
+    };
+  }
+
+  function initSolarAgroDryingCalculator() {
+    const root = document.querySelector("[data-drying-calc]");
+    if (!root) return;
+
+    const form = root.querySelector("#drying-form");
+    const cropSelect = root.querySelector("#drying-crop");
+    const uiInput = root.querySelector("#drying-ui");
+    const ufInput = root.querySelector("#drying-uf");
+    const wetKgInput = root.querySelector("#drying-wet-kg");
+    const daysInput = root.querySelector("#drying-days");
+    const batchesInput = root.querySelector("#drying-batches");
+    const effInput = root.querySelector("#drying-eff");
+    const hspInput = root.querySelector("#drying-hsp");
+    const fuelSelect = root.querySelector("#drying-fuel");
+    const fuelPriceInput = root.querySelector("#drying-fuel-price");
+    const fuelPriceLabel = root.querySelector("[data-drying-fuel-price-label]");
+
+    const statusEl = root.querySelector("[data-drying-status]");
+    const alertEl = root.querySelector("[data-drying-alert]");
+    const kpiWater = root.querySelector("[data-drying-kpi-water]");
+    const kpiWaterSub = root.querySelector("[data-drying-kpi-water-sub]");
+    const kpiThermal = root.querySelector("[data-drying-kpi-thermal]");
+    const kpiThermalSub = root.querySelector("[data-drying-kpi-thermal-sub]");
+    const kpiArea = root.querySelector("[data-drying-kpi-area]");
+    const kpiAreaSub = root.querySelector("[data-drying-kpi-area-sub]");
+    const kpiSavings = root.querySelector("[data-drying-kpi-savings]");
+    const kpiSavingsSub = root.querySelector("[data-drying-kpi-savings-sub]");
+    const tbodyEl = root.querySelector("[data-drying-tbody]");
+    const noteEl = root.querySelector("[data-drying-note]");
+
+    if (!form) return;
+
+    function setAlert(msg, isError) {
+      if (!alertEl) return;
+      if (!msg) {
+        alertEl.textContent = "";
+        alertEl.classList.add("hidden");
+        alertEl.classList.remove("calc-warn-danger");
+      } else {
+        alertEl.textContent = msg;
+        alertEl.classList.remove("hidden");
+        alertEl.classList.toggle("calc-warn-danger", Boolean(isError));
+      }
+    }
+
+    function applyCropDefaults(cropKey) {
+      const prof = SOLAR_AGRO_DRYING_CROPS[cropKey];
+      if (!prof) return;
+      if (uiInput) uiInput.value = String(prof.uiPct);
+      if (ufInput) ufInput.value = String(prof.ufPct);
+      if (wetKgInput) wetKgInput.value = String(prof.batchWetKg);
+      if (daysInput) daysInput.value = String(prof.dryingDays);
+      if (batchesInput) batchesInput.value = String(prof.batchesPerYear);
+    }
+
+    function applyFuelDefaults(fuelKey) {
+      const fuel = SOLAR_AGRO_DRYING_FUELS[fuelKey];
+      if (!fuel) return;
+      if (fuelPriceInput) fuelPriceInput.value = String(fuel.defaultPriceBrl.toFixed(2));
+      if (fuelPriceLabel) {
+        fuelPriceLabel.textContent = "Preço do Combustível (R$/" + fuel.unit + ")";
+      }
+    }
+
+    function render() {
+      const res = calculateSolarAgroDrying({
+        crop: cropSelect ? cropSelect.value : "cafe",
+        uiPct: uiInput ? uiInput.value : 60,
+        ufPct: ufInput ? ufInput.value : 12,
+        batchWetKg: wetKgInput ? wetKgInput.value : 2000,
+        dryingDays: daysInput ? daysInput.value : 5,
+        batchesPerYear: batchesInput ? batchesInput.value : 20,
+        dryerEffPct: effInput ? effInput.value : 45,
+        hsp: hspInput ? hspInput.value : 5.2,
+        fuelType: fuelSelect ? fuelSelect.value : "glp",
+        fuelPriceBrl: fuelPriceInput ? fuelPriceInput.value : 9.50
+      });
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Parâmetro inválido";
+          statusEl.className = "calc-status-badge calc-status-err";
+        }
+        setAlert(res.error, true);
+        if (kpiWater) kpiWater.textContent = "—";
+        if (kpiWaterSub) kpiWaterSub.textContent = "";
+        if (kpiThermal) kpiThermal.textContent = "—";
+        if (kpiThermalSub) kpiThermalSub.textContent = "";
+        if (kpiArea) kpiArea.textContent = "—";
+        if (kpiAreaSub) kpiAreaSub.textContent = "";
+        if (kpiSavings) kpiSavings.textContent = "—";
+        if (kpiSavingsSub) kpiSavingsSub.textContent = "";
+        if (noteEl) noteEl.textContent = "";
+        if (tbodyEl) {
+          tbodyEl.textContent = "";
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = "Corrija os campos";
+          const td = document.createElement("td");
+          td.setAttribute("colspan", "2");
+          td.textContent = res.error;
+          tr.appendChild(th);
+          tr.appendChild(td);
+          tbodyEl.appendChild(tr);
+        }
+        return;
+      }
+
+      if (statusEl) {
+        statusEl.textContent =
+          "Secador solar dimensionado · " + fmtNumBr(res.collectorAreaM2, 1) + " m² (" + res.inputs.dryingDays + " dias/lote)";
+        statusEl.className = "calc-status-badge calc-status-ok";
+      }
+      setAlert("", false);
+
+      if (kpiWater) {
+        kpiWater.textContent = fmtNumBr(res.waterEvapKgBatch, 1) + " kg/lote";
+      }
+      if (kpiWaterSub) {
+        kpiWaterSub.textContent =
+          "Produto seco: " + fmtNumBr(res.finalDryMassKgBatch, 1) + " kg/lote · " + fmtNumBr(res.waterEvapKgDay, 1) + " kg água/dia";
+      }
+
+      if (kpiThermal) {
+        kpiThermal.textContent = fmtNumBr(res.thermalKwhBatch, 1) + " kWh/lote";
+      }
+      if (kpiThermalSub) {
+        kpiThermalSub.textContent =
+          fmtNumBr(res.thermalKwhDay, 1) + " kWh/dia · " + fmtNumBr(res.thermalKwhYear, 0) + " kWh/ano (" + res.inputs.batchesPerYear + " lotes)";
+      }
+
+      if (kpiArea) {
+        kpiArea.textContent = fmtNumBr(res.collectorAreaM2, 1) + " m²";
+      }
+      if (kpiAreaSub) {
+        kpiAreaSub.textContent =
+          "HSP " + fmtNumBr(res.inputs.hsp, 1) + " kWh/m²·dia · η " + fmtNumBr(res.inputs.dryerEffPct, 0) + "% · " + fmtNumBr(res.inputs.dryingDays, 1) + " dias/lote";
+      }
+
+      if (kpiSavings) {
+        kpiSavings.textContent = "R$ " + fmtNumBr(res.annualSavingsBrl, 0) + "/ano";
+      }
+      if (kpiSavingsSub) {
+        kpiSavingsSub.textContent =
+          fmtNumBr(res.avoidedTco2Year, 2) + " tCO₂/ano · " + fmtNumBr(res.fuelSavedPerYear, 0) + " " + res.fuelUnit + "/ano (" + (res.fuelType === "glp" ? "GLP" : "Diesel") + ")";
+      }
+
+      if (noteEl) {
+        noteEl.textContent = res.technicalNote;
+      }
+
+      if (tbodyEl) {
+        tbodyEl.textContent = "";
+        const rows = [
+          [
+            "Cultura & curva de umidade (base úmida)",
+            fmtNumBr(res.inputs.uiPct, 1) + "% → " + fmtNumBr(res.inputs.ufPct, 1) + "%",
+            res.cropLabel
+          ],
+          [
+            "Massa úmida de entrada & produto seco final (lote)",
+            fmtNumBr(res.inputs.batchWetKg, 0) + " kg → " + fmtNumBr(res.finalDryMassKgBatch, 1) + " kg secos",
+            "Produção seca anual: " + fmtNumBr(res.finalDryMassKgYear, 0) + " kg/ano (" + res.inputs.batchesPerYear + " lotes/ano)"
+          ],
+          [
+            "Água evaporada por lote e por dia",
+            fmtNumBr(res.waterEvapKgBatch, 1) + " kg/lote (" + fmtNumBr(res.waterEvapKgDay, 1) + " kg/dia)",
+            "m_w = m_0 · (U_i - U_f)/(100 - U_f) · " + fmtNumBr(res.waterEvapKgYear, 0) + " kg água/ano"
+          ],
+          [
+            "Energia térmica útil requerida (lote / dia / ano)",
+            fmtNumBr(res.thermalKwhBatch, 1) + " kWh/lote · " + fmtNumBr(res.thermalKwhDay, 1) + " kWh/dia",
+            "h_fg = 2.260 kJ/kg (0,628 kWh/kg) · Total anual: " + fmtNumBr(res.thermalKwhYear, 0) + " kWh_t/ano"
+          ],
+          [
+            "Área de coletor solar de ar dimensionada",
+            fmtNumBr(res.collectorAreaM2, 2) + " m²",
+            "A = E_dia / (HSP · η_secador) com " + fmtNumBr(res.inputs.dryingDays, 1) + " dias/lote, HSP " + fmtNumBr(res.inputs.hsp, 1) + " e η " + fmtNumBr(res.inputs.dryerEffPct, 0) + "%"
+          ],
+          [
+            "Combustível substituído (lote e ano)",
+            fmtNumBr(res.fuelSavedPerBatch, 1) + " " + res.fuelUnit + "/lote · " + fmtNumBr(res.fuelSavedPerYear, 0) + " " + res.fuelUnit + "/ano",
+            res.fuelLabel + " (PCI " + fmtNumBr(res.fuelPciKwhPerUnit, 1) + " kWh/" + res.fuelUnit + ", η queimador " + fmtNumBr(res.fuelBurnerEff * 100, 0) + "%)"
+          ],
+          [
+            "Economia anual estimada de combustível",
+            "R$ " + fmtNumBr(res.annualSavingsBrl, 0) + "/ano",
+            "Tarifa editável: R$ " + fmtNumBr(res.inputs.fuelPriceBrl, 2) + "/" + res.fuelUnit
+          ],
+          [
+            "Emissões evitadas de GEE",
+            fmtNumBr(res.avoidedTco2Year, 2) + " tCO₂/ano",
+            "Fator de emissão: " + fmtNumBr(res.fuelCo2KgPerUnit, 2) + " kgCO₂/" + res.fuelUnit + " (EPE / IPCC)"
+          ]
+        ];
+        rows.forEach((r) => {
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = r[0];
+          const td1 = document.createElement("td");
+          td1.className = "num";
+          td1.textContent = r[1];
+          const td2 = document.createElement("td");
+          td2.textContent = r[2];
+          tr.appendChild(th);
+          tr.appendChild(td1);
+          tr.appendChild(td2);
+          tbodyEl.appendChild(tr);
+        });
+      }
+    }
+
+    if (cropSelect) {
+      cropSelect.addEventListener("change", () => {
+        applyCropDefaults(cropSelect.value);
+        render();
+      });
+    }
+
+    if (fuelSelect) {
+      fuelSelect.addEventListener("change", () => {
+        applyFuelDefaults(fuelSelect.value);
+        render();
+      });
+    }
+
+    form.addEventListener("input", render);
+    form.addEventListener("change", render);
+
+    root.querySelectorAll("[data-drying-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const parts = String(btn.getAttribute("data-drying-preset") || "").split(",");
+        if (parts.length < 9) return;
+        if (cropSelect) cropSelect.value = parts[0];
+        if (uiInput) uiInput.value = parts[1];
+        if (ufInput) ufInput.value = parts[2];
+        if (wetKgInput) wetKgInput.value = parts[3];
+        if (daysInput) daysInput.value = parts[4];
+        if (batchesInput) batchesInput.value = parts[5];
+        if (effInput) effInput.value = parts[6];
+        if (hspInput) hspInput.value = parts[7];
+        if (fuelSelect) {
+          fuelSelect.value = parts[8];
+          applyFuelDefaults(parts[8]);
+        }
+        render();
+      });
+    });
+
+    render();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -11066,7 +11510,8 @@
       calculateSolarColdStorage,
       calculateStringBoxProtection,
       calculateSolarDesalinationRo,
-      calculateRowSpacingAndBifacial
+      calculateRowSpacingAndBifacial,
+      calculateSolarAgroDrying
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -11101,7 +11546,8 @@
       calculateSolarColdStorage,
       calculateStringBoxProtection,
       calculateSolarDesalinationRo,
-      calculateRowSpacingAndBifacial
+      calculateRowSpacingAndBifacial,
+      calculateSolarAgroDrying
     };
   }
 
@@ -11138,6 +11584,7 @@
       initStringBoxProtectionCalculator();
       initSolarDesalinationRoCalculator();
       initRowSpacingAndBifacialCalculator();
+      initSolarAgroDryingCalculator();
       initEsgMctiTable();
       initComparator(catalog);
     });
