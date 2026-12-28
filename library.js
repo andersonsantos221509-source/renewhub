@@ -4721,6 +4721,41 @@
     return FALLBACK;
   }
 
+  const WATER_SPECIFIC_HEAT_KJ_KG_K = 4.186;
+  const THERMAL_FUEL_DEFAULTS = Object.freeze({
+    resistance: Object.freeze({
+      label: "Resistência Elétrica",
+      efficiency: 0.95,
+      efficiencyPct: 95
+    }),
+    glp: Object.freeze({
+      label: "GLP",
+      pciKwhPerKg: 12.8,
+      efficiency: 0.84,
+      heatPumpBaselineEfficiencyPct: 82,
+      co2KgPerKg: 2.98,
+      solarThermalPriceBrlKg: 8.50,
+      heatPumpPriceBrlKg: 9.50
+    }),
+    gn: Object.freeze({
+      label: "Gás Natural (GN)",
+      pciKwhPerM3: 9.4,
+      efficiency: 0.85,
+      heatPumpBaselineEfficiencyPct: 85,
+      co2KgPerM3: 2.02,
+      solarThermalPriceBrlM3: 5.80,
+      heatPumpPriceBrlM3: 5.20
+    })
+  });
+
+  /**
+   * Helper compartilhado de demanda térmica da água:
+   * Q = m · c · ΔT / 3600 (kWh), com c = 4,186 kJ/(kg·K) e densidade ≈ 1 kg/L.
+   */
+  function computeWaterThermalDemandKwh(volumeLiters, deltaTC) {
+    return (volumeLiters * WATER_SPECIFIC_HEAT_KJ_KG_K * deltaTC) / 3600;
+  }
+
   /**
    * Calculadora determinística de Aquecimento Solar Térmico (ABNT NBR 15569)
    * Coletor Plano / Tubo a Vácuo vs. Elétrico / GLP / Gás Natural (GN)
@@ -4748,14 +4783,14 @@
     const collectorEfficiency = parseStrict(src.collectorEfficiency, defaultEff);
     const solarFractionPct = parseStrict(src.solarFractionPct, 75);
     const tariffBrlKwh = parseStrict(src.tariffBrlKwh, 0.95);
-    const glpPriceBrlKg = parseStrict(src.glpPriceBrlKg, 8.50);
-    const glpPciKwhKg = parseStrict(src.glpPciKwhKg, 12.8);
-    const glpEfficiency = parseStrict(src.glpEfficiency, 0.84);
-    const glpCo2KgPerKg = parseStrict(src.glpCo2KgPerKg, 2.98);
-    const gnPriceBrlM3 = parseStrict(src.gnPriceBrlM3, 5.80);
-    const gnPciKwhM3 = parseStrict(src.gnPciKwhM3, 9.4);
-    const gnEfficiency = parseStrict(src.gnEfficiency, 0.85);
-    const gnCo2KgPerM3 = parseStrict(src.gnCo2KgPerM3, 2.02);
+    const glpPriceBrlKg = parseStrict(src.glpPriceBrlKg, THERMAL_FUEL_DEFAULTS.glp.solarThermalPriceBrlKg);
+    const glpPciKwhKg = parseStrict(src.glpPciKwhKg, THERMAL_FUEL_DEFAULTS.glp.pciKwhPerKg);
+    const glpEfficiency = parseStrict(src.glpEfficiency, THERMAL_FUEL_DEFAULTS.glp.efficiency);
+    const glpCo2KgPerKg = parseStrict(src.glpCo2KgPerKg, THERMAL_FUEL_DEFAULTS.glp.co2KgPerKg);
+    const gnPriceBrlM3 = parseStrict(src.gnPriceBrlM3, THERMAL_FUEL_DEFAULTS.gn.solarThermalPriceBrlM3);
+    const gnPciKwhM3 = parseStrict(src.gnPciKwhM3, THERMAL_FUEL_DEFAULTS.gn.pciKwhPerM3);
+    const gnEfficiency = parseStrict(src.gnEfficiency, THERMAL_FUEL_DEFAULTS.gn.efficiency);
+    const gnCo2KgPerM3 = parseStrict(src.gnCo2KgPerM3, THERMAL_FUEL_DEFAULTS.gn.co2KgPerM3);
     const capexPerM2Brl = parseStrict(src.capexPerM2Brl, defaultCapexM2);
 
     if (!Number.isFinite(litersDay) || litersDay <= 0) {
@@ -4804,7 +4839,7 @@
       return { ok: false, error: "CAPEX por m² (R$/m²) deve ser maior que zero." };
     }
 
-    const dailyThermalKwh = (litersDay * deltaTC * 4.186) / 3600;
+    const dailyThermalKwh = computeWaterThermalDemandKwh(litersDay, deltaTC);
     const solarThermalKwhDay = dailyThermalKwh * (solarFractionPct / 100);
     const collectorAreaM2 = solarThermalKwhDay / (hspHoursDay * collectorEfficiency);
     const collectors2m2Count = Math.max(1, Math.ceil(collectorAreaM2 / 2.0));
@@ -4814,7 +4849,7 @@
     const co2KgPerKwh = resolveBrazilCo2AvoidedFactor();
 
     // vs. Elétrico (chuveiro / boiler elétrico η = 0.95)
-    const electricKwhYear = (solarThermalKwhDay * 365) / 0.95;
+    const electricKwhYear = (solarThermalKwhDay * 365) / THERMAL_FUEL_DEFAULTS.resistance.efficiency;
     const annualSavingsElectricBrl = electricKwhYear * tariffBrlKwh;
     const paybackElectricYears = annualSavingsElectricBrl > 0 ? capexBrl / annualSavingsElectricBrl : null;
     const co2AvoidedElectricTonsYear = (electricKwhYear * co2KgPerKwh) / 1000;
@@ -12999,6 +13034,490 @@
     update();
   }
 
+  /**
+   * Calculadora determinística de Eletrificação Térmica:
+   * Bomba de Calor (Heat Pump) + FV vs. Resistência Elétrica / GLP / Gás Natural (40–65 °C, ref. IEA/NREL).
+   * Reusa computeWaterThermalDemandKwh, THERMAL_FUEL_DEFAULTS e resolveBrazilCo2AvoidedFactor.
+   */
+  const HEAT_PUMP_PV_PRESETS = Object.freeze({
+    hotel: Object.freeze({
+      label: "Hotel / Pousada (4.000 L/dia, ΔT 35 °C)",
+      dailyVolumeLiters: 4000,
+      deltaTC: 35,
+      operatingDaysPerYear: 365,
+      seasonalCop: 3.8,
+      baselineSource: "glp",
+      baselineEfficiencyPct: 82,
+      heatPumpCapexBrl: 42000
+    }),
+    pool: Object.freeze({
+      label: "Piscina Aquecida (15.000 L/dia eq., ΔT 10 °C)",
+      dailyVolumeLiters: 15000,
+      deltaTC: 10,
+      operatingDaysPerYear: 300,
+      seasonalCop: 4.8,
+      baselineSource: "glp",
+      baselineEfficiencyPct: 82,
+      heatPumpCapexBrl: 36000
+    }),
+    industrial: Object.freeze({
+      label: "Processo Industrial (6.000 L/dia, ΔT 40 °C)",
+      dailyVolumeLiters: 6000,
+      deltaTC: 40,
+      operatingDaysPerYear: 312,
+      seasonalCop: 3.4,
+      baselineSource: "gn",
+      baselineEfficiencyPct: 85,
+      heatPumpCapexBrl: 65000
+    })
+  });
+
+  function calculateHeatPumpPvElectrification(opts) {
+    const src = opts && typeof opts === "object" ? opts : {};
+
+    function parseStrictNum(val, fallback) {
+      if (val === undefined) return fallback;
+      if (val === null || val === "" || typeof val === "boolean") return NaN;
+      const n = Number(val);
+      return Number.isFinite(n) ? n : NaN;
+    }
+
+    const rawSource = src.baselineSource === undefined ? "glp" : src.baselineSource;
+    if (typeof rawSource !== "string") {
+      return { error: "Fonte base inválida. Use 'resistance', 'glp' ou 'gn'." };
+    }
+    const baselineSource = rawSource.toLowerCase().trim();
+    if (baselineSource !== "resistance" && baselineSource !== "glp" && baselineSource !== "gn") {
+      return { error: "Fonte base inválida. Use 'resistance', 'glp' ou 'gn'." };
+    }
+
+    const defaultEffBySource = {
+      resistance: THERMAL_FUEL_DEFAULTS.resistance.efficiencyPct,
+      glp: THERMAL_FUEL_DEFAULTS.glp.heatPumpBaselineEfficiencyPct,
+      gn: THERMAL_FUEL_DEFAULTS.gn.heatPumpBaselineEfficiencyPct
+    };
+
+    const includePv = src.includePv === undefined ? true : Boolean(src.includePv);
+
+    const dailyVolumeLiters = parseStrictNum(src.dailyVolumeLiters, 4000);
+    const deltaTC = parseStrictNum(src.deltaTC, 35);
+    const operatingDaysPerYear = parseStrictNum(src.operatingDaysPerYear, 365);
+    const seasonalCop = parseStrictNum(src.seasonalCop, 3.8);
+    const baselineEfficiencyPct = parseStrictNum(src.baselineEfficiencyPct, defaultEffBySource[baselineSource]);
+    const electricityTariffBrlKwh = parseStrictNum(src.electricityTariffBrlKwh, 0.85);
+    const glpPriceBrlKg = parseStrictNum(src.glpPriceBrlKg, THERMAL_FUEL_DEFAULTS.glp.heatPumpPriceBrlKg);
+    const gnPriceBrlM3 = parseStrictNum(src.gnPriceBrlM3, THERMAL_FUEL_DEFAULTS.gn.heatPumpPriceBrlM3);
+    const hsp = parseStrictNum(src.hsp, 5.0);
+    const pvPr = parseStrictNum(src.pvPr, 0.78);
+    const pvCoveragePct = parseStrictNum(src.pvCoveragePct, includePv ? 100 : 0);
+    const heatPumpCapexBrl = parseStrictNum(src.heatPumpCapexBrl, 42000);
+    const pvCapexPerKwpBrl = parseStrictNum(src.pvCapexPerKwpBrl, 3400);
+    const annualOpexDeltaBrl = parseStrictNum(src.annualOpexDeltaBrl, 900);
+
+    if (!Number.isFinite(dailyVolumeLiters) || dailyVolumeLiters <= 0 || dailyVolumeLiters > 1e6) {
+      return { error: "Volume diário de água deve estar entre > 0 e 1.000.000 L/dia." };
+    }
+    if (!Number.isFinite(deltaTC) || deltaTC < 5 || deltaTC > 55) {
+      return { error: "Diferença de temperatura (ΔT) deve estar entre 5 °C e 55 °C." };
+    }
+    if (!Number.isFinite(operatingDaysPerYear) || operatingDaysPerYear < 1 || operatingDaysPerYear > 365) {
+      return { error: "Dias de operação por ano devem estar entre 1 e 365." };
+    }
+    if (!Number.isFinite(seasonalCop) || seasonalCop < 2.0 || seasonalCop > 6.0) {
+      return { error: "COP sazonal da bomba de calor deve estar entre 2,0 e 6,0." };
+    }
+    if (!Number.isFinite(baselineEfficiencyPct) || baselineEfficiencyPct < 50 || baselineEfficiencyPct > 100) {
+      return { error: "Eficiência do sistema atual (baseline) deve estar entre 50% e 100%." };
+    }
+    if (!Number.isFinite(electricityTariffBrlKwh) || electricityTariffBrlKwh <= 0) {
+      return { error: "Tarifa de energia elétrica (R$/kWh) deve ser maior que zero." };
+    }
+    if (!Number.isFinite(glpPriceBrlKg) || glpPriceBrlKg <= 0) {
+      return { error: "Preço do GLP (R$/kg) deve ser maior que zero." };
+    }
+    if (!Number.isFinite(gnPriceBrlM3) || gnPriceBrlM3 <= 0) {
+      return { error: "Preço do Gás Natural (R$/m³) deve ser maior que zero." };
+    }
+    if (!Number.isFinite(hsp) || hsp < 2.0 || hsp > 7.5) {
+      return { error: "Irradiação solar média (HSP) deve estar entre 2,0 e 7,5 kWh/m²·dia." };
+    }
+    if (!Number.isFinite(pvPr) || pvPr < 0.60 || pvPr > 0.90) {
+      return { error: "Performance Ratio (PR) do sistema FV deve estar entre 0,60 e 0,90." };
+    }
+    if (!Number.isFinite(pvCoveragePct) || pvCoveragePct < 0 || pvCoveragePct > 100) {
+      return { error: "Cobertura FV do consumo da bomba de calor deve estar entre 0% e 100%." };
+    }
+    if (!Number.isFinite(heatPumpCapexBrl) || heatPumpCapexBrl < 0) {
+      return { error: "CAPEX da bomba de calor (R$) não pode ser negativo." };
+    }
+    if (!Number.isFinite(pvCapexPerKwpBrl) || pvCapexPerKwpBrl < 0) {
+      return { error: "CAPEX fotovoltaico (R$/kWp) não pode ser negativo." };
+    }
+    if (!Number.isFinite(annualOpexDeltaBrl) || annualOpexDeltaBrl < 0) {
+      return { error: "OPEX anual adicional (R$/ano) não pode ser negativo." };
+    }
+
+    // Demanda térmica via helper compartilhado (Q = m · 4,186 · ΔT / 3600)
+    const dailyThermalKwh = computeWaterThermalDemandKwh(dailyVolumeLiters, deltaTC);
+    const annualThermalKwh = dailyThermalKwh * operatingDaysPerYear;
+    const annualThermalMwh = annualThermalKwh / 1000;
+
+    // Consumo elétrico da bomba de calor (Q / COP)
+    const dailyElectricHpKwh = dailyThermalKwh / seasonalCop;
+    const annualElectricHpKwh = annualThermalKwh / seasonalCop;
+    const annualElectricHpMwh = annualElectricHpKwh / 1000;
+
+    // Acoplamento FV (quando habilitado e cobertura > 0%)
+    const effectivePvCoveragePct = includePv ? pvCoveragePct : 0;
+    let pvAnnualGenTargetKwh = 0;
+    let pvDailyGenTargetKwh = 0;
+    let pvSizeKwp = 0;
+    let gridRemainingElectricKwh = annualElectricHpKwh;
+    let pvCapexBrl = 0;
+
+    if (includePv && effectivePvCoveragePct > 0) {
+      pvAnnualGenTargetKwh = annualElectricHpKwh * (effectivePvCoveragePct / 100);
+      pvDailyGenTargetKwh = pvAnnualGenTargetKwh / 365;
+      pvSizeKwp = pvDailyGenTargetKwh / (hsp * pvPr);
+      gridRemainingElectricKwh = annualElectricHpKwh - pvAnnualGenTargetKwh;
+      pvCapexBrl = pvSizeKwp * pvCapexPerKwpBrl;
+    }
+
+    const totalCapexBrl = heatPumpCapexBrl + pvCapexBrl;
+    const hpAnnualGridCostBrl = gridRemainingElectricKwh * electricityTariffBrlKwh;
+    const hpAnnualTotalOpCostBrl = hpAnnualGridCostBrl + annualOpexDeltaBrl;
+
+    // Fator de emissão SIN (kgCO2/kWh === tCO2/MWh) via helper compartilhado
+    const sinCo2FactorTonPerMwh = resolveBrazilCo2AvoidedFactor();
+    const hpGridCo2TonYr = (gridRemainingElectricKwh / 1000) * sinCo2FactorTonPerMwh;
+
+    function evaluateBaseline(key) {
+      const effPct = key === baselineSource ? baselineEfficiencyPct : defaultEffBySource[key];
+      const eff = effPct / 100;
+      let annualFuelQty = 0;
+      let fuelUnit = "";
+      let annualCostBrl = 0;
+      let co2TonYr = 0;
+
+      if (key === "resistance") {
+        annualFuelQty = annualThermalKwh / eff;
+        fuelUnit = "kWh/ano";
+        annualCostBrl = annualFuelQty * electricityTariffBrlKwh;
+        co2TonYr = (annualFuelQty / 1000) * sinCo2FactorTonPerMwh;
+      } else if (key === "glp") {
+        annualFuelQty = annualThermalKwh / (THERMAL_FUEL_DEFAULTS.glp.pciKwhPerKg * eff);
+        fuelUnit = "kg/ano";
+        annualCostBrl = annualFuelQty * glpPriceBrlKg;
+        co2TonYr = (annualFuelQty * THERMAL_FUEL_DEFAULTS.glp.co2KgPerKg) / 1000;
+      } else {
+        annualFuelQty = annualThermalKwh / (THERMAL_FUEL_DEFAULTS.gn.pciKwhPerM3 * eff);
+        fuelUnit = "m³/ano";
+        annualCostBrl = annualFuelQty * gnPriceBrlM3;
+        co2TonYr = (annualFuelQty * THERMAL_FUEL_DEFAULTS.gn.co2KgPerM3) / 1000;
+      }
+
+      const annualNetSavingsBrl = annualCostBrl - hpAnnualGridCostBrl - annualOpexDeltaBrl;
+      const paybackYears =
+        totalCapexBrl === 0
+          ? 0
+          : annualNetSavingsBrl > 0
+            ? totalCapexBrl / annualNetSavingsBrl
+            : null;
+      const co2AvoidedTonYr = co2TonYr - hpGridCo2TonYr;
+
+      return {
+        source: key,
+        label: THERMAL_FUEL_DEFAULTS[key].label,
+        isSelected: key === baselineSource,
+        efficiencyPct: effPct,
+        annualFuelQty,
+        fuelUnit,
+        annualCostBrl,
+        co2TonYr,
+        annualNetSavingsBrl,
+        paybackYears,
+        co2AvoidedTonYr
+      };
+    }
+
+    const comparisons = ["resistance", "glp", "gn"].map(evaluateBaseline);
+    const selected = comparisons.find((c) => c.source === baselineSource);
+
+    const technicalNote =
+      "Ref. IEA Heat Pumps / NREL (eletrificação térmica 40–65 °C): o COP sazonal cai em temperaturas de entrega mais altas e ar ambiente mais frio. Recomenda-se reservatório térmico (boiler isolado) para concentrar a operação da bomba de calor na janela solar FV (autoconsumo direto) e reduzir demanda da rede.";
+
+    return {
+      ok: true,
+      inputs: {
+        dailyVolumeLiters,
+        deltaTC,
+        operatingDaysPerYear,
+        seasonalCop,
+        baselineSource,
+        baselineEfficiencyPct,
+        electricityTariffBrlKwh,
+        glpPriceBrlKg,
+        gnPriceBrlM3,
+        includePv,
+        hsp,
+        pvPr,
+        pvCoveragePct: effectivePvCoveragePct,
+        heatPumpCapexBrl,
+        pvCapexPerKwpBrl,
+        annualOpexDeltaBrl
+      },
+      dailyThermalKwh,
+      annualThermalKwh,
+      annualThermalMwh,
+      dailyElectricHpKwh,
+      annualElectricHpKwh,
+      annualElectricHpMwh,
+      pvAnnualGenTargetKwh,
+      pvDailyGenTargetKwh,
+      pvSizeKwp,
+      gridRemainingElectricKwh,
+      heatPumpCapexBrl,
+      pvCapexBrl,
+      totalCapexBrl,
+      hpAnnualGridCostBrl,
+      annualOpexDeltaBrl,
+      hpAnnualTotalOpCostBrl,
+      sinCo2FactorTonPerMwh,
+      hpGridCo2TonYr,
+      baselineSource,
+      baselineLabel: selected.label,
+      baselineEfficiencyPct: selected.efficiencyPct,
+      baselineAnnualFuelQty: selected.annualFuelQty,
+      baselineFuelUnit: selected.fuelUnit,
+      baselineAnnualCostBrl: selected.annualCostBrl,
+      baselineCo2TonYr: selected.co2TonYr,
+      annualNetSavingsBrl: selected.annualNetSavingsBrl,
+      paybackYears: selected.paybackYears,
+      co2AvoidedTonYr: selected.co2AvoidedTonYr,
+      comparisons,
+      technicalNote
+    };
+  }
+
+  function initHeatPumpPvCalculator() {
+    const root = document.getElementById("rh-heat-pump-calc");
+    if (!root) return;
+    const form = root.querySelector("#heat-pump-pv-form");
+    if (!form) return;
+
+    const statusEl = root.querySelector("[data-hp-status]");
+    const pvBadgeEl = root.querySelector("[data-hp-pv-badge]");
+    const alertEl = root.querySelector("[data-hp-alert]");
+    const kpiThermal = root.querySelector("[data-hp-kpi-thermal]");
+    const kpiThermalSub = root.querySelector("[data-hp-kpi-thermal-sub]");
+    const kpiElec = root.querySelector("[data-hp-kpi-elec]");
+    const kpiElecSub = root.querySelector("[data-hp-kpi-elec-sub]");
+    const kpiSavings = root.querySelector("[data-hp-kpi-savings]");
+    const kpiSavingsSub = root.querySelector("[data-hp-kpi-savings-sub]");
+    const kpiCo2 = root.querySelector("[data-hp-kpi-co2]");
+    const kpiCo2Sub = root.querySelector("[data-hp-kpi-co2-sub]");
+    const tbodyEl = root.querySelector("[data-hp-tbody]");
+    const techNoteEl = root.querySelector("[data-hp-tech-note]");
+
+    const includePvInput = form.querySelector("#hp-include-pv");
+    const baselineSelect = form.querySelector("#hp-baseline-source");
+    const baselineEffInput = form.querySelector("#hp-baseline-eff");
+    const pvFieldIds = ["hp-hsp", "hp-pv-pr", "hp-pv-coverage", "hp-pv-capex-kwp"];
+
+    const fmtN = (n, d = 1) =>
+      Number.isFinite(n)
+        ? n.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d })
+        : "—";
+    const fmtBrl = (n) =>
+      Number.isFinite(n)
+        ? n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 })
+        : "—";
+
+    function setAlert(msg) {
+      if (!alertEl) return;
+      if (msg) {
+        alertEl.textContent = msg;
+        alertEl.classList.remove("hidden");
+      } else {
+        alertEl.textContent = "";
+        alertEl.classList.add("hidden");
+      }
+    }
+
+    function syncPvFieldsState() {
+      const enabled = includePvInput ? Boolean(includePvInput.checked) : true;
+      pvFieldIds.forEach((id) => {
+        const el = form.querySelector("#" + id);
+        if (el) el.disabled = !enabled;
+      });
+    }
+
+    function update() {
+      syncPvFieldsState();
+      const getVal = (id) => {
+        const el = form.querySelector("#" + id);
+        return el ? el.value : "";
+      };
+
+      const includePv = includePvInput ? Boolean(includePvInput.checked) : true;
+      const res = calculateHeatPumpPvElectrification({
+        dailyVolumeLiters: getVal("hp-volume-l"),
+        deltaTC: getVal("hp-delta-t"),
+        operatingDaysPerYear: getVal("hp-days-yr"),
+        seasonalCop: getVal("hp-cop"),
+        baselineSource: getVal("hp-baseline-source"),
+        baselineEfficiencyPct: getVal("hp-baseline-eff"),
+        electricityTariffBrlKwh: getVal("hp-elec-tariff"),
+        glpPriceBrlKg: getVal("hp-glp-price"),
+        gnPriceBrlM3: getVal("hp-gn-price"),
+        includePv,
+        hsp: getVal("hp-hsp"),
+        pvPr: getVal("hp-pv-pr"),
+        pvCoveragePct: includePv ? getVal("hp-pv-coverage") : 0,
+        heatPumpCapexBrl: getVal("hp-capex"),
+        pvCapexPerKwpBrl: getVal("hp-pv-capex-kwp"),
+        annualOpexDeltaBrl: getVal("hp-opex-delta")
+      });
+
+      if (res.error) {
+        setAlert(res.error);
+        if (statusEl) {
+          statusEl.textContent = "Verifique os parâmetros";
+          statusEl.className = "calc-status-badge calc-status-warn";
+        }
+        return;
+      }
+
+      setAlert("");
+      if (statusEl) {
+        const viable = res.annualNetSavingsBrl > 0;
+        statusEl.textContent = viable
+          ? "Viável vs. " + res.baselineLabel
+          : "Economia negativa vs. " + res.baselineLabel;
+        statusEl.className =
+          "calc-status-badge " + (viable ? "calc-status-ok" : "calc-status-warn");
+      }
+      if (pvBadgeEl) {
+        pvBadgeEl.textContent =
+          res.pvSizeKwp > 0
+            ? "FV acoplado: " + fmtN(res.pvSizeKwp, 2) + " kWp (" + fmtN(res.inputs.pvCoveragePct, 0) + "%)"
+            : "Bomba de Calor via Rede (sem FV)";
+        pvBadgeEl.className =
+          "calc-status-badge " + (res.pvSizeKwp > 0 ? "calc-status-ok" : "calc-status-info");
+      }
+
+      if (kpiThermal) kpiThermal.textContent = fmtN(res.annualThermalMwh, 2) + " MWh_t/ano";
+      if (kpiThermalSub) {
+        kpiThermalSub.textContent =
+          fmtN(res.dailyThermalKwh, 1) + " kWh_t/dia · " + fmtN(res.inputs.operatingDaysPerYear, 0) + " dias/ano";
+      }
+
+      if (kpiElec) kpiElec.textContent = fmtN(res.annualElectricHpMwh, 2) + " MWh_e/ano";
+      if (kpiElecSub) {
+        kpiElecSub.textContent =
+          res.pvSizeKwp > 0
+            ? "FV " + fmtN(res.pvSizeKwp, 2) + " kWp · CAPEX total " + fmtBrl(res.totalCapexBrl)
+            : "Rede " + fmtN(res.gridRemainingElectricKwh, 0) + " kWh/ano · CAPEX " + fmtBrl(res.totalCapexBrl);
+      }
+
+      if (kpiSavings) kpiSavings.textContent = fmtBrl(res.annualNetSavingsBrl) + "/ano";
+      if (kpiSavingsSub) {
+        kpiSavingsSub.textContent =
+          res.paybackYears === null
+            ? "Sem payback simples (economia ≤ 0)"
+            : "Payback simples: " + fmtN(res.paybackYears, 1) + " anos";
+      }
+
+      if (kpiCo2) {
+        const sign = res.co2AvoidedTonYr > 0 ? "+" : "";
+        kpiCo2.textContent = sign + fmtN(res.co2AvoidedTonYr, 2) + " tCO₂/ano";
+      }
+      if (kpiCo2Sub) {
+        kpiCo2Sub.textContent =
+          "vs. " + res.baselineLabel + " (SIN " + fmtN(res.sinCo2FactorTonPerMwh, 4) + " tCO₂/MWh)";
+      }
+
+      if (tbodyEl) {
+        const hpLabel =
+          res.pvSizeKwp > 0
+            ? "Bomba de Calor (COP " + fmtN(res.inputs.seasonalCop, 1) + ") + FV " + fmtN(res.pvSizeKwp, 2) + " kWp"
+            : "Bomba de Calor (COP " + fmtN(res.inputs.seasonalCop, 1) + ", Rede)";
+
+        const rows = [
+          "<tr>" +
+            '<th scope="row">' + esc(hpLabel) + "</th>" +
+            '<td class="num">' + esc(fmtN(res.annualElectricHpKwh, 0) + " kWh_e/ano") + "</td>" +
+            '<td class="num">' + esc(fmtBrl(res.hpAnnualTotalOpCostBrl) + "/ano") + "</td>" +
+            '<td class="num">' + esc("CAPEX " + fmtBrl(res.totalCapexBrl)) + "</td>" +
+            '<td class="num">' + esc(fmtN(res.hpGridCo2TonYr, 2) + " tCO₂/ano") + "</td>" +
+          "</tr>"
+        ];
+
+        res.comparisons.forEach((c) => {
+          const tag = c.isSelected ? " (Base)" : "";
+          const pbText = c.paybackYears === null ? "Sem payback" : fmtN(c.paybackYears, 1) + " anos";
+          const savSign = c.annualNetSavingsBrl > 0 ? "+" : "";
+          const co2Sign = c.co2AvoidedTonYr > 0 ? "+" : "";
+          rows.push(
+            "<tr>" +
+              '<th scope="row">' + esc(c.label + " (η " + fmtN(c.efficiencyPct, 0) + "%)" + tag) + "</th>" +
+              '<td class="num">' + esc(fmtN(c.annualFuelQty, 0) + " " + c.fuelUnit) + "</td>" +
+              '<td class="num">' + esc(fmtBrl(c.annualCostBrl) + "/ano") + "</td>" +
+              '<td class="num">' + esc(savSign + fmtBrl(c.annualNetSavingsBrl) + "/ano · " + pbText) + "</td>" +
+              '<td class="num">' + esc(fmtN(c.co2TonYr, 2) + " t (" + co2Sign + fmtN(c.co2AvoidedTonYr, 2) + " evit.)") + "</td>" +
+            "</tr>"
+          );
+        });
+        tbodyEl.innerHTML = rows.join("");
+      }
+
+      if (techNoteEl) techNoteEl.textContent = res.technicalNote;
+    }
+
+    if (baselineSelect && baselineEffInput) {
+      baselineSelect.addEventListener("change", () => {
+        const srcKey = baselineSelect.value;
+        const map = {
+          resistance: THERMAL_FUEL_DEFAULTS.resistance.efficiencyPct,
+          glp: THERMAL_FUEL_DEFAULTS.glp.heatPumpBaselineEfficiencyPct,
+          gn: THERMAL_FUEL_DEFAULTS.gn.heatPumpBaselineEfficiencyPct
+        };
+        if (map[srcKey] !== undefined) {
+          baselineEffInput.value = String(map[srcKey]);
+        }
+        update();
+      });
+    }
+
+    root.querySelectorAll("[data-hp-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-hp-preset");
+        const p = HEAT_PUMP_PV_PRESETS[key];
+        if (!p) return;
+        const setVal = (id, v) => {
+          const el = form.querySelector("#" + id);
+          if (el) el.value = String(v);
+        };
+        setVal("hp-volume-l", p.dailyVolumeLiters);
+        setVal("hp-delta-t", p.deltaTC);
+        setVal("hp-days-yr", p.operatingDaysPerYear);
+        setVal("hp-cop", p.seasonalCop);
+        setVal("hp-baseline-source", p.baselineSource);
+        setVal("hp-baseline-eff", p.baselineEfficiencyPct);
+        setVal("hp-capex", p.heatPumpCapexBrl);
+        update();
+      });
+    });
+
+    form.addEventListener("input", update);
+    form.addEventListener("change", update);
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      update();
+    });
+    update();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -13035,7 +13554,9 @@
       calculateSolarAgroDrying,
       calculateSolidBiomassCogen,
       calculateSolarStreetLighting,
-      calculateSpdaAndGrounding
+      calculateSpdaAndGrounding,
+      computeWaterThermalDemandKwh,
+      calculateHeatPumpPvElectrification
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -13074,7 +13595,9 @@
       calculateSolarAgroDrying,
       calculateSolidBiomassCogen,
       calculateSolarStreetLighting,
-      calculateSpdaAndGrounding
+      calculateSpdaAndGrounding,
+      computeWaterThermalDemandKwh,
+      calculateHeatPumpPvElectrification
     };
   }
 
@@ -13115,6 +13638,7 @@
       initSolidBiomassCogenCalculator();
       initSolarStreetLightingCalculator();
       initSpdaGroundingCalculator();
+      initHeatPumpPvCalculator();
       initEsgMctiTable();
       initComparator(catalog);
     });
