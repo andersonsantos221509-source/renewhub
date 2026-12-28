@@ -2645,7 +2645,11 @@ body.has-compare-bar {
   #transformador-mt-nbr5356 #mv-trafo-form,
   #transformador-mt-nbr5356 [data-mv-trafo-preset],
   #camara-fria-solar #cold-form,
-  #camara-fria-solar [data-cold-preset] {
+  #camara-fria-solar [data-cold-preset],
+  #string-box-cc-nbr16690 #sb-form,
+  #string-box-cc-nbr16690 [data-sb-preset],
+  #dessalinizacao-solar-ro #pvro-form,
+  #dessalinizacao-solar-ro [data-pvro-preset] {
     display: none !important;
   }
 
@@ -2717,7 +2721,9 @@ body.has-compare-bar {
   #pf-prodist-result [data-pf-status],
   #apv-result [data-apv-status],
   #mv-trafo-result [data-mv-trafo-status],
-  #cold-result [data-cold-status] {
+  #cold-result [data-cold-status],
+  #sb-result [data-sb-status],
+  #pvro-result [data-pvro-status] {
     background: #f1f5f9 !important;
     color: #0f172a !important;
     border: 1px solid #475569 !important;
@@ -2748,7 +2754,20 @@ body.has-compare-bar {
   #cold-result .compare-table-wrap,
   #cold-result .compare-table th,
   #cold-result .compare-table td,
-  #cold-result [data-cold-alert] {
+  #cold-result [data-cold-alert],
+  #sb-result,
+  #sb-result .calc-kpi,
+  #sb-result .compare-table-wrap,
+  #sb-result .compare-table th,
+  #sb-result .compare-table td,
+  #sb-result [data-sb-error],
+  #sb-result [data-sb-fuse-alert],
+  #pvro-result,
+  #pvro-result .calc-kpi,
+  #pvro-result .compare-table-wrap,
+  #pvro-result .compare-table th,
+  #pvro-result .compare-table td,
+  #pvro-result [data-pvro-alert] {
     background: #ffffff !important;
     background-image: none !important;
     color: #0f172a !important;
@@ -2761,7 +2780,9 @@ body.has-compare-bar {
   #pf-prodist-result [data-pf-note],
   #apv-result [data-apv-note],
   #mv-trafo-result [data-mv-trafo-note],
-  #cold-result [data-cold-note] {
+  #cold-result [data-cold-note],
+  #sb-result [data-sb-note],
+  #pvro-result [data-pvro-note] {
     color: #334155 !important;
   }
 }
@@ -5516,6 +5537,124 @@ body.has-compare-bar {
   }
 }
 
+/* === Rodada 15: String-Box CC (ABNT NBR 16690) & Dessalinização Solar PV-RO === */
+#string-box-cc-nbr16690-details,
+#dessalinizacao-solar-ro-details {
+  border-left: 3px solid var(--cyan, #06b6d4);
+}
+
+#dessalinizacao-solar-ro-details {
+  border-left-color: var(--green, #10b981);
+}
+
+#sb-form input,
+#sb-form select,
+#sb-result [data-sb-kpi-voc],
+#sb-result [data-sb-kpi-fuse],
+#sb-result [data-sb-kpi-dps],
+#sb-result [data-sb-kpi-iso],
+#pvro-form input,
+#pvro-form select,
+#pvro-result [data-pvro-kpi-energy],
+#pvro-result [data-pvro-kpi-brine],
+#pvro-result [data-pvro-kpi-lcow],
+#pvro-result [data-pvro-kpi-savings] {
+  font-variant-numeric: tabular-nums;
+}
+
+#sb-form input:focus-visible,
+#sb-form select:focus-visible,
+#string-box-cc-nbr16690 [data-sb-preset]:focus-visible,
+#pvro-form input:focus-visible,
+#pvro-form select:focus-visible,
+#dessalinizacao-solar-ro [data-pvro-preset]:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#sb-result [data-sb-status],
+#pvro-result [data-pvro-status] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+#sb-result [data-sb-status].calc-status-ok::before,
+#pvro-result [data-pvro-status].calc-status-ok::before {
+  content: "✓";
+  font-weight: 700;
+}
+
+#sb-result [data-sb-status].calc-status-warn::before,
+#pvro-result [data-pvro-status].calc-status-warn::before {
+  content: "⚠";
+  font-weight: 700;
+}
+
+#sb-result [data-sb-status].calc-status-err::before,
+#pvro-result [data-pvro-status].calc-status-err::before {
+  content: "✕";
+  font-weight: 700;
+}
+
+#sb-result [data-sb-error],
+#sb-result [data-sb-fuse-alert],
+#pvro-result [data-pvro-alert] {
+  border-left: 3px solid #f59e0b;
+}
+
+#sb-result [data-sb-error].calc-warn-danger,
+#pvro-result [data-pvro-alert].calc-warn-danger {
+  border-left-color: #f87171;
+  border-style: dashed;
+}
+
+#sb-result [data-sb-note],
+#pvro-result [data-pvro-note] {
+  color: #cbd5e1;
+}
+
+@media (max-width: 768px) {
+  #sb-result .compare-table-wrap,
+  #pvro-result .compare-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background-image:
+      linear-gradient(to right, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to left, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to right, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0)),
+      linear-gradient(to left, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0));
+    background-position: left center, right center, left center, right center;
+    background-repeat: no-repeat;
+    background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%;
+    background-attachment: local, local, scroll, scroll;
+  }
+
+  #sb-form input,
+  #sb-form select,
+  #string-box-cc-nbr16690 [data-sb-preset],
+  #pvro-form input,
+  #pvro-form select,
+  #dessalinizacao-solar-ro [data-pvro-preset] {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  #sb-result .calc-kpi-grid-4,
+  #pvro-result .calc-kpi-grid-4 {
+    grid-template-columns: 1fr;
+  }
+
+  #sb-result .calc-status-row,
+  #pvro-result .calc-status-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+}
+
 /* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
 @media (prefers-contrast: more) {
   :root {
@@ -5604,6 +5743,12 @@ body.has-compare-bar {
   #cold-form,
   #cold-result,
   #camara-fria-solar [data-cold-preset],
+  #sb-form,
+  #sb-result,
+  #string-box-cc-nbr16690 [data-sb-preset],
+  #pvro-form,
+  #pvro-result,
+  #dessalinizacao-solar-ro [data-pvro-preset],
   .calc-warn-danger,
   .calc-status-err,
   #kit-bar {
