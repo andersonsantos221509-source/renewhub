@@ -962,6 +962,146 @@
       }
     }
 
+    /* Módulo BESS + Arbitragem Tarifa Branca ANEEL (Grupo B) & Curva 24h */
+    .sim-bess-details {
+      padding: 0;
+      overflow: hidden;
+    }
+    .sim-bess-summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 1.05rem 1.25rem;
+      font-weight: 700;
+      font-size: 1rem;
+      color: var(--text-primary, #f8fafc);
+      user-select: none;
+    }
+    .sim-bess-summary::-webkit-details-marker {
+      display: none;
+    }
+    .sim-bess-summary-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+    }
+    .sim-bess-summary-title::before {
+      content: "▸";
+      display: inline-block;
+      color: var(--accent-solar, #38bdf8);
+      transition: transform 0.18s ease;
+    }
+    .sim-bess-details[open] .sim-bess-summary-title::before {
+      transform: rotate(90deg);
+    }
+    .sim-bess-summary:focus-visible {
+      outline: 2px solid #38bdf8;
+      outline-offset: -2px;
+      border-radius: 0.75rem;
+    }
+    .sim-bess-body {
+      padding: 0 1.25rem 1.25rem;
+      border-top: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .sim-bess-scope {
+      margin: 0.85rem 0 0.9rem;
+      padding: 0.65rem 0.85rem;
+      border-radius: 0.6rem;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #e2e8f0;
+      font-size: 0.84rem;
+      line-height: 1.45;
+    }
+    .sim-bess-controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+      gap: 0.7rem;
+      margin-bottom: 0.75rem;
+    }
+    .sim-bess-controls .sim-field {
+      margin-bottom: 0;
+    }
+    .sim-bess-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+      margin-bottom: 0.9rem;
+    }
+    .sim-bess-alerts {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      margin-bottom: 0.9rem;
+    }
+    .sim-bess-alert {
+      padding: 0.65rem 0.85rem;
+      border-radius: 0.55rem;
+      font-size: 0.86rem;
+      line-height: 1.42;
+      font-weight: 500;
+      border-left: 4px solid transparent;
+    }
+    .sim-bess-alert.is-danger {
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(248, 113, 113, 0.5);
+      border-left-width: 4px;
+      color: #fee2e2;
+    }
+    .sim-bess-alert.is-warn {
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(251, 191, 36, 0.5);
+      border-left-width: 4px;
+      color: #fef3c7;
+    }
+    .sim-bess-alert.is-ok {
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      border-left-width: 4px;
+      color: #d1fae5;
+    }
+    .sim-bess-alert.is-info {
+      background: rgba(148, 163, 184, 0.14);
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      border-left-width: 4px;
+      color: #e2e8f0;
+    }
+    .sim-bess-kpis {
+      margin-bottom: 0.95rem;
+    }
+    .sim-bess-chart-wrap {
+      margin-top: 0.85rem;
+      padding: 0.85rem;
+      border-radius: 0.7rem;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .sim-bess-chart-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.6rem;
+    }
+    .sim-bess-chart-title {
+      margin: 0;
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: #f1f5f9;
+    }
+    .sim-bess-canvas-box {
+      height: 270px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .sim-bess-summary-title::before {
+        transition: none;
+      }
+    }
+
     @media print {
       body {
         background: #ffffff !important;
@@ -1072,6 +1212,22 @@
         color: #0f172a !important;
         border: 1px solid #64748b !important;
       }
+      .sim-bess-details,
+      .sim-bess-scope,
+      .sim-bess-alert,
+      .sim-bess-chart-wrap {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+        box-shadow: none !important;
+      }
+      .sim-bess-summary,
+      .sim-bess-chart-title {
+        color: #0f172a !important;
+      }
+      .sim-bess-actions {
+        display: none !important;
+      }
     }
   </style>
 </head>
@@ -1093,6 +1249,8 @@
         <a class="nav-link" href="placas-solares.html">Placas</a>
         <a class="nav-link" href="geradores-eolicos.html">Eólicos</a>
         <a class="nav-link" href="fios-cabos.html">Cabos</a>
+        <a class="nav-link" href="inversores.html">Inversores</a>
+        <a class="nav-link" href="baterias.html">Baterias</a>
         <a class="nav-link" href="inversores-baterias.html">Inversores e Baterias</a>
         <a class="nav-link" href="estruturas-protecoes.html">Estruturas e Proteções</a>
         <a class="nav-link" href="materiais.html">Materiais</a>
@@ -1370,70 +1528,6 @@
             </div>
           </div>
 
-          <div id="sim-24h-card" class="sim-card sim-24h-card" aria-label="Perfil Horário 24h — Geração Solar versus Carga e BESS">
-            <div class="sim-24h-head">
-              <div class="sim-24h-title-wrap">
-                <h2>Perfil Horário 24h (Solar × Carga × BESS)</h2>
-                <p class="sim-24h-sub">Curva diária típica (estilo duck curve) com perfis brasileiros EPE/ANEEL/NREL.</p>
-              </div>
-              <div class="sim-24h-tabs" role="tablist" aria-label="Perfil de carga 24 horas">
-                <button type="button" class="sim-24h-tab is-active" role="tab" aria-selected="true" data-profile="residential">Residencial</button>
-                <button type="button" class="sim-24h-tab" role="tab" aria-selected="false" data-profile="commercial">Comercial</button>
-                <button type="button" class="sim-24h-tab" role="tab" aria-selected="false" data-profile="rural">Rural</button>
-              </div>
-            </div>
-
-            <div class="sim-24h-kpis" aria-label="Indicadores do perfil horário de 24 horas">
-              <div class="sim-24h-kpi">
-                <span class="sim-24h-kpi-label">Autoconsumo solar diário</span>
-                <strong id="res-24h-self" class="sim-24h-kpi-val">—</strong>
-              </div>
-              <div class="sim-24h-kpi">
-                <span class="sim-24h-kpi-label">Pico líquido da rede</span>
-                <strong id="res-24h-peak" class="sim-24h-kpi-val">—</strong>
-              </div>
-              <div class="sim-24h-kpi">
-                <span class="sim-24h-kpi-label">Excedente injetado / armazenado</span>
-                <strong id="res-24h-surplus" class="sim-24h-kpi-val">—</strong>
-              </div>
-            </div>
-
-            <div id="sim-24h-legend" class="sim-24h-legend" role="list" aria-label="Legenda acessível do gráfico de 24 horas">
-              <span class="sim-24h-legend-item" role="listitem">
-                <span class="sim-24h-swatch is-solar" aria-hidden="true"></span>
-                <span class="sim-24h-symbol" aria-hidden="true">●</span>
-                <span>Geração Solar (linha contínua, kW)</span>
-              </span>
-              <span class="sim-24h-legend-item" role="listitem">
-                <span class="sim-24h-swatch is-load" aria-hidden="true"></span>
-                <span class="sim-24h-symbol" aria-hidden="true">▲</span>
-                <span>Curva de Carga (tracejada, kW)</span>
-              </span>
-              <span id="sim-24h-legend-bess" class="sim-24h-legend-item hidden" role="listitem">
-                <span class="sim-24h-swatch is-bess" aria-hidden="true"></span>
-                <span class="sim-24h-symbol" aria-hidden="true">■</span>
-                <span>BESS (+Descarga / −Recarga, kW)</span>
-              </span>
-            </div>
-
-            <div id="sim-24h-chart-wrap" class="sim-24h-chart-wrap">
-              <canvas id="sim-24h-chart" aria-label="Gráfico interativo de perfil horário de 24 horas: geração solar, curva de carga e bateria"></canvas>
-            </div>
-
-            <p id="sim-24h-bess-note" class="sim-24h-bess-note" role="status" aria-live="polite">
-              BESS desativado — exibindo geração solar vs carga líquida.
-            </p>
-
-            <div id="sim-24h-empty" class="sim-24h-empty hidden" role="status">
-              <p><strong>Sem dados de geração ou consumo para plotar o perfil 24h.</strong></p>
-              <p>Configure a quantidade de módulos solares ou o consumo diário (kWh/dia) para visualizar a curva horária.</p>
-              <div class="sim-24h-empty-actions">
-                <button type="button" id="sim-24h-focus-inputs" class="sim-btn-accent">Ajustar entradas</button>
-                <button type="button" id="sim-24h-load-preset" class="sim-btn-secondary">Carregar kit residencial 5 kWp</button>
-              </div>
-            </div>
-          </div>
-
           <div id="sim-lei14300-card" class="sim-card" aria-label="Modelagem financeira Lei 14.300/2022 (Fio B)">
             <h2>
               Modelagem Financeira — Lei 14.300/2022 (Fio B)
@@ -1471,6 +1565,93 @@
             <p id="res-mppt-summary" class="sim-spec-note" style="margin-top:0; margin-bottom:0.65rem;">—</p>
             <div id="res-mppt-checks" class="sim-mppt-list"></div>
           </div>
+
+          <details class="sim-card sim-bess-details" id="sim-bess-details" aria-label="Simulador BESS, Arbitragem Tarifa Branca ANEEL e Autonomia de Backup">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">BESS · Arbitragem Tarifa Branca ANEEL &amp; Backup Crítico (Opcional)</span>
+              <span id="res-bess-summary-badge" class="sim-cat-count">Opcional · Grupo B</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div id="res-bess-scope-note" class="sim-bess-scope" role="note">
+                <strong>Escopo: Grupo B (Baixa Tensão — Tarifa Branca ANEEL)</strong> · 3h de Ponta em dias úteis (18h–21h, ~252 dias úteis/ano), aplicando DoD útil e eficiência ida/volta (round-trip) da bateria selecionada. Não aplicável a consumidores do Grupo A (tarifa binômia / demanda contratada).
+              </div>
+
+              <div class="sim-bess-controls">
+                <div class="sim-field">
+                  <label for="sim-bess-profile">Perfil de carga 24h</label>
+                  <select id="sim-bess-profile">
+                    <option value="residential">Residencial (Pico 18h–21h)</option>
+                    <option value="commercial">Comercial (Diurno 09h–18h)</option>
+                    <option value="rural">Rural / Irrigação (Manhã + Noite)</option>
+                  </select>
+                </div>
+                <div class="sim-field">
+                  <label for="sim-critical-kw">Carga crítica backup (kW)</label>
+                  <input type="number" id="sim-critical-kw" value="1.5" min="0.1" max="100" step="0.1">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-tb-ponta">Tarifa Ponta (R$/kWh)</label>
+                  <input type="number" id="sim-tb-ponta" value="1.45" min="0.10" max="6.00" step="0.01">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-tb-inter">Tarifa Intermediária (R$/kWh)</label>
+                  <input type="number" id="sim-tb-inter" value="0.95" min="0.10" max="6.00" step="0.01">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-tb-fora">Tarifa Fora de Ponta (R$/kWh)</label>
+                  <input type="number" id="sim-tb-fora" value="0.62" min="0.05" max="5.00" step="0.01">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-tb-days">Ciclos/ano na Ponta (dias úteis)</label>
+                  <input type="number" id="sim-tb-days" value="252" min="100" max="365" step="1">
+                </div>
+              </div>
+
+              <div class="sim-bess-actions">
+                <button type="button" id="sim-tb-sync-btn" class="sim-btn-secondary">Sincronizar com Tarifa Base</button>
+                <button type="button" id="sim-bess-recommend-btn" class="sim-btn-secondary">Aplicar Bateria LFP + Inversor Híbrido</button>
+              </div>
+
+              <div id="res-bess-alerts" class="sim-bess-alerts" role="status" aria-live="polite"></div>
+
+              <div class="sim-subgrid-4 sim-bess-kpis">
+                <div class="sim-metric-box">
+                  <span>Autonomia de Backup</span>
+                  <strong id="res-bess-backup-hours">—</strong>
+                  <small id="res-bess-backup-detail">Carga crítica de 1,5 kW</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Energia Entregável BESS</span>
+                  <strong id="res-bess-usable-kwh">—</strong>
+                  <small id="res-bess-dod-detail">DoD útil × eficiência ida/volta</small>
+                </div>
+                <div class="sim-metric-box accent-eco">
+                  <span>Arbitragem Tarifa Branca</span>
+                  <strong id="res-bess-arb-brl">—</strong>
+                  <small id="res-bess-arb-spread">Spread líquido na Ponta</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Payback Incremental BESS</span>
+                  <strong id="res-bess-payback">—</strong>
+                  <small id="res-bess-capex-detail">CAPEX BESS / arbitragem anual</small>
+                </div>
+              </div>
+
+              <div class="sim-bess-chart-wrap" aria-label="Curva horária 24h de geração solar, perfil de carga e operação BESS">
+                <div class="sim-bess-chart-header">
+                  <h3 class="sim-bess-chart-title">Perfil Horário 24h · Geração vs. Carga &amp; Despacho BESS</h3>
+                  <span id="res-bess-24h-badge" class="sim-cat-count">24h · EPE / ANEEL</span>
+                </div>
+                <div class="sim-chart-wrap sim-bess-canvas-box">
+                  <canvas id="sim-hourly-24h-chart" aria-label="Gráfico horário 24 horas de geração renovável, perfil de carga típico e operação da bateria"></canvas>
+                </div>
+                <p id="res-bess-24h-note" class="sim-spec-note" style="margin-top:0.55rem; margin-bottom:0;">
+                  Curva horária baseada em <code>loadProfiles24h</code> (EPE / ANEEL / NREL). Sem bateria selecionada, exibe geração vs. consumo; ao adicionar BESS, inclui carga, descarga na Ponta (18h–21h) e estado de carga (SoC %).
+                </p>
+              </div>
+            </div>
+          </details>
+
 
           <div class="sim-card" aria-label="Resumo de perdas e eficiência">
             <h2>
@@ -1747,14 +1928,17 @@
   </main>
 
   <footer>
-    <p>Fontes: NASA POWER (climatologia anual por satélite) e catálogo técnico RenewHub. Valores de equipamentos e geração são estimativas preliminares para dimensionamento.</p>
+    <p>Fontes: NASA POWER (climatologia anual por satélite), MCTI/SIRENE (CO₂ SIN 2025), NREL ATB 2024 e catálogo técnico RenewHub. Valores são estimativas preliminares para dimensionamento.</p>
+    <p style="margin-top:0.35rem; font-size:0.85rem;">
+      Catálogo técnico: <a href="biblioteca.html">Biblioteca</a> · <a href="placas-solares.html">Placas</a> · <a href="inversores.html">Inversores</a> · <a href="baterias.html">Baterias</a> · <a href="inversores-baterias.html">Inversores e Baterias</a>
+    </p>
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <script src="data/catalog.js"></script>
   <script src="data/benchmarks.js"></script>
   <script src="simulador.js"></script>
-  <script src="simulador-24h.js"></script>
+  <script src="ai-assistant.js" defer></script>
   <script>
     (function () {
       var toggle = document.querySelector(".nav-toggle");

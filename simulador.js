@@ -28,6 +28,7 @@ const fmtBrl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency'
 
 let activeLocation = { ...DEFAULT_LOCATION };
 let simChart = null;
+let hourly24hChart = null;
 let cashflowChart = null;
 let sceeChart = null;
 let lastSimResult = null;
@@ -643,8 +644,17 @@ const SHARE_PARAM_KEYS = [
   'lat', 'lon', 'loc', 'ghi', 'wind',
   'panel', 'pqty', 'turb', 'tqty', 'inv',
   'cable', 'cdist', 'bat', 'bqty', 'load',
-  'str', 'prot', 'acc', 'tar', 'treg', 'fby', 'sim', 'fbs', 'wacc', 'fx', 'om'
+  'str', 'prot', 'acc', 'tar', 'treg', 'fby', 'sim', 'fbs', 'wacc', 'fx', 'om',
+  'kwp', 'bprof', 'ckw', 'tbp', 'tbi', 'tbf', 'tbd'
 ];
+
+function derivePanelQtyFromKwp(kwp, panel) {
+  const num = Number(kwp);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  const clampedKwp = Math.max(0.5, Math.min(500, num));
+  const watts = Math.max(100, Number(panel && panel.watts) || 550);
+  return Math.max(1, Math.min(500, Math.round((clampedKwp * 1000) / watts)));
+}
 
 function serializeSimulationParams(state) {
   const params = new URLSearchParams();
@@ -674,6 +684,12 @@ function serializeSimulationParams(state) {
   if (state.wacc != null && Number.isFinite(Number(state.wacc))) params.set('wacc', Number(state.wacc).toFixed(1));
   if (state.fx != null && Number.isFinite(Number(state.fx))) params.set('fx', Number(state.fx).toFixed(2));
   if (state.om != null && Number.isFinite(Number(state.om))) params.set('om', Number(state.om).toFixed(2));
+  if (state.bprof && ['residential', 'commercial', 'rural'].includes(String(state.bprof))) params.set('bprof', String(state.bprof));
+  if (state.ckw != null && Number.isFinite(Number(state.ckw))) params.set('ckw', Number(state.ckw).toFixed(1));
+  if (state.tbp != null && Number.isFinite(Number(state.tbp))) params.set('tbp', Number(state.tbp).toFixed(2));
+  if (state.tbi != null && Number.isFinite(Number(state.tbi))) params.set('tbi', Number(state.tbi).toFixed(2));
+  if (state.tbf != null && Number.isFinite(Number(state.tbf))) params.set('tbf', Number(state.tbf).toFixed(2));
+  if (state.tbd != null && Number.isFinite(Number(state.tbd))) params.set('tbd', String(Math.round(Number(state.tbd))));
   return params;
 }
 
@@ -697,6 +713,13 @@ function parseSimulationParams(search) {
   const rawLat = numOrNull('lat');
   const rawLon = numOrNull('lon');
   const rawLoc = params.has('loc') ? String(params.get('loc')).slice(0, 120) : null;
+  const rawKwp = numOrNull('kwp');
+  const rawCkw = numOrNull('ckw');
+  const rawTbp = numOrNull('tbp');
+  const rawTbi = numOrNull('tbi');
+  const rawTbf = numOrNull('tbf');
+  const rawTbd = numOrNull('tbd');
+  const rawBprof = params.has('bprof') ? String(params.get('bprof')).toLowerCase().trim() : null;
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -724,7 +747,14 @@ function parseSimulationParams(search) {
     fbs: numOrNull('fbs'),
     wacc: numOrNull('wacc'),
     fx: numOrNull('fx'),
-    om: numOrNull('om')
+    om: numOrNull('om'),
+    kwp: rawKwp !== null ? Math.max(0.5, Math.min(500, rawKwp)) : null,
+    bprof: (rawBprof === 'residential' || rawBprof === 'commercial' || rawBprof === 'rural') ? rawBprof : null,
+    ckw: rawCkw !== null ? Math.max(0.1, Math.min(100, rawCkw)) : null,
+    tbp: rawTbp !== null ? Math.max(0.1, Math.min(6, rawTbp)) : null,
+    tbi: rawTbi !== null ? Math.max(0.1, Math.min(6, rawTbi)) : null,
+    tbf: rawTbf !== null ? Math.max(0.05, Math.min(5, rawTbf)) : null,
+    tbd: rawTbd !== null ? Math.max(100, Math.min(365, Math.round(rawTbd))) : null
   };
 }
 
@@ -790,6 +820,278 @@ function getBatteryDod(bat) {
   if (Number.isFinite(Number(bat.dodPct)) && Number(bat.dodPct) > 0) return Number(bat.dodPct);
   const m = String(bat.specs || '').match(/([0-9]+(?:[.,][0-9]+)?)\s*%\s*DoD/i);
   return m ? parseFloat(m[1].replace(',', '.')) : 80;
+}
+
+function getBatteryRoundTripEff(bat) {
+  if (!bat) return 90;
+  const rt = Number(bat.roundTripEffPct);
+  if (Number.isFinite(rt) && rt >= 50 && rt <= 99) return rt;
+  return 90;
+}
+
+function resolveSinCo2Factor(benchmarks) {
+  const b = benchmarks || (typeof window !== 'undefined' ? (window.RenewHubBenchmarks || window.RENEWHUB_BENCHMARKS) : null);
+  if (b) {
+    let avoided = null;
+    let inventory = null;
+    if (typeof b.getBrazilCo2Factor === 'function') {
+      avoided = Number(b.getBrazilCo2Factor('avoided'));
+      inventory = Number(b.getBrazilCo2Factor('inventory'));
+    } else if (b.co2GridBrazil && typeof b.co2GridBrazil.getBrazilCo2Factor === 'function') {
+      avoided = Number(b.co2GridBrazil.getBrazilCo2Factor('avoided'));
+      inventory = Number(b.co2GridBrazil.getBrazilCo2Factor('inventory'));
+    } else if (b.co2GridBrazil && b.co2GridBrazil.operatingMargin) {
+      avoided = Number(b.co2GridBrazil.operatingMargin.kgCO2PerKwh);
+      inventory = Number(b.co2GridBrazil.averageFactor && b.co2GridBrazil.averageFactor.kgCO2PerKwh);
+    }
+    if (Number.isFinite(avoided) && avoided > 0) {
+      const year = (b.co2GridBrazil && b.co2GridBrazil.year) ? b.co2GridBrazil.year : 2025;
+      const src = (b.co2GridBrazil && b.co2GridBrazil.source) ? b.co2GridBrazil.source : 'MCTI / SIRENE';
+      return {
+        factorKgPerKwh: avoided,
+        inventoryFactorKgPerKwh: (Number.isFinite(inventory) && inventory > 0) ? inventory : 0.0461,
+        source: `${src} ${year} (Margem de Operação)`,
+        usedOfficial: true
+      };
+    }
+  }
+  return {
+    factorKgPerKwh: SIM_CO2_KG_PER_KWH,
+    inventoryFactorKgPerKwh: null,
+    source: 'SIN ref. padrão (fallback)',
+    usedOfficial: false
+  };
+}
+
+const FALLBACK_LOAD_SHARES_24H = {
+  residential: [0.022, 0.019, 0.018, 0.017, 0.018, 0.022, 0.032, 0.04, 0.038, 0.035, 0.034, 0.038, 0.044, 0.041, 0.037, 0.036, 0.04, 0.052, 0.078, 0.088, 0.084, 0.072, 0.056, 0.039],
+  commercial: [0.016, 0.015, 0.015, 0.015, 0.015, 0.017, 0.022, 0.036, 0.055, 0.068, 0.073, 0.07, 0.064, 0.07, 0.075, 0.075, 0.071, 0.062, 0.045, 0.034, 0.027, 0.023, 0.02, 0.017],
+  rural: [0.018, 0.016, 0.015, 0.015, 0.018, 0.032, 0.068, 0.076, 0.072, 0.062, 0.05, 0.044, 0.04, 0.038, 0.038, 0.04, 0.046, 0.056, 0.066, 0.062, 0.046, 0.034, 0.026, 0.022]
+};
+
+// Curva solar horária normalizada (06h–18h, soma = 1.0000)
+const SOLAR_HOURLY_SHARES_24H = [
+  0, 0, 0, 0, 0, 0,
+  0.015, 0.045, 0.085, 0.115, 0.135, 0.145,
+  0.145, 0.125, 0.095, 0.058, 0.027, 0.010,
+  0, 0, 0, 0, 0, 0
+];
+
+const WHITE_TARIFF_PEAK_HOURS = [18, 19, 20];
+
+function resolveScaledLoad24h(profileKey, dailyLoadKwh, benchmarks) {
+  const safeKey = (profileKey === 'commercial' || profileKey === 'rural' || profileKey === 'residential')
+    ? profileKey
+    : 'residential';
+  const safeDaily = Math.max(0.5, Number(dailyLoadKwh) || 12);
+  const b = benchmarks || (typeof window !== 'undefined' ? (window.RenewHubBenchmarks || window.RENEWHUB_BENCHMARKS) : null);
+  if (b && typeof b.scaleLoadProfile24h === 'function') {
+    const arr = b.scaleLoadProfile24h(safeKey, safeDaily);
+    if (Array.isArray(arr) && arr.length === 24) {
+      const meta = b.loadProfiles24h && b.loadProfiles24h[safeKey];
+      return {
+        profileKey: safeKey,
+        profileName: meta ? meta.name : safeKey,
+        source: (b.loadProfiles24h && b.loadProfiles24h.source) || 'EPE / ANEEL / NREL',
+        hourlyKwh: arr.map((v) => Number(v) || 0)
+      };
+    }
+  }
+  const shares = FALLBACK_LOAD_SHARES_24H[safeKey] || FALLBACK_LOAD_SHARES_24H.residential;
+  return {
+    profileKey: safeKey,
+    profileName: safeKey === 'commercial' ? 'Comercial (Diurno 09h–18h)' : safeKey === 'rural' ? 'Rural / Irrigação' : 'Residencial (Pico 18h–21h)',
+    source: 'Curva típica Brasil (fallback)',
+    hourlyKwh: shares.map((s) => Number((s * safeDaily).toFixed(4)))
+  };
+}
+
+function computeBessWhiteTariff({
+  battery,
+  batteryQty,
+  inverter,
+  inverterCount = 1,
+  criticalLoadKw = 1.5,
+  tbPonta = 1.45,
+  tbInter = 0.95,
+  tbFora = 0.62,
+  tbDays = 252,
+  dailyLoadKwh = 12,
+  loadProfileKey = 'residential',
+  solarAnnualKwh = 0,
+  windAnnualKwh = 0,
+  benchmarks = null
+}) {
+  const safeQty = Math.max(0, Number(batteryQty) || 0);
+  const hasBess = Boolean(battery && safeQty > 0);
+  const unitKwh = hasBess ? getBatteryKwh(battery) : 0;
+  const totalNominalKwh = hasBess ? unitKwh * safeQty : 0;
+  const dodPct = hasBess ? getBatteryDod(battery) : 90;
+  const rtEffPct = hasBess ? getBatteryRoundTripEff(battery) : 90;
+  const rtEff = rtEffPct / 100;
+  const usableKwh = totalNominalKwh * (dodPct / 100);
+  const deliverableKwh = usableKwh * rtEff;
+
+  const safeCriticalKw = Math.max(0.1, Math.min(100, Number(criticalLoadKw) || 1.5));
+  const safePonta = Math.max(0.1, Math.min(6, Number(tbPonta) || 1.45));
+  const safeInter = Math.max(0.1, Math.min(6, Number(tbInter) || 0.95));
+  const safeFora = Math.max(0.05, Math.min(5, Number(tbFora) || 0.62));
+  const safeDays = Math.max(100, Math.min(365, Math.round(Number(tbDays) || 252)));
+
+  const invRatedKw = inverter ? (Number(inverter.ratedKw) || 0) : 0;
+  const invTotalKw = invRatedKw * Math.max(1, Number(inverterCount) || 1);
+  const invDescriptor = inverter ? `${inverter.subtype || ''} ${inverter.name || ''}` : '';
+  const isHybridOrOffgrid = Boolean(inverter && /h[ií]brid|off[- ]?grid|offgrid/i.test(invDescriptor));
+  const criticalExceedsInverter = invRatedKw > 0 && safeCriticalKw > invRatedKw;
+
+  const backupHours = deliverableKwh > 0 ? deliverableKwh / safeCriticalKw : 0;
+  const backupHoursAtInverterLimit = (deliverableKwh > 0 && invRatedKw > 0) ? deliverableKwh / invRatedKw : 0;
+
+  // Curva 24h (loadProfiles24h)
+  const load24 = resolveScaledLoad24h(loadProfileKey, dailyLoadKwh, benchmarks);
+  const dailySolarKwh = Math.max(0, Number(solarAnnualKwh) || 0) / 365;
+  const hourlyWindKw = (Math.max(0, Number(windAnnualKwh) || 0) / 365) / 24;
+  const genKw24 = SOLAR_HOURLY_SHARES_24H.map((s) => Number((s * dailySolarKwh + hourlyWindKw).toFixed(3)));
+  const loadKw24 = load24.hourlyKwh.map((v) => Number(v.toFixed(3)));
+
+  // Demanda nos 3h de Ponta (18h, 19h, 20h)
+  const peakProfileKwh3h = WHITE_TARIFF_PEAK_HOURS.reduce((acc, h) => acc + (loadKw24[h] || 0), 0);
+  const peakCriticalKwh3h = safeCriticalKw * WHITE_TARIFF_PEAK_HOURS.length;
+  const peakDemandKwhDay = Math.max(peakProfileKwh3h, peakCriticalKwh3h);
+  const maxInvPeakKwh = invTotalKw > 0 ? invTotalKw * WHITE_TARIFF_PEAK_HOURS.length : Infinity;
+  const shiftedKwhDay = hasBess ? Math.min(deliverableKwh, peakDemandKwhDay, maxInvPeakKwh) : 0;
+
+  // Spread líquido descontando eficiência ida/volta
+  const effectiveChargeCostPerKwh = safeFora / rtEff;
+  const netSpreadPerKwh = safePonta - effectiveChargeCostPerKwh;
+  const spreadPositive = netSpreadPerKwh > 0;
+  const annualArbitrageBrl = (hasBess && spreadPositive && shiftedKwhDay > 0)
+    ? shiftedKwhDay * netSpreadPerKwh * safeDays
+    : 0;
+
+  const bessCapexBrl = hasBess ? safeQty * getItemPrice(battery) : 0;
+  const bessIncrementalPaybackYears = (bessCapexBrl > 0 && annualArbitrageBrl > 0)
+    ? bessCapexBrl / annualArbitrageBrl
+    : null;
+
+  // Simulação horária 24h de carga/descarga BESS e SoC (%)
+  const bessChargeKw24 = new Array(24).fill(0);
+  const bessDischargeKw24 = new Array(24).fill(0);
+  const socPct24 = new Array(24).fill(0);
+
+  if (hasBess && usableKwh > 0) {
+    const maxPowerKw = invTotalKw > 0 ? invTotalKw : Math.max(safeCriticalKw, usableKwh * 0.5);
+    const sqrtEff = Math.sqrt(rtEff);
+    let storedKwh = usableKwh * 0.25; // reserva inicial 25% do útil
+
+    for (let h = 0; h < 24; h++) {
+      const surplus = genKw24[h] - loadKw24[h];
+      const isPeak = WHITE_TARIFF_PEAK_HOURS.includes(h);
+
+      if (surplus > 0 && storedKwh < usableKwh) {
+        const roomKwh = usableKwh - storedKwh;
+        const chargeInputKw = Math.min(surplus, maxPowerKw, roomKwh / sqrtEff);
+        storedKwh = Math.min(usableKwh, storedKwh + chargeInputKw * sqrtEff);
+        bessChargeKw24[h] = Number(chargeInputKw.toFixed(3));
+      } else if (!isPeak && h >= 14 && h <= 16 && storedKwh < usableKwh && spreadPositive) {
+        // Pré-carga Fora de Ponta antes das 18h se solar não completou 100%
+        const roomKwh = usableKwh - storedKwh;
+        const gridChargeKw = Math.min(maxPowerKw * 0.6, roomKwh / sqrtEff);
+        storedKwh = Math.min(usableKwh, storedKwh + gridChargeKw * sqrtEff);
+        bessChargeKw24[h] = Number(gridChargeKw.toFixed(3));
+      } else if (isPeak && storedKwh > 0) {
+        const netDeficit = Math.max(0, loadKw24[h] - genKw24[h]);
+        const targetDischarge = Math.max(netDeficit, safeCriticalKw * 0.5);
+        const dischargeOutKw = Math.min(targetDischarge, maxPowerKw, storedKwh * sqrtEff);
+        storedKwh = Math.max(0, storedKwh - dischargeOutKw / sqrtEff);
+        bessDischargeKw24[h] = Number(dischargeOutKw.toFixed(3));
+      }
+      socPct24[h] = Number(((storedKwh / usableKwh) * 100).toFixed(1));
+    }
+  }
+
+  // Alertas acessíveis (símbolo + texto, nunca só cor)
+  const alerts = [];
+  if (!hasBess) {
+    alerts.push({
+      level: 'info',
+      symbol: 'ℹ',
+      text: 'Nenhuma bateria selecionada — escolha uma bateria LFP no painel esquerdo ou clique em "Aplicar Bateria LFP + Inversor Híbrido" para simular backup e arbitragem.'
+    });
+  }
+  if (criticalExceedsInverter) {
+    alerts.push({
+      level: 'danger',
+      symbol: '⚠',
+      text: `Carga crítica (${fmtDec(safeCriticalKw, 1)} kW) excede a potência nominal do inversor (${fmtDec(invRatedKw, 1)} kW) — reduza a carga crítica ou escolha um inversor de maior potência.`
+    });
+  }
+  if (inverter && !isHybridOrOffgrid) {
+    alerts.push({
+      level: 'warn',
+      symbol: '▲',
+      text: `Inversor selecionado (${inverter.name}) é on-grid — operação de backup e arbitragem BESS requer inversor híbrido ou off-grid.`
+    });
+  }
+  if (hasBess && !spreadPositive) {
+    alerts.push({
+      level: 'warn',
+      symbol: '▲',
+      text: `Spread líquido negativo (R$ ${fmtDec(netSpreadPerKwh, 2)}/kWh) após perdas ida/volta (${Math.round(rtEffPct)}%) — custo efetivo Fora de Ponta (R$ ${fmtDec(effectiveChargeCostPerKwh, 2)}/kWh) supera a Ponta (R$ ${fmtDec(safePonta, 2)}/kWh).`
+    });
+  }
+  if (hasBess && !criticalExceedsInverter && isHybridOrOffgrid && spreadPositive) {
+    alerts.push({
+      level: 'ok',
+      symbol: '✓',
+      text: `Conjunto compatível (Grupo B): inversor híbrido/off-grid suporta a carga crítica (${fmtDec(safeCriticalKw, 1)} ≤ ${fmtDec(invRatedKw, 1)} kW) com spread líquido positivo de R$ ${fmtDec(netSpreadPerKwh, 2)}/kWh na Ponta.`
+    });
+  }
+
+  return {
+    scope: 'Grupo B (Baixa Tensão — Tarifa Branca ANEEL)',
+    hasBess,
+    batteryName: hasBess ? battery.name : 'Nenhuma',
+    batteryQty: safeQty,
+    totalNominalKwh,
+    dodPct,
+    rtEffPct,
+    rtEff,
+    usableKwh,
+    deliverableKwh,
+    criticalLoadKw: safeCriticalKw,
+    invRatedKw,
+    invTotalKw,
+    isHybridOrOffgrid,
+    criticalExceedsInverter,
+    backupHours,
+    backupHoursAtInverterLimit,
+    tbPonta: safePonta,
+    tbInter: safeInter,
+    tbFora: safeFora,
+    tbDays: safeDays,
+    peakProfileKwh3h,
+    peakDemandKwhDay,
+    shiftedKwhDay,
+    effectiveChargeCostPerKwh,
+    netSpreadPerKwh,
+    spreadPositive,
+    annualArbitrageBrl,
+    bessCapexBrl,
+    bessIncrementalPaybackYears,
+    alerts,
+    hourly24h: {
+      labels: Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}h`),
+      profileKey: load24.profileKey,
+      profileName: load24.profileName,
+      source: load24.source,
+      genKw: genKw24,
+      loadKw: loadKw24,
+      bessChargeKw: bessChargeKw24,
+      bessDischargeKw: bessDischargeKw24,
+      socPct: socPct24
+    }
+  };
 }
 
 function isAcCable(cable) {
@@ -1387,8 +1689,33 @@ function runSimulationMath(input) {
   const grossPaybackYears = lei14300.grossPaybackYears;
   const annualSavingsBrl = lei14300.netAnnualSavings;
   const paybackYears = lei14300.netPaybackYears;
-  const co2KgYear = totalAnnualKwh * SIM_CO2_KG_PER_KWH;
+  const sinCo2 = resolveSinCo2Factor(benchmarks);
+  const co2FactorKgPerKwh = sinCo2.factorKgPerKwh;
+  const co2FactorSource = sinCo2.source;
+  const co2InventoryFactorKgPerKwh = sinCo2.inventoryFactorKgPerKwh;
+  const co2KgYear = totalAnnualKwh * co2FactorKgPerKwh;
   const co2TonsYear = co2KgYear / 1000;
+  const co2InventoryKgYear = co2InventoryFactorKgPerKwh ? totalAnnualKwh * co2InventoryFactorKgPerKwh : null;
+
+  const invCountForBess = (inverter && solarKwp > 0)
+    ? Math.max(1, Math.ceil(solarKwp / ((Number(inverter.ratedKw) || 5) * 1.25)))
+    : 1;
+  const bessWhiteTariff = computeBessWhiteTariff({
+    battery,
+    batteryQty,
+    inverter,
+    inverterCount: invCountForBess,
+    criticalLoadKw: input.criticalLoadKw,
+    tbPonta: input.tbPonta,
+    tbInter: input.tbInter,
+    tbFora: input.tbFora,
+    tbDays: input.tbDays,
+    dailyLoadKwh: safeDailyLoad,
+    loadProfileKey: input.loadProfileKey,
+    solarAnnualKwh,
+    windAnnualKwh,
+    benchmarks
+  });
 
   const monthlyScee = computeMonthlySceeBalance({
     solarAnnualKwh,
@@ -1435,6 +1762,11 @@ function runSimulationMath(input) {
     sensitivityMatrix,
     co2KgYear,
     co2TonsYear,
+    co2FactorKgPerKwh,
+    co2FactorSource,
+    co2InventoryFactorKgPerKwh,
+    co2InventoryKgYear,
+    bessWhiteTariff,
     monthlySolar,
     monthlyWind,
     monthlyScee,
@@ -1486,7 +1818,7 @@ function buildCsvContent(sim, sel) {
     ['Financeiro', 'Payback bruto (sem Fio B)', sim.grossPaybackYears ? sim.grossPaybackYears.toFixed(1) : 'N/D', 'anos'],
     ['Financeiro', 'Payback realista (Lei 14.300)', sim.paybackYears ? sim.paybackYears.toFixed(1) : 'N/D', 'anos'],
     ['NBR 16690', 'Validação elétrica MPPT', sim.mpptValidation ? sim.mpptValidation.badgeText : 'N/D', ''],
-    ['Sustentabilidade', 'CO₂ evitado (0,45 kg/kWh)', Math.round(sim.co2KgYear), 'kg/ano'],
+    ['Sustentabilidade', `CO₂ evitado (${fmtDec(sim.co2FactorKgPerKwh || SIM_CO2_KG_PER_KWH, 4)} kg/kWh · ${sim.co2FactorSource || 'SIN'})`, Math.round(sim.co2KgYear), 'kg/ano'],
     ['25 Anos / LCOE', 'WACC real', sim.cashflow25y ? sim.cashflow25y.waccPct.toFixed(1) : '8.0', '% a.a.'],
     ['25 Anos / LCOE', 'Câmbio de referência', sim.cashflow25y ? sim.cashflow25y.fxBrlUsd.toFixed(2) : '5.50', 'R$/US$'],
     ['25 Anos / LCOE', 'O&M anual (% CAPEX)', sim.cashflow25y ? sim.cashflow25y.omPct.toFixed(2) : '1.00', '%/ano'],
@@ -1536,6 +1868,23 @@ function buildCsvContent(sim, sel) {
     ]);
   }
 
+  if (sim.co2InventoryFactorKgPerKwh && sim.co2InventoryKgYear != null) {
+    rows.push(['Sustentabilidade', `Referência Inventário Escopo 2 SIN (${fmtDec(sim.co2InventoryFactorKgPerKwh, 4)} kg/kWh · MCTI/SIRENE)`, Math.round(sim.co2InventoryKgYear), 'kg/ano']);
+  }
+  if (sim.bessWhiteTariff) {
+    const b = sim.bessWhiteTariff;
+    const critStatus = b.criticalExceedsInverter
+      ? `ALERTA: Carga critica (${b.criticalLoadKw.toFixed(1)} kW) > Inversor (${b.invRatedKw.toFixed(1)} kW)`
+      : (b.isHybridOrOffgrid ? 'OK (inversor hibrido/off-grid suporta carga critica)' : 'AVISO: inversor on-grid (requer hibrido/off-grid)');
+    rows.push(['', '', '', '']);
+    rows.push(['BESS / Tarifa Branca (Grupo B)', 'Escopo regulatório', b.scope, '3h Ponta']);
+    rows.push(['BESS / Tarifa Branca (Grupo B)', `Energia entregável BESS (DoD ${Math.round(b.dodPct)}% · η ${Math.round(b.rtEffPct)}%)`, b.deliverableKwh.toFixed(2), 'kWh']);
+    rows.push(['BESS / Tarifa Branca (Grupo B)', `Autonomia de backup (carga crítica ${b.criticalLoadKw.toFixed(1)} kW)`, b.backupHours.toFixed(2), 'horas']);
+    rows.push(['BESS / Tarifa Branca (Grupo B)', `Arbitragem Tarifa Branca (${b.tbDays} dias úteis/ano)`, Math.round(b.annualArbitrageBrl), 'R$/ano']);
+    rows.push(['BESS / Tarifa Branca (Grupo B)', 'Spread líquido Ponta vs Fora de Ponta (c/ perdas)', b.netSpreadPerKwh.toFixed(3), 'R$/kWh']);
+    rows.push(['BESS / Tarifa Branca (Grupo B)', 'Status carga crítica vs inversor', critStatus, '']);
+  }
+
   rows.push(['', '', '', '']);
   rows.push(['BoM — Categoria', 'Componente', 'Detalhamento', 'Subtotal (R$)']);
   for (const item of sim.costItems) {
@@ -1571,6 +1920,15 @@ function initSimulatorPage() {
   const waccInput = document.getElementById('sim-wacc');
   const fxInput = document.getElementById('sim-fx-brl-usd');
   const omPctInput = document.getElementById('sim-om-pct');
+  const bessDetailsEl = document.getElementById('sim-bess-details');
+  const bessProfileSelect = document.getElementById('sim-bess-profile');
+  const criticalKwInput = document.getElementById('sim-critical-kw');
+  const tbPontaInput = document.getElementById('sim-tb-ponta');
+  const tbInterInput = document.getElementById('sim-tb-inter');
+  const tbForaInput = document.getElementById('sim-tb-fora');
+  const tbDaysInput = document.getElementById('sim-tb-days');
+  const tbSyncBtn = document.getElementById('sim-tb-sync-btn');
+  const bessRecommendBtn = document.getElementById('sim-bess-recommend-btn');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -1795,7 +2153,13 @@ function initSimulatorPage() {
     activeLocation = nextLoc;
 
     setSelectIfExists(panelSelect, urlState.panel);
-    if (urlState.pqty != null) panelQtyInput.value = String(Math.max(0, Math.min(500, Math.round(urlState.pqty))));
+    if (urlState.pqty != null) {
+      panelQtyInput.value = String(Math.max(0, Math.min(500, Math.round(urlState.pqty))));
+    } else if (urlState.kwp != null) {
+      const selPanel = cats.panels.find((p) => p.id === panelSelect.value) || cats.panels[0];
+      const derivedQty = derivePanelQtyFromKwp(urlState.kwp, selPanel);
+      if (derivedQty != null) panelQtyInput.value = String(derivedQty);
+    }
     setSelectIfExists(inverterSelect, urlState.inv);
     if (urlState.turb != null) setSelectIfExists(turbineSelect, urlState.turb);
     if (urlState.tqty != null) turbineQtyInput.value = String(Math.max(0, Math.min(20, Math.round(urlState.tqty))));
@@ -1832,6 +2196,12 @@ function initSimulatorPage() {
     if (waccInput && urlState.wacc != null) waccInput.value = Math.max(2, Math.min(20, urlState.wacc)).toFixed(1);
     if (fxInput && urlState.fx != null) fxInput.value = Math.max(3, Math.min(10, urlState.fx)).toFixed(2);
     if (omPctInput && urlState.om != null) omPctInput.value = Math.max(0, Math.min(5, urlState.om)).toFixed(2);
+    if (bessProfileSelect && urlState.bprof) setSelectIfExists(bessProfileSelect, urlState.bprof);
+    if (criticalKwInput && urlState.ckw != null) criticalKwInput.value = urlState.ckw.toFixed(1);
+    if (tbPontaInput && urlState.tbp != null) tbPontaInput.value = urlState.tbp.toFixed(2);
+    if (tbInterInput && urlState.tbi != null) tbInterInput.value = urlState.tbi.toFixed(2);
+    if (tbForaInput && urlState.tbf != null) tbForaInput.value = urlState.tbf.toFixed(2);
+    if (tbDaysInput && urlState.tbd != null) tbDaysInput.value = String(urlState.tbd);
 
     setStatus('Simulação carregada via link compartilhado');
   }
@@ -1888,7 +2258,8 @@ function initSimulatorPage() {
     turbineSelect, turbineQtyInput, cableSelect, cableMetersInput,
     batterySelect, batteryQtyInput, dailyLoadInput,
     structureSelect, tariffInput, fioBYearSelect, simultaneityInput, fioBShareInput,
-    waccInput, fxInput, omPctInput
+    waccInput, fxInput, omPctInput,
+    bessProfileSelect, criticalKwInput, tbPontaInput, tbInterInput, tbForaInput, tbDaysInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -1911,6 +2282,52 @@ function initSimulatorPage() {
 
   protectionsContainer.addEventListener('change', updateSimulation);
   accessoriesContainer.addEventListener('change', updateSimulation);
+
+  if (tbSyncBtn) {
+    tbSyncBtn.addEventListener('click', () => {
+      const base = Math.max(0.1, Number(tariffInput && tariffInput.value) || 0.85);
+      if (tbPontaInput) tbPontaInput.value = Math.min(6, base * 1.85).toFixed(2);
+      if (tbInterInput) tbInterInput.value = Math.min(6, base * 1.20).toFixed(2);
+      if (tbForaInput) tbForaInput.value = Math.max(0.05, base * 0.78).toFixed(2);
+      updateSimulation();
+    });
+  }
+
+  if (bessRecommendBtn) {
+    bessRecommendBtn.addEventListener('click', () => {
+      const critKw = Math.max(0.1, Number(criticalKwInput && criticalKwInput.value) || 1.5);
+      if (!batterySelect.value || Number(batteryQtyInput.value) <= 0) {
+        const lfpId = pickId(
+          cats.batteries,
+          ['bat-dyness-powerbox-10', 'mat-bateria-lifepo4', 'bat-huawei-luna-10'],
+          (b) => /lifepo4|lfp/i.test(b.name || '') || Number(b.dodPct) >= 90
+        );
+        if (lfpId) {
+          batterySelect.value = lfpId;
+          batteryQtyInput.value = '1';
+        }
+      }
+      const curInv = cats.inverters.find((i) => i.id === inverterSelect.value);
+      const curIsHybrid = curInv && /h[ií]brid|off[- ]?grid|offgrid/i.test(`${curInv.subtype || ''} ${curInv.name || ''}`);
+      if (!curIsHybrid || (Number(curInv && curInv.ratedKw) || 0) < critKw) {
+        const hybrids = cats.inverters
+          .filter((i) => /h[ií]brid|off[- ]?grid|offgrid/i.test(`${i.subtype || ''} ${i.name || ''}`))
+          .sort((a, b) => (Number(a.ratedKw) || 0) - (Number(b.ratedKw) || 0));
+        const fit = hybrids.find((i) => (Number(i.ratedKw) || 0) >= critKw) || hybrids[hybrids.length - 1];
+        if (fit) inverterSelect.value = fit.id;
+      }
+      presetBtns.forEach((b) => b.classList.remove('active'));
+      updateSimulation();
+    });
+  }
+
+  if (bessDetailsEl) {
+    bessDetailsEl.addEventListener('toggle', () => {
+      if (bessDetailsEl.open && lastSimResult && lastSimResult.sim && lastSimResult.sim.bessWhiteTariff) {
+        renderHourly24hChart(lastSimResult.sim.bessWhiteTariff);
+      }
+    });
+  }
 
   searchBtn.addEventListener('click', handleCitySearch);
   searchInput.addEventListener('keydown', (e) => {
@@ -1992,7 +2409,13 @@ function initSimulatorPage() {
         fbs: fioBShareInput ? fioBShareInput.value : '28',
         wacc: waccInput ? waccInput.value : '8.0',
         fx: fxInput ? fxInput.value : '5.50',
-        om: omPctInput ? omPctInput.value : '1.0'
+        om: omPctInput ? omPctInput.value : '1.0',
+        bprof: bessProfileSelect ? bessProfileSelect.value : 'residential',
+        ckw: criticalKwInput ? criticalKwInput.value : '1.5',
+        tbp: tbPontaInput ? tbPontaInput.value : '1.45',
+        tbi: tbInterInput ? tbInterInput.value : '0.95',
+        tbf: tbForaInput ? tbForaInput.value : '0.62',
+        tbd: tbDaysInput ? tbDaysInput.value : '252'
       });
       const shareUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
       if (window.history && typeof window.history.replaceState === 'function') {
@@ -2322,12 +2745,20 @@ function initSimulatorPage() {
       ? `${structure.material || structure.specs || ''}${structure.windLoadMs ? ' · Vento até ' + structure.windLoadMs + ' m/s' : ''}`
       : 'Nenhuma estrutura incluída no orçamento.';
 
+    const loadProfileKey = bessProfileSelect ? bessProfileSelect.value : 'residential';
+    const criticalLoadKw = Math.max(0.1, Math.min(100, Number(criticalKwInput && criticalKwInput.value) || 1.5));
+    const tbPonta = Math.max(0.1, Math.min(6, Number(tbPontaInput && tbPontaInput.value) || 1.45));
+    const tbInter = Math.max(0.1, Math.min(6, Number(tbInterInput && tbInterInput.value) || 0.95));
+    const tbFora = Math.max(0.05, Math.min(5, Number(tbForaInput && tbForaInput.value) || 0.62));
+    const tbDays = Math.max(100, Math.min(365, Math.round(Number(tbDaysInput && tbDaysInput.value) || 252)));
+
     const sel = {
       panel, panelQty, inverter, turbine, turbineQty,
       cable, cableMeters, battery, batteryQty, dailyLoadKwh,
       structure, protections, accessories, tariff,
       tariffRegion, tariffRegionLabel, fioBYear, simultaneityPct, fioBSharePct,
-      waccPct, fxBrlUsd, omPct
+      waccPct, fxBrlUsd, omPct,
+      loadProfileKey, criticalLoadKw, tbPonta, tbInter, tbFora, tbDays
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -2438,7 +2869,11 @@ function initSimulatorPage() {
     });
 
     document.getElementById('res-co2-kg').textContent = `${fmtInt(sim.co2KgYear)} kg/ano`;
-    document.getElementById('res-co2-tons').textContent = `${fmtDec(sim.co2TonsYear, 2)} t CO₂/ano (0,45 kg/kWh)`;
+    const co2InvNote = sim.co2InventoryFactorKgPerKwh
+      ? ` · Escopo 2: ${fmtDec(sim.co2InventoryFactorKgPerKwh, 4)}`
+      : '';
+    document.getElementById('res-co2-tons').textContent =
+      `${fmtDec(sim.co2TonsYear, 2)} t CO₂/ano (${fmtDec(sim.co2FactorKgPerKwh, 4)} kg/kWh · ${sim.co2FactorSource}${co2InvNote})`;
 
     // Resumo de Perdas & Eficiência
     const eff = sim.efficiency;
@@ -2506,6 +2941,7 @@ function initSimulatorPage() {
       fpCard.classList.add('hidden');
     }
 
+    renderBessSection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -3046,6 +3482,210 @@ function initSimulatorPage() {
     }
   }
 
+  function renderBessSection(sim) {
+    const b = sim.bessWhiteTariff;
+    if (!b) return;
+    const summaryBadge = document.getElementById('res-bess-summary-badge');
+    const alertsEl = document.getElementById('res-bess-alerts');
+    const backupHoursEl = document.getElementById('res-bess-backup-hours');
+    const backupDetailEl = document.getElementById('res-bess-backup-detail');
+    const usableEl = document.getElementById('res-bess-usable-kwh');
+    const dodDetailEl = document.getElementById('res-bess-dod-detail');
+    const arbBrlEl = document.getElementById('res-bess-arb-brl');
+    const arbSpreadEl = document.getElementById('res-bess-arb-spread');
+    const paybackEl = document.getElementById('res-bess-payback');
+    const capexDetailEl = document.getElementById('res-bess-capex-detail');
+    const chartBadgeEl = document.getElementById('res-bess-24h-badge');
+    const chartNoteEl = document.getElementById('res-bess-24h-note');
+
+    if (summaryBadge) {
+      if (b.criticalExceedsInverter) {
+        summaryBadge.textContent = '⚠ Carga > Inversor';
+      } else if (b.hasBess) {
+        summaryBadge.textContent = `${fmtDec(b.backupHours, 1)} h backup · ${fmtBrl(b.annualArbitrageBrl)}/ano`;
+      } else {
+        summaryBadge.textContent = 'Opcional · Grupo B';
+      }
+    }
+
+    if (alertsEl) {
+      alertsEl.innerHTML = '';
+      b.alerts.forEach((al) => {
+        const div = document.createElement('div');
+        div.className = `sim-bess-alert is-${al.level}`;
+        div.textContent = `${al.symbol} ${al.text}`;
+        alertsEl.appendChild(div);
+      });
+    }
+
+    if (backupHoursEl) {
+      backupHoursEl.textContent = b.hasBess ? `${fmtDec(b.backupHours, 1)} h` : '0,0 h';
+    }
+    if (backupDetailEl) {
+      backupDetailEl.textContent = b.hasBess && b.invRatedKw > 0
+        ? `@ ${fmtDec(b.criticalLoadKw, 1)} kW críticos (${fmtDec(b.backupHoursAtInverterLimit, 1)} h no limite ${fmtDec(b.invRatedKw, 1)} kW)`
+        : `Carga crítica configurada: ${fmtDec(b.criticalLoadKw, 1)} kW`;
+    }
+    if (usableEl) {
+      usableEl.textContent = b.hasBess ? `${fmtDec(b.deliverableKwh, 2)} kWh` : '0,00 kWh';
+    }
+    if (dodDetailEl) {
+      dodDetailEl.textContent = b.hasBess
+        ? `Nominal ${fmtDec(b.totalNominalKwh, 1)} kWh · DoD ${Math.round(b.dodPct)}% · η ${Math.round(b.rtEffPct)}%`
+        : 'Selecione uma bateria LFP para calcular';
+    }
+    if (arbBrlEl) {
+      arbBrlEl.textContent = b.hasBess ? `${fmtBrl(b.annualArbitrageBrl)}/ano` : 'R$ 0/ano';
+    }
+    if (arbSpreadEl) {
+      arbSpreadEl.textContent = `Spread líq. R$ ${fmtDec(b.netSpreadPerKwh, 2)}/kWh · ${fmtDec(b.shiftedKwhDay, 1)} kWh/dia × ${b.tbDays}d`;
+    }
+    if (paybackEl) {
+      paybackEl.textContent = (b.bessIncrementalPaybackYears && b.bessIncrementalPaybackYears < 99)
+        ? `${fmtDec(b.bessIncrementalPaybackYears, 1)} anos`
+        : '—';
+    }
+    if (capexDetailEl) {
+      capexDetailEl.textContent = b.hasBess
+        ? `CAPEX BESS: ${fmtBrl(b.bessCapexBrl)} (somente arbitragem)`
+        : 'Sem bateria no orçamento';
+    }
+    if (chartBadgeEl) {
+      chartBadgeEl.textContent = b.hasBess
+        ? `24h · ${b.hourly24h.profileName} + BESS`
+        : `24h · ${b.hourly24h.profileName} (sem BESS)`;
+    }
+    if (chartNoteEl) {
+      chartNoteEl.textContent = b.hasBess
+        ? `Fonte: ${b.hourly24h.source}. Exibe geração renovável 24h, curva de carga, carga/descarga BESS na Ponta (18h–21h) e SoC (%).`
+        : `Fonte: ${b.hourly24h.source}. Sem bateria selecionada, exibe geração renovável 24h vs. perfil de carga; adicione BESS para visualizar despacho e SoC (%).`;
+    }
+
+    renderHourly24hChart(b);
+  }
+
+  function renderHourly24hChart(bess) {
+    const canvas = document.getElementById('sim-hourly-24h-chart');
+    if (!canvas || typeof Chart === 'undefined' || !bess || !bess.hourly24h) return;
+
+    if (hourly24hChart) {
+      hourly24hChart.destroy();
+      hourly24hChart = null;
+    }
+
+    const h24 = bess.hourly24h;
+    const datasets = [
+      {
+        type: 'bar',
+        label: 'Geração Renovável (kW)',
+        data: h24.genKw,
+        backgroundColor: 'rgba(56, 189, 248, 0.55)',
+        borderColor: 'rgba(56, 189, 248, 0.95)',
+        borderWidth: 1,
+        borderRadius: 3,
+        yAxisID: 'y'
+      },
+      {
+        type: 'line',
+        label: 'Perfil de Carga 24h (kW)',
+        data: h24.loadKw,
+        borderColor: '#f59e0b',
+        backgroundColor: 'rgba(245, 158, 11, 0.14)',
+        borderWidth: 2.2,
+        tension: 0.3,
+        pointRadius: 2,
+        yAxisID: 'y'
+      }
+    ];
+
+    if (bess.hasBess) {
+      datasets.push(
+        {
+          type: 'bar',
+          label: 'Descarga BESS — Ponta (kW)',
+          data: h24.bessDischargeKw,
+          backgroundColor: 'rgba(16, 185, 129, 0.72)',
+          borderColor: '#10b981',
+          borderWidth: 1,
+          borderRadius: 3,
+          yAxisID: 'y'
+        },
+        {
+          type: 'bar',
+          label: 'Carga BESS (kW)',
+          data: h24.bessChargeKw.map((v) => -v),
+          backgroundColor: 'rgba(168, 85, 247, 0.55)',
+          borderColor: '#a855f7',
+          borderWidth: 1,
+          borderRadius: 3,
+          yAxisID: 'y'
+        },
+        {
+          type: 'line',
+          label: 'SoC Bateria (%)',
+          data: h24.socPct,
+          borderColor: '#34d399',
+          borderDash: [5, 4],
+          borderWidth: 2,
+          tension: 0.25,
+          pointRadius: 0,
+          yAxisID: 'y1'
+        }
+      );
+    }
+
+    const scales = {
+      x: {
+        ticks: { color: '#94a3b8', font: { size: 10 } },
+        grid: { color: 'rgba(148, 163, 184, 0.08)' }
+      },
+      y: {
+        position: 'left',
+        title: { display: true, text: 'Potência (kW)', color: '#94a3b8', font: { size: 11 } },
+        ticks: { color: '#94a3b8' },
+        grid: { color: 'rgba(148, 163, 184, 0.12)' }
+      }
+    };
+
+    if (bess.hasBess) {
+      scales.y1 = {
+        position: 'right',
+        min: 0,
+        max: 100,
+        title: { display: true, text: 'SoC (%)', color: '#34d399', font: { size: 11 } },
+        ticks: { color: '#34d399', callback: (v) => `${v}%` },
+        grid: { drawOnChartArea: false }
+      };
+    }
+
+    try {
+      hourly24hChart = new Chart(canvas, {
+        type: 'bar',
+        data: {
+          labels: h24.labels,
+          datasets
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              labels: { color: '#e2e8f0', boxWidth: 12, font: { size: 11 } }
+            }
+          },
+          scales
+        }
+      });
+    } catch (err) {
+      console.warn('Falha ao renderizar gráfico 24h BESS:', err);
+      if (hourly24hChart) {
+        hourly24hChart.destroy();
+        hourly24hChart = null;
+      }
+    }
+  }
+
   function renderMonthlyChart(monthlySolar, monthlyWind) {
     const canvas = document.getElementById('sim-monthly-chart');
     if (!canvas || typeof Chart === 'undefined') return;
@@ -3136,6 +3776,11 @@ if (typeof module !== 'undefined' && module.exports) {
     computeNrelAtbComparison,
     computeSensitivityMatrix,
     computeMpptValidation,
+    derivePanelQtyFromKwp,
+    resolveSinCo2Factor,
+    getBatteryRoundTripEff,
+    resolveScaledLoad24h,
+    computeBessWhiteTariff,
     serializeSimulationParams,
     parseSimulationParams,
     DAYS_IN_MONTH,
