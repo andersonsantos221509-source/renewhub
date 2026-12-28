@@ -323,6 +323,10 @@
     add("Faixa de Temperatura", item.tempRangeC);
     if (item.mppt) add("Rastreadores MPPT", item.mppt + " MPPT");
     if (item.maxInputV != null) add("Tensão Máx. Entrada CC", item.maxInputV + " V");
+    if (item.mpptMinV != null && item.mpptMaxV != null) add("Faixa de Tensão MPPT", item.mpptMinV + "–" + item.mpptMaxV + " V");
+    else if (item._group === "inverters") add("Faixa de Tensão MPPT", "Sem MPPT FV integrado (controlador externo)");
+    if (item.maxInputCurrentA != null) add("Corrente Máx. Entrada / MPPT", item.maxInputCurrentA + " A");
+    if (item.maxShortCircuitCurrentA != null) add("Corrente Máx. Curto-Circuito (Isc)", item.maxShortCircuitCurrentA + " A");
     if (item.capacityKwh != null) add("Capacidade Energética", item.capacityKwh + " kWh");
     if (item.cycles != null) add("Vida Útil (Ciclos)", item.cycles.toLocaleString("pt-BR") + " ciclos");
     if (item.dodPct != null) add("Profundidade de Descarga (DoD)", item.dodPct + " %");
@@ -457,9 +461,41 @@
       bar.classList.add("hidden");
       return;
     }
+    let compatHtml = "";
+    const panelId = kit.panelId || (items.panels && items.panels.id);
+    const inverterId = kit.inverterId || (items.inverters && items.inverters.id);
+    const validator = window.RenewHubCatalog && typeof window.RenewHubCatalog.validateStringInverter === "function"
+      ? window.RenewHubCatalog.validateStringInverter
+      : null;
+
+    if (panelId && inverterId && validator) {
+      const probe = validator({ panel: panelId, inverter: inverterId, modulesPerSeries: 1 });
+      const rec = probe.recommendedSeriesRange || {};
+      const isMicro = probe.inverter && probe.inverter.subtype === "micro";
+      const seriesCount = isMicro
+        ? 1
+        : (rec.compatible && rec.min != null && rec.max != null
+          ? Math.round((rec.min + rec.max) / 2)
+          : (rec.min || 1));
+      const res = validator({ panel: panelId, inverter: inverterId, modulesPerSeries: seriesCount });
+      const status = res.status || (res.ok ? "ok" : "error");
+      const icon = status === "ok" ? "✓" : (status === "warn" ? "⚠" : "✕");
+      const rangeLabel = res.recommendedSeriesRange && res.recommendedSeriesRange.compatible
+        ? " (" + res.recommendedSeriesRange.min + "–" + res.recommendedSeriesRange.max + " mód./string)"
+        : "";
+      const summary = status === "ok"
+        ? "NBR 16690 OK" + rangeLabel
+        : (status === "warn"
+          ? "NBR 16690 Alerta" + rangeLabel
+          : "NBR 16690 Incompatível");
+      const tip = [...(res.errors || []), ...(res.warnings || [])].join(" | ")
+        || (res.metrics ? "Voc frio: " + res.metrics.stringVocColdV + " V · Vmp: " + res.metrics.stringVmpHotV + "–" + res.metrics.stringVmpColdV + " V (" + seriesCount + " mód./série)" : "");
+      compatHtml = '<span class="kit-compat kit-compat-' + esc(status) + '" title="' + esc(tip) + '">' + icon + " " + esc(summary) + "</span>";
+    }
+
     bar.classList.remove("hidden");
     bar.innerHTML = "<div class=\"container kit-bar-inner\">" +
-      "<div class=\"kit-bar-items\"><span>Kit no Simulador:</span>" + entries.join("") + "</div>" +
+      "<div class=\"kit-bar-items\"><span>Kit no Simulador:</span>" + entries.join("") + compatHtml + "</div>" +
       "<div class=\"kit-bar-actions\">" +
       "<a class=\"btn btn-primary btn-sm\" href=\"simulador.html\">Abrir no Simulador</a>" +
       "<button type=\"button\" class=\"btn btn-secondary btn-sm\" id=\"kit-clear-btn\">Limpar</button>" +
