@@ -7759,6 +7759,7 @@
       '.rh-ai-drawer .ai-chat-form input{flex:1 1 auto;min-width:0;padding:0.48rem 0.65rem;border-radius:8px;border:1px solid rgba(148,163,184,0.35);background:#0f172a;color:#f8fafc;font-size:0.84rem;}' +
       '.rh-ai-drawer .ai-chat-form input:focus-visible{border-color:#22d3ee;outline:none;}' +
       '.rh-ai-drawer .ai-chat-form button[type="submit"]{padding:0.48rem 0.85rem;border-radius:8px;border:1px solid rgba(16,185,129,0.5);background:#0f766e;color:#f8fafc;font-size:0.84rem;font-weight:600;cursor:pointer;}' +
+      '@media (max-width: 480px) { .ai-credit-triage-grid { grid-template-columns: 1fr; } .ai-quote-auditor-grid, .ai-kit-suggester-grid, .ai-rfp-panel-grid { grid-template-columns: 1fr; } }' +
       '@media (prefers-reduced-motion: reduce){.rh-typing-avatar,.ai-typing-mascot,.rh-mascot-eyes,.rh-mascot-spark,.rh-typing-dots span,.ai-typing-dot{animation:none;}.rh-typing-dots span,.ai-typing-dot{opacity:0.85;}}';
     document.head.appendChild(style);
   }
