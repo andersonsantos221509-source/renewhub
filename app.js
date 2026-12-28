@@ -50,8 +50,16 @@ let currentMetrics = {
   solarPotential: null,
   score: null,
   forecastGhi24h: null,
+  forecastGti24h: null,
   forecastTemp24h: null,
   forecastMaxTemp24h: null,
+  elevation: null,
+  tiltAngle: null,
+  azimuthAngle: null,
+  windSpeed80mAvg: null,
+  windSpeed80mMax: null,
+  windDirection80mDominant: null,
+  windDirection80mCardinal: null,
   nasaError: false,
   climatologyError: false,
   openMeteoError: false
@@ -647,8 +655,16 @@ async function fetchLocationData(lat, lon) {
     solarPotential: null,
     score: null,
     forecastGhi24h: null,
+    forecastGti24h: null,
     forecastTemp24h: null,
     forecastMaxTemp24h: null,
+    elevation: null,
+    tiltAngle: null,
+    azimuthAngle: null,
+    windSpeed80mAvg: null,
+    windSpeed80mMax: null,
+    windDirection80mDominant: null,
+    windDirection80mCardinal: null,
     nasaError: false,
     climatologyError: false,
     openMeteoError: false
@@ -794,9 +810,105 @@ async function fetchPowerData(lat, lon, requestId) {
   }
 }
 
+function computeSolarPanelAngles(lat) {
+  const tilt = Math.round(Math.min(Math.max(Math.abs(lat), 5), 60));
+  const azimuth = lat < 0 ? 180 : 0;
+  return { tilt, azimuth };
+}
+
+function degToCardinal(deg) {
+  if (typeof deg !== 'number' || !Number.isFinite(deg)) return null;
+  const dirs = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'];
+  const idx = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
+  return dirs[idx];
+}
+
+function getNext24hStartIndex(times, totalLen, offsetSeconds = 0, nowMs = Date.now()) {
+  const localNow = new Date(nowMs + offsetSeconds * 1000);
+  const currentHourIso = localNow.toISOString().slice(0, 13) + ':00';
+  let startIdx = times.findIndex((t) => t >= currentHourIso);
+  if (startIdx === -1 || startIdx > totalLen - 24) {
+    startIdx = Math.max(0, totalLen - 24);
+  }
+  return startIdx;
+}
+
+function computeNext24hHourlySumKwh(data, field, nowMs = Date.now()) {
+  const times = data?.hourly?.time;
+  const series = data?.hourly?.[field];
+  if (!Array.isArray(times) || !Array.isArray(series) || times.length === 0 || series.length === 0) {
+    return null;
+  }
+  const offsetSeconds = typeof data.utc_offset_seconds === 'number' ? data.utc_offset_seconds : 0;
+  const startIdx = getNext24hStartIndex(times, series.length, offsetSeconds, nowMs);
+  const next24 = series
+    .slice(startIdx, startIdx + 24)
+    .filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
+  if (next24.length === 0) return null;
+  return next24.reduce((sum, val) => sum + val, 0) / 1000;
+}
+
+function computeWind80mSummary(data, nowMs = Date.now()) {
+  const times = Array.isArray(data?.hourly?.time) ? data.hourly.time : [];
+  const speeds = Array.isArray(data?.hourly?.wind_speed_80m) ? data.hourly.wind_speed_80m : [];
+  const dirs = Array.isArray(data?.hourly?.wind_direction_80m) ? data.hourly.wind_direction_80m : [];
+  if (times.length === 0 || speeds.length === 0) return null;
+
+  const offsetSeconds = typeof data.utc_offset_seconds === 'number' ? data.utc_offset_seconds : 0;
+  const startIdx = getNext24hStartIndex(times, speeds.length, offsetSeconds, nowMs);
+
+  const nextTimes = times.slice(startIdx, startIdx + 24);
+  const nextSpeeds = speeds.slice(startIdx, startIdx + 24);
+  const nextDirs = dirs.slice(startIdx, startIdx + 24);
+
+  const validSpeeds = nextSpeeds.filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
+  if (validSpeeds.length === 0) return null;
+
+  const avg = validSpeeds.reduce((s, v) => s + v, 0) / validSpeeds.length;
+  const max = Math.max(...validSpeeds);
+
+  let sinSum = 0;
+  let cosSum = 0;
+  let weightSum = 0;
+  for (let i = 0; i < nextSpeeds.length; i++) {
+    const spd = nextSpeeds[i];
+    const dir = nextDirs[i];
+    if (typeof spd === 'number' && Number.isFinite(spd) && spd >= 0 && typeof dir === 'number' && Number.isFinite(dir)) {
+      const weight = Math.max(spd, 0.1);
+      const rad = (dir * Math.PI) / 180;
+      sinSum += Math.sin(rad) * weight;
+      cosSum += Math.cos(rad) * weight;
+      weightSum += weight;
+    }
+  }
+  const dominantDeg = weightSum > 0
+    ? ((Math.atan2(sinSum, cosSum) * 180) / Math.PI + 360) % 360
+    : null;
+
+  return {
+    avg,
+    max,
+    dominantDeg,
+    dominantCardinal: degToCardinal(dominantDeg),
+    hourly: {
+      time: times,
+      wind_speed_80m: speeds,
+      wind_direction_80m: dirs
+    },
+    next24h: {
+      time: nextTimes,
+      wind_speed_80m: nextSpeeds,
+      wind_direction_80m: nextDirs
+    }
+  };
+}
+
+let latestOpenMeteoHourly = null;
+
 async function fetchForecastData(lat, lon, requestId) {
   const forecastEl = document.getElementById('forecast-ghi');
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&hourly=shortwave_radiation,temperature_2m&forecast_days=2&timezone=auto`;
+  const { tilt, azimuth } = computeSolarPanelAngles(lat);
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&hourly=shortwave_radiation,global_tilted_irradiance,temperature_2m,wind_speed_80m,wind_direction_80m&tilt=${tilt}&azimuth=${azimuth}&wind_speed_unit=ms&forecast_days=2&timezone=auto`;
 
   try {
     const res = await fetch(url);
@@ -810,20 +922,84 @@ async function fetchForecastData(lat, lon, requestId) {
     }
 
     currentMetrics.forecastGhi24h = forecastKwh;
+    currentMetrics.tiltAngle = tilt;
+    currentMetrics.azimuthAngle = azimuth;
+    currentMetrics.elevation = typeof data.elevation === 'number' && Number.isFinite(data.elevation)
+      ? data.elevation
+      : null;
+    currentMetrics.forecastGti24h = computeNext24hHourlySumKwh(data, 'global_tilted_irradiance');
+
     const tempStats = computeNext24hTempStats(data);
     currentMetrics.forecastTemp24h = tempStats.avg;
     currentMetrics.forecastMaxTemp24h = tempStats.max;
+
+    const wind80 = computeWind80mSummary(data);
+    if (wind80) {
+      currentMetrics.windSpeed80mAvg = wind80.avg;
+      currentMetrics.windSpeed80mMax = wind80.max;
+      currentMetrics.windDirection80mDominant = wind80.dominantDeg;
+      currentMetrics.windDirection80mCardinal = wind80.dominantCardinal;
+    }
+
+    latestOpenMeteoHourly = {
+      time: Array.isArray(data?.hourly?.time) ? data.hourly.time : [],
+      shortwave_radiation: Array.isArray(data?.hourly?.shortwave_radiation) ? data.hourly.shortwave_radiation : [],
+      global_tilted_irradiance: Array.isArray(data?.hourly?.global_tilted_irradiance) ? data.hourly.global_tilted_irradiance : [],
+      wind_speed_80m: Array.isArray(data?.hourly?.wind_speed_80m) ? data.hourly.wind_speed_80m : [],
+      wind_direction_80m: Array.isArray(data?.hourly?.wind_direction_80m) ? data.hourly.wind_direction_80m : []
+    };
+
+    const windPayload = {
+      lat,
+      lon,
+      locationLabel: currentLocationLabel,
+      elevation: currentMetrics.elevation,
+      tilt,
+      azimuth,
+      gti24h: currentMetrics.forecastGti24h,
+      unit: 'm/s',
+      avgSpeed80m: currentMetrics.windSpeed80mAvg,
+      maxSpeed80m: currentMetrics.windSpeed80mMax,
+      dominantDirection80m: currentMetrics.windDirection80mDominant,
+      dominantCardinal80m: currentMetrics.windDirection80mCardinal,
+      hourly: wind80 ? wind80.hourly : { time: [], wind_speed_80m: [], wind_direction_80m: [] },
+      next24h: wind80 ? wind80.next24h : { time: [], wind_speed_80m: [], wind_direction_80m: [] },
+      updatedAt: new Date().toISOString()
+    };
+    window.renewHubWindData = windPayload;
+    window.renewHubLatestData = {
+      ...getRenewHubState(),
+      elevation: currentMetrics.elevation,
+      tilt,
+      azimuth,
+      gti24h: currentMetrics.forecastGti24h,
+      wind80m: windPayload,
+      hourly: latestOpenMeteoHourly
+    };
+    window.dispatchEvent(new CustomEvent('renewhub:wind80m', { detail: windPayload }));
+
     if (forecastEl) {
       forecastEl.textContent = forecastKwh.toFixed(2);
-      forecastEl.title = 'Soma de shortwave_radiation nas próximas 24 horas (Open-Meteo)';
+      const gtiHint = currentMetrics.forecastGti24h !== null
+        ? ` | GTI (${tilt}°): ${currentMetrics.forecastGti24h.toFixed(2)} kWh/m²`
+        : '';
+      forecastEl.title = `Soma de shortwave_radiation nas próximas 24 horas (Open-Meteo)${gtiHint}`;
     }
   } catch (err) {
     if (requestId !== activeRequestId) return;
     console.error('Erro Open-Meteo:', err);
     currentMetrics.openMeteoError = true;
     currentMetrics.forecastGhi24h = null;
+    currentMetrics.forecastGti24h = null;
     currentMetrics.forecastTemp24h = null;
     currentMetrics.forecastMaxTemp24h = null;
+    currentMetrics.elevation = null;
+    currentMetrics.windSpeed80mAvg = null;
+    currentMetrics.windSpeed80mMax = null;
+    currentMetrics.windDirection80mDominant = null;
+    currentMetrics.windDirection80mCardinal = null;
+    latestOpenMeteoHourly = null;
+    window.renewHubWindData = null;
     if (forecastEl) {
       forecastEl.textContent = 'N/D';
       forecastEl.title = 'Não foi possível obter a previsão do Open-Meteo';
@@ -1016,6 +1192,19 @@ function updateMarkerPopup() {
     rows.push(`<div class="map-popup-row"><span>Vento 50 m (clim.)</span><b>${ws50Str}</b></div>`);
   }
   rows.push(`<div class="map-popup-row"><span>Prev. 24 h (Open-Meteo)</span><b>${forecastStr}</b></div>`);
+  if (currentMetrics.forecastGti24h !== null) {
+    const tiltLabel = currentMetrics.tiltAngle !== null ? ` (${currentMetrics.tiltAngle}°)` : '';
+    rows.push(`<div class="map-popup-row"><span>GTI inclinado 24 h${tiltLabel}</span><b>${currentMetrics.forecastGti24h.toFixed(2)} kWh/m²</b></div>`);
+  }
+  if (currentMetrics.windSpeed80mAvg !== null) {
+    const dirPart = currentMetrics.windDirection80mDominant !== null
+      ? ` • ${Math.round(currentMetrics.windDirection80mDominant)}° ${currentMetrics.windDirection80mCardinal || ''}`
+      : '';
+    rows.push(`<div class="map-popup-row"><span>Vento 80 m (Open-Meteo)</span><b>${currentMetrics.windSpeed80mAvg.toFixed(1)} m/s${dirPart}</b></div>`);
+  }
+  if (currentMetrics.elevation !== null) {
+    rows.push(`<div class="map-popup-row"><span>Elevação</span><b>${Math.round(currentMetrics.elevation)} m</b></div>`);
+  }
 
   const html = `<div class="map-popup">
     <div class="map-popup-header">
@@ -1122,6 +1311,10 @@ function buildCsvContent() {
     ['Potencial Solar', currentMetrics.solarPotential !== null ? currentMetrics.solarPotential : 'N/D', 'kWh/kWp/ano'],
     ['Score de Adequação', currentMetrics.score !== null ? currentMetrics.score : 'N/D', '/ 100'],
     ['Previsão GHI 24h (Open-Meteo)', currentMetrics.forecastGhi24h !== null ? currentMetrics.forecastGhi24h.toFixed(2) : 'N/D', 'kWh/m²'],
+    ['Previsão GTI Inclinado 24h (Open-Meteo)', currentMetrics.forecastGti24h !== null ? currentMetrics.forecastGti24h.toFixed(2) : 'N/D', 'kWh/m²'],
+    ['Velocidade do Vento 80m (média 24h Open-Meteo)', currentMetrics.windSpeed80mAvg !== null ? currentMetrics.windSpeed80mAvg.toFixed(2) : 'N/D', 'm/s'],
+    ['Direção Predominante Vento 80m', currentMetrics.windDirection80mDominant !== null ? Math.round(currentMetrics.windDirection80mDominant) : 'N/D', 'graus'],
+    ['Elevação do Terreno', currentMetrics.elevation !== null ? Math.round(currentMetrics.elevation) : 'N/D', 'm'],
     ['Tamanho do Sistema', currentCalc ? currentCalc.size : '', 'kWp'],
     ['Tarifa Média', currentCalc ? currentCalc.tariff.toFixed(2) : '', 'R$/kWh'],
     ['Custo por kWp', currentCalc ? currentCalc.costPerKwp.toFixed(2) : '', 'R$/kWp'],
@@ -1181,7 +1374,17 @@ function getRenewHubState() {
 }
 
 function emitRenewHubUpdate(eventName) {
-  window.dispatchEvent(new CustomEvent(eventName, { detail: getRenewHubState() }));
+  const state = getRenewHubState();
+  window.renewHubLatestData = {
+    ...state,
+    elevation: currentMetrics.elevation,
+    tilt: currentMetrics.tiltAngle,
+    azimuth: currentMetrics.azimuthAngle,
+    gti24h: currentMetrics.forecastGti24h,
+    wind80m: window.renewHubWindData || null,
+    hourly: latestOpenMeteoHourly
+  };
+  window.dispatchEvent(new CustomEvent(eventName, { detail: state }));
 }
 
 window.RenewHubContext = {
