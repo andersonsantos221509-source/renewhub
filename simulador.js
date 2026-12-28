@@ -1137,6 +1137,219 @@ function computeMpptValidation({ panel, panelQty, inverter }) {
   };
 }
 
+
+
+function computeLossWaterfallAndOrientation({
+  lat = -15,
+  ghiRef = 0,
+  solarKwp = 0,
+  solarAnnualKwh = 0,
+  windAnnualKwh = 0,
+  capexBrl = 0,
+  panel = null,
+  inverter = null,
+  cableMetrics = null,
+  avgTempC = null,
+  shadingPct = 3.0,
+  soilingPct = 3.5,
+  unavailPct = 1.0,
+  trackerCapexPct = 14,
+  tempLossPctOverride = null,
+  tariff = 0.85,
+  fioBYear = '2026',
+  simultaneityPct = 40,
+  fioBSharePct = 28,
+  degradationAnnualPct = 0.55,
+  waccPct = 8.0,
+  omPct = 1.0,
+  fxBrlUsd = 5.5,
+  tariffEscalationPct = 0.0,
+  invRepEnabled = false,
+  invRepYear = 12,
+  invRepPct = 15
+} = {}) {
+  const clampVal = (v, min, max, fallback) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  };
+
+  const safeLat = clampVal(lat, -90, 90, -15);
+  const absLat = Math.abs(safeLat);
+  const safeGhi = clampVal(ghiRef, 0, 12, 0);
+  const safeSolarKwp = clampVal(solarKwp, 0, 100000, 0);
+  const safeSolarKwh = clampVal(solarAnnualKwh, 0, 1e9, 0);
+  const safeWindKwh = clampVal(windAnnualKwh, 0, 1e9, 0);
+  const safeCapex = clampVal(capexBrl, 0, 1e11, 0);
+
+  const safeShading = clampVal(shadingPct, 0, 30, 3.0);
+  const safeSoiling = clampVal(soilingPct, 0, 15, 3.5);
+  const safeUnavail = clampVal(unavailPct, 0, 3, 1.0);
+  const safeTrackerCapexPct = clampVal(trackerCapexPct, 0, 40, 14);
+
+  // 1. Temperature loss (derived from avgTempC or latitude climate reference + panel tempCoeff)
+  let safeTempLoss;
+  if (tempLossPctOverride != null && Number.isFinite(Number(tempLossPctOverride))) {
+    safeTempLoss = clampVal(tempLossPctOverride, 2, 16, 7.0);
+  } else {
+    const ambientC = (avgTempC != null && Number.isFinite(Number(avgTempC)))
+      ? clampVal(avgTempC, -10, 45, 24)
+      : clampVal(28 - absLat * 0.28, 12, 30, 23);
+    const cellTempC = ambientC + 22;
+    const deltaT = Math.max(5, cellTempC - 25);
+    const gammaPerC = Math.abs(normalizeTempCoeffPerC(panel && panel.tempCoeff, -0.0034));
+    safeTempLoss = clampVal(gammaPerC * deltaT * 100, 2, 16, 7.0);
+  }
+
+  // 2. Cable loss synced with cableMetrics.vDropPct / voltageDropPct (clamped [1, 4]%, fallback 2.0%)
+  const rawCableDrop = cableMetrics != null
+    ? (cableMetrics.vDropPct != null ? cableMetrics.vDropPct : cableMetrics.voltageDropPct)
+    : null;
+  const safeCableLoss = (rawCableDrop != null && Number.isFinite(Number(rawCableDrop)) && Number(rawCableDrop) > 0)
+    ? clampVal(rawCableDrop, 1, 4, 2.0)
+    : 2.0;
+
+  // 3. Inverter loss synced with 100 - inverter.efficiency (clamped [2, 5]%, fallback 3.0%)
+  const rawInvEff = inverter && inverter.efficiency != null ? Number(inverter.efficiency) : null;
+  const safeInverterLoss = (rawInvEff != null && Number.isFinite(rawInvEff) && rawInvEff > 50 && rawInvEff <= 100)
+    ? clampVal(100 - rawInvEff, 2, 5, 3.0)
+    : 3.0;
+
+  const rawSteps = [
+    { key: 'temp', label: 'Temperatura', lossPct: safeTempLoss },
+    { key: 'shading', label: 'Sombreamento', lossPct: safeShading },
+    { key: 'soiling', label: 'Sujeira / Soiling', lossPct: safeSoiling },
+    { key: 'cables', label: 'Cabos CC/CA', lossPct: safeCableLoss },
+    { key: 'inverter', label: 'Inversor', lossPct: safeInverterLoss },
+    { key: 'unavail', label: 'Indisponibilidade', lossPct: safeUnavail }
+  ];
+
+  let runningPr = 100;
+  const steps = rawSteps.map((s) => {
+    const prBeforePct = runningPr;
+    const factor = 1 - s.lossPct / 100;
+    runningPr = runningPr * factor;
+    return {
+      key: s.key,
+      label: s.label,
+      lossPct: Number(s.lossPct.toFixed(2)),
+      dropPp: Number((prBeforePct - runningPr).toFixed(2)),
+      prBeforePct: Number(prBeforePct.toFixed(2)),
+      prAfterPct: Number(runningPr.toFixed(2))
+    };
+  });
+
+  const netPrPct = Number(runningPr.toFixed(2));
+  const totalLossPct = Number((100 - netPrPct).toFixed(2));
+  const specificYieldKwhPerKwp = (safeSolarKwp > 0)
+    ? (safeGhi > 0 ? safeGhi * 365 * (netPrPct / 100) : (safeSolarKwh / safeSolarKwp))
+    : 0;
+
+  // Base annual solar kWh for orientation comparator
+  const baseSolarKwh = safeSolarKwh > 0
+    ? safeSolarKwh
+    : (safeSolarKwp > 0 && safeGhi > 0 ? safeSolarKwp * safeGhi * 365 * (netPrPct / 100) : 0);
+
+  const hemisphereDir = safeLat <= 0 ? 'Norte' : 'Sul';
+  const optimalTiltDeg = Math.min(45, Math.max(10, Math.round(absLat)));
+  const eastWestGainFactor = Number(Math.max(0.90, Math.min(0.94, 0.94 - absLat * 0.001)).toFixed(4));
+  const trackerGainFactor = Number(Math.max(1.10, Math.min(1.26, 1.25 - absLat * 0.0022)).toFixed(4));
+
+  const orientSpecs = [
+    {
+      key: 'optimal',
+      shortLabel: 'Fixo ' + hemisphereDir + ' Ótimo',
+      label: 'Fixo ' + hemisphereDir + ' Ótimo (' + optimalTiltDeg + '°)',
+      tiltLabel: optimalTiltDeg + '° ' + hemisphereDir,
+      gainFactor: 1.0,
+      capexMultiplier: 1.0
+    },
+    {
+      key: 'eastWest',
+      shortLabel: 'Duas Águas Leste-Oeste',
+      label: 'Duas Águas Leste-Oeste (12° · −4% CAPEX ref.)',
+      tiltLabel: '12° Leste/Oeste',
+      gainFactor: eastWestGainFactor,
+      capexMultiplier: 0.96
+    },
+    {
+      key: 'tracker1Axis',
+      shortLabel: 'Tracker 1 Eixo',
+      label: 'Tracker 1 Eixo N-S (±55° · +' + Math.round(safeTrackerCapexPct) + '% CAPEX)',
+      tiltLabel: '±55° Eixo N-S',
+      gainFactor: trackerGainFactor,
+      capexMultiplier: 1 + safeTrackerCapexPct / 100
+    }
+  ];
+
+  const orientations = orientSpecs.map((spec) => {
+    const annualKwh = baseSolarKwh * spec.gainFactor;
+    const totalAnnualForCf = annualKwh + safeWindKwh;
+    const optCapex = safeCapex * spec.capexMultiplier;
+    const cf = computeCashflow25y({
+      annualKwh: totalAnnualForCf,
+      tariff,
+      capexBrl: optCapex,
+      fioBYear,
+      simultaneityPct,
+      fioBSharePct,
+      degradationAnnualPct,
+      waccPct,
+      omPct,
+      fxBrlUsd,
+      tariffEscalationPct,
+      invRepEnabled,
+      invRepYear,
+      invRepPct
+    });
+    const lcoeBrlMwh = (cf.lcoeBrlMwh != null && Number.isFinite(cf.lcoeBrlMwh)) ? cf.lcoeBrlMwh : null;
+    const paybackYears = (cf.nominalPaybackYears != null && Number.isFinite(cf.nominalPaybackYears))
+      ? cf.nominalPaybackYears
+      : null;
+    return {
+      key: spec.key,
+      shortLabel: spec.shortLabel,
+      label: spec.label,
+      tiltLabel: spec.tiltLabel,
+      gainFactor: spec.gainFactor,
+      gainPct: Number((spec.gainFactor * 100).toFixed(1)),
+      capexMultiplier: Number(spec.capexMultiplier.toFixed(4)),
+      annualKwh,
+      prPct: netPrPct,
+      capexBrl: optCapex,
+      lcoeBrlMwh,
+      paybackYears,
+      npv25yBrl: Number.isFinite(cf.npv25yBrl) ? cf.npv25yBrl : 0,
+      isBestLcoe: false
+    };
+  });
+
+  const validLcoe = orientations.filter((o) => o.lcoeBrlMwh !== null && Number.isFinite(o.lcoeBrlMwh));
+  let bestLcoeOption = null;
+  if (validLcoe.length > 0) {
+    bestLcoeOption = validLcoe.reduce((best, cur) => (cur.lcoeBrlMwh < best.lcoeBrlMwh ? cur : best), validLcoe[0]);
+    bestLcoeOption.isBestLcoe = true;
+  }
+
+  return {
+    lat: safeLat,
+    hemisphereDir,
+    optimalTiltDeg,
+    inputs: {
+      shadingPct: safeShading,
+      soilingPct: safeSoiling,
+      unavailPct: safeUnavail,
+      trackerCapexPct: safeTrackerCapexPct
+    },
+    steps,
+    netPrPct,
+    totalLossPct,
+    specificYieldKwhPerKwp: Number.isFinite(specificYieldKwhPerKwp) ? specificYieldKwhPerKwp : 0,
+    orientations,
+    bestLcoeOption
+  };
+}
+
 const GROUP_A_DEFAULTS = {
   contractedKw: 150,
   measuredKw: 162,
@@ -1440,7 +1653,8 @@ const SHARE_PARAM_KEYS = [
   'kwp', 'tilt', 'bprof', 'ckw', 'tbp', 'tbi', 'tbf', 'tbd',
   'fin', 'fsys', 'fdown', 'fmon', 'frat', 'fgrc',
   'ga', 'gadc', 'gadm', 'gakp', 'gakf', 'gadf', 'gadp', 'gavp', 'gaap', 'gafp', 'gaad', 'gaaf',
-  'p90s', 'p90l', 'irep', 'irepy', 'irepp'
+  'p90s', 'p90l', 'irep', 'irepy', 'irepp',
+  'lshd', 'lsoil', 'lunav', 'trkc'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1527,6 +1741,18 @@ function serializeSimulationParams(state) {
       params.set('irepp', String(Math.max(0, Math.min(40, Math.round(Number(state.irepp))))));
     }
   }
+  if (state.lshd != null && state.lshd !== '' && Number.isFinite(Number(state.lshd))) {
+    params.set('lshd', Math.max(0, Math.min(30, Number(state.lshd))).toFixed(1));
+  }
+  if (state.lsoil != null && state.lsoil !== '' && Number.isFinite(Number(state.lsoil))) {
+    params.set('lsoil', Math.max(0, Math.min(15, Number(state.lsoil))).toFixed(1));
+  }
+  if (state.lunav != null && state.lunav !== '' && Number.isFinite(Number(state.lunav))) {
+    params.set('lunav', Math.max(0, Math.min(3, Number(state.lunav))).toFixed(1));
+  }
+  if (state.trkc != null && state.trkc !== '' && Number.isFinite(Number(state.trkc))) {
+    params.set('trkc', String(Math.max(0, Math.min(40, Math.round(Number(state.trkc))))));
+  }
   return params;
 }
 
@@ -1581,6 +1807,10 @@ function parseSimulationParams(search) {
   const rawIrep = params.has('irep') ? String(params.get('irep') || '').toLowerCase() : null;
   const rawIrepy = numOrNull('irepy');
   const rawIrepp = numOrNull('irepp');
+  const rawLshd = numOrNull('lshd');
+  const rawLsoil = numOrNull('lsoil');
+  const rawLunav = numOrNull('lunav');
+  const rawTrkc = numOrNull('trkc');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -1640,7 +1870,11 @@ function parseSimulationParams(search) {
     p90l: rawP90l !== null ? Math.max(0, Math.min(3, rawP90l)) : null,
     irep: rawIrep === null ? null : (rawIrep === '1' || rawIrep === 'true'),
     irepy: rawIrepy !== null ? Math.max(10, Math.min(15, Math.round(rawIrepy))) : null,
-    irepp: rawIrepp !== null ? Math.max(0, Math.min(40, rawIrepp)) : null
+    irepp: rawIrepp !== null ? Math.max(0, Math.min(40, rawIrepp)) : null,
+    lshd: rawLshd !== null ? Math.max(0, Math.min(30, rawLshd)) : null,
+    lsoil: rawLsoil !== null ? Math.max(0, Math.min(15, rawLsoil)) : null,
+    lunav: rawLunav !== null ? Math.max(0, Math.min(3, rawLunav)) : null,
+    trkc: rawTrkc !== null ? Math.max(0, Math.min(40, Math.round(rawTrkc))) : null
   };
 }
 
@@ -1870,6 +2104,17 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
       fmtInt(p90.annualKwh) + ' kWh/ano | VPL (25a) ' + fmtBrl(p90.npv25y) + ' | TIR (25a) ' + p90IrrStr + dscrStr + repStr
     );
   }
+  if (sim.lossesAndOrientation && Number.isFinite(sim.lossesAndOrientation.netPrPct)) {
+    const lo = sim.lossesAndOrientation;
+    const best = lo.bestLcoeOption;
+    const bestStr = (best && best.lcoeBrlMwh != null)
+      ? (' | Melhor LCOE: ' + best.shortLabel + ' (R$ ' + fmtInt(Math.round(best.lcoeBrlMwh)) + '/MWh)')
+      : '';
+    lines.push(
+      'Perdas & Arranjo (PR Waterfall): PR Líquido ' + fmtDec(lo.netPrPct, 1) + '% | Yield ' +
+      fmtInt(lo.specificYieldKwhPerKwp) + ' kWh/kWp·ano' + bestStr
+    );
+  }
   lines.push('ESG: ' + co2Tons + ' tCO₂ evitadas/ano (SIN ' + co2Factor + ' kg/kWh — MCTI/SIRENE 2025)');
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
@@ -1946,6 +2191,10 @@ function buildProjectJsonPayload(state, exportedAt) {
   params.irep = Boolean(s.irep === true || s.irep === 1 || s.irep === '1' || s.irep === 'true');
   setNum('irepy', s.irepy, 0);
   setNum('irepp', s.irepp, 0);
+  setNum('lshd', s.lshd, 1);
+  setNum('lsoil', s.lsoil, 1);
+  setNum('lunav', s.lunav, 1);
+  setNum('trkc', s.trkc, 0);
   return {
     schema: PROJECT_JSON_SCHEMA,
     exportedAt: exportedAt || new Date().toISOString(),
@@ -2115,7 +2364,11 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
       ? (source.irep === true || source.irep === 1 || source.irep === '1' || source.irep === 'true')
       : null,
     irepy: clampNum('irepy', 10, 15, true),
-    irepp: clampNum('irepp', 0, 40, false)
+    irepp: clampNum('irepp', 0, 40, false),
+    lshd: clampNum('lshd', 0, 30, false),
+    lsoil: clampNum('lsoil', 0, 15, false),
+    lunav: clampNum('lunav', 0, 3, false),
+    trkc: clampNum('trkc', 0, 40, true)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -3050,6 +3303,10 @@ function runSimulationMath(input) {
   const invRepPct = input.invRepPct != null ? input.invRepPct : 15;
   const p90SigmaPct = input.p90SigmaPct != null ? input.p90SigmaPct : 5.0;
   const p90LidPct = input.p90LidPct != null ? input.p90LidPct : 1.0;
+  const lossShadingPct = input.lossShadingPct != null ? input.lossShadingPct : 3.0;
+  const lossSoilingPct = input.lossSoilingPct != null ? input.lossSoilingPct : 3.5;
+  const lossUnavailPct = input.lossUnavailPct != null ? input.lossUnavailPct : 1.0;
+  const trackerCapexPct = input.trackerCapexPct != null ? input.trackerCapexPct : 14;
 
   const cashflow25y = computeCashflow25y({
     annualKwh: totalAnnualKwh,
@@ -3101,6 +3358,34 @@ function runSimulationMath(input) {
     invRepYear,
     invRepPct,
     financingInput
+  });
+  const lossesAndOrientation = computeLossWaterfallAndOrientation({
+    lat: location && location.lat,
+    ghiRef,
+    solarKwp,
+    solarAnnualKwh,
+    windAnnualKwh,
+    capexBrl: totalCostBrl,
+    panel,
+    inverter,
+    cableMetrics,
+    avgTempC: location && location.avgTempC != null ? location.avgTempC : input.avgTempC,
+    shadingPct: lossShadingPct,
+    soilingPct: lossSoilingPct,
+    unavailPct: lossUnavailPct,
+    trackerCapexPct,
+    tariff,
+    fioBYear,
+    simultaneityPct,
+    fioBSharePct,
+    degradationAnnualPct,
+    waccPct: cashflow25y.waccPct,
+    omPct,
+    fxBrlUsd,
+    tariffEscalationPct: cashflow25y.tariffEscalationPct,
+    invRepEnabled,
+    invRepYear,
+    invRepPct
   });
   const groupAAcl = computeGroupAAclComparison({
     enabled: Boolean(input.gaEnabled),
@@ -3226,6 +3511,7 @@ function runSimulationMath(input) {
     cashflow25y,
     financing,
     bankability,
+    lossesAndOrientation,
     groupAAcl,
     nrelAtb,
     sensitivityMatrix,
@@ -3416,6 +3702,25 @@ function buildCsvContent(sim, sel) {
     });
   }
 
+  if (sim.lossesAndOrientation) {
+    const lo = sim.lossesAndOrientation;
+    rows.push(['', '', '', '']);
+    rows.push(['PR Waterfall (IEC 61724)', 'PR Líquido Resultante', lo.netPrPct.toFixed(1) + '%', 'Yield ' + Math.round(lo.specificYieldKwhPerKwp) + ' kWh/kWp·ano']);
+    lo.steps.forEach((st) => {
+      rows.push(['PR Waterfall — Etapa', st.label, '-' + st.lossPct.toFixed(1) + '% (-' + st.dropPp.toFixed(1) + ' p.p.)', 'PR ' + st.prAfterPct.toFixed(1) + '%']);
+    });
+    lo.orientations.forEach((o) => {
+      const lcoeCsv = o.lcoeBrlMwh != null ? ('R$ ' + Math.round(o.lcoeBrlMwh) + '/MWh') : 'N/A';
+      const pbCsv = o.paybackYears != null ? (o.paybackYears.toFixed(1) + ' anos') : '> 25 anos';
+      rows.push([
+        'Arranjo (' + (o.isBestLcoe ? 'Menor LCOE' : 'Comparativo') + ')',
+        o.label,
+        Math.round(o.annualKwh) + ' kWh/ano | Ganho ' + o.gainPct.toFixed(1) + '% | CAPEX R$ ' + Math.round(o.capexBrl),
+        'LCOE ' + lcoeCsv + ' | Payback ' + pbCsv
+      ]);
+    });
+  }
+
   rows.push(['', '', '', '']);
   rows.push(['BoM — Categoria', 'Componente', 'Detalhamento', 'Subtotal (R$)']);
   for (const item of sim.costItems) {
@@ -3498,6 +3803,10 @@ function initSimulatorPage() {
   const invRepEnabledInput = document.getElementById('sim-inv-rep-enabled');
   const invRepYearInput = document.getElementById('sim-inv-rep-year');
   const invRepPctInput = document.getElementById('sim-inv-rep-pct');
+  const lossShadingInput = document.getElementById('sim-loss-shading');
+  const lossSoilingInput = document.getElementById('sim-loss-soiling');
+  const lossUnavailInput = document.getElementById('sim-loss-unavail');
+  const trackerCapexPctInput = document.getElementById('sim-tracker-capex-pct');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -3811,6 +4120,10 @@ function initSimulatorPage() {
     if (invRepEnabledInput && urlState.irep !== null && urlState.irep !== undefined) invRepEnabledInput.checked = Boolean(urlState.irep);
     if (invRepYearInput && urlState.irepy != null) invRepYearInput.value = String(Math.max(10, Math.min(15, Math.round(Number(urlState.irepy)))));
     if (invRepPctInput && urlState.irepp != null) invRepPctInput.value = String(Math.max(0, Math.min(40, Math.round(Number(urlState.irepp)))));
+    if (lossShadingInput && urlState.lshd != null) lossShadingInput.value = Math.max(0, Math.min(30, Number(urlState.lshd))).toFixed(1);
+    if (lossSoilingInput && urlState.lsoil != null) lossSoilingInput.value = Math.max(0, Math.min(15, Number(urlState.lsoil))).toFixed(1);
+    if (lossUnavailInput && urlState.lunav != null) lossUnavailInput.value = Math.max(0, Math.min(3, Number(urlState.lunav))).toFixed(1);
+    if (trackerCapexPctInput && urlState.trkc != null) trackerCapexPctInput.value = String(Math.max(0, Math.min(40, Math.round(Number(urlState.trkc)))));
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -3872,7 +4185,8 @@ function initSimulatorPage() {
     finEnabledInput, finSystemSelect, finDownPctInput, finMonthsInput, finRatePctInput, finGraceMonthsInput,
     gaEnabledInput, gaDemContractInput, gaDemMeasuredInput, gaKwhPeakInput, gaKwhOffPeakInput,
     gaTDemFpInput, gaTDemPInput, gaTEnVpInput, gaTEnApInput, gaTEnFpInput, gaAclDiscInput, gaAclFeeInput,
-    p90SigmaInput, p90LidInput, invRepEnabledInput, invRepYearInput, invRepPctInput
+    p90SigmaInput, p90LidInput, invRepEnabledInput, invRepYearInput, invRepPctInput,
+    lossShadingInput, lossSoilingInput, lossUnavailInput, trackerCapexPctInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -4094,7 +4408,11 @@ function initSimulatorPage() {
       p90l: p90LidInput ? p90LidInput.value : '1.0',
       irep: invRepEnabledInput ? Boolean(invRepEnabledInput.checked) : false,
       irepy: invRepYearInput ? invRepYearInput.value : '12',
-      irepp: invRepPctInput ? invRepPctInput.value : '15'
+      irepp: invRepPctInput ? invRepPctInput.value : '15',
+      lshd: lossShadingInput ? lossShadingInput.value : '3.0',
+      lsoil: lossSoilingInput ? lossSoilingInput.value : '3.5',
+      lunav: lossUnavailInput ? lossUnavailInput.value : '1.0',
+      trkc: trackerCapexPctInput ? trackerCapexPctInput.value : '14'
     };
   }
 
@@ -4266,6 +4584,10 @@ function initSimulatorPage() {
     if (invRepEnabledInput) invRepEnabledInput.checked = false;
     if (invRepYearInput) invRepYearInput.value = '12';
     if (invRepPctInput) invRepPctInput.value = '15';
+    if (lossShadingInput) lossShadingInput.value = '3.0';
+    if (lossSoilingInput) lossSoilingInput.value = '3.5';
+    if (lossUnavailInput) lossUnavailInput.value = '1.0';
+    if (trackerCapexPctInput) trackerCapexPctInput.value = '14';
     applyPreset('residencial-5kwp');
   });
 
@@ -4582,6 +4904,18 @@ function initSimulatorPage() {
     const invRepPct = (invRepPctInput && invRepPctInput.value !== '' && Number.isFinite(Number(invRepPctInput.value)))
       ? Math.max(0, Math.min(40, Number(invRepPctInput.value)))
       : 15;
+    const lossShadingPct = (lossShadingInput && lossShadingInput.value !== '' && Number.isFinite(Number(lossShadingInput.value)))
+      ? Math.max(0, Math.min(30, Number(lossShadingInput.value)))
+      : 3.0;
+    const lossSoilingPct = (lossSoilingInput && lossSoilingInput.value !== '' && Number.isFinite(Number(lossSoilingInput.value)))
+      ? Math.max(0, Math.min(15, Number(lossSoilingInput.value)))
+      : 3.5;
+    const lossUnavailPct = (lossUnavailInput && lossUnavailInput.value !== '' && Number.isFinite(Number(lossUnavailInput.value)))
+      ? Math.max(0, Math.min(3, Number(lossUnavailInput.value)))
+      : 1.0;
+    const trackerCapexPct = (trackerCapexPctInput && trackerCapexPctInput.value !== '' && Number.isFinite(Number(trackerCapexPctInput.value)))
+      ? Math.max(0, Math.min(40, Math.round(Number(trackerCapexPctInput.value))))
+      : 14;
 
     const sel = {
       panel, panelQty, inverter, turbine, turbineQty,
@@ -4593,7 +4927,8 @@ function initSimulatorPage() {
       finEnabled, finSystem, finDownPct, finMonths, finRatePct, finGraceMonths,
       gaEnabled, gaDemContract, gaDemMeasured, gaKwhPeak, gaKwhOffPeak,
       gaTDemFp, gaTDemP, gaTEnVp, gaTEnAp, gaTEnFp, gaAclDisc, gaAclFee,
-      p90SigmaPct, p90LidPct, invRepEnabled, invRepYear, invRepPct
+      p90SigmaPct, p90LidPct, invRepEnabled, invRepYear, invRepPct,
+      lossShadingPct, lossSoilingPct, lossUnavailPct, trackerCapexPct
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -4780,6 +5115,7 @@ function initSimulatorPage() {
     renderFinancingSection(sim);
     renderGroupASection(sim);
     renderBankabilitySection(sim);
+    renderLossesAndOrientationSection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -5604,6 +5940,78 @@ function initSimulatorPage() {
     });
   }
 
+  function renderLossesAndOrientationSection(sim) {
+    const lo = sim.lossesAndOrientation;
+    if (!lo) return;
+    const setTxt = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+    const setBarWidth = (id, pct) => {
+      const el = document.getElementById(id);
+      if (el) el.style.width = Math.max(0, Math.min(100, Number(pct) || 0)).toFixed(1) + '%';
+    };
+
+    const best = lo.bestLcoeOption;
+    const summaryBadge = document.getElementById('res-losses-summary-badge');
+    if (summaryBadge) {
+      const bestLabel = best ? best.shortLabel : '—';
+      summaryBadge.textContent = 'PR ' + fmtDec(lo.netPrPct, 1) + '% · Melhor LCOE: ' + bestLabel;
+    }
+
+    setBarWidth('res-wf-bar-stc', 100);
+    setTxt('res-wf-val-stc', '100,0%');
+    setTxt('res-wf-tbl-stc-pr', '100,0%');
+
+    lo.steps.forEach((st) => {
+      setBarWidth('res-wf-bar-' + st.key, Math.min(100, st.lossPct * 2.5));
+      setTxt('res-wf-val-' + st.key, '−' + fmtDec(st.lossPct, 1) + '%');
+      setTxt('res-wf-tbl-' + st.key + '-loss', '−' + fmtDec(st.lossPct, 1) + '%');
+      setTxt('res-wf-tbl-' + st.key + '-pp', '−' + fmtDec(st.dropPp, 1) + ' p.p.');
+      setTxt('res-wf-tbl-' + st.key + '-pr', fmtDec(st.prAfterPct, 1) + '%');
+    });
+
+    setBarWidth('res-wf-bar-net', lo.netPrPct);
+    setTxt('res-wf-val-net', fmtDec(lo.netPrPct, 1) + '%');
+    setTxt('res-wf-tbl-net-loss', '−' + fmtDec(lo.totalLossPct, 1) + '% total');
+    setTxt('res-wf-tbl-net-yield', fmtInt(lo.specificYieldKwhPerKwp) + ' kWh/kWp·ano');
+    setTxt('res-wf-tbl-net-pr', fmtDec(lo.netPrPct, 1) + '%');
+
+    const bestBadge = document.getElementById('res-orient-best-badge');
+    if (bestBadge) {
+      if (best && best.lcoeBrlMwh != null) {
+        bestBadge.textContent = '✓ Menor LCOE: ' + best.shortLabel + ' (R$ ' + fmtInt(Math.round(best.lcoeBrlMwh)) + '/MWh)';
+      } else {
+        bestBadge.textContent = 'ℹ Sem geração solar para comparar LCOE';
+      }
+    }
+
+    const prefixMap = { optimal: 'opt', eastWest: 'ew', tracker1Axis: 'trk' };
+    lo.orientations.forEach((o) => {
+      const p = prefixMap[o.key];
+      if (!p) return;
+      const row = document.getElementById('res-orient-row-' + o.key);
+      if (row) row.classList.toggle('sim-orient-best-row', Boolean(o.isBestLcoe));
+      setTxt('res-orient-' + p + '-label', o.label + (o.isBestLcoe ? ' ✓' : ''));
+      const gainDelta = o.gainPct - 100;
+      const gainTxt = Math.abs(gainDelta) < 0.05
+        ? '100,0% (base)'
+        : (fmtDec(o.gainPct, 1) + '% (' + (gainDelta > 0 ? '+' : '') + fmtDec(gainDelta, 1) + '%)');
+      setTxt('res-orient-' + p + '-gain', gainTxt);
+      setTxt('res-orient-' + p + '-kwh', fmtInt(o.annualKwh));
+      setTxt('res-orient-' + p + '-pr', fmtDec(o.prPct, 1) + '%');
+      setTxt('res-orient-' + p + '-capex', fmtBrl(o.capexBrl));
+      setTxt(
+        'res-orient-' + p + '-lcoe',
+        o.lcoeBrlMwh != null ? ('R$ ' + fmtInt(Math.round(o.lcoeBrlMwh))) : 'N/A'
+      );
+      setTxt(
+        'res-orient-' + p + '-pb',
+        o.paybackYears != null ? (fmtDec(o.paybackYears, 1) + ' anos') : '> 25 anos'
+      );
+    });
+  }
+
   function renderFinancingSection(sim) {
     const f = sim.financing;
     if (!f) return;
@@ -5800,6 +6208,7 @@ if (typeof module !== 'undefined' && module.exports) {
     SOLAR_FINANCING_PRESETS,
     computeSolarFinancing,
     computeBankabilityP50P75P90,
+    computeLossWaterfallAndOrientation,
     GROUP_A_DEFAULTS,
     GROUP_A_PRESETS,
     computeGroupAAclComparison,

@@ -1373,6 +1373,87 @@
         color: #0f172a !important;
         border: 1px solid #64748b !important;
       }
+      #sim-losses-details {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      #sim-losses-details .sim-fin-status-badge {
+        background: #f8fafc !important;
+        color: #0f172a !important;
+        border: 1px solid #64748b !important;
+      }
+      .sim-wf-bar-track {
+        background: #e2e8f0 !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+      .sim-wf-bar-fill {
+        background: #0f766e !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+    .sim-wf-bars {
+      display: grid;
+      gap: 0.45rem;
+      margin: 0.75rem 0 1rem;
+    }
+    .sim-wf-row {
+      display: grid;
+      grid-template-columns: minmax(140px, 210px) 1fr 78px;
+      align-items: center;
+      gap: 0.6rem;
+      font-size: 0.84rem;
+    }
+    .sim-wf-label {
+      color: var(--text-secondary, #cbd5e1);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sim-wf-bar-track {
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.18);
+      overflow: hidden;
+    }
+    .sim-wf-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #00e5a0, #38bdf8);
+      transition: width 0.25s ease;
+    }
+    .sim-wf-bar-fill.is-loss {
+      background: linear-gradient(90deg, #f59e0b, #ef4444);
+    }
+    .sim-wf-bar-fill.is-net {
+      background: linear-gradient(90deg, #10b981, #00e5a0);
+    }
+    .sim-wf-val {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+    .sim-losses-subtitle {
+      margin: 1rem 0 0.45rem;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text-primary, #f8fafc);
+    }
+    .sim-orient-best-row {
+      background: rgba(16, 185, 129, 0.08);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .sim-wf-bar-fill {
+        transition: none;
+      }
+    }
+    @media (max-width: 640px) {
+      .sim-wf-row {
+        grid-template-columns: 1fr 68px;
+      }
+      .sim-wf-bar-track {
+        grid-column: 1 / -1;
+      }
     }
   </style>
 </head>
@@ -2225,6 +2306,194 @@
                       <td id="res-p90-p90-npv">—</td>
                       <td id="res-p90-p90-irr">—</td>
                       <td id="res-p90-p90-dscr">N/A</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-losses-details" aria-label="Decomposição de Perdas (PR Waterfall) e Comparativo de Arranjo">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Decomposição de Perdas (PR Waterfall) &amp; Arranjo (Norte / Leste-Oeste / Tracker 1 Eixo)</span>
+              <span id="res-losses-summary-badge" class="sim-cat-count">PR — · Melhor LCOE: —</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div id="res-losses-methodology" class="sim-bess-scope" role="note">
+                <strong>Metodologia PR Multiplicativo (IEC 61724):</strong> parte de <code>100,0%</code> STC nominal aplicando em cascata <code>Π(1 − perda<sub>i</sub>)</code>. Cabos CC/CA e Inversor sincronizam com o kit selecionado; Temperatura usa o coeficiente térmico do módulo e a latitude local. Premissas de Leste-Oeste (−4% CAPEX de cobertura) e Tracker 1 Eixo são referências editáveis.
+              </div>
+
+              <div class="sim-bess-controls">
+                <div class="sim-field">
+                  <label for="sim-loss-shading">Sombreamento (%)</label>
+                  <input type="number" id="sim-loss-shading" value="3.0" min="0" max="30" step="0.5" aria-describedby="res-losses-methodology">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-loss-soiling">Sujeira / Soiling (%)</label>
+                  <input type="number" id="sim-loss-soiling" value="3.5" min="0" max="15" step="0.5" aria-describedby="res-losses-methodology">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-loss-unavail">Indisponibilidade (%)</label>
+                  <input type="number" id="sim-loss-unavail" value="1.0" min="0" max="3" step="0.1" aria-describedby="res-losses-methodology">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-tracker-capex-pct">CAPEX incremental Tracker 1 Eixo (%)</label>
+                  <input type="number" id="sim-tracker-capex-pct" value="14" min="0" max="40" step="1" aria-describedby="res-losses-methodology">
+                </div>
+              </div>
+
+              <h3 class="sim-losses-subtitle">Cascata de Performance Ratio (PR Waterfall)</h3>
+              <div class="sim-wf-bars" role="img" aria-label="Barras percentuais da cascata de perdas do Performance Ratio">
+                <div class="sim-wf-row">
+                  <span class="sim-wf-label">Nominal STC</span>
+                  <div class="sim-wf-bar-track"><div id="res-wf-bar-stc" class="sim-wf-bar-fill" style="width: 100%"></div></div>
+                  <span id="res-wf-val-stc" class="sim-wf-val">100,0%</span>
+                </div>
+                <div class="sim-wf-row">
+                  <span class="sim-wf-label">Temperatura</span>
+                  <div class="sim-wf-bar-track"><div id="res-wf-bar-temp" class="sim-wf-bar-fill is-loss" style="width: 7%"></div></div>
+                  <span id="res-wf-val-temp" class="sim-wf-val">—</span>
+                </div>
+                <div class="sim-wf-row">
+                  <span class="sim-wf-label">Sombreamento</span>
+                  <div class="sim-wf-bar-track"><div id="res-wf-bar-shading" class="sim-wf-bar-fill is-loss" style="width: 3%"></div></div>
+                  <span id="res-wf-val-shading" class="sim-wf-val">—</span>
+                </div>
+                <div class="sim-wf-row">
+                  <span class="sim-wf-label">Sujeira / Soiling</span>
+                  <div class="sim-wf-bar-track"><div id="res-wf-bar-soiling" class="sim-wf-bar-fill is-loss" style="width: 3.5%"></div></div>
+                  <span id="res-wf-val-soiling" class="sim-wf-val">—</span>
+                </div>
+                <div class="sim-wf-row">
+                  <span class="sim-wf-label">Cabos CC/CA</span>
+                  <div class="sim-wf-bar-track"><div id="res-wf-bar-cables" class="sim-wf-bar-fill is-loss" style="width: 2%"></div></div>
+                  <span id="res-wf-val-cables" class="sim-wf-val">—</span>
+                </div>
+                <div class="sim-wf-row">
+                  <span class="sim-wf-label">Inversor</span>
+                  <div class="sim-wf-bar-track"><div id="res-wf-bar-inverter" class="sim-wf-bar-fill is-loss" style="width: 3%"></div></div>
+                  <span id="res-wf-val-inverter" class="sim-wf-val">—</span>
+                </div>
+                <div class="sim-wf-row">
+                  <span class="sim-wf-label">Indisponibilidade</span>
+                  <div class="sim-wf-bar-track"><div id="res-wf-bar-unavail" class="sim-wf-bar-fill is-loss" style="width: 1%"></div></div>
+                  <span id="res-wf-val-unavail" class="sim-wf-val">—</span>
+                </div>
+                <div class="sim-wf-row">
+                  <span class="sim-wf-label"><strong>PR Líquido Resultante</strong></span>
+                  <div class="sim-wf-bar-track"><div id="res-wf-bar-net" class="sim-wf-bar-fill is-net" style="width: 80%"></div></div>
+                  <span id="res-wf-val-net" class="sim-wf-val">—</span>
+                </div>
+              </div>
+
+              <div class="sim-fin-compare-wrap">
+                <table class="sim-table" aria-label="Tabela passo a passo da decomposição de perdas (PR Waterfall)">
+                  <thead>
+                    <tr>
+                      <th scope="col">Etapa</th>
+                      <th scope="col">Perda da Etapa (%)</th>
+                      <th scope="col">Impacto (p.p.)</th>
+                      <th scope="col">PR Acumulado (%)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row">Referência STC Nominal</th>
+                      <td>0,0%</td>
+                      <td>0,0 p.p.</td>
+                      <td id="res-wf-tbl-stc-pr">100,0%</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">1. Temperatura (célula &gt; 25 °C)</th>
+                      <td id="res-wf-tbl-temp-loss">—</td>
+                      <td id="res-wf-tbl-temp-pp">—</td>
+                      <td id="res-wf-tbl-temp-pr">—</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">2. Sombreamento</th>
+                      <td id="res-wf-tbl-shading-loss">—</td>
+                      <td id="res-wf-tbl-shading-pp">—</td>
+                      <td id="res-wf-tbl-shading-pr">—</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">3. Sujeira / Soiling</th>
+                      <td id="res-wf-tbl-soiling-loss">—</td>
+                      <td id="res-wf-tbl-soiling-pp">—</td>
+                      <td id="res-wf-tbl-soiling-pr">—</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">4. Cabos CC/CA</th>
+                      <td id="res-wf-tbl-cables-loss">—</td>
+                      <td id="res-wf-tbl-cables-pp">—</td>
+                      <td id="res-wf-tbl-cables-pr">—</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">5. Inversor (CC→CA)</th>
+                      <td id="res-wf-tbl-inverter-loss">—</td>
+                      <td id="res-wf-tbl-inverter-pp">—</td>
+                      <td id="res-wf-tbl-inverter-pr">—</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">6. Indisponibilidade / O&amp;M</th>
+                      <td id="res-wf-tbl-unavail-loss">—</td>
+                      <td id="res-wf-tbl-unavail-pp">—</td>
+                      <td id="res-wf-tbl-unavail-pr">—</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">PR Líquido Resultante &amp; Yield</th>
+                      <td id="res-wf-tbl-net-loss">—</td>
+                      <td id="res-wf-tbl-net-yield">—</td>
+                      <td id="res-wf-tbl-net-pr">—</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="sim-fin-toggle-row" style="margin-top: 1rem;">
+                <h3 class="sim-losses-subtitle" style="margin: 0;">Comparativo de Arranjo para a Latitude Atual</h3>
+                <span id="res-orient-best-badge" class="sim-fin-status-badge ok" role="status" aria-live="polite">✓ Menor LCOE: —</span>
+              </div>
+
+              <div class="sim-fin-compare-wrap">
+                <table class="sim-table" aria-label="Comparativo de arranjo: Fixo Ótimo, Leste-Oeste e Tracker 1 Eixo">
+                  <thead>
+                    <tr>
+                      <th scope="col">Arranjo / Inclinação</th>
+                      <th scope="col">Ganho Relativo (%)</th>
+                      <th scope="col">Geração Anual (kWh/ano)</th>
+                      <th scope="col">PR (%)</th>
+                      <th scope="col">CAPEX (R$)</th>
+                      <th scope="col">LCOE (R$/MWh)</th>
+                      <th scope="col">Payback (anos)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr id="res-orient-row-optimal">
+                      <th scope="row" id="res-orient-opt-label">Fixo Norte Ótimo</th>
+                      <td id="res-orient-opt-gain">100,0%</td>
+                      <td id="res-orient-opt-kwh">—</td>
+                      <td id="res-orient-opt-pr">—</td>
+                      <td id="res-orient-opt-capex">—</td>
+                      <td id="res-orient-opt-lcoe">—</td>
+                      <td id="res-orient-opt-pb">—</td>
+                    </tr>
+                    <tr id="res-orient-row-eastWest">
+                      <th scope="row" id="res-orient-ew-label">Duas Águas Leste-Oeste</th>
+                      <td id="res-orient-ew-gain">—</td>
+                      <td id="res-orient-ew-kwh">—</td>
+                      <td id="res-orient-ew-pr">—</td>
+                      <td id="res-orient-ew-capex">—</td>
+                      <td id="res-orient-ew-lcoe">—</td>
+                      <td id="res-orient-ew-pb">—</td>
+                    </tr>
+                    <tr id="res-orient-row-tracker1Axis">
+                      <th scope="row" id="res-orient-trk-label">Tracker 1 Eixo (Eixo N-S)</th>
+                      <td id="res-orient-trk-gain">—</td>
+                      <td id="res-orient-trk-kwh">—</td>
+                      <td id="res-orient-trk-pr">—</td>
+                      <td id="res-orient-trk-capex">—</td>
+                      <td id="res-orient-trk-lcoe">—</td>
+                      <td id="res-orient-trk-pb">—</td>
                     </tr>
                   </tbody>
                 </table>
