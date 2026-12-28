@@ -2787,7 +2787,14 @@ body.has-compare-bar {
   #biomass-cogen-result .compare-table-wrap,
   #biomass-cogen-result .compare-table th,
   #biomass-cogen-result .compare-table td,
-  #biomass-cogen-result [data-biomass-alert] {
+  #biomass-cogen-result [data-biomass-alert],
+  #iluminacao-publica-solar,
+  #street-lighting-result,
+  #street-lighting-result .calc-kpi,
+  #street-lighting-result .compare-table-wrap,
+  #street-lighting-result .compare-table th,
+  #street-lighting-result .compare-table td,
+  #street-lighting-result [data-sl-alert] {
     background: #ffffff !important;
     background-image: none !important;
     color: #0f172a !important;
@@ -2805,7 +2812,8 @@ body.has-compare-bar {
   #pvro-result [data-pvro-note],
   #pb-result [data-pb-note],
   #drying-result [data-drying-note],
-  #biomass-cogen-result [data-biomass-note] {
+  #biomass-cogen-result [data-biomass-note],
+  #street-lighting-result [data-sl-note] {
     color: #334155 !important;
   }
 }
@@ -5875,6 +5883,92 @@ body.has-compare-bar {
   }
 }
 
+
+/* === Rodada 17b: Iluminação Pública & Condominial Solar Off-Grid (ABNT NBR 5101 / IEC 62124) === */
+#iluminacao-publica-solar.calc-collapsible {
+  border-left: 3px solid var(--cyan, #00d4ff);
+}
+
+#street-lighting-form input,
+#street-lighting-form select,
+#street-lighting-form [data-sl-dimming-summary],
+#street-lighting-result [data-sl-kpi-poles],
+#street-lighting-result [data-sl-kpi-kit],
+#street-lighting-result [data-sl-kpi-tco],
+#street-lighting-result [data-sl-kpi-co2] {
+  font-variant-numeric: tabular-nums;
+}
+
+#street-lighting-form input:focus-visible,
+#street-lighting-form select:focus-visible,
+#iluminacao-publica-solar [data-sl-preset]:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#street-lighting-form [data-sl-dimming-summary] {
+  color: #cbd5e1;
+}
+
+#street-lighting-result [data-sl-status] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+#street-lighting-result [data-sl-status].calc-status-ok::before {
+  content: "✓";
+  font-weight: 700;
+}
+
+#street-lighting-result [data-sl-status].calc-status-warn::before {
+  content: "⚠";
+  font-weight: 700;
+}
+
+#street-lighting-result [data-sl-alert] {
+  border-left: 3px solid #f59e0b;
+}
+
+#street-lighting-result [data-sl-note] {
+  color: #cbd5e1;
+}
+
+@media (max-width: 768px) {
+  #street-lighting-result .compare-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background-image:
+      linear-gradient(to right, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to left, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to right, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0)),
+      linear-gradient(to left, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0));
+    background-position: left center, right center, left center, right center;
+    background-repeat: no-repeat;
+    background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%;
+    background-attachment: local, local, scroll, scroll;
+  }
+
+  #street-lighting-form input,
+  #street-lighting-form select,
+  #iluminacao-publica-solar [data-sl-preset] {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  #street-lighting-result .calc-kpi-grid-4 {
+    grid-template-columns: 1fr;
+  }
+
+  #street-lighting-result .calc-status-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+}
+
 /* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
 @media (prefers-contrast: more) {
   :root {
@@ -5978,6 +6072,9 @@ body.has-compare-bar {
   #biomass-cogen-form,
   #biomass-cogen-result,
   #biomassa-solida-cogeracao [data-biomass-preset],
+  #street-lighting-form,
+  #street-lighting-result,
+  #iluminacao-publica-solar [data-sl-preset],
   .calc-warn-danger,
   .calc-status-err,
   #kit-bar {

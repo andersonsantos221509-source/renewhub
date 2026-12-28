@@ -9698,7 +9698,22 @@ details#sim-proposal-details {
   #sim-sens-adv-gen,
   #sim-sens-adv-tariff,
   #map .map-distance-action-btn.is-substation,
-  #map .map-distance-action-btn.is-elev {
+  #map .map-distance-action-btn.is-elev,
+  #sim-efficiency-details,
+  #sim-efficiency-details .sim-metric-box,
+  #sim-efficiency-details .sim-table-wrap,
+  #res-eff-first-badge,
+  #res-eff-tech-note,
+  #ai-compare-btn,
+  #ai-compare-panel,
+  #ai-scenario-count,
+  #ai-scenario-name-input,
+  #ai-compare-panel .ai-compare-panel-grid button,
+  .map-popup-roof-rose,
+  .map-popup-roof-rose-pill,
+  .map-popup-roof-rose-num,
+  .map-popup-roof-rose-alert,
+  .map-popup-roof-rose-alert.is-ok {
     min-height: 44px;
   }
 }
@@ -9738,6 +9753,287 @@ details#sim-proposal-details {
     flex-direction: column;
     align-items: flex-start;
     gap: 0.2rem;
+  }
+}
+
+
+/* === Rodada 17b: Eficiência Energética Primeiro (LED/IR3-IR4), Comparador IA de Cenários & Rosa de Rendimento 8 Azimutes === */
+#sim-efficiency-details {
+  border-left: 3px solid var(--green, #10b981);
+}
+
+#sim-efficiency-details .sim-eff-inputs-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+#sim-efficiency-details .sim-eff-inputs-grid input,
+#sim-efficiency-details .sim-metric-box strong,
+#sim-efficiency-details .sim-metric-box small,
+#res-eff-first-badge,
+#res-eff-energy-kwh,
+#res-eff-energy-brl,
+#res-eff-kwp-reduced,
+#res-eff-kwp-lean,
+#res-eff-capex-avoided,
+#res-eff-capex-combined,
+#res-eff-payback-combined,
+#res-eff-co2-avoided,
+#sim-eff-table,
+#sim-eff-table th,
+#sim-eff-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+#sim-efficiency-details .sim-eff-inputs-grid input:focus-visible,
+#sim-efficiency-details summary:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#res-eff-first-badge {
+  font-weight: 700;
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+}
+
+#res-eff-table-body tr.sim-orient-best-row td {
+  background: rgba(16, 185, 129, 0.14);
+  color: #ecfdf5;
+  font-weight: 600;
+}
+
+#res-eff-table-body tr.sim-orient-best-row td:first-child {
+  border-left: 3px solid #34d399;
+}
+
+#res-eff-tech-note {
+  border-left: 3px solid #22d3ee;
+  color: #e2e8f0;
+}
+
+#res-eff-footnote {
+  color: #cbd5e1;
+}
+
+/* AI Assistant — Comparador Determinístico de Cenários Salvos */
+#ai-compare-btn {
+  min-height: 36px;
+  color: #e2e8f0;
+  border-color: rgba(34, 211, 238, 0.38);
+  font-weight: 600;
+}
+
+#ai-compare-btn:hover,
+#ai-compare-btn:focus-visible {
+  border-color: #22d3ee;
+  color: #f8fafc;
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#ai-compare-btn[aria-expanded="true"] {
+  background: rgba(6, 182, 212, 0.18);
+  border-color: #22d3ee;
+  color: #a5f3fc;
+}
+
+#ai-compare-panel {
+  background: #0b1220;
+  border: 1px solid rgba(34, 211, 238, 0.36);
+  border-left: 3px solid #22d3ee;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+#ai-compare-panel .ai-compare-panel-head {
+  color: #f1f5f9;
+}
+
+#ai-scenario-count {
+  font-variant-numeric: tabular-nums;
+  color: #a5f3fc;
+  background: rgba(6, 182, 212, 0.18);
+  border: 1px solid rgba(34, 211, 238, 0.48);
+}
+
+#ai-scenario-name-input {
+  min-height: 40px;
+  background: #060b14;
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+}
+
+#ai-scenario-name-input::placeholder {
+  color: #94a3b8;
+}
+
+#ai-scenario-name-input:focus-visible {
+  border-color: #22d3ee;
+  outline: 2px solid #22d3ee;
+  outline-offset: 1px;
+}
+
+#ai-compare-panel .ai-compare-panel-grid button {
+  min-height: 40px;
+  background: #131f33;
+  color: #f1f5f9;
+  border: 1px solid rgba(148, 163, 184, 0.42);
+}
+
+#ai-compare-panel .ai-compare-panel-grid button:hover,
+#ai-compare-panel .ai-compare-panel-grid button:focus-visible {
+  border-color: #22d3ee;
+  background: #182842;
+  color: #ffffff;
+  outline: 2px solid #22d3ee;
+  outline-offset: 1px;
+}
+
+#ai-scenario-save-btn {
+  border-color: rgba(16, 185, 129, 0.55);
+}
+
+#ai-scenario-compare-btn,
+#ai-scenario-export-btn {
+  border-color: rgba(34, 211, 238, 0.48);
+}
+
+#ai-scenario-clear-btn:hover,
+#ai-scenario-clear-btn:focus-visible {
+  border-color: #fb7185;
+}
+
+/* Mapa — Rosa de Rendimento por Orientação de Telhado (8 Azimutes) */
+.map-popup-roof-rose {
+  border-left: 3px solid #38bdf8;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.map-popup-roof-rose-summary {
+  min-height: 36px;
+  border-radius: 6px;
+}
+
+.map-popup-roof-rose-summary:focus-visible,
+.map-popup-roof-rose-range:focus-visible,
+.map-popup-roof-rose-num:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+.map-popup-roof-rose-body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.map-popup-roof-rose-pill,
+.map-popup-roof-rose-num,
+.map-popup-roof-rose-meta-row,
+.map-popup-roof-rose-table {
+  font-variant-numeric: tabular-nums;
+}
+
+.map-popup-roof-rose-alert {
+  border-left: 3px solid #fb7185;
+  color: #ffe4e6;
+}
+
+.map-popup-roof-rose-alert.is-ok {
+  border-left: 3px solid #34d399;
+  color: #a7f3d0;
+}
+
+.map-popup-roof-rose-svg-wrap {
+  max-width: 100%;
+}
+
+.map-popup-roof-rose-svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.map-popup-roof-rose-table tr.is-best td:first-child {
+  border-left: 3px solid #34d399;
+}
+
+.map-popup-roof-rose-table tr.is-high-loss td:first-child {
+  border-left: 3px solid #fb7185;
+}
+
+.map-popup-roof-rose-status.is-best {
+  color: #6ee7b7;
+}
+
+.map-popup-roof-rose-status.is-ok {
+  color: #7dd3fc;
+}
+
+.map-popup-roof-rose-status.is-high-loss {
+  color: #fda4af;
+}
+
+.map-popup-roof-rose-ref {
+  color: #cbd5e1;
+}
+
+@media (max-width: 768px) {
+  #sim-efficiency-details .sim-eff-inputs-grid,
+  #sim-efficiency-details .sim-subgrid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #sim-efficiency-details .sim-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+  }
+
+  #sim-efficiency-details .sim-eff-inputs-grid input {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  #sim-efficiency-details .sim-eff-inputs-grid,
+  #sim-efficiency-details .sim-subgrid-4 {
+    grid-template-columns: 1fr;
+  }
+
+  #ai-compare-panel .ai-compare-panel-grid {
+    grid-template-columns: 1fr;
+  }
+
+  #ai-compare-btn,
+  #ai-scenario-name-input,
+  #ai-compare-panel .ai-compare-panel-grid button {
+    min-height: 44px;
+    max-width: 100%;
+  }
+
+  .map-popup-roof-rose-summary {
+    min-height: 44px;
+    flex-wrap: wrap;
+  }
+
+  .map-popup-roof-rose-ctrl,
+  .map-popup-roof-rose-meta-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .map-popup-roof-rose-num {
+    min-height: 36px;
+  }
+
+  .map-popup-roof-rose-table th,
+  .map-popup-roof-rose-table td {
+    padding: 3px 2px;
   }
 }
 
@@ -11023,7 +11319,23 @@ details#sim-proposal-details {
   #sim-sens-tornado-list .sim-sens-tornado-row,
   #sim-sens-table,
   #sim-sens-table th,
-  #sim-sens-table td {
+  #sim-sens-table td,
+  #sim-efficiency-details,
+  #sim-efficiency-details .sim-metric-box,
+  #sim-efficiency-details .sim-table-wrap,
+  #res-eff-first-badge,
+  #res-eff-tech-note,
+  #sim-eff-table,
+  #sim-eff-table th,
+  #sim-eff-table td,
+  #res-eff-table-body tr.sim-orient-best-row td,
+  .map-popup-roof-rose,
+  .map-popup-roof-rose-pill,
+  .map-popup-roof-rose-alert,
+  .map-popup-roof-rose-alert.is-ok,
+  .map-popup-roof-rose-table,
+  .map-popup-roof-rose-table th,
+  .map-popup-roof-rose-table td {
     background: #ffffff !important;
     background-image: none !important;
     color: #0f172a !important;
@@ -11052,8 +11364,38 @@ details#sim-proposal-details {
   #sim-sens-tornado-list .sim-sens-tornado-label,
   #sim-sens-tornado-list .sim-sens-tornado-val,
   #res-sens-resilience,
-  #res-sens-footnote {
+  #res-sens-footnote,
+  #res-eff-footnote,
+  .map-popup-roof-rose-summary,
+  .map-popup-roof-rose-meta-row,
+  .map-popup-roof-rose-status,
+  .map-popup-roof-rose-ref {
     color: #0f172a !important;
+  }
+
+  #ai-compare-btn,
+  #ai-compare-panel,
+  .map-popup-roof-rose-ctrl {
+    display: none !important;
+  }
+
+  .map-popup-roof-rose-svg rect {
+    fill: #ffffff !important;
+    stroke: #cbd5e1 !important;
+  }
+
+  .map-popup-roof-rose-svg polygon {
+    fill: rgba(15, 23, 42, 0.08) !important;
+    stroke: #0f172a !important;
+  }
+
+  .map-popup-roof-rose-svg circle,
+  .map-popup-roof-rose-svg line {
+    stroke: #475569 !important;
+  }
+
+  .map-popup-roof-rose-svg text {
+    fill: #0f172a !important;
   }
 
   #sim-sens-tornado-list .sim-sens-tornado-track {
