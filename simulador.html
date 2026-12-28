@@ -4,6 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RenewHub — Simulador Técnico por Materiais e Região</title>
+  <meta name="description" content="Simulador técnico solar, eólico, BESS (Tarifa Branca ANEEL) e financiamento solar (Price/SAC vs. compra à vista) com dados NASA POWER, Lei 14.300 (Fio B) e fluxo de caixa em 25 anos.">
+  <meta name="theme-color" content="#080c14">
+  <link rel="canonical" href="https://andersonsantos221509-source.github.io/renewhub/simulador.html">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:title" content="RenewHub — Simulador Técnico por Materiais e Região">
+  <meta property="og:description" content="Simulador técnico solar, eólico, BESS e financiamento Price/SAC vs. compra à vista com séries NASA POWER, Lei 14.300 (Fio B) e VPL em 25 anos.">
+  <meta property="og:url" content="https://andersonsantos221509-source.github.io/renewhub/simulador.html">
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="stylesheet" href="styles.css">
   <style>
@@ -1102,6 +1111,73 @@
       }
     }
 
+    /* Módulo opcional de Financiamento Solar (Price / SAC vs. À Vista) */
+    .sim-fin-toggle-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin: 0.85rem 0 0.75rem;
+    }
+    .sim-fin-toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: var(--text-primary, #f8fafc);
+      cursor: pointer;
+    }
+    .sim-fin-toggle-label input[type="checkbox"] {
+      width: 1.05rem;
+      height: 1.05rem;
+      accent-color: #00e5a0;
+      cursor: pointer;
+    }
+    .sim-fin-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-bottom: 0.85rem;
+    }
+    .sim-fin-preset-btn.active {
+      border-color: #00e5a0;
+      background: rgba(0, 229, 160, 0.14);
+      color: #a7f3d0;
+    }
+    .sim-fin-status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.22rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(148, 163, 184, 0.12);
+      color: #e2e8f0;
+    }
+    .sim-fin-status-badge.is-ok {
+      border-color: rgba(0, 229, 160, 0.5);
+      background: rgba(0, 229, 160, 0.14);
+      color: #a7f3d0;
+    }
+    .sim-fin-status-badge.is-warn {
+      border-color: rgba(245, 158, 11, 0.55);
+      background: rgba(245, 158, 11, 0.15);
+      color: #fde68a;
+    }
+    .sim-fin-compare-wrap {
+      margin-top: 0.9rem;
+      overflow-x: auto;
+    }
+    .sim-fin-disabled-hint {
+      margin: 0.5rem 0 0;
+      font-size: 0.84rem;
+      color: #94a3b8;
+    }
+
     @media print {
       body {
         background: #ffffff !important;
@@ -1113,6 +1189,7 @@
       .sim-config-card,
       .sim-actions,
       .sim-compare-actions,
+      .sim-fin-presets,
       .sim-loc-map-chip,
       footer {
         display: none !important;
@@ -1708,6 +1785,128 @@
             </div>
           </details>
 
+          <details class="sim-card sim-bess-details" id="sim-financing-details" aria-label="Financiamento Solar (Price / SAC) versus Compra à Vista">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Financiamento Solar (Price / SAC) vs. Compra à Vista (Opcional)</span>
+              <span id="res-fin-summary-badge" class="sim-cat-count">Opcional · Desativado</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div id="res-fin-disclaimer" class="sim-bess-scope" role="note">
+                <strong>Referência editável:</strong> Taxas preset são referências editáveis de mercado (CET aproximado) — ajuste conforme proposta real do banco/cooperativa.
+              </div>
+
+              <div class="sim-fin-toggle-row">
+                <label class="sim-fin-toggle-label" for="sim-fin-enabled">
+                  <input type="checkbox" id="sim-fin-enabled" aria-describedby="res-fin-disclaimer">
+                  Ativar comparação financiado vs. à vista
+                </label>
+                <span id="res-fin-balance-badge" class="sim-fin-status-badge" role="status" aria-live="polite">Desativado</span>
+              </div>
+
+              <div class="sim-fin-presets" role="group" aria-label="Presets de referência editável de financiamento">
+                <button type="button" id="sim-fin-preset-cdc" class="sim-btn-secondary sim-fin-preset-btn" data-fin-preset="cdc">CDC Solar (ref. editável: Price · 20% · 60x · 1,49% a.m.)</button>
+                <button type="button" id="sim-fin-preset-fne" class="sim-btn-secondary sim-fin-preset-btn" data-fin-preset="fne">FNE Sol BNB (ref. editável: SAC · 10% · 96x · 0,85% a.m.)</button>
+                <button type="button" id="sim-fin-preset-pronaf" class="sim-btn-secondary sim-fin-preset-btn" data-fin-preset="pronaf">Pronaf Eco (ref. editável: SAC · 0% · 120x · 0,50% a.m.)</button>
+              </div>
+
+              <div class="sim-bess-controls">
+                <div class="sim-field">
+                  <label for="sim-fin-system">Sistema de amortização</label>
+                  <select id="sim-fin-system" aria-describedby="res-fin-disclaimer">
+                    <option value="price" selected>Tabela Price (parcelas fixas)</option>
+                    <option value="sac">SAC (amortização constante)</option>
+                  </select>
+                </div>
+                <div class="sim-field">
+                  <label for="sim-fin-down-pct">Entrada (%)</label>
+                  <input type="number" id="sim-fin-down-pct" value="20" min="0" max="100" step="1" aria-describedby="res-fin-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-fin-months">Prazo (meses)</label>
+                  <input type="number" id="sim-fin-months" value="60" min="1" max="240" step="1" aria-describedby="res-fin-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-fin-rate-pct">Taxa mensal / CET (% a.m.)</label>
+                  <input type="number" id="sim-fin-rate-pct" value="1.49" min="0" max="5" step="0.01" aria-describedby="res-fin-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-fin-grace-months">Carência (meses)</label>
+                  <input type="number" id="sim-fin-grace-months" value="3" min="0" max="24" step="1" aria-describedby="res-fin-disclaimer">
+                </div>
+              </div>
+
+              <div id="res-fin-alerts" class="sim-bess-alerts" role="status" aria-live="polite"></div>
+
+              <div id="res-fin-results" class="hidden">
+                <div class="sim-subgrid-4 sim-bess-kpis">
+                  <div class="sim-metric-box">
+                    <span>Parcela Mensal (1ª / Média)</span>
+                    <strong id="res-fin-installment">—</strong>
+                    <small id="res-fin-installment-detail">—</small>
+                  </div>
+                  <div class="sim-metric-box accent-eco">
+                    <span>Saldo Mensal (Ano 1 · Lei 14.300)</span>
+                    <strong id="res-fin-monthly-balance">—</strong>
+                    <small id="res-fin-savings-detail">—</small>
+                  </div>
+                  <div class="sim-metric-box">
+                    <span>VPL Financiado (25 anos)</span>
+                    <strong id="res-fin-npv">—</strong>
+                    <small id="res-fin-payback-detail">—</small>
+                  </div>
+                  <div class="sim-metric-box">
+                    <span>Total Desembolsado / Juros</span>
+                    <strong id="res-fin-total-paid">—</strong>
+                    <small id="res-fin-interest-detail">—</small>
+                  </div>
+                </div>
+
+                <div class="sim-fin-compare-wrap">
+                  <table class="sim-table" aria-label="Comparativo Compra à Vista versus Financiamento Solar">
+                    <thead>
+                      <tr>
+                        <th scope="col">Indicador</th>
+                        <th scope="col">Compra à Vista</th>
+                        <th scope="col">Financiado</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>Desembolso inicial (Entrada / CAPEX)</td>
+                        <td id="res-fin-cmp-cash-upfront">—</td>
+                        <td id="res-fin-cmp-fin-upfront">—</td>
+                      </tr>
+                      <tr>
+                        <td>Parcela 1ª vs. Economia mensal líquida (Ano 1)</td>
+                        <td id="res-fin-cmp-cash-monthly">—</td>
+                        <td id="res-fin-cmp-fin-monthly">—</td>
+                      </tr>
+                      <tr>
+                        <td>Total desembolsado (CAPEX + juros)</td>
+                        <td id="res-fin-cmp-cash-total">—</td>
+                        <td id="res-fin-cmp-fin-total">—</td>
+                      </tr>
+                      <tr>
+                        <td>Payback nominal (25 anos)</td>
+                        <td id="res-fin-cmp-cash-payback">—</td>
+                        <td id="res-fin-cmp-fin-payback">—</td>
+                      </tr>
+                      <tr>
+                        <td>VPL em 25 anos (WACC real)</td>
+                        <td id="res-fin-cmp-cash-npv">—</td>
+                        <td id="res-fin-cmp-fin-npv">—</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <p id="res-fin-inactive-note" class="sim-fin-disabled-hint">
+                Ative a opção acima ou escolha um preset editável (CDC Solar, FNE Sol ou Pronaf Eco) para comparar parcelas, saldo mensal da Lei 14.300, payback e VPL em 25 anos.
+              </p>
+            </div>
+          </details>
+
 
           <div class="sim-card" aria-label="Resumo de perdas e eficiência">
             <h2>
@@ -2006,6 +2205,11 @@
         toggle.setAttribute("aria-expanded", String(open));
       });
     })();
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("./sw.js").catch(function () {});
+      });
+    }
   </script>
 </body>
 </html>

@@ -277,6 +277,293 @@ function computeCashflow25y({
   };
 }
 
+
+const SOLAR_FINANCING_PRESETS = {
+  cdc: {
+    id: 'cdc',
+    label: 'CDC Solar',
+    system: 'price',
+    downPct: 20,
+    termMonths: 60,
+    monthlyRatePct: 1.49,
+    graceMonths: 3
+  },
+  fne: {
+    id: 'fne',
+    label: 'FNE Sol (BNB)',
+    system: 'sac',
+    downPct: 10,
+    termMonths: 96,
+    monthlyRatePct: 0.85,
+    graceMonths: 6
+  },
+  pronaf: {
+    id: 'pronaf',
+    label: 'Pronaf Eco',
+    system: 'sac',
+    downPct: 0,
+    termMonths: 120,
+    monthlyRatePct: 0.50,
+    graceMonths: 12
+  }
+};
+
+function computeSustainedPayback(yearsArr, key) {
+  if (!Array.isArray(yearsArr) || yearsArr.length === 0) return null;
+  let lastNegIdx = -1;
+  for (let i = 0; i < yearsArr.length; i++) {
+    if (yearsArr[i][key] < 0) lastNegIdx = i;
+  }
+  if (lastNegIdx === -1) return 0;
+  if (lastNegIdx >= yearsArr.length - 1) return null;
+  const prevVal = yearsArr[lastNegIdx][key];
+  const nextVal = yearsArr[lastNegIdx + 1][key];
+  const step = nextVal - prevVal;
+  if (!Number.isFinite(step) || step <= 0) return null;
+  return yearsArr[lastNegIdx].year + (-prevVal / step);
+}
+
+function computeSolarFinancing({
+  capexBrl = 0,
+  enabled = false,
+  system = 'price',
+  downPct = 20,
+  termMonths = 60,
+  monthlyRatePct = 1.49,
+  graceMonths = 3,
+  annualNetSavingsYear1 = 0,
+  cashflow25y = null,
+  waccPct = 8.0
+} = {}) {
+  const safeCapex = Number.isFinite(Number(capexBrl)) ? Math.max(0, Number(capexBrl)) : 0;
+  const safeSystem = String(system || '').toLowerCase() === 'sac' ? 'sac' : 'price';
+  const safeDownPct = Number.isFinite(Number(downPct))
+    ? Math.max(0, Math.min(100, Number(downPct)))
+    : 20;
+  const rawTerm = Number(termMonths);
+  const termAdjusted = !Number.isFinite(rawTerm) || rawTerm < 1 || rawTerm > 240;
+  const safeTermMonths = Number.isFinite(rawTerm)
+    ? Math.max(1, Math.min(240, Math.round(rawTerm)))
+    : 1;
+  const safeRatePct = Number.isFinite(Number(monthlyRatePct))
+    ? Math.max(0, Math.min(5, Number(monthlyRatePct)))
+    : 1.49;
+  const safeGraceMonths = Number.isFinite(Number(graceMonths))
+    ? Math.max(0, Math.min(24, Math.round(Number(graceMonths))))
+    : 0;
+  const safeWaccPct = Number.isFinite(Number(waccPct))
+    ? Math.max(2, Math.min(20, Number(waccPct)))
+    : 8.0;
+  const safeYear1Savings = Number.isFinite(Number(annualNetSavingsYear1))
+    ? Math.max(0, Number(annualNetSavingsYear1))
+    : 0;
+  const monthlyNetSavingsYear1 = safeYear1Savings / 12;
+
+  const cashYears = (cashflow25y && Array.isArray(cashflow25y.years)) ? cashflow25y.years : [];
+  const horizonYears = cashYears.length > 1 ? cashYears.length - 1 : CASHFLOW_HORIZON_YEARS;
+  const cashNpv25yBrl = (cashflow25y && Number.isFinite(Number(cashflow25y.npv25yBrl)))
+    ? Number(cashflow25y.npv25yBrl)
+    : -safeCapex;
+  const cashNominalPaybackYears = (cashflow25y && cashflow25y.nominalPaybackYears !== undefined)
+    ? cashflow25y.nominalPaybackYears
+    : (safeCapex === 0 ? 0 : null);
+  const cashDiscountedPaybackYears = (cashflow25y && cashflow25y.discountedPaybackYears !== undefined)
+    ? cashflow25y.discountedPaybackYears
+    : (safeCapex === 0 ? 0 : null);
+
+  const isEnabled = Boolean(enabled);
+  const emptyDebt = new Array(horizonYears + 1).fill(0);
+
+  if (!isEnabled || safeCapex <= 0) {
+    return {
+      enabled: isEnabled,
+      active: false,
+      system: safeSystem,
+      systemLabel: safeSystem === 'sac' ? 'SAC' : 'Price',
+      capexBrl: safeCapex,
+      downPct: safeDownPct,
+      termMonths: safeTermMonths,
+      monthlyRatePct: safeRatePct,
+      graceMonths: safeGraceMonths,
+      downPaymentBrl: 0,
+      principalBrl: 0,
+      graceMonthlyPaymentBrl: 0,
+      firstInstallmentBrl: 0,
+      avgInstallmentBrl: 0,
+      lastInstallmentBrl: 0,
+      totalInterestBrl: 0,
+      totalPaidBrl: safeCapex,
+      monthlyNetSavingsYear1,
+      monthlyBalanceYear1: monthlyNetSavingsYear1,
+      selfSustaining: false,
+      npv25yBrl: cashNpv25yBrl,
+      nominalPaybackYears: cashNominalPaybackYears,
+      discountedPaybackYears: cashDiscountedPaybackYears,
+      annualDebtService: emptyDebt,
+      years: [],
+      notes: [],
+      badgeText: isEnabled && safeCapex <= 0 ? 'Sem CAPEX' : 'Opcional · Desativado'
+    };
+  }
+
+  const downPaymentBrl = safeCapex * (safeDownPct / 100);
+  const principalBrl = Math.max(0, safeCapex - downPaymentBrl);
+  const monthlyRate = safeRatePct / 100;
+  const annualDebtService = new Array(horizonYears + 1).fill(0);
+  const notes = [];
+
+  if (termAdjusted) {
+    notes.push('Prazo inválido ajustado automaticamente para o intervalo permitido (1 a 240 meses).');
+  }
+
+  let graceMonthlyPaymentBrl = 0;
+  let firstInstallmentBrl = 0;
+  let avgInstallmentBrl = 0;
+  let lastInstallmentBrl = 0;
+  let totalInterestBrl = 0;
+  let totalDebtServiceBrl = 0;
+
+  if (principalBrl <= 0) {
+    notes.push('Entrada de 100% — equivalente à compra à vista.');
+  } else {
+    let monthIdx = 0;
+    if (safeGraceMonths > 0) {
+      graceMonthlyPaymentBrl = principalBrl * monthlyRate;
+      for (let g = 1; g <= safeGraceMonths; g++) {
+        monthIdx += 1;
+        const yearIdx = Math.ceil(monthIdx / 12);
+        if (yearIdx <= horizonYears) {
+          annualDebtService[yearIdx] += graceMonthlyPaymentBrl;
+        }
+        totalInterestBrl += graceMonthlyPaymentBrl;
+        totalDebtServiceBrl += graceMonthlyPaymentBrl;
+      }
+      notes.push(`Carência de ${safeGraceMonths} ${safeGraceMonths === 1 ? 'mês' : 'meses'} com pagamento apenas de juros (${fmtBrl(graceMonthlyPaymentBrl)}/mês) antes das ${safeTermMonths} parcelas de amortização.`);
+    }
+
+    if (safeRatePct === 0) {
+      notes.push('Taxa de 0,00% a.m. aplicada (sem juros — amortização linear do saldo financiado).');
+    }
+
+    let balance = principalBrl;
+    let sumAmortPayments = 0;
+    const pricePmt = monthlyRate === 0
+      ? (principalBrl / safeTermMonths)
+      : principalBrl * (monthlyRate * Math.pow(1 + monthlyRate, safeTermMonths)) / (Math.pow(1 + monthlyRate, safeTermMonths) - 1);
+    const sacAmort = principalBrl / safeTermMonths;
+
+    for (let k = 1; k <= safeTermMonths; k++) {
+      monthIdx += 1;
+      const interest = balance * monthlyRate;
+      let payment = 0;
+      let amort = 0;
+      if (safeSystem === 'price') {
+        payment = pricePmt;
+        amort = payment - interest;
+      } else {
+        amort = sacAmort;
+        payment = amort + interest;
+      }
+      balance = Math.max(0, balance - amort);
+      if (k === 1) firstInstallmentBrl = payment;
+      if (k === safeTermMonths) lastInstallmentBrl = payment;
+      sumAmortPayments += payment;
+      totalInterestBrl += interest;
+      totalDebtServiceBrl += payment;
+
+      const yearIdx = Math.ceil(monthIdx / 12);
+      if (yearIdx <= horizonYears) {
+        annualDebtService[yearIdx] += payment;
+      }
+    }
+    avgInstallmentBrl = sumAmortPayments / safeTermMonths;
+  }
+
+  const totalPaidBrl = downPaymentBrl + totalDebtServiceBrl;
+  const wacc = safeWaccPct / 100;
+  const years = [];
+  let cumNominal = -downPaymentBrl;
+  let cumDiscounted = -downPaymentBrl;
+  let pvNetCfBrl = 0;
+
+  years.push({
+    year: 0,
+    baseCfBrl: 0,
+    debtServiceBrl: 0,
+    cfBrl: -downPaymentBrl,
+    discountedCfBrl: -downPaymentBrl,
+    cumNominalBrl: cumNominal,
+    cumDiscountedBrl: cumDiscounted
+  });
+
+  for (let t = 1; t <= horizonYears; t++) {
+    const baseRow = cashYears[t];
+    const baseCfBrl = (baseRow && Number.isFinite(Number(baseRow.cfBrl))) ? Number(baseRow.cfBrl) : 0;
+    const debtBrl = annualDebtService[t] || 0;
+    const cfBrl = baseCfBrl - debtBrl;
+    const discountFactor = Math.pow(1 + wacc, t);
+    const discountedCfBrl = cfBrl / discountFactor;
+    cumNominal += cfBrl;
+    cumDiscounted += discountedCfBrl;
+    pvNetCfBrl += discountedCfBrl;
+
+    years.push({
+      year: t,
+      baseCfBrl,
+      debtServiceBrl: debtBrl,
+      cfBrl,
+      discountedCfBrl,
+      cumNominalBrl: cumNominal,
+      cumDiscountedBrl: cumDiscounted
+    });
+  }
+
+  const npv25yBrl = -downPaymentBrl + pvNetCfBrl;
+  const nominalPaybackYears = principalBrl <= 0
+    ? cashNominalPaybackYears
+    : computeSustainedPayback(years, 'cumNominalBrl');
+  const discountedPaybackYears = principalBrl <= 0
+    ? cashDiscountedPaybackYears
+    : computeSustainedPayback(years, 'cumDiscountedBrl');
+
+  const monthlyBalanceYear1 = monthlyNetSavingsYear1 - firstInstallmentBrl;
+  const selfSustaining = monthlyBalanceYear1 >= 0;
+  const systemLabel = safeSystem === 'sac' ? 'SAC' : 'Price';
+  const badgeText = principalBrl <= 0
+    ? 'Entrada 100% (À vista)'
+    : `${systemLabel} · ${safeTermMonths}x · ${fmtDec(safeRatePct, 2)}% a.m.`;
+
+  return {
+    enabled: true,
+    active: true,
+    system: safeSystem,
+    systemLabel,
+    capexBrl: safeCapex,
+    downPct: safeDownPct,
+    termMonths: safeTermMonths,
+    monthlyRatePct: safeRatePct,
+    graceMonths: safeGraceMonths,
+    downPaymentBrl,
+    principalBrl,
+    graceMonthlyPaymentBrl,
+    firstInstallmentBrl,
+    avgInstallmentBrl,
+    lastInstallmentBrl,
+    totalInterestBrl,
+    totalPaidBrl,
+    monthlyNetSavingsYear1,
+    monthlyBalanceYear1,
+    selfSustaining,
+    npv25yBrl,
+    nominalPaybackYears,
+    discountedPaybackYears,
+    annualDebtService,
+    years,
+    notes,
+    badgeText
+  };
+}
+
 function computeNrelAtbComparison({
   lcoeBrlMwh,
   lcoeUsdMwh,
@@ -644,7 +931,8 @@ const SHARE_PARAM_KEYS = [
   'panel', 'pqty', 'turb', 'tqty', 'inv',
   'cable', 'cdist', 'bat', 'bqty', 'load',
   'str', 'prot', 'acc', 'tar', 'treg', 'fby', 'sim', 'fbs', 'wacc', 'fx', 'om',
-  'kwp', 'tilt', 'bprof', 'ckw', 'tbp', 'tbi', 'tbf', 'tbd'
+  'kwp', 'tilt', 'bprof', 'ckw', 'tbp', 'tbi', 'tbf', 'tbd',
+  'fin', 'fsys', 'fdown', 'fmon', 'frat', 'fgrc'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -690,6 +978,15 @@ function serializeSimulationParams(state) {
   if (state.tbi != null && Number.isFinite(Number(state.tbi))) params.set('tbi', Number(state.tbi).toFixed(2));
   if (state.tbf != null && Number.isFinite(Number(state.tbf))) params.set('tbf', Number(state.tbf).toFixed(2));
   if (state.tbd != null && Number.isFinite(Number(state.tbd))) params.set('tbd', String(Math.round(Number(state.tbd))));
+  const finEnabled = state.fin === true || state.fin === 1 || state.fin === '1' || state.fin === 'true';
+  if (finEnabled) {
+    params.set('fin', '1');
+    if (state.fsys === 'price' || state.fsys === 'sac') params.set('fsys', state.fsys);
+    if (state.fdown != null && Number.isFinite(Number(state.fdown))) params.set('fdown', String(Math.max(0, Math.min(100, Number(state.fdown)))));
+    if (state.fmon != null && Number.isFinite(Number(state.fmon))) params.set('fmon', String(Math.max(1, Math.min(240, Math.round(Number(state.fmon))))));
+    if (state.frat != null && Number.isFinite(Number(state.frat))) params.set('frat', Math.max(0, Math.min(5, Number(state.frat))).toFixed(2));
+    if (state.fgrc != null && Number.isFinite(Number(state.fgrc))) params.set('fgrc', String(Math.max(0, Math.min(24, Math.round(Number(state.fgrc))))));
+  }
   return params;
 }
 
@@ -721,6 +1018,12 @@ function parseSimulationParams(search) {
   const rawTbf = numOrNull('tbf');
   const rawTbd = numOrNull('tbd');
   const rawBprof = params.has('bprof') ? String(params.get('bprof')).toLowerCase().trim() : null;
+  const rawFin = params.has('fin') ? String(params.get('fin')).toLowerCase().trim() : null;
+  const rawFsys = params.has('fsys') ? String(params.get('fsys')).toLowerCase().trim() : null;
+  const rawFdown = numOrNull('fdown');
+  const rawFmon = numOrNull('fmon');
+  const rawFrat = numOrNull('frat');
+  const rawFgrc = numOrNull('fgrc');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -756,7 +1059,13 @@ function parseSimulationParams(search) {
     tbp: rawTbp !== null ? Math.max(0.1, Math.min(6, rawTbp)) : null,
     tbi: rawTbi !== null ? Math.max(0.1, Math.min(6, rawTbi)) : null,
     tbf: rawTbf !== null ? Math.max(0.05, Math.min(5, rawTbf)) : null,
-    tbd: rawTbd !== null ? Math.max(100, Math.min(365, Math.round(rawTbd))) : null
+    tbd: rawTbd !== null ? Math.max(100, Math.min(365, Math.round(rawTbd))) : null,
+    fin: rawFin === null ? null : (rawFin === '1' || rawFin === 'true'),
+    fsys: (rawFsys === 'price' || rawFsys === 'sac') ? rawFsys : null,
+    fdown: rawFdown !== null ? Math.max(0, Math.min(100, rawFdown)) : null,
+    fmon: rawFmon !== null ? Math.max(1, Math.min(240, Math.round(rawFmon))) : null,
+    frat: rawFrat !== null ? Math.max(0, Math.min(5, rawFrat)) : null,
+    fgrc: rawFgrc !== null ? Math.max(0, Math.min(24, Math.round(rawFgrc))) : null
   };
 }
 
@@ -892,6 +1201,18 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
     const critKw = Number.isFinite(Number(b.criticalLoadKw)) ? fmtDec(b.criticalLoadKw, 1) : '1,5';
     lines.push('BESS / Tarifa Branca: Arbitragem ' + arbStr + '/ano | Backup ' + bakH + ' h (carga crítica ' + critKw + ' kW)');
   }
+  if (sim.financing && sim.financing.active) {
+    const f = sim.financing;
+    const finPbStr = (f.nominalPaybackYears != null && Number.isFinite(Number(f.nominalPaybackYears)))
+      ? fmtDec(f.nominalPaybackYears, 1) + ' anos'
+      : '> 25 anos';
+    const finBalTag = f.selfSustaining ? 'Autossustentável' : 'Desembolso mensal';
+    lines.push(
+      'Financiamento (' + f.systemLabel + ' ' + f.termMonths + 'x · ' + fmtDec(f.monthlyRatePct, 2) + '% a.m., entrada ' +
+      fmtDec(f.downPct, 0) + '%): 1ª parcela ' + fmtBrl(f.firstInstallmentBrl) + '/mês vs economia ' +
+      fmtBrl(f.monthlyNetSavingsYear1) + '/mês (' + finBalTag + ') | Payback ' + finPbStr + ' | VPL (25a) ' + fmtBrl(f.npv25yBrl)
+    );
+  }
   lines.push('ESG: ' + co2Tons + ' tCO₂ evitadas/ano (SIN ' + co2Factor + ' kg/kWh — MCTI/SIRENE 2025)');
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
@@ -944,6 +1265,12 @@ function buildProjectJsonPayload(state, exportedAt) {
   setNum('tbi', s.tbi, 2);
   setNum('tbf', s.tbf, 2);
   setNum('tbd', s.tbd, 0);
+  params.fin = Boolean(s.fin === true || s.fin === 1 || s.fin === '1' || s.fin === 'true');
+  if (s.fsys === 'price' || s.fsys === 'sac') params.fsys = String(s.fsys);
+  setNum('fdown', s.fdown, 1);
+  setNum('fmon', s.fmon, 0);
+  setNum('frat', s.frat, 2);
+  setNum('fgrc', s.fgrc, 0);
   return {
     schema: PROJECT_JSON_SCHEMA,
     exportedAt: exportedAt || new Date().toISOString(),
@@ -1081,7 +1408,17 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     tbp: clampNum('tbp', 0.1, 6, false),
     tbi: clampNum('tbi', 0.1, 6, false),
     tbf: clampNum('tbf', 0.05, 5, false),
-    tbd: clampNum('tbd', 100, 365, true)
+    tbd: clampNum('tbd', 100, 365, true),
+    fin: has('fin')
+      ? (source.fin === true || source.fin === 1 || source.fin === '1' || source.fin === 'true')
+      : null,
+    fsys: (typeof source.fsys === 'string' && (source.fsys.toLowerCase() === 'price' || source.fsys.toLowerCase() === 'sac'))
+      ? source.fsys.toLowerCase()
+      : null,
+    fdown: clampNum('fdown', 0, 100, false),
+    fmon: clampNum('fmon', 1, 240, true),
+    frat: clampNum('frat', 0, 5, false),
+    fgrc: clampNum('fgrc', 0, 24, true)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -2022,6 +2359,18 @@ function runSimulationMath(input) {
     omPct,
     fxBrlUsd
   });
+  const financing = computeSolarFinancing({
+    capexBrl: totalCostBrl,
+    enabled: Boolean(input.finEnabled),
+    system: input.finSystem || 'price',
+    downPct: input.finDownPct != null ? input.finDownPct : 20,
+    termMonths: input.finMonths != null ? input.finMonths : 60,
+    monthlyRatePct: input.finRatePct != null ? input.finRatePct : 1.49,
+    graceMonths: input.finGraceMonths != null ? input.finGraceMonths : 3,
+    annualNetSavingsYear1: lei14300.netAnnualSavings,
+    cashflow25y,
+    waccPct: cashflow25y.waccPct
+  });
   const nrelAtb = computeNrelAtbComparison({
     lcoeBrlMwh: cashflow25y.lcoeBrlMwh,
     lcoeUsdMwh: cashflow25y.lcoeUsdMwh,
@@ -2120,6 +2469,7 @@ function runSimulationMath(input) {
     mpptValidation,
     degradationAnnualPct,
     cashflow25y,
+    financing,
     nrelAtb,
     sensitivityMatrix,
     co2KgYear,
@@ -2247,6 +2597,28 @@ function buildCsvContent(sim, sel) {
     rows.push(['BESS / Tarifa Branca (Grupo B)', 'Status carga crítica vs inversor', critStatus, '']);
   }
 
+  if (sim.financing && sim.financing.active) {
+    const f = sim.financing;
+    const finPb = (f.nominalPaybackYears != null && Number.isFinite(Number(f.nominalPaybackYears)))
+      ? f.nominalPaybackYears.toFixed(1)
+      : '> 25';
+    rows.push(['', '', '', '']);
+    rows.push(['Financiamento Solar', 'Sistema de amortização', f.systemLabel, '']);
+    rows.push(['Financiamento Solar', `Entrada (${f.downPct.toFixed(0)}%)`, Math.round(f.downPaymentBrl), 'R$']);
+    rows.push(['Financiamento Solar', 'Valor financiado (Principal)', Math.round(f.principalBrl), 'R$']);
+    rows.push(['Financiamento Solar', 'Prazo / Carência', `${f.termMonths} meses / ${f.graceMonths} meses`, '']);
+    rows.push(['Financiamento Solar', 'Taxa mensal / CET (ref. editável)', f.monthlyRatePct.toFixed(2), '% a.m.']);
+    rows.push(['Financiamento Solar', '1ª parcela mensal', Math.round(f.firstInstallmentBrl), 'R$/mês']);
+    rows.push(['Financiamento Solar', 'Parcela mensal média', Math.round(f.avgInstallmentBrl), 'R$/mês']);
+    rows.push(['Financiamento Solar', 'Última parcela mensal', Math.round(f.lastInstallmentBrl), 'R$/mês']);
+    rows.push(['Financiamento Solar', 'Economia líquida mensal (Ano 1 · Lei 14.300)', Math.round(f.monthlyNetSavingsYear1), 'R$/mês']);
+    rows.push(['Financiamento Solar', 'Saldo mensal durante financiamento (Ano 1)', Math.round(f.monthlyBalanceYear1), 'R$/mês']);
+    rows.push(['Financiamento Solar', 'Juros totais estimados', Math.round(f.totalInterestBrl), 'R$']);
+    rows.push(['Financiamento Solar', 'Total desembolsado (Entrada + Parcelas)', Math.round(f.totalPaidBrl), 'R$']);
+    rows.push(['Financiamento Solar', 'Payback nominal financiado (25 anos)', finPb, 'anos']);
+    rows.push(['Financiamento Solar', 'VPL financiado (25 anos)', Math.round(f.npv25yBrl), 'R$']);
+  }
+
   rows.push(['', '', '', '']);
   rows.push(['BoM — Categoria', 'Componente', 'Detalhamento', 'Subtotal (R$)']);
   for (const item of sim.costItems) {
@@ -2293,6 +2665,13 @@ function initSimulatorPage() {
   const tbDaysInput = document.getElementById('sim-tb-days');
   const tbSyncBtn = document.getElementById('sim-tb-sync-btn');
   const bessRecommendBtn = document.getElementById('sim-bess-recommend-btn');
+  const finEnabledInput = document.getElementById('sim-fin-enabled');
+  const finSystemSelect = document.getElementById('sim-fin-system');
+  const finDownPctInput = document.getElementById('sim-fin-down-pct');
+  const finMonthsInput = document.getElementById('sim-fin-months');
+  const finRatePctInput = document.getElementById('sim-fin-rate-pct');
+  const finGraceMonthsInput = document.getElementById('sim-fin-grace-months');
+  const finPresetBtns = Array.from(document.querySelectorAll('.sim-fin-preset-btn[data-fin-preset]'));
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -2580,6 +2959,13 @@ function initSimulatorPage() {
     if (tbInterInput && urlState.tbi != null) tbInterInput.value = urlState.tbi.toFixed(2);
     if (tbForaInput && urlState.tbf != null) tbForaInput.value = urlState.tbf.toFixed(2);
     if (tbDaysInput && urlState.tbd != null) tbDaysInput.value = String(urlState.tbd);
+    if (finEnabledInput && urlState.fin !== null) finEnabledInput.checked = Boolean(urlState.fin);
+    if (finSystemSelect && urlState.fsys) setSelectIfExists(finSystemSelect, urlState.fsys);
+    if (finDownPctInput && urlState.fdown != null) finDownPctInput.value = String(Math.max(0, Math.min(100, urlState.fdown)));
+    if (finMonthsInput && urlState.fmon != null) finMonthsInput.value = String(Math.max(1, Math.min(240, Math.round(urlState.fmon))));
+    if (finRatePctInput && urlState.frat != null) finRatePctInput.value = Math.max(0, Math.min(5, urlState.frat)).toFixed(2);
+    if (finGraceMonthsInput && urlState.fgrc != null) finGraceMonthsInput.value = String(Math.max(0, Math.min(24, Math.round(urlState.fgrc))));
+    finPresetBtns.forEach((b) => b.classList.remove('active'));
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -2637,7 +3023,8 @@ function initSimulatorPage() {
     batterySelect, batteryQtyInput, dailyLoadInput,
     structureSelect, tariffInput, fioBYearSelect, simultaneityInput, fioBShareInput,
     waccInput, fxInput, omPctInput,
-    criticalKwInput, tbPontaInput, tbInterInput, tbForaInput, tbDaysInput
+    criticalKwInput, tbPontaInput, tbInterInput, tbForaInput, tbDaysInput,
+    finEnabledInput, finSystemSelect, finDownPctInput, finMonthsInput, finRatePctInput, finGraceMonthsInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -2653,6 +3040,9 @@ function initSimulatorPage() {
         batteryQtyInput.value = '0';
       }
       presetBtns.forEach((b) => b.classList.remove('active'));
+      if (el === finSystemSelect || el === finDownPctInput || el === finMonthsInput || el === finRatePctInput || el === finGraceMonthsInput) {
+        finPresetBtns.forEach((b) => b.classList.remove('active'));
+      }
       updateSimulation();
     });
     el.addEventListener('input', updateSimulation);
@@ -2660,6 +3050,22 @@ function initSimulatorPage() {
 
   protectionsContainer.addEventListener('change', updateSimulation);
   accessoriesContainer.addEventListener('change', updateSimulation);
+
+  finPresetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.getAttribute('data-fin-preset');
+      const preset = SOLAR_FINANCING_PRESETS[key];
+      if (!preset) return;
+      if (finEnabledInput) finEnabledInput.checked = true;
+      if (finSystemSelect) finSystemSelect.value = preset.system;
+      if (finDownPctInput) finDownPctInput.value = String(preset.downPct);
+      if (finMonthsInput) finMonthsInput.value = String(preset.termMonths);
+      if (finRatePctInput) finRatePctInput.value = preset.monthlyRatePct.toFixed(2);
+      if (finGraceMonthsInput) finGraceMonthsInput.value = String(preset.graceMonths);
+      finPresetBtns.forEach((b) => b.classList.toggle('active', b === btn));
+      updateSimulation();
+    });
+  });
 
   if (tbSyncBtn) {
     tbSyncBtn.addEventListener('click', () => {
@@ -2796,7 +3202,13 @@ function initSimulatorPage() {
       tbp: tbPontaInput ? tbPontaInput.value : '1.45',
       tbi: tbInterInput ? tbInterInput.value : '0.95',
       tbf: tbForaInput ? tbForaInput.value : '0.62',
-      tbd: tbDaysInput ? tbDaysInput.value : '252'
+      tbd: tbDaysInput ? tbDaysInput.value : '252',
+      fin: finEnabledInput ? Boolean(finEnabledInput.checked) : false,
+      fsys: finSystemSelect ? finSystemSelect.value : 'price',
+      fdown: finDownPctInput ? finDownPctInput.value : '20',
+      fmon: finMonthsInput ? finMonthsInput.value : '60',
+      frat: finRatePctInput ? finRatePctInput.value : '1.49',
+      fgrc: finGraceMonthsInput ? finGraceMonthsInput.value : '3'
     };
   }
 
@@ -2942,6 +3354,13 @@ function initSimulatorPage() {
     if (waccInput) waccInput.value = '8.0';
     if (fxInput) fxInput.value = '5.50';
     if (omPctInput) omPctInput.value = '1.0';
+    if (finEnabledInput) finEnabledInput.checked = false;
+    if (finSystemSelect) finSystemSelect.value = 'price';
+    if (finDownPctInput) finDownPctInput.value = '20';
+    if (finMonthsInput) finMonthsInput.value = '60';
+    if (finRatePctInput) finRatePctInput.value = '1.49';
+    if (finGraceMonthsInput) finGraceMonthsInput.value = '3';
+    finPresetBtns.forEach((b) => b.classList.remove('active'));
     applyPreset('residencial-5kwp');
   });
 
@@ -3215,6 +3634,20 @@ function initSimulatorPage() {
     const tbInter = Math.max(0.1, Math.min(6, Number(tbInterInput && tbInterInput.value) || 0.95));
     const tbFora = Math.max(0.05, Math.min(5, Number(tbForaInput && tbForaInput.value) || 0.62));
     const tbDays = Math.max(100, Math.min(365, Math.round(Number(tbDaysInput && tbDaysInput.value) || 252)));
+    const finEnabled = Boolean(finEnabledInput && finEnabledInput.checked);
+    const finSystem = (finSystemSelect && finSystemSelect.value === 'sac') ? 'sac' : 'price';
+    const finDownPct = (finDownPctInput && finDownPctInput.value !== '' && Number.isFinite(Number(finDownPctInput.value)))
+      ? Math.max(0, Math.min(100, Number(finDownPctInput.value)))
+      : 20;
+    const finMonths = (finMonthsInput && finMonthsInput.value !== '' && Number.isFinite(Number(finMonthsInput.value)))
+      ? Math.max(1, Math.min(240, Math.round(Number(finMonthsInput.value))))
+      : 60;
+    const finRatePct = (finRatePctInput && finRatePctInput.value !== '' && Number.isFinite(Number(finRatePctInput.value)))
+      ? Math.max(0, Math.min(5, Number(finRatePctInput.value)))
+      : 1.49;
+    const finGraceMonths = (finGraceMonthsInput && finGraceMonthsInput.value !== '' && Number.isFinite(Number(finGraceMonthsInput.value)))
+      ? Math.max(0, Math.min(24, Math.round(Number(finGraceMonthsInput.value))))
+      : 3;
 
     const sel = {
       panel, panelQty, inverter, turbine, turbineQty,
@@ -3222,7 +3655,8 @@ function initSimulatorPage() {
       structure, protections, accessories, tariff,
       tariffRegion, tariffRegionLabel, fioBYear, simultaneityPct, fioBSharePct,
       waccPct, fxBrlUsd, omPct, tiltDeg,
-      loadProfileKey, criticalLoadKw, tbPonta, tbInter, tbFora, tbDays
+      loadProfileKey, criticalLoadKw, tbPonta, tbInter, tbFora, tbDays,
+      finEnabled, finSystem, finDownPct, finMonths, finRatePct, finGraceMonths
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -3406,6 +3840,7 @@ function initSimulatorPage() {
     }
 
     renderBessSection(sim);
+    renderFinancingSection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -3455,7 +3890,7 @@ function initSimulatorPage() {
     const degNoteEl = document.getElementById('res-deg-note');
     if (degNoteEl) degNoteEl.textContent = `Degradação ${fmtDec(cf.degradationAnnualPct, 2)}%/ano (ano 25: ${fmtDec(Math.max(0, 100 - cf.degradationAnnualPct * 24), 1)}%)`;
 
-    renderCashflowChart(cf.years);
+    renderCashflowChart(cf.years, sim.financing);
 
     const atbStatusEl = document.getElementById('res-atb-status');
     if (atbStatusEl) {
@@ -3565,7 +4000,7 @@ function initSimulatorPage() {
     }
   }
 
-  function renderCashflowChart(years) {
+  function renderCashflowChart(years, financing) {
     const canvas = document.getElementById('sim-cashflow-chart');
     if (!canvas || typeof Chart === 'undefined') return;
     const ctx = canvas.getContext('2d');
@@ -3579,42 +4014,59 @@ function initSimulatorPage() {
     const discountedData = years.map((y) => Math.round(y.cumDiscountedBrl));
     const zeroLine = years.map(() => 0);
 
+    const datasets = [
+      {
+        label: 'Fluxo Acumulado Nominal (R$)',
+        data: nominalData,
+        borderColor: '#00e5a0',
+        backgroundColor: 'rgba(0, 229, 160, 0.12)',
+        borderWidth: 2,
+        pointRadius: 1.5,
+        tension: 0.2,
+        fill: true
+      },
+      {
+        label: 'Fluxo Acumulado Descontado / VPL (R$)',
+        data: discountedData,
+        borderColor: '#00d4ff',
+        backgroundColor: 'rgba(0, 212, 255, 0.08)',
+        borderWidth: 2,
+        pointRadius: 1.5,
+        tension: 0.2,
+        fill: false
+      }
+    ];
+
+    if (financing && financing.active && Array.isArray(financing.years) && financing.years.length === years.length) {
+      datasets.push({
+        label: `Fluxo Acumulado Financiado (${financing.systemLabel} ${financing.termMonths}x · R$)`,
+        data: financing.years.map((y) => Math.round(y.cumNominalBrl)),
+        borderColor: '#f59e0b',
+        backgroundColor: 'rgba(245, 158, 11, 0.08)',
+        borderWidth: 2,
+        borderDash: [6, 4],
+        pointRadius: 1.5,
+        tension: 0.2,
+        fill: false
+      });
+    }
+
+    datasets.push({
+      label: 'Equilíbrio (R$ 0)',
+      data: zeroLine,
+      borderColor: 'rgba(148, 163, 184, 0.65)',
+      borderWidth: 1,
+      borderDash: [5, 5],
+      pointRadius: 0,
+      fill: false
+    });
+
     try {
       cashflowChart = new Chart(ctx, {
         type: 'line',
         data: {
           labels,
-          datasets: [
-            {
-              label: 'Fluxo Acumulado Nominal (R$)',
-              data: nominalData,
-              borderColor: '#00e5a0',
-              backgroundColor: 'rgba(0, 229, 160, 0.12)',
-              borderWidth: 2,
-              pointRadius: 1.5,
-              tension: 0.2,
-              fill: true
-            },
-            {
-              label: 'Fluxo Acumulado Descontado / VPL (R$)',
-              data: discountedData,
-              borderColor: '#00d4ff',
-              backgroundColor: 'rgba(0, 212, 255, 0.08)',
-              borderWidth: 2,
-              pointRadius: 1.5,
-              tension: 0.2,
-              fill: false
-            },
-            {
-              label: 'Equilíbrio (R$ 0)',
-              data: zeroLine,
-              borderColor: 'rgba(148, 163, 184, 0.65)',
-              borderWidth: 1,
-              borderDash: [5, 5],
-              pointRadius: 0,
-              fill: false
-            }
-          ]
+          datasets
         },
         options: {
           responsive: true,
@@ -4018,6 +4470,105 @@ function initSimulatorPage() {
     }
   }
 
+
+  function renderFinancingSection(sim) {
+    const f = sim.financing;
+    if (!f) return;
+    const cf = sim.cashflow25y || {};
+    const badgeEl = document.getElementById('res-fin-summary-badge');
+    const balBadgeEl = document.getElementById('res-fin-balance-badge');
+    const alertsEl = document.getElementById('res-fin-alerts');
+    const resultsWrap = document.getElementById('res-fin-results');
+    const inactiveNote = document.getElementById('res-fin-inactive-note');
+
+    if (badgeEl) badgeEl.textContent = f.badgeText;
+
+    if (!f.active) {
+      if (resultsWrap) resultsWrap.classList.add('hidden');
+      if (inactiveNote) inactiveNote.classList.remove('hidden');
+      if (alertsEl) alertsEl.innerHTML = '';
+      if (balBadgeEl) {
+        balBadgeEl.className = 'sim-fin-status-badge';
+        balBadgeEl.textContent = f.enabled ? 'Sem CAPEX para financiar' : 'Desativado';
+      }
+      return;
+    }
+
+    if (resultsWrap) resultsWrap.classList.remove('hidden');
+    if (inactiveNote) inactiveNote.classList.add('hidden');
+
+    if (balBadgeEl) {
+      if (f.principalBrl <= 0) {
+        balBadgeEl.className = 'sim-fin-status-badge is-ok';
+        balBadgeEl.textContent = '✓ Entrada 100% (À vista)';
+      } else if (f.selfSustaining) {
+        balBadgeEl.className = 'sim-fin-status-badge is-ok';
+        balBadgeEl.textContent = '✓ Autossustentável';
+      } else {
+        balBadgeEl.className = 'sim-fin-status-badge is-warn';
+        balBadgeEl.textContent = '▲ Desembolso mensal';
+      }
+    }
+
+    if (alertsEl) {
+      alertsEl.innerHTML = '';
+      (f.notes || []).forEach((msg) => {
+        const div = document.createElement('div');
+        div.className = 'sim-bess-alert info';
+        div.textContent = `ℹ ${msg}`;
+        alertsEl.appendChild(div);
+      });
+    }
+
+    const instEl = document.getElementById('res-fin-installment');
+    if (instEl) instEl.textContent = `${fmtBrl(f.firstInstallmentBrl)}/mês`;
+    const instDetEl = document.getElementById('res-fin-installment-detail');
+    if (instDetEl) {
+      instDetEl.textContent = f.principalBrl <= 0
+        ? 'Sem parcelas (principal R$ 0)'
+        : (f.system === 'sac'
+          ? `Média ${fmtBrl(f.avgInstallmentBrl)} · Última ${fmtBrl(f.lastInstallmentBrl)}`
+          : `${f.termMonths}x fixas · Principal ${fmtBrl(f.principalBrl)}`);
+    }
+
+    const balEl = document.getElementById('res-fin-monthly-balance');
+    if (balEl) {
+      const sign = f.monthlyBalanceYear1 >= 0 ? '+' : '';
+      balEl.textContent = `${sign}${fmtBrl(f.monthlyBalanceYear1)}/mês`;
+    }
+    const savDetEl = document.getElementById('res-fin-savings-detail');
+    if (savDetEl) savDetEl.textContent = `Economia Ano 1: ${fmtBrl(f.monthlyNetSavingsYear1)}/mês`;
+
+    const npvEl = document.getElementById('res-fin-npv');
+    if (npvEl) npvEl.textContent = fmtBrl(f.npv25yBrl);
+    const pbDetEl = document.getElementById('res-fin-payback-detail');
+    const finPbStr = f.nominalPaybackYears !== null ? `${fmtDec(f.nominalPaybackYears, 1)} anos` : '> 25 anos';
+    if (pbDetEl) pbDetEl.textContent = `Payback nominal: ${finPbStr}`;
+
+    const totEl = document.getElementById('res-fin-total-paid');
+    if (totEl) totEl.textContent = fmtBrl(f.totalPaidBrl);
+    const intDetEl = document.getElementById('res-fin-interest-detail');
+    if (intDetEl) intDetEl.textContent = `Juros totais: ${fmtBrl(f.totalInterestBrl)} · Entrada ${fmtBrl(f.downPaymentBrl)}`;
+
+    const cashPbStr = cf.nominalPaybackYears !== null && cf.nominalPaybackYears !== undefined
+      ? `${fmtDec(cf.nominalPaybackYears, 1)} anos`
+      : '> 25 anos';
+    const setTxt = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+    setTxt('res-fin-cmp-cash-upfront', fmtBrl(sim.totalCostBrl));
+    setTxt('res-fin-cmp-fin-upfront', `${fmtBrl(f.downPaymentBrl)} (${fmtDec(f.downPct, 0)}%)`);
+    setTxt('res-fin-cmp-cash-monthly', `+${fmtBrl(f.monthlyNetSavingsYear1)}/mês (sem parcela)`);
+    setTxt('res-fin-cmp-fin-monthly', `${fmtBrl(f.firstInstallmentBrl)} vs ${fmtBrl(f.monthlyNetSavingsYear1)}/mês`);
+    setTxt('res-fin-cmp-cash-total', fmtBrl(sim.totalCostBrl));
+    setTxt('res-fin-cmp-fin-total', `${fmtBrl(f.totalPaidBrl)} (+${fmtBrl(f.totalInterestBrl)} juros)`);
+    setTxt('res-fin-cmp-cash-payback', cashPbStr);
+    setTxt('res-fin-cmp-fin-payback', finPbStr);
+    setTxt('res-fin-cmp-cash-npv', fmtBrl(cf.npv25yBrl || 0));
+    setTxt('res-fin-cmp-fin-npv', fmtBrl(f.npv25yBrl));
+  }
+
   function renderMonthlyChart(monthlySolar, monthlyWind) {
     const canvas = document.getElementById('sim-monthly-chart');
     if (!canvas || typeof Chart === 'undefined') return;
@@ -4105,6 +4656,8 @@ if (typeof module !== 'undefined' && module.exports) {
     FIOB_RULES,
     computeLei14300Metrics,
     computeCashflow25y,
+    SOLAR_FINANCING_PRESETS,
+    computeSolarFinancing,
     computeNrelAtbComparison,
     computeSensitivityMatrix,
     computeMpptValidation,
