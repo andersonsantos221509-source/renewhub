@@ -1435,7 +1435,8 @@
       #sim-subscription-details,
       #sim-expansion-details,
       #sim-circular-details,
-      #sim-fleet-details {
+      #sim-fleet-details,
+      #sim-peakshaving-details {
         break-inside: avoid;
         page-break-inside: avoid;
       }
@@ -1443,7 +1444,8 @@
       .sim-sub-inputs-grid,
       .sim-exp-inputs-grid,
       .sim-circ-inputs-grid,
-      .sim-fleet-inputs-grid {
+      .sim-fleet-inputs-grid,
+      .sim-ps-inputs-grid {
         display: none !important;
       }
     }
@@ -3235,6 +3237,89 @@
               </div>
 
               <p id="res-fleet-footnote" class="sim-prop-tier-note"></p>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-peakshaving-details" aria-label="Peak Shaving Corporativo com BESS (Corte de Demanda de Ponta — Grupo A)">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Peak Shaving Corporativo com BESS (Corte de Demanda de Ponta — Grupo A)</span>
+              <span id="res-ps-summary-badge" class="sim-cat-count">—</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div class="sim-bess-scope" role="note">
+                <strong>Escopo (Grupo A — Indústrias, Comércio e Condomínios):</strong>
+                dimensiona o sistema de armazenamento BESS (<code>DoD 85%</code>, eficiência round-trip <code>90%</code>) e a potência mínima do inversor PCS (<code>kW</code>)
+                para cortar a demanda registrada no horário de ponta (<code>1–4 h/dia útil</code>), combinando redução na tarifa de demanda (<code>R$/kW·mês</code>) e arbitragem energética (Ponta − Fora-Ponta).
+              </div>
+
+              <div class="sim-fin-inputs-grid sim-ps-inputs-grid">
+                <div class="sim-field">
+                  <label for="sim-ps-peak-kw">Pico de demanda na ponta (kW)</label>
+                  <input type="number" id="sim-ps-peak-kw" min="10" max="10000" step="10" value="200" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ps-shave-pct">Meta de corte de demanda (% do pico)</label>
+                  <input type="number" id="sim-ps-shave-pct" min="5" max="80" step="5" value="30" />
+                  <small id="res-ps-shave-kw-hint" class="sim-prop-tier-note">—</small>
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ps-peak-hours">Duração da janela de ponta (h/dia útil)</label>
+                  <input type="number" id="sim-ps-peak-hours" min="1" max="4" step="0.5" value="3" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ps-demand-tariff">Tarifa de demanda na ponta (R$/kW·mês)</label>
+                  <input type="number" id="sim-ps-demand-tariff" min="0" max="300" step="2" value="68" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ps-spread">Spread Ponta − Fora-Ponta (R$/kWh)</label>
+                  <input type="number" id="sim-ps-spread" min="0" max="5" step="0.05" value="0.75" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ps-bess-capex">CAPEX BESS instalado (R$/kWh nominal)</label>
+                  <input type="number" id="sim-ps-bess-capex" min="500" max="10000" step="100" value="2200" />
+                </div>
+              </div>
+
+              <div class="sim-fin-kpi-grid" aria-label="Indicadores de Peak Shaving Corporativo com BESS">
+                <div class="sim-metric-box">
+                  <span>BESS Útil / Nominal (DoD 85%)</span>
+                  <strong id="res-ps-bess-kwh">—</strong>
+                  <small id="res-ps-bess-kwh-sub">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Inversor Mínimo (PCS)</span>
+                  <strong id="res-ps-inverter-kw">—</strong>
+                  <small id="res-ps-inverter-kw-sub">—</small>
+                </div>
+                <div class="sim-metric-box accent-eco">
+                  <span>Economia Anual Líquida (Ano 1)</span>
+                  <strong id="res-ps-savings">—</strong>
+                  <small id="res-ps-savings-sub">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Payback Simples &amp; VPL 10 anos</span>
+                  <strong id="res-ps-payback-npv">—</strong>
+                  <small id="res-ps-payback-npv-sub">—</small>
+                </div>
+              </div>
+
+              <div id="res-ps-rec-note" class="sim-bess-scope" role="status"></div>
+
+              <div class="sim-table-wrap">
+                <table class="sim-table" id="res-ps-table">
+                  <caption>Dimensionamento BESS e Viabilidade Econômica de Peak Shaving (Grupo A — 10 anos)</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Indicador</th>
+                      <th scope="col">Valor Estimado</th>
+                      <th scope="col">Detalhe / Premissa</th>
+                    </tr>
+                  </thead>
+                  <tbody id="res-ps-table-body"></tbody>
+                </table>
+              </div>
+
+              <p id="res-ps-footnote" class="sim-prop-tier-note"></p>
             </div>
           </details>
 

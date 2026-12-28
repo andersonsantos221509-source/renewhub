@@ -1661,7 +1661,8 @@ const SHARE_PARAM_KEYS = [
   'subd', 'subh',
   'exp1', 'expy', 'expd', 'expm',
   'cmw', 'crc', 'cbr', 'crg',
-  'fltv', 'fltk', 'fltd', 'flti', 'fltf', 'flte', 'flts', 'fltc'
+  'fltv', 'fltk', 'fltd', 'flti', 'fltf', 'flte', 'flts', 'fltc',
+  'pspk', 'pssh', 'pshr', 'psdt', 'pssp', 'pscx'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1833,6 +1834,24 @@ function serializeSimulationParams(state) {
   if (state.fltc != null && state.fltc !== '' && Number.isFinite(Number(state.fltc))) {
     params.set('fltc', String(Math.max(0, Math.min(150000, Math.round(Number(state.fltc))))));
   }
+  if (state.pspk != null && state.pspk !== '' && Number.isFinite(Number(state.pspk))) {
+    params.set('pspk', String(Math.max(10, Math.min(10000, Math.round(Number(state.pspk))))));
+  }
+  if (state.pssh != null && state.pssh !== '' && Number.isFinite(Number(state.pssh))) {
+    params.set('pssh', String(Math.max(5, Math.min(80, Math.round(Number(state.pssh))))));
+  }
+  if (state.pshr != null && state.pshr !== '' && Number.isFinite(Number(state.pshr))) {
+    params.set('pshr', Math.max(1, Math.min(4, Number(state.pshr))).toFixed(1));
+  }
+  if (state.psdt != null && state.psdt !== '' && Number.isFinite(Number(state.psdt))) {
+    params.set('psdt', Math.max(0, Math.min(300, Number(state.psdt))).toFixed(2));
+  }
+  if (state.pssp != null && state.pssp !== '' && Number.isFinite(Number(state.pssp))) {
+    params.set('pssp', Math.max(0, Math.min(5, Number(state.pssp))).toFixed(2));
+  }
+  if (state.pscx != null && state.pscx !== '' && Number.isFinite(Number(state.pscx))) {
+    params.set('pscx', String(Math.max(500, Math.min(10000, Math.round(Number(state.pscx))))));
+  }
   return params;
 }
 
@@ -1916,6 +1935,12 @@ function parseSimulationParams(search) {
   const rawFlte = numOrNull('flte');
   const rawFlts = numOrNull('flts');
   const rawFltc = numOrNull('fltc');
+  const rawPspk = numOrNull('pspk');
+  const rawPssh = numOrNull('pssh');
+  const rawPshr = numOrNull('pshr');
+  const rawPsdt = numOrNull('psdt');
+  const rawPssp = numOrNull('pssp');
+  const rawPscx = numOrNull('pscx');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -2003,8 +2028,14 @@ function parseSimulationParams(search) {
     flti: rawFlti !== null ? Math.max(2, Math.min(30, rawFlti)) : null,
     fltf: rawFltf !== null ? Math.max(1, Math.min(20, rawFltf)) : null,
     flte: rawFlte !== null ? Math.max(8, Math.min(150, rawFlte)) : null,
-    flts: rawFlts !== null ? Math.max(0, Math.min(100, rawFlts)) : null,
-    fltc: rawFltc !== null ? Math.max(0, Math.min(150000, Math.round(rawFltc))) : null
+    flts: rawFlts !== null ? Math.max(0, Math.min(100, Math.round(rawFlts))) : null,
+    fltc: rawFltc !== null ? Math.max(0, Math.min(150000, Math.round(rawFltc))) : null,
+    pspk: rawPspk !== null ? Math.max(10, Math.min(10000, Math.round(rawPspk))) : null,
+    pssh: rawPssh !== null ? Math.max(5, Math.min(80, Math.round(rawPssh))) : null,
+    pshr: rawPshr !== null ? Math.max(1, Math.min(4, rawPshr)) : null,
+    psdt: rawPsdt !== null ? Math.max(0, Math.min(300, rawPsdt)) : null,
+    pssp: rawPssp !== null ? Math.max(0, Math.min(5, rawPssp)) : null,
+    pscx: rawPscx !== null ? Math.max(500, Math.min(10000, Math.round(rawPscx))) : null
   };
 }
 
@@ -3247,6 +3278,149 @@ function computeEvFleetSolarCharging(params) {
   };
 }
 
+const PEAKSHAVING_DEFAULTS = {
+  peakKw: 200,
+  shavePct: 30,
+  peakHours: 3,
+  demandTariffBrlPerKwMonth: 68,
+  spreadBrlPerKwh: 0.75,
+  bessCapexPerKwhBrl: 2200,
+  dod: 0.85,
+  roundTripEff: 0.90,
+  businessDaysPerMonth: 22,
+  years: 10,
+  wacc: 0.08,
+  tariffEscalationPct: 0,
+  annualBessOmPct: 1.5,
+  annualBessDegPct: 2.0
+};
+
+function computePeakShavingBess(params) {
+  const p = params || {};
+  const clamp = (val, def, min, max, roundInt) => {
+    if (val === null || val === undefined || val === '' || !Number.isFinite(Number(val))) {
+      return def;
+    }
+    const n = Math.max(min, Math.min(max, Number(val)));
+    return roundInt ? Math.round(n) : n;
+  };
+
+  const peakKw = clamp(p.peakKw, PEAKSHAVING_DEFAULTS.peakKw, 10, 10000, false);
+  const hasExplicitShaveKw =
+    p.shaveKw !== null && p.shaveKw !== undefined && p.shaveKw !== '' && Number.isFinite(Number(p.shaveKw));
+  let shavePct;
+  let shaveKw;
+  if (hasExplicitShaveKw) {
+    shaveKw = Math.max(0, Math.min(peakKw, Number(p.shaveKw)));
+    shavePct = peakKw > 0 ? (shaveKw / peakKw) * 100 : 0;
+  } else {
+    shavePct = clamp(p.shavePct, PEAKSHAVING_DEFAULTS.shavePct, 5, 80, false);
+    shaveKw = (peakKw * shavePct) / 100;
+  }
+
+  const peakHours = clamp(p.peakHours, PEAKSHAVING_DEFAULTS.peakHours, 1, 4, false);
+  const demandTariffBrlPerKwMonth = clamp(
+    p.demandTariffBrlPerKwMonth,
+    PEAKSHAVING_DEFAULTS.demandTariffBrlPerKwMonth,
+    0,
+    300,
+    false
+  );
+  const spreadBrlPerKwh = clamp(p.spreadBrlPerKwh, PEAKSHAVING_DEFAULTS.spreadBrlPerKwh, 0, 5, false);
+  const bessCapexPerKwhBrl = clamp(p.bessCapexPerKwhBrl, PEAKSHAVING_DEFAULTS.bessCapexPerKwhBrl, 500, 10000, false);
+  const dod = clamp(p.dod, PEAKSHAVING_DEFAULTS.dod, 0.5, 0.95, false);
+  const roundTripEff = clamp(p.roundTripEff, PEAKSHAVING_DEFAULTS.roundTripEff, 0.6, 0.99, false);
+  const businessDaysPerMonth = clamp(p.businessDaysPerMonth, PEAKSHAVING_DEFAULTS.businessDaysPerMonth, 1, 31, true);
+  const years = clamp(p.years, PEAKSHAVING_DEFAULTS.years, 1, 20, true);
+  const wacc =
+    p.wacc !== null && p.wacc !== undefined && p.wacc !== '' && Number.isFinite(Number(p.wacc))
+      ? Math.max(0, Math.min(0.5, Number(p.wacc)))
+      : (p.waccPct !== null && p.waccPct !== undefined && p.waccPct !== '' && Number.isFinite(Number(p.waccPct))
+          ? Math.max(0, Math.min(0.5, Number(p.waccPct) / 100))
+          : PEAKSHAVING_DEFAULTS.wacc);
+  const tariffEscalationPct = clamp(p.tariffEscalationPct, PEAKSHAVING_DEFAULTS.tariffEscalationPct, 0, 20, false);
+  const annualBessOmPct = clamp(p.annualBessOmPct, PEAKSHAVING_DEFAULTS.annualBessOmPct, 0, 15, false);
+  const annualBessDegPct = clamp(p.annualBessDegPct, PEAKSHAVING_DEFAULTS.annualBessDegPct, 0, 10, false);
+
+  const usefulKwh = shaveKw * peakHours;
+  const nominalKwh = dod > 0 ? (usefulKwh / dod) : 0;
+  const minInverterKw = shaveKw;
+  const bessCapexBrl = nominalKwh * bessCapexPerKwhBrl;
+
+  const annualDemandSavingsBrl = shaveKw * demandTariffBrlPerKwMonth * 12;
+  const annualArbitrageKwh = usefulKwh * businessDaysPerMonth * 12;
+  const annualArbitrageSavingsBrl = annualArbitrageKwh * spreadBrlPerKwh * roundTripEff;
+  const annualGrossSavingsBrl = annualDemandSavingsBrl + annualArbitrageSavingsBrl;
+  const annualOmCostBrl = bessCapexBrl * (annualBessOmPct / 100);
+  const annualNetSavingsYear1Brl = annualGrossSavingsBrl - annualOmCostBrl;
+
+  const simplePaybackYears =
+    annualNetSavingsYear1Brl > 0 && bessCapexBrl > 0
+      ? (bessCapexBrl / annualNetSavingsYear1Brl)
+      : null;
+
+  let npv10yBrl = -bessCapexBrl;
+  for (let y = 1; y <= years; y++) {
+    const degFactor = Math.pow(1 - annualBessDegPct / 100, y - 1);
+    const escFactor = Math.pow(1 + tariffEscalationPct / 100, y - 1);
+    const yearCf = (annualDemandSavingsBrl + annualArbitrageSavingsBrl * degFactor) * escFactor - annualOmCostBrl;
+    npv10yBrl += yearCf / Math.pow(1 + wacc, y);
+  }
+  if (!Number.isFinite(npv10yBrl)) npv10yBrl = 0;
+
+  let recommendation;
+  if (npv10yBrl > 0 && simplePaybackYears !== null && simplePaybackYears <= 6) {
+    recommendation = {
+      verdict: 'viable',
+      headline: 'Peak shaving com BESS atrativo',
+      detail: 'VPL em ' + years + ' anos positivo e payback simples em até 6 anos, combinando corte de demanda na ponta e arbitragem.'
+    };
+  } else if (npv10yBrl > 0) {
+    recommendation = {
+      verdict: 'moderate',
+      headline: 'Viável com retorno moderado',
+      detail: 'VPL em ' + years + ' anos positivo, porém com payback acima de 6 anos; avalie renegociar o CAPEX do BESS ou priorizar o corte nos picos mais agudos.'
+    };
+  } else {
+    recommendation = {
+      verdict: 'unviable',
+      headline: 'Inviável nas tarifas/CAPEX atuais',
+      detail: 'VPL em ' + years + ' anos negativo ou nulo nas premissas atuais — avalie otimização da demanda contratada e deslocamento de cargas antes de investir no BESS.'
+    };
+  }
+
+  return {
+    peakKw,
+    shavePct,
+    shaveKw,
+    peakHours,
+    demandTariffBrlPerKwMonth,
+    spreadBrlPerKwh,
+    bessCapexPerKwhBrl,
+    dod,
+    roundTripEff,
+    businessDaysPerMonth,
+    years,
+    wacc,
+    tariffEscalationPct,
+    annualBessOmPct,
+    annualBessDegPct,
+    usefulKwh,
+    nominalKwh,
+    minInverterKw,
+    bessCapexBrl,
+    annualDemandSavingsBrl,
+    annualArbitrageKwh,
+    annualArbitrageSavingsBrl,
+    annualGrossSavingsBrl,
+    annualOmCostBrl,
+    annualNetSavingsYear1Brl,
+    simplePaybackYears,
+    npv10yBrl,
+    recommendation
+  };
+}
+
 function buildExecutiveSummary(sim, sel, location, shareUrl) {
   if (!sim || !sel) return '';
   const loc = location || { label: 'Localização personalizada', lat: null, lon: null };
@@ -3509,6 +3683,27 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
     'Payback incremental (solar+recarga, sem CAPEX dos veículos): ' + fleetPbText + ' | ' +
     'CO₂ líq. evitado: ' + fmtDec(fleetPlan.netTco2AvoidedYear, 2) + ' tCO₂/ano'
   );
+  const psPlan = sim.peakShavingBess || computePeakShavingBess({
+    peakKw: sel && sel.psPeakKw != null ? sel.psPeakKw : PEAKSHAVING_DEFAULTS.peakKw,
+    shavePct: sel && sel.psShavePct != null ? sel.psShavePct : PEAKSHAVING_DEFAULTS.shavePct,
+    peakHours: sel && sel.psPeakHours != null ? sel.psPeakHours : PEAKSHAVING_DEFAULTS.peakHours,
+    demandTariffBrlPerKwMonth: sel && sel.psDemandTariff != null ? sel.psDemandTariff : PEAKSHAVING_DEFAULTS.demandTariffBrlPerKwMonth,
+    spreadBrlPerKwh: sel && sel.psSpread != null ? sel.psSpread : PEAKSHAVING_DEFAULTS.spreadBrlPerKwh,
+    bessCapexPerKwhBrl: sel && sel.psBessCapex != null ? sel.psBessCapex : PEAKSHAVING_DEFAULTS.bessCapexPerKwhBrl,
+    wacc: sim.cashflow25y && Number.isFinite(Number(sim.cashflow25y.waccPct)) ? (Number(sim.cashflow25y.waccPct) / 100) : PEAKSHAVING_DEFAULTS.wacc,
+    tariffEscalationPct: sim.cashflow25y && Number.isFinite(Number(sim.cashflow25y.tariffEscalationPct)) ? Number(sim.cashflow25y.tariffEscalationPct) : PEAKSHAVING_DEFAULTS.tariffEscalationPct
+  });
+  const psPbText = (psPlan.simplePaybackYears !== null && Number.isFinite(psPlan.simplePaybackYears))
+    ? (fmtDec(psPlan.simplePaybackYears, 1) + ' anos')
+    : 'N/A';
+  lines.push(
+    'Peak Shaving BESS (Grupo A — corte ' + fmtDec(psPlan.shaveKw, 1) + ' kW / ' + fmtInt(Math.round(psPlan.shavePct)) + '%): ' +
+    'BESS ' + fmtDec(psPlan.nominalKwh, 1) + ' kWh nominal (DoD ' + fmtInt(Math.round(psPlan.dod * 100)) + '%) · Inversor ' +
+    fmtDec(psPlan.minInverterKw, 1) + ' kW | Economia líq. Ano 1: ' +
+    (psPlan.annualNetSavingsYear1Brl >= 0 ? '' : '-') + fmtBrl(Math.abs(psPlan.annualNetSavingsYear1Brl)) + '/ano | ' +
+    'Payback: ' + psPbText + ' | VPL 10a: ' +
+    (psPlan.npv10yBrl >= 0 ? '+' : '-') + fmtBrl(Math.abs(psPlan.npv10yBrl))
+  );
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
   }
@@ -3661,6 +3856,24 @@ function buildProjectJsonPayload(state, exportedAt) {
   }
   if (s.fltc != null && s.fltc !== '' && Number.isFinite(Number(s.fltc))) {
     params.fltc = Math.max(0, Math.min(150000, Math.round(Number(s.fltc))));
+  }
+  if (s.pspk != null && s.pspk !== '' && Number.isFinite(Number(s.pspk))) {
+    params.pspk = Math.max(10, Math.min(10000, Math.round(Number(s.pspk))));
+  }
+  if (s.pssh != null && s.pssh !== '' && Number.isFinite(Number(s.pssh))) {
+    params.pssh = Math.max(5, Math.min(80, Math.round(Number(s.pssh))));
+  }
+  if (s.pshr != null && s.pshr !== '' && Number.isFinite(Number(s.pshr))) {
+    params.pshr = Number(Math.max(1, Math.min(4, Number(s.pshr))).toFixed(1));
+  }
+  if (s.psdt != null && s.psdt !== '' && Number.isFinite(Number(s.psdt))) {
+    params.psdt = Number(Math.max(0, Math.min(300, Number(s.psdt))).toFixed(2));
+  }
+  if (s.pssp != null && s.pssp !== '' && Number.isFinite(Number(s.pssp))) {
+    params.pssp = Number(Math.max(0, Math.min(5, Number(s.pssp))).toFixed(2));
+  }
+  if (s.pscx != null && s.pscx !== '' && Number.isFinite(Number(s.pscx))) {
+    params.pscx = Math.max(500, Math.min(10000, Math.round(Number(s.pscx))));
   }
   return {
     schema: PROJECT_JSON_SCHEMA,
@@ -3867,7 +4080,13 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     fltf: clampNum('fltf', 1, 20, false),
     flte: clampNum('flte', 8, 150, false),
     flts: clampNum('flts', 0, 100, false),
-    fltc: clampNum('fltc', 0, 150000, true)
+    fltc: clampNum('fltc', 0, 150000, true),
+    pspk: clampNum('pspk', 10, 10000, true),
+    pssh: clampNum('pssh', 5, 80, true),
+    pshr: clampNum('pshr', 1, 4, false),
+    psdt: clampNum('psdt', 0, 300, false),
+    pssp: clampNum('pssp', 0, 5, false),
+    pscx: clampNum('pscx', 500, 10000, true)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -5316,6 +5535,16 @@ function runSimulationMath(input) {
       tariffBrlPerKwh: tariff,
       gridCo2KgPerKwh: co2InventoryFactorKgPerKwh
     }),
+    peakShavingBess: computePeakShavingBess({
+      peakKw: input.psPeakKw !== undefined ? input.psPeakKw : PEAKSHAVING_DEFAULTS.peakKw,
+      shavePct: input.psShavePct !== undefined ? input.psShavePct : PEAKSHAVING_DEFAULTS.shavePct,
+      peakHours: input.psPeakHours !== undefined ? input.psPeakHours : PEAKSHAVING_DEFAULTS.peakHours,
+      demandTariffBrlPerKwMonth: input.psDemandTariff !== undefined ? input.psDemandTariff : PEAKSHAVING_DEFAULTS.demandTariffBrlPerKwMonth,
+      spreadBrlPerKwh: input.psSpread !== undefined ? input.psSpread : PEAKSHAVING_DEFAULTS.spreadBrlPerKwh,
+      bessCapexPerKwhBrl: input.psBessCapex !== undefined ? input.psBessCapex : PEAKSHAVING_DEFAULTS.bessCapexPerKwhBrl,
+      wacc: cashflow25y && Number.isFinite(Number(cashflow25y.waccPct)) ? (Number(cashflow25y.waccPct) / 100) : (waccPct / 100),
+      tariffEscalationPct: cashflow25y && Number.isFinite(Number(cashflow25y.tariffEscalationPct)) ? Number(cashflow25y.tariffEscalationPct) : tariffEscalationPct
+    }),
     monthlySolar,
     monthlyWind,
     monthlyScee,
@@ -5656,6 +5885,12 @@ function initSimulatorPage() {
   const fleetEvKwh100Input = document.getElementById('sim-fleet-ev-kwh100');
   const fleetSolarPctInput = document.getElementById('sim-fleet-solar-pct');
   const fleetChargerCapexInput = document.getElementById('sim-fleet-charger-capex');
+  const psPeakKwInput = document.getElementById('sim-ps-peak-kw');
+  const psShavePctInput = document.getElementById('sim-ps-shave-pct');
+  const psPeakHoursInput = document.getElementById('sim-ps-peak-hours');
+  const psDemandTariffInput = document.getElementById('sim-ps-demand-tariff');
+  const psSpreadInput = document.getElementById('sim-ps-spread');
+  const psBessCapexInput = document.getElementById('sim-ps-bess-capex');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -6004,6 +6239,12 @@ function initSimulatorPage() {
     if (fleetEvKwh100Input && urlState.flte != null) fleetEvKwh100Input.value = String(Math.max(8, Math.min(150, Number(urlState.flte))));
     if (fleetSolarPctInput && urlState.flts != null) fleetSolarPctInput.value = String(Math.max(0, Math.min(100, Math.round(Number(urlState.flts)))));
     if (fleetChargerCapexInput && urlState.fltc != null) fleetChargerCapexInput.value = String(Math.max(0, Math.min(150000, Math.round(Number(urlState.fltc)))));
+    if (psPeakKwInput && urlState.pspk != null) psPeakKwInput.value = String(Math.max(10, Math.min(10000, Math.round(Number(urlState.pspk)))));
+    if (psShavePctInput && urlState.pssh != null) psShavePctInput.value = String(Math.max(5, Math.min(80, Math.round(Number(urlState.pssh)))));
+    if (psPeakHoursInput && urlState.pshr != null) psPeakHoursInput.value = String(Math.max(1, Math.min(4, Number(urlState.pshr))));
+    if (psDemandTariffInput && urlState.psdt != null) psDemandTariffInput.value = String(Math.max(0, Math.min(300, Number(urlState.psdt))));
+    if (psSpreadInput && urlState.pssp != null) psSpreadInput.value = String(Math.max(0, Math.min(5, Number(urlState.pssp))));
+    if (psBessCapexInput && urlState.pscx != null) psBessCapexInput.value = String(Math.max(500, Math.min(10000, Math.round(Number(urlState.pscx)))));
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -6074,7 +6315,8 @@ function initSimulatorPage() {
     expPhase1Input, expPhase2YearInput, expPriceDropInput, expMobCostInput,
     circModWeightInput, circRecycleCostInput, circBosReuseInput, circRepowerGainInput,
     fleetVehiclesInput, fleetKmDayInput, fleetDaysMonthInput, fleetIceKmlInput,
-    fleetFuelPriceInput, fleetEvKwh100Input, fleetSolarPctInput, fleetChargerCapexInput
+    fleetFuelPriceInput, fleetEvKwh100Input, fleetSolarPctInput, fleetChargerCapexInput,
+    psPeakKwInput, psShavePctInput, psPeakHoursInput, psDemandTariffInput, psSpreadInput, psBessCapexInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -6349,7 +6591,13 @@ function initSimulatorPage() {
       fltf: fleetFuelPriceInput ? fleetFuelPriceInput.value : String(FLEET_DEFAULTS.fuelPriceBrlPerLiter.toFixed(2)),
       flte: fleetEvKwh100Input ? fleetEvKwh100Input.value : String(FLEET_DEFAULTS.evKwhPer100Km),
       flts: fleetSolarPctInput ? fleetSolarPctInput.value : String(FLEET_DEFAULTS.solarChargePct),
-      fltc: fleetChargerCapexInput ? fleetChargerCapexInput.value : String(FLEET_DEFAULTS.chargerCapexPerVehicleBrl)
+      fltc: fleetChargerCapexInput ? fleetChargerCapexInput.value : String(FLEET_DEFAULTS.chargerCapexPerVehicleBrl),
+      pspk: psPeakKwInput ? psPeakKwInput.value : String(PEAKSHAVING_DEFAULTS.peakKw),
+      pssh: psShavePctInput ? psShavePctInput.value : String(PEAKSHAVING_DEFAULTS.shavePct),
+      pshr: psPeakHoursInput ? psPeakHoursInput.value : String(PEAKSHAVING_DEFAULTS.peakHours),
+      psdt: psDemandTariffInput ? psDemandTariffInput.value : String(PEAKSHAVING_DEFAULTS.demandTariffBrlPerKwMonth),
+      pssp: psSpreadInput ? psSpreadInput.value : PEAKSHAVING_DEFAULTS.spreadBrlPerKwh.toFixed(2),
+      pscx: psBessCapexInput ? psBessCapexInput.value : String(PEAKSHAVING_DEFAULTS.bessCapexPerKwhBrl)
     };
   }
 
@@ -6563,6 +6811,12 @@ function initSimulatorPage() {
     if (fleetEvKwh100Input) fleetEvKwh100Input.value = String(FLEET_DEFAULTS.evKwhPer100Km);
     if (fleetSolarPctInput) fleetSolarPctInput.value = String(FLEET_DEFAULTS.solarChargePct);
     if (fleetChargerCapexInput) fleetChargerCapexInput.value = String(FLEET_DEFAULTS.chargerCapexPerVehicleBrl);
+    if (psPeakKwInput) psPeakKwInput.value = String(PEAKSHAVING_DEFAULTS.peakKw);
+      if (psShavePctInput) psShavePctInput.value = String(PEAKSHAVING_DEFAULTS.shavePct);
+      if (psPeakHoursInput) psPeakHoursInput.value = String(PEAKSHAVING_DEFAULTS.peakHours);
+      if (psDemandTariffInput) psDemandTariffInput.value = String(PEAKSHAVING_DEFAULTS.demandTariffBrlPerKwMonth);
+      if (psSpreadInput) psSpreadInput.value = PEAKSHAVING_DEFAULTS.spreadBrlPerKwh.toFixed(2);
+      if (psBessCapexInput) psBessCapexInput.value = String(PEAKSHAVING_DEFAULTS.bessCapexPerKwhBrl);
     applyPreset('residencial-5kwp');
   });
 
@@ -6984,7 +7238,25 @@ function initSimulatorPage() {
         : FLEET_DEFAULTS.solarChargePct,
       fleetChargerCapexPerVehicleBrl: (fleetChargerCapexInput && fleetChargerCapexInput.value !== '' && Number.isFinite(Number(fleetChargerCapexInput.value)))
         ? Math.max(0, Math.min(150000, Math.round(Number(fleetChargerCapexInput.value))))
-        : FLEET_DEFAULTS.chargerCapexPerVehicleBrl
+        : FLEET_DEFAULTS.chargerCapexPerVehicleBrl,
+      psPeakKw: (psPeakKwInput && psPeakKwInput.value !== '' && Number.isFinite(Number(psPeakKwInput.value)))
+        ? Math.max(10, Math.min(10000, Math.round(Number(psPeakKwInput.value))))
+        : PEAKSHAVING_DEFAULTS.peakKw,
+      psShavePct: (psShavePctInput && psShavePctInput.value !== '' && Number.isFinite(Number(psShavePctInput.value)))
+        ? Math.max(5, Math.min(80, Math.round(Number(psShavePctInput.value))))
+        : PEAKSHAVING_DEFAULTS.shavePct,
+      psPeakHours: (psPeakHoursInput && psPeakHoursInput.value !== '' && Number.isFinite(Number(psPeakHoursInput.value)))
+        ? Math.max(1, Math.min(4, Number(psPeakHoursInput.value)))
+        : PEAKSHAVING_DEFAULTS.peakHours,
+      psDemandTariff: (psDemandTariffInput && psDemandTariffInput.value !== '' && Number.isFinite(Number(psDemandTariffInput.value)))
+        ? Math.max(0, Math.min(300, Number(psDemandTariffInput.value)))
+        : PEAKSHAVING_DEFAULTS.demandTariffBrlPerKwMonth,
+      psSpread: (psSpreadInput && psSpreadInput.value !== '' && Number.isFinite(Number(psSpreadInput.value)))
+        ? Math.max(0, Math.min(5, Number(psSpreadInput.value)))
+        : PEAKSHAVING_DEFAULTS.spreadBrlPerKwh,
+      psBessCapex: (psBessCapexInput && psBessCapexInput.value !== '' && Number.isFinite(Number(psBessCapexInput.value)))
+        ? Math.max(500, Math.min(10000, Math.round(Number(psBessCapexInput.value))))
+        : PEAKSHAVING_DEFAULTS.bessCapexPerKwhBrl
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -7179,6 +7451,7 @@ function initSimulatorPage() {
     renderExpansionSection(sim);
     renderCircularSection(sim);
     renderFleetSection(sim);
+    renderPeakShavingSection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -9007,6 +9280,147 @@ function initSimulatorPage() {
     );
   }
 
+  function renderPeakShavingSection(sim) {
+    const ps = (sim && sim.peakShavingBess) || computePeakShavingBess({
+      peakKw: (psPeakKwInput && psPeakKwInput.value !== '') ? Number(psPeakKwInput.value) : PEAKSHAVING_DEFAULTS.peakKw,
+      shavePct: (psShavePctInput && psShavePctInput.value !== '') ? Number(psShavePctInput.value) : PEAKSHAVING_DEFAULTS.shavePct,
+      peakHours: (psPeakHoursInput && psPeakHoursInput.value !== '') ? Number(psPeakHoursInput.value) : PEAKSHAVING_DEFAULTS.peakHours,
+      demandTariffBrlPerKwMonth: (psDemandTariffInput && psDemandTariffInput.value !== '') ? Number(psDemandTariffInput.value) : PEAKSHAVING_DEFAULTS.demandTariffBrlPerKwMonth,
+      spreadBrlPerKwh: (psSpreadInput && psSpreadInput.value !== '') ? Number(psSpreadInput.value) : PEAKSHAVING_DEFAULTS.spreadBrlPerKwh,
+      bessCapexPerKwhBrl: (psBessCapexInput && psBessCapexInput.value !== '') ? Number(psBessCapexInput.value) : PEAKSHAVING_DEFAULTS.bessCapexPerKwhBrl,
+      wacc: (sim && sim.cashflow25y && Number.isFinite(Number(sim.cashflow25y.waccPct))) ? (Number(sim.cashflow25y.waccPct) / 100) : PEAKSHAVING_DEFAULTS.wacc,
+      tariffEscalationPct: (sim && sim.cashflow25y && Number.isFinite(Number(sim.cashflow25y.tariffEscalationPct))) ? Number(sim.cashflow25y.tariffEscalationPct) : PEAKSHAVING_DEFAULTS.tariffEscalationPct
+    });
+
+    const setTxt = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+    const fmtSignedBrl = (v) => (v >= 0 ? '' : '-') + fmtBrl(Math.abs(v));
+    const fmtPlusMinusBrl = (v) => (v >= 0 ? '+' : '-') + fmtBrl(Math.abs(v));
+    const pbText = (ps.simplePaybackYears !== null && Number.isFinite(ps.simplePaybackYears))
+      ? (fmtDec(ps.simplePaybackYears, 1) + ' anos')
+      : 'Sem retorno';
+
+    setTxt(
+      'res-ps-summary-badge',
+      '-' + fmtDec(ps.shaveKw, 1) + ' kW · BESS ' + fmtDec(ps.nominalKwh, 1) + ' kWh · Payback ' + pbText
+    );
+    setTxt(
+      'res-ps-shave-kw-hint',
+      '= ' + fmtDec(ps.shaveKw, 1) + ' kW cortados (' + fmtDec(ps.shavePct, 0) + '% de ' + fmtDec(ps.peakKw, 0) + ' kW)'
+    );
+
+    setTxt('res-ps-bess-kwh', fmtDec(ps.usefulKwh, 1) + ' / ' + fmtDec(ps.nominalKwh, 1) + ' kWh');
+    setTxt(
+      'res-ps-bess-kwh-sub',
+      'Útil (' + fmtDec(ps.peakHours, 1) + ' h) · Nominal com DoD ' + fmtInt(Math.round(ps.dod * 100)) + '%'
+    );
+
+    setTxt('res-ps-inverter-kw', fmtDec(ps.minInverterKw, 1) + ' kW');
+    setTxt(
+      'res-ps-inverter-kw-sub',
+      'Potência ativa PCS p/ corte de ' + fmtDec(ps.shavePct, 0) + '% do pico (' + fmtDec(ps.peakKw, 0) + ' kW)'
+    );
+
+    setTxt('res-ps-savings', fmtSignedBrl(ps.annualNetSavingsYear1Brl) + '/ano');
+    setTxt(
+      'res-ps-savings-sub',
+      'Demanda ' + fmtBrl(ps.annualDemandSavingsBrl) + ' + Arbitragem ' + fmtBrl(ps.annualArbitrageSavingsBrl) + ' − O&M ' + fmtBrl(ps.annualOmCostBrl)
+    );
+
+    setTxt('res-ps-payback-npv', pbText + ' · VPL ' + fmtPlusMinusBrl(ps.npv10yBrl));
+    setTxt(
+      'res-ps-payback-npv-sub',
+      'CAPEX ' + fmtBrl(ps.bessCapexBrl) + ' · WACC ' + fmtDec(ps.wacc * 100, 1) + '% a.a. (' + fmtInt(ps.years) + ' anos)'
+    );
+
+    setTxt(
+      'res-ps-rec-note',
+      ps.recommendation.headline + ': ' + ps.recommendation.detail
+    );
+
+    const tbody = document.getElementById('res-ps-table-body');
+    if (tbody) {
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      const rows = [
+        {
+          label: 'Meta de Corte de Demanda',
+          value: fmtDec(ps.shaveKw, 1) + ' kW (' + fmtDec(ps.shavePct, 1) + '%)',
+          detail: 'Pico original ' + fmtDec(ps.peakKw, 1) + ' kW → pico residual ' + fmtDec(ps.peakKw - ps.shaveKw, 1) + ' kW'
+        },
+        {
+          label: 'BESS Útil vs. Nominal (DoD ' + fmtInt(Math.round(ps.dod * 100)) + '%)',
+          value: fmtDec(ps.usefulKwh, 1) + ' kWh útil · ' + fmtDec(ps.nominalKwh, 1) + ' kWh nominal',
+          detail: 'Janela de ponta ' + fmtDec(ps.peakHours, 1) + ' h/dia útil · Nominal = Útil / ' + fmtDec(ps.dod, 2)
+        },
+        {
+          label: 'Potência Mínima do Inversor (PCS)',
+          value: fmtDec(ps.minInverterKw, 1) + ' kW',
+          detail: 'Dimensionado para sustentar 100% da meta de corte de demanda na ponta'
+        },
+        {
+          label: 'CAPEX BESS Estimado',
+          value: fmtBrl(ps.bessCapexBrl),
+          detail: fmtBrl(ps.bessCapexPerKwhBrl) + '/kWh nominal (BESS LFP comercial instalado)'
+        },
+        {
+          label: 'Economia Anual — Demanda Ponta',
+          value: fmtBrl(ps.annualDemandSavingsBrl) + '/ano',
+          detail: fmtDec(ps.shaveKw, 1) + ' kW × ' + fmtBrl(ps.demandTariffBrlPerKwMonth) + '/kW·mês × 12 meses'
+        },
+        {
+          label: 'Economia Anual — Arbitragem (η ' + fmtInt(Math.round(ps.roundTripEff * 100)) + '%)',
+          value: fmtBrl(ps.annualArbitrageSavingsBrl) + '/ano',
+          detail: fmtInt(Math.round(ps.annualArbitrageKwh)) + ' kWh/ano (' + fmtInt(ps.businessDaysPerMonth) + ' dias úteis/mês) × ' + fmtBrl(ps.spreadBrlPerKwh) + '/kWh × ' + fmtDec(ps.roundTripEff, 2)
+        },
+        {
+          label: 'O&M Anual do BESS (' + fmtDec(ps.annualBessOmPct, 1) + '%/ano)',
+          value: '-' + fmtBrl(ps.annualOmCostBrl) + '/ano',
+          detail: 'Manutenção preventiva, monitoramento BMS/EMS e seguro operacional'
+        },
+        {
+          label: 'Economia Líquida (Ano 1)',
+          value: fmtSignedBrl(ps.annualNetSavingsYear1Brl) + '/ano',
+          detail: 'Economia bruta ' + fmtBrl(ps.annualGrossSavingsBrl) + '/ano descontado O&M anual'
+        },
+        {
+          label: 'Payback Simples',
+          value: pbText,
+          detail: 'CAPEX BESS / Economia Líquida Ano 1 (sem incentivos ou receitas ancilares)'
+        },
+        {
+          label: 'VPL ' + fmtInt(ps.years) + ' anos',
+          value: fmtPlusMinusBrl(ps.npv10yBrl),
+          detail: 'WACC ' + fmtDec(ps.wacc * 100, 1) + '% a.a. · Reajuste tarifário ' + fmtDec(ps.tariffEscalationPct, 1) + '%/ano · Degradação arbitragem ' + fmtDec(ps.annualBessDegPct, 1) + '%/ano'
+        }
+      ];
+      rows.forEach((r) => {
+        const tr = document.createElement('tr');
+        const th = document.createElement('th');
+        th.setAttribute('scope', 'row');
+        th.textContent = r.label;
+        tr.appendChild(th);
+        const tdVal = document.createElement('td');
+        tdVal.textContent = r.value;
+        tr.appendChild(tdVal);
+        const tdDet = document.createElement('td');
+        tdDet.textContent = r.detail;
+        tr.appendChild(tdDet);
+        tbody.appendChild(tr);
+      });
+    }
+
+    setTxt(
+      'res-ps-footnote',
+      'Nota metodológica (Grupo A / BESS LFP): DoD de ' + fmtInt(Math.round(ps.dod * 100)) +
+      '%, eficiência round-trip de ' + fmtInt(Math.round(ps.roundTripEff * 100)) +
+      '%, ' + fmtInt(ps.businessDaysPerMonth) + ' dias úteis/mês, O&M de ' + fmtDec(ps.annualBessOmPct, 1) +
+      '%/ano do CAPEX e degradação de capacidade de ' + fmtDec(ps.annualBessDegPct, 1) +
+      '%/ano sobre a parcela de arbitragem energética (margem nominal preserva o corte de demanda em 10 anos).'
+    );
+  }
+
   function renderMonthlyChart(monthlySolar, monthlyWind) {
     const canvas = document.getElementById('sim-monthly-chart');
     if (!canvas || typeof Chart === 'undefined') return;
@@ -9139,6 +9553,8 @@ if (typeof module !== 'undefined' && module.exports) {
     computeCircularEconomyAndRepowering,
     FLEET_DEFAULTS,
     computeEvFleetSolarCharging,
+    PEAKSHAVING_DEFAULTS,
+    computePeakShavingBess,
     slugifyProjectName,
     computeTiltFactor,
     computeIrrPct,
