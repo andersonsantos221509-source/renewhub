@@ -9448,6 +9448,299 @@ details#sim-proposal-details {
   }
 }
 
+/* === Rodada 17: Sensibilidade Tornado & Stress-Test Financeiro + Perfil de Elevação & Rota Subestação === */
+#sim-sensitivity-details {
+  border-left: 3px solid var(--cyan, #06b6d4);
+}
+
+#sim-sensitivity-details .sim-sens-inputs-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+#sim-sens-swing,
+#sim-sens-adv-capex,
+#sim-sens-adv-gen,
+#sim-sens-adv-tariff,
+#res-sens-summary-badge,
+#res-sens-top-driver,
+#res-sens-top-spread,
+#res-sens-adv-npv,
+#res-sens-adv-npv-delta,
+#res-sens-adv-irr,
+#res-sens-adv-payback,
+#res-sens-resilience,
+#res-sens-resilience-sub,
+#sim-sens-table td,
+#sim-sens-tornado-list .sim-sens-tornado-val {
+  font-variant-numeric: tabular-nums;
+}
+
+#sim-sens-swing:focus-visible,
+#sim-sens-adv-capex:focus-visible,
+#sim-sens-adv-gen:focus-visible,
+#sim-sens-adv-tariff:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#res-sens-resilience-box {
+  border-color: rgba(52, 211, 153, 0.36);
+}
+
+#res-sens-resilience.sim-sens-resilient {
+  color: #6ee7b7;
+}
+
+#res-sens-resilience.sim-sens-resilient::before {
+  content: "✓ ";
+  font-weight: 700;
+}
+
+#res-sens-resilience.sim-sens-vulnerable {
+  color: #fca5a5;
+}
+
+#res-sens-resilience.sim-sens-vulnerable::before {
+  content: "✕ ";
+  font-weight: 700;
+}
+
+#sim-sens-tornado-list {
+  padding: 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(11, 17, 32, 0.72);
+  min-width: 0;
+}
+
+#sim-sens-tornado-list .sim-sens-tornado-row {
+  min-width: 0;
+}
+
+#sim-sens-tornado-list .sim-sens-tornado-label {
+  color: #f8fafc;
+  min-width: 0;
+}
+
+#sim-sens-tornado-list .sim-sens-tornado-track {
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.9);
+}
+
+#sim-sens-tornado-list .sim-sens-tornado-half.is-neg {
+  border-right-color: rgba(248, 250, 252, 0.65);
+}
+
+#sim-sens-tornado-list .sim-sens-tornado-bar-neg {
+  background: #f87171;
+  border-right: 1px solid rgba(254, 202, 202, 0.55);
+}
+
+#sim-sens-tornado-list .sim-sens-tornado-bar-pos {
+  background: #10b981;
+  border-left: 1px solid rgba(167, 243, 208, 0.55);
+}
+
+#sim-sens-tornado-list .sim-sens-tornado-val {
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+}
+
+#res-sens-tech-note {
+  border-left: 3px solid #06b6d4;
+  background: rgba(6, 182, 212, 0.1);
+  color: #f8fafc;
+  margin-bottom: 0.85rem;
+}
+
+#res-sens-footnote {
+  color: #cbd5e1;
+  font-size: 0.82rem;
+}
+
+/* Map Distance Ruler — Perfil de Elevação, Declividade & Rota 1-Click até Subestação */
+#map .map-distance-action-btn.is-substation {
+  border-color: rgba(251, 191, 36, 0.52);
+  background: rgba(245, 158, 11, 0.18);
+  color: #fef3c7;
+}
+
+#map .map-distance-action-btn.is-substation:hover:not(:disabled) {
+  border-color: rgba(251, 191, 36, 0.85);
+  background: rgba(245, 158, 11, 0.28);
+  color: #ffffff;
+}
+
+#map .map-distance-action-btn.is-elev {
+  border-color: rgba(56, 189, 248, 0.5);
+  background: rgba(14, 165, 233, 0.16);
+  color: #e0f2fe;
+}
+
+#map .map-distance-elevation {
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  background: rgba(13, 19, 32, 0.94);
+  font-variant-numeric: tabular-nums;
+}
+
+#map .map-distance-elevation-head {
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+}
+
+#map .map-distance-elevation-svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+#map .map-distance-elevation-svg .rh-elev-steep-seg {
+  stroke-dasharray: 4 2;
+}
+
+#map .map-distance-elevation-summary {
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+}
+
+#map .map-distance-elevation-summary strong {
+  color: #f8fafc;
+  font-family: var(--font-mono);
+}
+
+#map .map-distance-slope-badge {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border-width: 1px;
+}
+
+#map .map-distance-slope-badge.is-gentle {
+  border-style: solid;
+  border-color: rgba(52, 211, 153, 0.65);
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+}
+
+#map .map-distance-slope-badge.is-gentle::before {
+  content: "✓";
+  font-weight: 700;
+}
+
+#map .map-distance-slope-badge.is-moderate {
+  border-style: dashed;
+  border-color: rgba(251, 191, 36, 0.72);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
+#map .map-distance-slope-badge.is-moderate::before {
+  content: "⚠";
+  font-weight: 700;
+}
+
+#map .map-distance-slope-badge.is-steep {
+  border-style: double;
+  border-width: 3px;
+  border-color: rgba(248, 113, 113, 0.8);
+  background: rgba(239, 68, 68, 0.18);
+  color: #fecaca;
+}
+
+#map .map-distance-slope-badge.is-steep::before {
+  content: "✕";
+  font-weight: 700;
+}
+
+#map .map-distance-elevation-status {
+  color: #cbd5e1;
+}
+
+#map .map-distance-elevation-status.is-error {
+  color: #fecaca;
+  border: 1px dashed rgba(248, 113, 113, 0.65);
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+}
+
+#map .map-distance-elevation-status.is-error::before {
+  content: "✕ ";
+  font-weight: 700;
+}
+
+@media (max-width: 768px) {
+  #sim-sensitivity-details .sim-sens-inputs-grid,
+  #sim-sensitivity-details .sim-subgrid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #sim-sensitivity-details .sim-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background-image:
+      linear-gradient(to right, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to left, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to right, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0)),
+      linear-gradient(to left, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0));
+    background-position: left center, right center, left center, right center;
+    background-repeat: no-repeat;
+    background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%;
+    background-attachment: local, local, scroll, scroll;
+  }
+
+  #sim-sens-swing,
+  #sim-sens-adv-capex,
+  #sim-sens-adv-gen,
+  #sim-sens-adv-tariff,
+  #map .map-distance-action-btn.is-substation,
+  #map .map-distance-action-btn.is-elev {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 640px) {
+  #sim-sensitivity-details .sim-sens-inputs-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  #sim-sensitivity-details .sim-subgrid-4 {
+    grid-template-columns: 1fr;
+  }
+
+  #sim-sens-tornado-list .sim-sens-tornado-row {
+    grid-template-columns: 1fr;
+    gap: 0.3rem;
+  }
+
+  #sim-sens-tornado-list .sim-sens-tornado-label {
+    white-space: normal;
+  }
+
+  #sim-sens-tornado-list .sim-sens-tornado-val {
+    text-align: left;
+    font-size: 0.8rem;
+  }
+
+  #map .map-distance-elevation-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
+  }
+
+  #map .map-distance-elevation-summary {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
+  }
+}
+
 /* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
 @media (prefers-contrast: more) {
   :root {
@@ -9618,7 +9911,17 @@ details#sim-proposal-details {
   .map-popup-fvt-badge,
   .map-popup-fvt-capex,
   .map-area-fvt,
-  .map-area-fvt-sim-btn {
+  .map-area-fvt-sim-btn,
+  #sim-sensitivity-details,
+  #sim-sensitivity-details .sim-metric-box,
+  #sim-sensitivity-details .sim-table-wrap,
+  #sim-sens-tornado-list,
+  #sim-sens-tornado-list .sim-sens-tornado-track,
+  #res-sens-tech-note,
+  #map .map-distance-elevation,
+  #map .map-distance-slope-badge,
+  #map .map-distance-action-btn.is-substation,
+  #map .map-distance-action-btn.is-elev {
     border-color: #94a3b8 !important;
     background: #04070d !important;
     color: #ffffff !important;
@@ -10711,7 +11014,16 @@ details#sim-proposal-details {
   .map-popup-fvt-badge,
   .map-popup-fvt-capex,
   .map-area-fvt,
-  .map-area-fvt-results {
+  .map-area-fvt-results,
+  #sim-sensitivity-details,
+  #sim-sensitivity-details .sim-metric-box,
+  #sim-sensitivity-details .sim-table-wrap,
+  #res-sens-tech-note,
+  #sim-sens-tornado-list,
+  #sim-sens-tornado-list .sim-sens-tornado-row,
+  #sim-sens-table,
+  #sim-sens-table th,
+  #sim-sens-table td {
     background: #ffffff !important;
     background-image: none !important;
     color: #0f172a !important;
@@ -10736,7 +11048,32 @@ details#sim-proposal-details {
   .map-area-fvt-ref,
   #res-tax-footnote,
   #res-hvac-footnote,
-  #res-hvac-tr-equiv {
+  #res-hvac-tr-equiv,
+  #sim-sens-tornado-list .sim-sens-tornado-label,
+  #sim-sens-tornado-list .sim-sens-tornado-val,
+  #res-sens-resilience,
+  #res-sens-footnote {
     color: #0f172a !important;
+  }
+
+  #sim-sens-tornado-list .sim-sens-tornado-track {
+    background: #e2e8f0 !important;
+    border-color: #94a3b8 !important;
+  }
+
+  #sim-sens-tornado-list .sim-sens-tornado-half.is-neg {
+    border-right-color: #0f172a !important;
+  }
+
+  #sim-sens-tornado-list .sim-sens-tornado-bar-neg {
+    background: #b91c1c !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  #sim-sens-tornado-list .sim-sens-tornado-bar-pos {
+    background: #0f766e !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }

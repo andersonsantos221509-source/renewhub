@@ -2780,7 +2780,14 @@ body.has-compare-bar {
   #drying-result .compare-table-wrap,
   #drying-result .compare-table th,
   #drying-result .compare-table td,
-  #drying-result [data-drying-alert] {
+  #drying-result [data-drying-alert],
+  #biomassa-solida-cogeracao-details,
+  #biomass-cogen-result,
+  #biomass-cogen-result .calc-kpi,
+  #biomass-cogen-result .compare-table-wrap,
+  #biomass-cogen-result .compare-table th,
+  #biomass-cogen-result .compare-table td,
+  #biomass-cogen-result [data-biomass-alert] {
     background: #ffffff !important;
     background-image: none !important;
     color: #0f172a !important;
@@ -2797,7 +2804,8 @@ body.has-compare-bar {
   #sb-result [data-sb-note],
   #pvro-result [data-pvro-note],
   #pb-result [data-pb-note],
-  #drying-result [data-drying-note] {
+  #drying-result [data-drying-note],
+  #biomass-cogen-result [data-biomass-note] {
     color: #334155 !important;
   }
 }
@@ -5787,6 +5795,86 @@ body.has-compare-bar {
   }
 }
 
+/* === Rodada 17: Biomassa Sólida & Cogeração Industrial (EPE BEN/IPCC) === */
+#biomassa-solida-cogeracao-details.calc-collapsible {
+  border-left: 3px solid var(--green, #10b981);
+}
+
+#biomass-cogen-form input,
+#biomass-cogen-form select,
+#biomass-cogen-result [data-biomass-kpi-power],
+#biomass-cogen-result [data-biomass-kpi-heat],
+#biomass-cogen-result [data-biomass-kpi-savings],
+#biomass-cogen-result [data-biomass-kpi-co2] {
+  font-variant-numeric: tabular-nums;
+}
+
+#biomass-cogen-form input:focus-visible,
+#biomass-cogen-form select:focus-visible,
+#biomassa-solida-cogeracao [data-biomass-preset]:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#biomass-cogen-result [data-biomass-status] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+#biomass-cogen-result [data-biomass-status].calc-status-ok::before {
+  content: "✓";
+  font-weight: 700;
+}
+
+#biomass-cogen-result [data-biomass-status].calc-status-err::before {
+  content: "✕";
+  font-weight: 700;
+}
+
+#biomass-cogen-result [data-biomass-alert] {
+  border-left: 3px solid #f59e0b;
+}
+
+#biomass-cogen-result [data-biomass-note] {
+  color: #cbd5e1;
+}
+
+@media (max-width: 768px) {
+  #biomass-cogen-result .compare-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background-image:
+      linear-gradient(to right, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to left, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to right, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0)),
+      linear-gradient(to left, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0));
+    background-position: left center, right center, left center, right center;
+    background-repeat: no-repeat;
+    background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%;
+    background-attachment: local, local, scroll, scroll;
+  }
+
+  #biomass-cogen-form input,
+  #biomass-cogen-form select,
+  #biomassa-solida-cogeracao [data-biomass-preset] {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  #biomass-cogen-result .calc-kpi-grid-4 {
+    grid-template-columns: 1fr;
+  }
+
+  #biomass-cogen-result .calc-status-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+}
+
 /* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
 @media (prefers-contrast: more) {
   :root {
@@ -5887,6 +5975,9 @@ body.has-compare-bar {
   #drying-form,
   #drying-result,
   #secagem-solar-agro [data-drying-preset],
+  #biomass-cogen-form,
+  #biomass-cogen-result,
+  #biomassa-solida-cogeracao [data-biomass-preset],
   .calc-warn-danger,
   .calc-status-err,
   #kit-bar {
