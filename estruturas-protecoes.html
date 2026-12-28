@@ -202,6 +202,112 @@
         </div>
       </section>
 
+      <section class="section" id="fator-potencia-prodist" aria-labelledby="pf-prodist-title">
+        <details id="fator-potencia-prodist-details" class="calc-collapsible" style="border:1px solid rgba(148,163,184,0.22);border-radius:14px;padding:1rem 1.15rem;background:rgba(15,23,42,0.45);">
+          <summary id="pf-prodist-title" style="cursor:pointer;font-size:1.18rem;font-weight:700;list-style-position:outside;">
+            Calculadora de Correção de Fator de Potência &amp; Multa de Reativo (ANEEL PRODIST Módulo 8, FP ≥ 0,92)
+          </summary>
+          <p class="section-sub" style="margin-top:0.5rem;">Dimensione o banco de capacitores (kVAr), estime a multa mensal/anual de Energia Reativa Excedente (ERE — ANEEL PRODIST Módulo 8 / REN 1000), a potência aparente liberada (kVA), o payback e os cuidados contra ressonância harmônica em instalações com inversores fotovoltaicos.</p>
+
+          <div class="cable-calc-grid calc-grid" data-pf-prodist-calc style="margin-top:0.9rem;">
+            <form class="cable-calc-form" id="pf-prodist-form" novalidate>
+              <div class="calc-field calc-field-full">
+                <span style="font-size:0.82rem;font-weight:600;display:block;margin-bottom:0.35rem;">Presets de perfil de carga (Grupo A)</span>
+                <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-pf-preset="80,0.82,0.95,360">Comércio / Supermercado (80 kW, FP 0,82)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-pf-preset="150,0.78,0.95,300">Indústria Média (150 kW, FP 0,78)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-pf-preset="300,0.72,0.95,420">Agroindústria / Irrigação (300 kW, FP 0,72)</button>
+                </div>
+              </div>
+
+              <div class="calc-field">
+                <label for="pf-prodist-power">Potência ativa P (kW)</label>
+                <input type="number" id="pf-prodist-power" name="activePowerKw" value="150" min="0.1" step="1" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="pf-prodist-fp1">FP atual (0,50–0,98)</label>
+                <input type="number" id="pf-prodist-fp1" name="fpCurrent" value="0.78" min="0.50" max="0.98" step="0.01" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="pf-prodist-fp2">FP alvo (0,92–0,99)</label>
+                <input type="number" id="pf-prodist-fp2" name="fpTarget" value="0.95" min="0.92" max="0.99" step="0.01" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="pf-prodist-hours">Horas/mês (1–744 h)</label>
+                <input type="number" id="pf-prodist-hours" name="hoursPerMonth" value="300" min="1" max="744" step="10" inputmode="numeric">
+              </div>
+
+              <div class="calc-field">
+                <label for="pf-prodist-tariff">Tarifa ERE (R$/kVArh)</label>
+                <input type="number" id="pf-prodist-tariff" name="ereTariffBrlKvarh" value="0.42" min="0" step="0.01" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="pf-prodist-capex">CAPEX banco (R$/kVAr)</label>
+                <input type="number" id="pf-prodist-capex" name="capexBrlPerKvar" value="380" min="1" step="10" inputmode="decimal">
+              </div>
+
+              <div class="calc-field calc-field-full">
+                <label for="pf-prodist-has-pv" style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
+                  <input type="checkbox" id="pf-prodist-has-pv" name="hasPvInverter" checked style="width:auto;">
+                  <span>Instalação com Inversor FV / GD (alerta de ressonância e harmônicas)</span>
+                </label>
+              </div>
+            </form>
+
+            <div class="cable-calc-result" id="pf-prodist-result" aria-live="polite">
+              <div class="calc-status-row">
+                <span class="calc-status-badge calc-status-ok" data-pf-status>Calculando correção de FP...</span>
+                <span class="calc-norm-tag">ANEEL PRODIST Mód. 8 · FP ≥ 0,92</span>
+              </div>
+
+              <p class="calc-warn-note hidden" role="alert" data-pf-error></p>
+
+              <div class="calc-kpi-grid calc-kpi-grid-4">
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>Banco Necessário (kVAr)</span>
+                  <strong data-pf-kpi-kvar>—</strong>
+                  <small data-pf-kpi-kvar-sub></small>
+                </div>
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>Potência Liberada &amp; Corrente</span>
+                  <strong data-pf-kpi-freed>—</strong>
+                  <small data-pf-kpi-freed-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>Multa ERE Evitada</span>
+                  <strong data-pf-kpi-fine>—</strong>
+                  <small data-pf-kpi-fine-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>Payback Estimado</span>
+                  <strong data-pf-kpi-payback>—</strong>
+                  <small data-pf-kpi-payback-sub></small>
+                </div>
+              </div>
+
+              <div class="compare-table-wrap" style="margin-top:0.85rem;">
+                <table class="spec-table compare-table calc-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Parâmetro Elétrico / Financeiro</th>
+                      <th scope="col" class="num">Resultado</th>
+                      <th scope="col">Base PRODIST / Engenharia</th>
+                    </tr>
+                  </thead>
+                  <tbody data-pf-tbody>
+                    <tr><th scope="row">Carregando...</th><td colspan="2">—</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <p class="calc-warn-note" role="note" data-pf-harmonic-alert style="margin-top:0.85rem;"></p>
+              <p class="calc-formula-note" data-pf-note></p>
+            </div>
+          </div>
+        </details>
+      </section>
+
       <section class="section">
         <div class="guide-grid">
           <div class="guide-card">

@@ -8344,6 +8344,359 @@
     render();
   }
 
+  /* ---------- Calculadora de Correção de Fator de Potência & Multa ERE (ANEEL PRODIST Módulo 8) ---------- */
+  function parsePfNum(obj, key, fallback) {
+    if (!obj || !Object.prototype.hasOwnProperty.call(obj, key) || obj[key] === undefined) {
+      return fallback;
+    }
+    const raw = obj[key];
+    if (raw === null || raw === "" || typeof raw === "boolean") return NaN;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  function calculatePowerFactorCorrection(input) {
+    const cfg = input && typeof input === "object" ? input : {};
+    const activePowerKw = parsePfNum(cfg, "activePowerKw", 150);
+    const fpCurrent = parsePfNum(cfg, "fpCurrent", 0.78);
+    const fpTarget = parsePfNum(cfg, "fpTarget", 0.95);
+    const hoursPerMonth = parsePfNum(cfg, "hoursPerMonth", 300);
+    const ereTariffBrlKvarh = parsePfNum(cfg, "ereTariffBrlKvarh", 0.42);
+    const capexBrlPerKvar = parsePfNum(cfg, "capexBrlPerKvar", 380);
+    const hasPvInverter = Object.prototype.hasOwnProperty.call(cfg, "hasPvInverter")
+      ? Boolean(cfg.hasPvInverter)
+      : true;
+
+    if (!Number.isFinite(activePowerKw) || activePowerKw <= 0) {
+      return { ok: false, error: "Potência ativa P (kW) deve ser um número finito maior que 0." };
+    }
+    if (!Number.isFinite(fpCurrent) || fpCurrent < 0.50 || fpCurrent > 0.98) {
+      return { ok: false, error: "FP atual deve estar entre 0,50 e 0,98." };
+    }
+    if (!Number.isFinite(fpTarget) || fpTarget < 0.92 || fpTarget > 0.99) {
+      return { ok: false, error: "FP alvo deve estar entre 0,92 (limite ANEEL PRODIST Módulo 8) e 0,99." };
+    }
+    if (!Number.isFinite(hoursPerMonth) || hoursPerMonth < 1 || hoursPerMonth > 744) {
+      return { ok: false, error: "Horas de operação/mês devem estar entre 1 e 744 h." };
+    }
+    if (!Number.isFinite(ereTariffBrlKvarh) || ereTariffBrlKvarh < 0) {
+      return { ok: false, error: "Tarifa de energia reativa excedente (R$/kVArh) deve ser maior ou igual a 0." };
+    }
+    if (!Number.isFinite(capexBrlPerKvar) || capexBrlPerKvar <= 0) {
+      return { ok: false, error: "CAPEX do banco de capacitores (R$/kVAr) deve ser maior que 0." };
+    }
+
+    const FP_REF_PRODIST = 0.92;
+    const phi1 = Math.acos(fpCurrent);
+    const phi2 = Math.acos(fpTarget);
+    const tan1 = Math.tan(phi1);
+    const tan2 = Math.tan(phi2);
+
+    const alreadyCompliant = fpCurrent >= fpTarget;
+    const requiredKvar = alreadyCompliant ? 0 : activePowerKw * (tan1 - tan2);
+    const suggestedBankKvar = requiredKvar === 0 ? 0 : Math.ceil(requiredKvar / 5) * 5;
+
+    const sBeforeKva = activePowerKw / fpCurrent;
+    const sAfterKva = alreadyCompliant ? sBeforeKva : activePowerKw / fpTarget;
+    const freedCapacityKva = Math.max(0, sBeforeKva - sAfterKva);
+    const currentReductionPct = sBeforeKva > 0 ? ((sBeforeKva - sAfterKva) / sBeforeKva) * 100 : 0;
+
+    const qBeforeKvar = activePowerKw * tan1;
+    const qAfterKvar = alreadyCompliant ? qBeforeKvar : activePowerKw * tan2;
+
+    const activeEnergyMonthKwh = activePowerKw * hoursPerMonth;
+    const ereMonthKvarh =
+      fpCurrent < FP_REF_PRODIST
+        ? activeEnergyMonthKwh * ((FP_REF_PRODIST / fpCurrent) - 1)
+        : 0;
+    const monthlyFineBrl = ereMonthKvarh * ereTariffBrlKvarh;
+    const annualFineBrl = monthlyFineBrl * 12;
+    const capexBrl = suggestedBankKvar * capexBrlPerKvar;
+    const paybackMonths =
+      annualFineBrl > 0 && capexBrl > 0 ? capexBrl / monthlyFineBrl : null;
+    const paybackYears = paybackMonths !== null ? paybackMonths / 12 : null;
+
+    const recommendedStages =
+      suggestedBankKvar === 0
+        ? "Não necessário"
+        : suggestedBankKvar <= 30
+          ? "4–6 estágios automáticos"
+          : suggestedBankKvar <= 120
+            ? "6–8 estágios automáticos"
+            : "8–12 estágios automáticos";
+
+    const harmonicAlert = hasPvInverter
+      ? "Alerta de Ressonância e Harmônicas com Inversor FV: bancos de capacitores puros em paralelo com inversores fotovoltaicos (que injetam harmônicas de chaveamento e reduzem a potência ativa drenada da rede no pico solar, derrubando o FP aparente na medição da distribuidora) podem causar ressonância paralela, sobretensão e queima prematura de células capacitivas. Especifique reator dessintonizado (7% / 189 Hz ou 14% / 134 Hz), controlador automático (" +
+        (suggestedBankKvar === 0 ? "4–12 estágios" : recommendedStages) +
+        ") com medição em 4 quadrantes (GD bidirecional) e realize medição prévia de THD de tensão/corrente conforme ANEEL PRODIST Módulo 8."
+      : "Recomendação de Harmônicas (PRODIST Módulo 8): mesmo sem inversor FV, cargas não lineares (inversores de frequência, retificadores, LEDs industriais) podem excitar ressonância paralela em bancos puros. Avalie medição prévia de THD e uso de reator dessintonizado (7% / 189 Hz ou 14% / 134 Hz) com controlador automático de 4–12 estágios (4 quadrantes caso haja futura GD).";
+
+    return {
+      ok: true,
+      activePowerKw,
+      fpCurrent,
+      fpTarget,
+      fpRefProdist: FP_REF_PRODIST,
+      hoursPerMonth,
+      ereTariffBrlKvarh,
+      capexBrlPerKvar,
+      hasPvInverter,
+      phi1,
+      phi2,
+      tan1,
+      tan2,
+      alreadyCompliant,
+      belowProdistLimit: fpCurrent < FP_REF_PRODIST,
+      requiredKvar,
+      suggestedBankKvar,
+      recommendedStages,
+      sBeforeKva,
+      sAfterKva,
+      freedCapacityKva,
+      currentReductionPct,
+      qBeforeKvar,
+      qAfterKvar,
+      activeEnergyMonthKwh,
+      ereMonthKvarh,
+      monthlyFineBrl,
+      annualFineBrl,
+      capexBrl,
+      paybackMonths,
+      paybackYears,
+      harmonicAlert
+    };
+  }
+
+  function initPowerFactorCorrectionCalculator() {
+    const root = document.querySelector("[data-pf-prodist-calc]");
+    if (!root) return;
+
+    const form = root.querySelector("#pf-prodist-form");
+    const powerInput = root.querySelector("#pf-prodist-power");
+    const fp1Input = root.querySelector("#pf-prodist-fp1");
+    const fp2Input = root.querySelector("#pf-prodist-fp2");
+    const hoursInput = root.querySelector("#pf-prodist-hours");
+    const tariffInput = root.querySelector("#pf-prodist-tariff");
+    const capexInput = root.querySelector("#pf-prodist-capex");
+    const pvCheckbox = root.querySelector("#pf-prodist-has-pv");
+
+    const statusEl = root.querySelector("[data-pf-status]");
+    const errorEl = root.querySelector("[data-pf-error]");
+    const kpiKvar = root.querySelector("[data-pf-kpi-kvar]");
+    const kpiKvarSub = root.querySelector("[data-pf-kpi-kvar-sub]");
+    const kpiFreed = root.querySelector("[data-pf-kpi-freed]");
+    const kpiFreedSub = root.querySelector("[data-pf-kpi-freed-sub]");
+    const kpiFine = root.querySelector("[data-pf-kpi-fine]");
+    const kpiFineSub = root.querySelector("[data-pf-kpi-fine-sub]");
+    const kpiPayback = root.querySelector("[data-pf-kpi-payback]");
+    const kpiPaybackSub = root.querySelector("[data-pf-kpi-payback-sub]");
+    const tbodyEl = root.querySelector("[data-pf-tbody]");
+    const harmonicEl = root.querySelector("[data-pf-harmonic-alert]");
+    const noteEl = root.querySelector("[data-pf-note]");
+
+    if (!form) return;
+
+    function setError(msg) {
+      if (!errorEl) return;
+      if (!msg) {
+        errorEl.textContent = "";
+        errorEl.classList.add("hidden");
+        errorEl.classList.remove("calc-warn-danger");
+      } else {
+        errorEl.textContent = msg;
+        errorEl.classList.remove("hidden");
+        errorEl.classList.add("calc-warn-danger");
+      }
+    }
+
+    function appendRow(label, value, ref) {
+      if (!tbodyEl) return;
+      const tr = document.createElement("tr");
+      const th = document.createElement("th");
+      th.setAttribute("scope", "row");
+      th.textContent = label;
+      const tdVal = document.createElement("td");
+      tdVal.className = "num";
+      tdVal.textContent = value;
+      const tdRef = document.createElement("td");
+      tdRef.textContent = ref;
+      tr.appendChild(th);
+      tr.appendChild(tdVal);
+      tr.appendChild(tdRef);
+      tbodyEl.appendChild(tr);
+    }
+
+    function render() {
+      const res = calculatePowerFactorCorrection({
+        activePowerKw: powerInput ? powerInput.value : 150,
+        fpCurrent: fp1Input ? fp1Input.value : 0.78,
+        fpTarget: fp2Input ? fp2Input.value : 0.95,
+        hoursPerMonth: hoursInput ? hoursInput.value : 300,
+        ereTariffBrlKvarh: tariffInput ? tariffInput.value : 0.42,
+        capexBrlPerKvar: capexInput ? capexInput.value : 380,
+        hasPvInverter: pvCheckbox ? pvCheckbox.checked : true
+      });
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Parâmetro inválido";
+          statusEl.className = "calc-status-badge calc-status-err";
+        }
+        setError(res.error);
+        if (kpiKvar) kpiKvar.textContent = "—";
+        if (kpiKvarSub) kpiKvarSub.textContent = "";
+        if (kpiFreed) kpiFreed.textContent = "—";
+        if (kpiFreedSub) kpiFreedSub.textContent = "";
+        if (kpiFine) kpiFine.textContent = "—";
+        if (kpiFineSub) kpiFineSub.textContent = "";
+        if (kpiPayback) kpiPayback.textContent = "—";
+        if (kpiPaybackSub) kpiPaybackSub.textContent = "";
+        if (tbodyEl) {
+          tbodyEl.textContent = "";
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = "Corrija os campos";
+          const td = document.createElement("td");
+          td.setAttribute("colspan", "2");
+          td.textContent = res.error;
+          tr.appendChild(th);
+          tr.appendChild(td);
+          tbodyEl.appendChild(tr);
+        }
+        if (harmonicEl) {
+          harmonicEl.textContent = "";
+          harmonicEl.classList.add("hidden");
+        }
+        if (noteEl) noteEl.textContent = "";
+        return;
+      }
+
+      setError("");
+
+      if (statusEl) {
+        if (res.alreadyCompliant) {
+          statusEl.textContent = "FP já conforme (0 kVAr necessário)";
+          statusEl.className = "calc-status-badge calc-status-ok";
+        } else if (res.belowProdistLimit) {
+          statusEl.textContent = "Sujeito a Multa ERE (FP < 0,92)";
+          statusEl.className = "calc-status-badge calc-status-err";
+        } else {
+          statusEl.textContent = "Sem multa ERE — Melhoria de margem";
+          statusEl.className = "calc-status-badge calc-status-warn";
+        }
+      }
+
+      if (kpiKvar) kpiKvar.textContent = fmtNumBr(res.requiredKvar, 2) + " kVAr";
+      if (kpiKvarSub) {
+        kpiKvarSub.textContent =
+          res.suggestedBankKvar === 0
+            ? "FP atual já atende ou supera o FP alvo"
+            : "Banco comercial: " + fmtNumBr(res.suggestedBankKvar, 0) + " kVAr (" + res.recommendedStages + ")";
+      }
+
+      if (kpiFreed) kpiFreed.textContent = fmtNumBr(res.freedCapacityKva, 2) + " kVA";
+      if (kpiFreedSub) {
+        kpiFreedSub.textContent =
+          "Redução de corrente: " + fmtNumBr(res.currentReductionPct, 1) + "% (S: " +
+          fmtNumBr(res.sBeforeKva, 1) + " → " + fmtNumBr(res.sAfterKva, 1) + " kVA)";
+      }
+
+      if (kpiFine) kpiFine.textContent = fmtBrl(res.monthlyFineBrl) + "/mês";
+      if (kpiFineSub) {
+        kpiFineSub.textContent =
+          res.ereMonthKvarh > 0
+            ? fmtBrl(res.annualFineBrl) + "/ano · " + fmtNumBr(res.ereMonthKvarh, 0) + " kVArh/mês"
+            : "FP atual ≥ 0,92 (sem multa ERE ANEEL)";
+      }
+
+      if (kpiPayback) {
+        kpiPayback.textContent =
+          res.paybackMonths !== null
+            ? fmtNumBr(res.paybackMonths, 1) + " meses"
+            : (res.alreadyCompliant ? "Não aplicável" : "Sem multa ERE");
+      }
+      if (kpiPaybackSub) {
+        kpiPaybackSub.textContent =
+          res.paybackYears !== null
+            ? fmtNumBr(res.paybackYears, 2) + " anos · CAPEX " + fmtBrl(res.capexBrl)
+            : "CAPEX estimado: " + fmtBrl(res.capexBrl);
+      }
+
+      if (tbodyEl) {
+        tbodyEl.textContent = "";
+        appendRow(
+          "Reativo necessário (Q_banco)",
+          fmtNumBr(res.requiredKvar, 2) + " kVAr",
+          "P · (tan(acos(FP1)) − tan(acos(FP2))) · tan1=" + fmtNumBr(res.tan1, 3) + ", tan2=" + fmtNumBr(res.tan2, 3)
+        );
+        appendRow(
+          "Banco comercial sugerido (múltiplo 5 kVAr)",
+          fmtNumBr(res.suggestedBankKvar, 0) + " kVAr",
+          res.recommendedStages + " · reator dessintonizado 7% (189 Hz) ou 14% (134 Hz)"
+        );
+        appendRow(
+          "Potência aparente (Antes → Depois)",
+          fmtNumBr(res.sBeforeKva, 2) + " → " + fmtNumBr(res.sAfterKva, 2) + " kVA",
+          "Capacidade liberada em transformador/cabos: " + fmtNumBr(res.freedCapacityKva, 2) + " kVA (−" + fmtNumBr(res.currentReductionPct, 1) + "% I)"
+        );
+        appendRow(
+          "Potência reativa (Antes → Depois)",
+          fmtNumBr(res.qBeforeKvar, 2) + " → " + fmtNumBr(res.qAfterKvar, 2) + " kVAr",
+          "FP1 = " + fmtNumBr(res.fpCurrent, 2) + " → FP2 = " + fmtNumBr(res.alreadyCompliant ? res.fpCurrent : res.fpTarget, 2)
+        );
+        appendRow(
+          "Energia ativa mensal",
+          fmtNumBr(res.activeEnergyMonthKwh, 0) + " kWh/mês",
+          fmtNumBr(res.activePowerKw, 1) + " kW × " + fmtNumBr(res.hoursPerMonth, 0) + " h/mês"
+        );
+        appendRow(
+          "Energia Reativa Excedente (ERE)",
+          fmtNumBr(res.ereMonthKvarh, 1) + " kVArh/mês",
+          "PRODIST Módulo 8 (FP_ref = 0,92): E_ativa · (0,92 / FP1 − 1) se FP1 < 0,92"
+        );
+        appendRow(
+          "Multa ERE evitada (Mensal / Anual)",
+          fmtBrl(res.monthlyFineBrl) + " / " + fmtBrl(res.annualFineBrl),
+          "Tarifa ERE editável: " + fmtBrl(res.ereTariffBrlKvarh, "/kVArh")
+        );
+        appendRow(
+          "CAPEX estimado & Payback",
+          fmtBrl(res.capexBrl) + " · " + (res.paybackMonths !== null ? fmtNumBr(res.paybackMonths, 1) + " meses" : "—"),
+          "Referência " + fmtBrl(res.capexBrlPerKvar, "/kVAr") + (res.paybackYears !== null ? " (" + fmtNumBr(res.paybackYears, 2) + " anos)" : " (sem multa ERE)")
+        );
+      }
+
+      if (harmonicEl) {
+        harmonicEl.textContent = res.harmonicAlert;
+        harmonicEl.classList.remove("hidden");
+      }
+
+      if (noteEl) {
+        noteEl.textContent =
+          "Base regulatória: ANEEL PRODIST Módulo 8 e REN 1000/2021 (FP mínimo de referência = 0,92 indutivo das 6h às 24h e capacitivo das 0h às 6h). Confirme a tarifa ERE da distribuidora na fatura do Grupo A e dimensione o controlador com TC na entrada geral.";
+      }
+    }
+
+    form.addEventListener("input", render);
+    form.addEventListener("change", render);
+
+    root.querySelectorAll("[data-pf-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const parts = String(btn.getAttribute("data-pf-preset") || "").split(",");
+        if (parts.length >= 4) {
+          if (powerInput) powerInput.value = parts[0];
+          if (fp1Input) fp1Input.value = parts[1];
+          if (fp2Input) fp2Input.value = parts[2];
+          if (hoursInput) hoursInput.value = parts[3];
+        }
+        render();
+      });
+    });
+
+    render();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -8369,7 +8722,8 @@
       calculateGreenHydrogenLcoh,
       calculateBiogasCogeneration,
       calculateWindLoadNbr6123,
-      calculateMicroHydroCgh
+      calculateMicroHydroCgh,
+      calculatePowerFactorCorrection
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -8397,7 +8751,8 @@
       calculateGreenHydrogenLcoh,
       calculateBiogasCogeneration,
       calculateWindLoadNbr6123,
-      calculateMicroHydroCgh
+      calculateMicroHydroCgh,
+      calculatePowerFactorCorrection
     };
   }
 
@@ -8427,6 +8782,7 @@
       initGreenHydrogenCalculator();
       initBiogasCogenerationCalculator();
       initMicroHydroCghCalculator();
+      initPowerFactorCorrectionCalculator();
       initEsgMctiTable();
       initComparator(catalog);
     });
