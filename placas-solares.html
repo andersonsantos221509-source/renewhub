@@ -114,6 +114,107 @@
         </div>
       </section>
 
+      <section class="section" id="calculadora-desempenho" aria-labelledby="calc-perf-title">
+        <div class="section-head">
+          <h2 id="calc-perf-title">Calculadora de Desempenho Real de Módulo (Faiman + Bifacial + 25 anos)</h2>
+          <p class="section-sub">Estime a temperatura real da célula (PVLIB Faiman), o ganho bifacial por albedo, a potência efetiva em campo (Wp), a produtividade anual e a retenção no ano 25 para qualquer módulo do catálogo.</p>
+        </div>
+
+        <div class="cable-calc-grid" data-panel-perf-calc>
+          <form class="cable-calc-form" id="panel-perf-form" novalidate>
+            <div class="calc-field calc-field-full">
+              <label for="pp-panel">Módulo fotovoltaico do catálogo</label>
+              <select id="pp-panel" name="panelId"></select>
+            </div>
+
+            <div class="calc-field">
+              <label for="pp-ghi">Irradiação GHI média (kWh/m²·dia)</label>
+              <input type="number" id="pp-ghi" name="ghiKwhM2Day" value="5.4" min="1" max="9" step="0.1" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="pp-tamb">Temperatura ambiente (°C)</label>
+              <input type="number" id="pp-tamb" name="tAmbC" value="30" min="-20" max="60" step="1" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="pp-wind">Velocidade do vento (m/s)</label>
+              <input type="number" id="pp-wind" name="windMs" value="1.5" min="0" max="20" step="0.1" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="pp-albedo">Albedo da superfície (0,05 – 0,85)</label>
+              <input type="number" id="pp-albedo" name="albedo" value="0.25" min="0.05" max="0.85" step="0.05" inputmode="decimal">
+            </div>
+
+            <div class="calc-presets calc-field-full" role="group" aria-label="Presets de GHI por região do Brasil">
+              <span class="calc-presets-label">GHI Brasil:</span>
+              <button type="button" class="filter-btn calc-preset-btn" data-pp-ghi-preset="4.5">Sul (4,5)</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-pp-ghi-preset="5.4">Sudeste (5,4)</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-pp-ghi-preset="6.2">Nordeste (6,2)</button>
+            </div>
+
+            <div class="calc-presets calc-field-full" role="group" aria-label="Presets de albedo da superfície">
+              <span class="calc-presets-label">Albedo:</span>
+              <button type="button" class="filter-btn calc-preset-btn" data-pp-albedo-preset="0.15">Telhado escuro (0,15)</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-pp-albedo-preset="0.20">Solo (0,20)</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-pp-albedo-preset="0.30">Concreto (0,30)</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-pp-albedo-preset="0.55">Brita branca (0,55)</button>
+            </div>
+          </form>
+
+          <div class="cable-calc-result" id="panel-perf-result" aria-live="polite">
+            <div class="calc-status-row">
+              <span class="calc-status-badge status-ok" data-pp-status>Calculando...</span>
+              <span class="calc-norm-tag">PVLIB Faiman · PVWatts v8</span>
+            </div>
+
+            <div class="calc-kpi-grid calc-kpi-grid-4">
+              <div class="calc-kpi calc-kpi-primary">
+                <span>Potência real em campo</span>
+                <strong data-pp-realwp>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Temperatura da célula (Tcell)</span>
+                <strong data-pp-tcell>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Produtividade anual</span>
+                <strong data-pp-yield>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Retenção &amp; potência (Ano 25)</span>
+                <strong data-pp-y25>—</strong>
+              </div>
+            </div>
+
+            <div class="compare-table-wrap" style="margin-top:0.85rem;">
+              <table class="spec-table compare-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Parâmetro</th>
+                    <th scope="col" class="num">STC (25 °C)</th>
+                    <th scope="col" class="num">Campo Real (Ano 1)</th>
+                    <th scope="col" class="num">Campo Real (Ano 25)</th>
+                  </tr>
+                </thead>
+                <tbody data-pp-table-body>
+                  <tr><th scope="row">Potência do módulo</th><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-top:0.85rem;">
+              <button type="button" class="btn btn-secondary btn-sm" data-pp-spec>Ficha técnica</button>
+              <button type="button" class="btn btn-primary btn-sm" data-pp-sim>Usar no Simulador</button>
+            </div>
+
+            <p class="calc-note" data-pp-note></p>
+            <ul class="rs-warnings hidden" data-pp-warnings></ul>
+          </div>
+        </div>
+      </section>
+
       <section class="section">
         <div class="section-head">
           <h2>Catálogo de placas solares</h2>

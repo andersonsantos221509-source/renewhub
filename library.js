@@ -2478,10 +2478,334 @@
     render();
   }
 
+
+  function calculatePanelRealPerformance(opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const warnings = [];
+    const round = (n, d) => (n == null || !Number.isFinite(n) ? 0 : Number(n.toFixed(d)));
+
+    let panel = null;
+    if (o.panel && typeof o.panel === "object") {
+      panel = o.panel;
+    } else if (typeof o.panel === "string" || typeof o.panelId === "string") {
+      const targetId = typeof o.panel === "string" ? o.panel : o.panelId;
+      const list = typeof window !== "undefined" && window.RenewHubCatalog && Array.isArray(window.RenewHubCatalog.panels)
+        ? window.RenewHubCatalog.panels
+        : [];
+      panel = list.find((p) => p && p.id === targetId) || null;
+    }
+
+    if (!panel) {
+      return {
+        ok: false,
+        panelId: null,
+        panelName: "—",
+        isBifacial: false,
+        powerW: 0,
+        tCellC: 0,
+        thermalDeltaPct: 0,
+        bifacialGainPct: 0,
+        realFieldWp: 0,
+        effectivePrPct: 0,
+        kwhPerKwpYear: 0,
+        moduleAnnualKwhYear1: 0,
+        retention25Pct: 0,
+        pYear25W: 0,
+        realFieldWpYear25: 0,
+        moduleAnnualKwhYear25: 0,
+        warnings: ["Módulo fotovoltaico não encontrado no catálogo."]
+      };
+    }
+
+    const rawGhi = toFiniteNum(o.ghiKwhM2Day);
+    let ghiKwhM2Day = 5.4;
+    if (rawGhi == null || rawGhi <= 0) {
+      if (o.ghiKwhM2Day !== undefined) warnings.push("GHI inválido; adotado padrão de 5,4 kWh/m²·dia.");
+    } else {
+      ghiKwhM2Day = Math.min(10, rawGhi);
+      if (rawGhi > 10) warnings.push("GHI limitado ao teto físico de 10,0 kWh/m²·dia.");
+    }
+
+    const rawTamb = toFiniteNum(o.tAmbC);
+    let tAmbC = 30;
+    if (rawTamb == null) {
+      if (o.tAmbC !== undefined) warnings.push("Temperatura ambiente inválida; adotado 30 °C.");
+    } else {
+      tAmbC = Math.max(-40, Math.min(70, rawTamb));
+      if (rawTamb < -40 || rawTamb > 70) warnings.push("Temperatura ambiente ajustada para a faixa [-40, 70] °C.");
+    }
+
+    const rawWind = toFiniteNum(o.windMs);
+    let windMs = 1.5;
+    if (rawWind == null) {
+      if (o.windMs !== undefined) warnings.push("Velocidade do vento inválida; adotado 1,5 m/s.");
+    } else if (rawWind < 0) {
+      windMs = 0;
+      warnings.push("Velocidade do vento negativa ajustada para 0 m/s.");
+    } else {
+      windMs = Math.min(30, rawWind);
+    }
+
+    const rawAlbedo = toFiniteNum(o.albedo);
+    let albedo = 0.25;
+    if (rawAlbedo == null) {
+      if (o.albedo !== undefined) warnings.push("Albedo inválido; adotado 0,25.");
+    } else {
+      albedo = Math.max(0.05, Math.min(0.85, rawAlbedo));
+      if (rawAlbedo < 0.05 || rawAlbedo > 0.85) warnings.push("Albedo limitado à faixa física [0,05; 0,85].");
+    }
+
+    const rawIrrad = toFiniteNum(o.irradianceWm2);
+    let irradianceWm2 = 1000;
+    if (rawIrrad == null || rawIrrad <= 0) {
+      if (o.irradianceWm2 !== undefined) warnings.push("Irradiância inválida; adotado 1000 W/m².");
+    } else {
+      irradianceWm2 = Math.max(50, Math.min(1500, rawIrrad));
+    }
+
+    const rawLoss = toFiniteNum(o.systemLossPct);
+    const systemLossPct = rawLoss != null && rawLoss >= 0 && rawLoss < 80 ? rawLoss : 14.08;
+
+    const faiman = calculatePanelFaimanDerating(panel, { tAmbC, irradianceWm2, windMs, years: 25 });
+    const powerW = faiman.powerW != null && faiman.powerW > 0 ? faiman.powerW : 0;
+    if (powerW <= 0) {
+      return {
+        ok: false,
+        panelId: panel.id || null,
+        panelName: panel.name || "—",
+        isBifacial: false,
+        powerW: 0,
+        tCellC: faiman.tCellC ?? 25,
+        thermalDeltaPct: 0,
+        bifacialGainPct: 0,
+        realFieldWp: 0,
+        effectivePrPct: 0,
+        kwhPerKwpYear: 0,
+        moduleAnnualKwhYear1: 0,
+        retention25Pct: 0,
+        pYear25W: 0,
+        realFieldWpYear25: 0,
+        moduleAnnualKwhYear25: 0,
+        warnings: ["Potência nominal (Wp) ausente ou inválida no módulo selecionado."]
+      };
+    }
+
+    const tCellC = faiman.tCellC != null ? faiman.tCellC : round(tAmbC + irradianceWm2 / (25.0 + 6.84 * windMs), 2);
+    const thermalDeltaPct = faiman.deltaPct != null ? faiman.deltaPct : 0;
+    const pThermalW = faiman.realPowerW != null ? faiman.realPowerW : round(powerW * Math.max(0, 1 + thermalDeltaPct / 100), 1);
+
+    const textMeta = [panel.subtype, panel.technology, panel.name, panel.specs].filter(Boolean).join(" ");
+    const explicitBif = toFiniteNum(panel.bifaciality);
+    const isBifacial = Boolean(panel.bifacial) || (explicitBif != null && explicitBif > 0) || /bifacial/i.test(textMeta);
+
+    let bifacialityFactor = 0.75;
+    if (explicitBif != null && explicitBif > 0) {
+      bifacialityFactor = explicitBif > 1 ? explicitBif / 100 : explicitBif;
+      bifacialityFactor = Math.max(0.5, Math.min(0.95, bifacialityFactor));
+    } else if (isBifacial) {
+      const m = String(panel.specs || "").match(/bifacial\s*(\d{2})\s*%/i);
+      if (m) {
+        const parsed = Number(m[1]) / 100;
+        if (Number.isFinite(parsed) && parsed >= 0.5 && parsed <= 0.95) bifacialityFactor = parsed;
+      }
+    }
+
+    const bifacialGainPct = isBifacial ? round(Math.min(25, albedo * bifacialityFactor * 30), 2) : 0;
+    const realFieldWp = round(pThermalW * (1 + bifacialGainPct / 100), 1);
+
+    const nonThermalPR = 1 - systemLossPct / 100;
+    const effectivePR = Math.min(0.95, Math.max(0.50, nonThermalPR * (realFieldWp / powerW)));
+    const effectivePrPct = round(effectivePR * 100, 1);
+
+    const kwhPerKwpYear = round(ghiKwhM2Day * 365 * effectivePR, 0);
+    const moduleAnnualKwhYear1 = round((powerW / 1000) * kwhPerKwpYear, 1);
+
+    const retention25Pct = faiman.retentionPct != null ? faiman.retentionPct : 85;
+    if (faiman.retentionPct == null) warnings.push("Degradação anual não informada; adotada retenção de referência de 85% em 25 anos.");
+
+    const pYear25W = faiman.powerAtYearsW != null ? faiman.powerAtYearsW : round(powerW * (retention25Pct / 100), 1);
+    const realFieldWpYear25 = round(realFieldWp * (retention25Pct / 100), 1);
+    const moduleAnnualKwhYear25 = round(moduleAnnualKwhYear1 * (retention25Pct / 100), 1);
+
+    if (tCellC >= 65) warnings.push("Temperatura de célula elevada (≥ 65 °C): priorize módulos N-Type (TOPCon/HJT) e boa ventilação traseira.");
+
+    return {
+      ok: true,
+      panelId: panel.id || null,
+      panelName: panel.name || "Módulo FV",
+      isBifacial,
+      powerW,
+      tCellC,
+      thermalDeltaPct,
+      bifacialGainPct,
+      realFieldWp,
+      effectivePrPct,
+      kwhPerKwpYear,
+      moduleAnnualKwhYear1,
+      retention25Pct,
+      pYear25W,
+      realFieldWpYear25,
+      moduleAnnualKwhYear25,
+      warnings
+    };
+  }
+
+  function initPanelPerformanceCalculator(catalog) {
+    const root = document.querySelector("[data-panel-perf-calc]");
+    if (!root) return;
+
+    const form = root.querySelector("#panel-perf-form");
+    const panelSelect = root.querySelector("#pp-panel");
+    const ghiInput = root.querySelector("#pp-ghi");
+    const tambInput = root.querySelector("#pp-tamb");
+    const windInput = root.querySelector("#pp-wind");
+    const albedoInput = root.querySelector("#pp-albedo");
+
+    const statusEl = root.querySelector("[data-pp-status]");
+    const tcellEl = root.querySelector("[data-pp-tcell]");
+    const realWpEl = root.querySelector("[data-pp-realwp]");
+    const yieldEl = root.querySelector("[data-pp-yield]");
+    const y25El = root.querySelector("[data-pp-y25]");
+    const tbodyEl = root.querySelector("[data-pp-table-body]");
+    const noteEl = root.querySelector("[data-pp-note]");
+    const warningsEl = root.querySelector("[data-pp-warnings]");
+    const specBtn = root.querySelector("[data-pp-spec]");
+    const simBtn = root.querySelector("[data-pp-sim]");
+
+    const panels = Array.isArray(catalog && catalog.panels) ? catalog.panels : [];
+    if (!panels.length || !panelSelect) return;
+
+    panelSelect.innerHTML = panels.map((p) => {
+      const tag = /bifacial/i.test([p.subtype, p.name, p.specs].join(" ")) ? " · Bifacial" : "";
+      return `<option value="${esc(p.id)}">${esc(p.name)} (${esc(p.watts ?? p.powerW)} Wp${tag})</option>`;
+    }).join("");
+
+    const fmtNum = (n, d = 1) => Number(n).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+    const fmtSign = (n, d = 1) => (n > 0 ? "+" : "") + fmtNum(n, d);
+
+    let currentPanel = panels[0];
+
+    function update() {
+      currentPanel = panels.find((p) => p.id === panelSelect.value) || panels[0];
+      const res = calculatePanelRealPerformance({
+        panel: currentPanel,
+        ghiKwhM2Day: ghiInput ? ghiInput.value : 5.4,
+        tAmbC: tambInput ? tambInput.value : 30,
+        windMs: windInput ? windInput.value : 1.5,
+        albedo: albedoInput ? albedoInput.value : 0.25
+      });
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Dados inválidos";
+          statusEl.className = "calc-status-badge status-warn";
+        }
+        return;
+      }
+
+      if (statusEl) {
+        statusEl.textContent = res.isBifacial
+          ? `Bifacial · +${fmtNum(res.bifacialGainPct, 1)}% ganho traseiro`
+          : "Monofacial · Derating Faiman";
+        statusEl.className = "calc-status-badge status-ok";
+      }
+
+      if (tcellEl) tcellEl.textContent = `${fmtNum(res.tCellC, 1)} °C`;
+      if (realWpEl) realWpEl.textContent = `${fmtNum(res.realFieldWp, 1)} Wp`;
+      if (yieldEl) yieldEl.textContent = `${fmtNum(res.kwhPerKwpYear, 0)} kWh/kWp·ano`;
+      if (y25El) y25El.textContent = `${fmtNum(res.retention25Pct, 1)}% (${fmtNum(res.pYear25W, 0)} Wp)`;
+
+      if (tbodyEl) {
+        const netFieldPct = res.powerW > 0 ? ((res.realFieldWp - res.powerW) / res.powerW) * 100 : 0;
+        tbodyEl.innerHTML = `
+          <tr>
+            <th scope="row">Potência do módulo</th>
+            <td class="num">${fmtNum(res.powerW, 0)} Wp</td>
+            <td class="num"><strong>${fmtNum(res.realFieldWp, 1)} Wp</strong></td>
+            <td class="num">${fmtNum(res.realFieldWpYear25, 1)} Wp <small>(STC: ${fmtNum(res.pYear25W, 0)} Wp)</small></td>
+          </tr>
+          <tr>
+            <th scope="row">Temperatura da célula (Tcell)</th>
+            <td class="num">25,0 °C</td>
+            <td class="num">${fmtNum(res.tCellC, 1)} °C</td>
+            <td class="num">${fmtNum(res.tCellC, 1)} °C</td>
+          </tr>
+          <tr>
+            <th scope="row">Derating térmico / Bifacial</th>
+            <td class="num">0,0% / 0,0%</td>
+            <td class="num">${fmtSign(res.thermalDeltaPct, 1)}% / ${res.isBifacial ? "+" + fmtNum(res.bifacialGainPct, 1) + "%" : "0,0%"}</td>
+            <td class="num">${fmtSign(netFieldPct, 1)}% líq. × ${fmtNum(res.retention25Pct, 1)}%</td>
+          </tr>
+          <tr>
+            <th scope="row">Geração anual por módulo</th>
+            <td class="num">—</td>
+            <td class="num"><strong>${fmtNum(res.moduleAnnualKwhYear1, 0)} kWh/ano</strong></td>
+            <td class="num">${fmtNum(res.moduleAnnualKwhYear25, 0)} kWh/ano</td>
+          </tr>
+          <tr>
+            <th scope="row">PR efetivo / Retenção</th>
+            <td class="num">100,0%</td>
+            <td class="num">${fmtNum(res.effectivePrPct, 1)}% PR</td>
+            <td class="num">${fmtNum(res.retention25Pct, 1)}% retenção</td>
+          </tr>
+        `;
+      }
+
+      if (noteEl) {
+        noteEl.textContent = `Modelo Faiman (U₀=25,0 · U₁=6,84) com perdas base PVWatts v8 (14,08%). ${res.isBifacial ? "Módulo bifacial aproveita o albedo da superfície traseira." : "Módulo monofacial (ganho bifacial = 0%)."}`;
+      }
+
+      if (warningsEl) {
+        if (res.warnings.length) {
+          warningsEl.innerHTML = res.warnings.map((w) => `<li>${esc(w)}</li>`).join("");
+          warningsEl.classList.remove("hidden");
+        } else {
+          warningsEl.innerHTML = "";
+          warningsEl.classList.add("hidden");
+        }
+      }
+    }
+
+    if (form) {
+      form.addEventListener("input", update);
+      form.addEventListener("change", update);
+      form.addEventListener("submit", (e) => { e.preventDefault(); update(); });
+    }
+
+    root.querySelectorAll("[data-pp-ghi-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (ghiInput) ghiInput.value = btn.getAttribute("data-pp-ghi-preset") || "5.4";
+        update();
+      });
+    });
+
+    root.querySelectorAll("[data-pp-albedo-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (albedoInput) albedoInput.value = btn.getAttribute("data-pp-albedo-preset") || "0.25";
+        update();
+      });
+    });
+
+    if (specBtn) {
+      specBtn.addEventListener("click", () => {
+        if (currentPanel) openSpecModal(Object.assign({ _group: "panels" }, currentPanel), specBtn);
+      });
+    }
+
+    if (simBtn) {
+      simBtn.addEventListener("click", () => {
+        if (currentPanel) saveItemToKit(Object.assign({ _group: "panels" }, currentPanel));
+      });
+    }
+
+    update();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
       calculatePanelFaimanDerating,
+      calculatePanelRealPerformance,
       calculateBatteryBank,
       parsePanelLengthM,
       calculateProtectionSizing,
@@ -2489,7 +2813,7 @@
     });
   }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { calculateCableDrop, calculatePanelFaimanDerating, calculateBatteryBank, parsePanelLengthM, calculateProtectionSizing, searchCatalogGlobal };
+    module.exports = { calculateCableDrop, calculatePanelFaimanDerating, calculatePanelRealPerformance, calculateBatteryBank, parsePanelLengthM, calculateProtectionSizing, searchCatalogGlobal };
   }
 
   if (typeof document !== "undefined") {
@@ -2503,6 +2827,7 @@
       initRowSpacingCalculator(catalog);
       initProtectionCalculator(catalog);
       initGlobalCatalogSearch(catalog);
+      initPanelPerformanceCalculator(catalog);
       initEsgMctiTable();
       initComparator(catalog);
     });
