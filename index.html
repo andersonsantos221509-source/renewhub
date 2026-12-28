@@ -8,8 +8,18 @@
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="animations.css">
 </head>
 <body>
+  <div id="rh-logo-loader" class="rh-logo-loader" data-auto-dismiss="true" role="status" aria-live="polite" aria-label="Carregando RenewHub">
+    <div class="rh-loader-card">
+      <div class="rh-loader-orbit">
+        <img src="logo.svg" alt="RenewHub" class="rh-loader-logo" width="138" height="48">
+      </div>
+      <div class="rh-loader-bar" aria-hidden="true"></div>
+      <p class="rh-loader-text">Inicializando painel RenewHub...</p>
+    </div>
+  </div>
   <header class="site-header">
     <div class="nav-inner">
       <div class="logo">
@@ -139,7 +149,15 @@
             </div>
           </div>
 
-          <div id="loading" class="hidden">Consultando séries NASA POWER e previsão Open-Meteo...</div>
+          <div id="loading" class="hidden rh-inline-loader" role="status" aria-live="polite">
+          <span class="rh-inline-orbit" aria-hidden="true">
+            <img src="logo.svg" alt="" class="rh-inline-logo" width="58" height="20">
+          </span>
+          <span class="rh-inline-loader-copy">
+            <span class="rh-inline-loader-title">Consultando satélites...</span>
+            <span class="rh-inline-loader-sub">Séries NASA POWER (30 dias) e previsão Open-Meteo (24 h)</span>
+          </span>
+        </div>
 
           <section id="ai-recommendations" class="ai-card hidden" aria-live="polite">
             <div class="ai-card-header">

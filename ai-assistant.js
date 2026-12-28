@@ -756,12 +756,127 @@
     return reply;
   }
 
+
+  // === RenewHub Animated AI Mascot & Logo Loader ===
+  let mascotUidCounter = 0;
+
+  function getMascotSvg(variant) {
+    const uid = ++mascotUidCounter;
+    const isThinking = variant === 'thinking';
+    return `<svg class="rh-mascot-svg" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="rhShell${uid}" x1="8" y1="12" x2="40" y2="42" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#00d4ff"/>
+          <stop offset="100%" stop-color="#00ff88"/>
+        </linearGradient>
+        <linearGradient id="rhVisor${uid}" x1="12" y1="18" x2="36" y2="32" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#0a1628"/>
+          <stop offset="100%" stop-color="#102542"/>
+        </linearGradient>
+      </defs>
+      <g class="rh-mascot-body">
+        <line x1="24" y1="14" x2="24" y2="9" stroke="url(#rhShell${uid})" stroke-width="2.2" stroke-linecap="round"/>
+        <circle class="rh-mascot-spark" cx="24" cy="7" r="3" fill="${isThinking ? '#00ff88' : '#00d4ff'}"/>
+        <rect x="7" y="21" width="3.5" height="9" rx="1.75" fill="#00d4ff" opacity="0.85"/>
+        <rect x="37.5" y="21" width="3.5" height="9" rx="1.75" fill="#00ff88" opacity="0.85"/>
+        <rect x="10.5" y="13.5" width="27" height="23.5" rx="8.5" fill="#0f1b33" stroke="url(#rhShell${uid})" stroke-width="2"/>
+        <rect x="14" y="18" width="20" height="12.5" rx="5.5" fill="url(#rhVisor${uid})" stroke="rgba(0,212,255,0.32)" stroke-width="1"/>
+        <g class="rh-mascot-eyes">
+          <ellipse cx="19.5" cy="24" rx="2.1" ry="2.4" fill="#00d4ff"/>
+          <ellipse cx="28.5" cy="24" rx="2.1" ry="2.4" fill="#00ff88"/>
+        </g>
+        <path d="M20.5 33.2 Q24 35.4 27.5 33.2" stroke="#00ff88" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+      </g>
+    </svg>`;
+  }
+
+  function createTypingIndicator(label) {
+    const safeLabel = escapeHtml(label || 'Consultor analisando...');
+    const item = document.createElement('div');
+    item.className = 'ai-msg ai-msg-bot ai-msg-loading rh-mascot-typing';
+    item.setAttribute('role', 'status');
+    item.setAttribute('aria-live', 'polite');
+    item.innerHTML = `
+      <span class="rh-typing-avatar">${getMascotSvg('thinking')}</span>
+      <span class="rh-typing-content">
+        <span class="rh-typing-row">
+          <span class="rh-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+        </span>
+        <span class="rh-typing-label">${safeLabel}</span>
+      </span>
+    `;
+    return item;
+  }
+
+  function mountMascotBadges() {
+    const titleWrap = document.querySelector('#ai-assistant .ai-title-wrap');
+    if (titleWrap && !titleWrap.querySelector('.rh-mascot-badge')) {
+      const badge = document.createElement('span');
+      badge.className = 'rh-mascot-badge';
+      badge.setAttribute('aria-hidden', 'true');
+      badge.innerHTML = getMascotSvg('idle');
+      titleWrap.insertBefore(badge, titleWrap.firstChild);
+    }
+    const fab = document.getElementById('ai-fab');
+    if (fab && !fab.querySelector('.rh-mascot-svg')) {
+      fab.classList.add('has-mascot');
+      fab.insertAdjacentHTML('afterbegin', getMascotSvg('idle'));
+    }
+  }
+
+  function ensureLogoLoader() {
+    let el = document.getElementById('rh-logo-loader');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'rh-logo-loader';
+    el.className = 'rh-logo-loader is-hidden';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    el.setAttribute('aria-label', 'Carregando RenewHub');
+    el.innerHTML = `
+      <div class="rh-loader-card">
+        <div class="rh-loader-orbit">
+          <img src="logo.svg" alt="RenewHub" class="rh-loader-logo" width="138" height="48">
+        </div>
+        <div class="rh-loader-bar" aria-hidden="true"></div>
+        <p class="rh-loader-text">Carregando dados RenewHub...</p>
+      </div>
+    `;
+    document.body.appendChild(el);
+    return el;
+  }
+
+  const RenewHubLoader = {
+    show(text) {
+      const el = ensureLogoLoader();
+      el.removeAttribute('data-auto-dismiss');
+      const label = el.querySelector('.rh-loader-text');
+      if (label && text) label.textContent = String(text);
+      el.classList.remove('is-hidden');
+      el.setAttribute('aria-hidden', 'false');
+    },
+    hide() {
+      const el = document.getElementById('rh-logo-loader');
+      if (!el) return;
+      el.classList.add('is-hidden');
+      el.setAttribute('aria-hidden', 'true');
+    }
+  };
+
+  window.RenewHubLoader = RenewHubLoader;
+  window.RenewHubMascot = { getSvg: getMascotSvg, createTypingIndicator };
+
   function appendMessage(role, text, meta, isLoading) {
     const box = document.getElementById('ai-messages');
     if (!box) return null;
-    const item = document.createElement('div');
-    item.className = `ai-msg ai-msg-${role}${isLoading ? ' ai-msg-loading' : ''}`;
-    item.innerHTML = formatSafeMarkdown(text) + (meta ? `<span class="ai-msg-meta">${escapeHtml(meta)}</span>` : '');
+    const item = isLoading && role === 'bot'
+      ? createTypingIndicator(text)
+      : (() => {
+          const el = document.createElement('div');
+          el.className = `ai-msg ai-msg-${role}${isLoading ? ' ai-msg-loading' : ''}`;
+          el.innerHTML = formatSafeMarkdown(text) + (meta ? `<span class="ai-msg-meta">${escapeHtml(meta)}</span>` : '');
+          return el;
+        })();
     box.appendChild(item);
     box.scrollTop = box.scrollHeight;
     return item;
@@ -791,7 +906,8 @@
       ? buildCompactSnapshot(state)
       : null;
 
-    const thinkingEl = appendMessage('bot', 'Processando resposta...', '', true);
+    const thinkingStart = Date.now();
+    const thinkingEl = appendMessage('bot', 'Consultor analisando dados...', '', true);
 
     let reply = null;
     let meta = '';
@@ -822,8 +938,15 @@
       if (!meta) meta = ragChunks.length ? `Modo local · ${ragChunks.length} ref.` : 'Modo local';
     }
 
+    const elapsed = Date.now() - thinkingStart;
+    if (elapsed < 220) {
+      await new Promise((r) => setTimeout(r, 220 - elapsed));
+    }
+
     if (thinkingEl) {
-      thinkingEl.classList.remove('ai-msg-loading');
+      thinkingEl.classList.remove('ai-msg-loading', 'rh-mascot-typing');
+      thinkingEl.removeAttribute('role');
+      thinkingEl.removeAttribute('aria-live');
       thinkingEl.innerHTML = formatSafeMarkdown(reply) + (meta ? `<span class="ai-msg-meta">${escapeHtml(meta)}</span>` : '');
     }
     pushHistory('user', prompt);
@@ -856,6 +979,11 @@
   }
 
   function initAssistant() {
+    mountMascotBadges();
+    const initialLoader = document.getElementById('rh-logo-loader');
+    if (initialLoader && initialLoader.getAttribute('data-auto-dismiss') === 'true') {
+      setTimeout(() => RenewHubLoader.hide(), 360);
+    }
     resetConversation();
     if (getDevSessionKey()) setModeBadge('Gemini (dev)', true);
 
