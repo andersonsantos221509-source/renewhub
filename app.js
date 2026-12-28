@@ -13,8 +13,23 @@ const BRAZIL_FALLBACK = {
 };
 const MAP_LAYER_STORAGE_KEY = 'renewhub_map_layer';
 
+const RENEWABLE_HUBS = [
+  { name: 'Petrolina / Juazeiro (PE-BA)', label: 'Petrolina, PE-BA, Brasil', type: 'Solar FV • Semiárido', kind: 'solar', lat: -9.3891, lon: -40.5030, zoom: 9 },
+  { name: 'João Câmara (RN)', label: 'João Câmara, RN, Brasil', type: 'Eólica / Híbrido • Nordeste', kind: 'wind', lat: -5.5375, lon: -35.8199, zoom: 9 },
+  { name: 'Brasília (DF)', label: 'Brasília, DF, Brasil', type: 'Solar FV • Cerrado', kind: 'solar', lat: -15.7939, lon: -47.8828, zoom: 9 },
+  { name: 'Osório (RS)', label: 'Osório, RS, Brasil', type: 'Eólica • Litoral Sul', kind: 'wind', lat: -29.8878, lon: -50.2697, zoom: 9 },
+  { name: 'Deserto do Atacama', label: 'Deserto do Atacama, Chile', type: 'Solar FV • Maior GHI global', kind: 'solar', lat: -23.8634, lon: -69.1328, zoom: 8 },
+  { name: 'Ouarzazate', label: 'Ouarzazate, Marrocos', type: 'Solar CSP / FV • Saara', kind: 'solar', lat: 30.9335, lon: -6.9370, zoom: 8 },
+  { name: 'Mar do Norte (Dogger Bank)', label: 'Mar do Norte, Europa', type: 'Eólica Offshore', kind: 'wind', lat: 54.7700, lon: 1.9000, zoom: 7 },
+  { name: 'Deserto de Mojave', label: 'Deserto de Mojave, EUA', type: 'Solar FV / CSP', kind: 'solar', lat: 35.0110, lon: -115.4734, zoom: 8 },
+  { name: 'Pilbara', label: 'Pilbara, Austrália', type: 'Solar / H₂ Verde', kind: 'hybrid', lat: -21.3000, lon: 118.6000, zoom: 7 },
+  { name: 'Baviera (Munique)', label: 'Munique, Baviera, Alemanha', type: 'Solar FV • Rede Europeia', kind: 'hybrid', lat: 48.1351, lon: 11.5820, zoom: 8 }
+];
+
 let map;
 let marker;
+let hubsLayer = null;
+let coordsBadgeEl = null;
 let baseLayers = {};
 let activeLayerName = 'Escuro';
 let currentLat = null;
@@ -156,12 +171,28 @@ function initMap() {
   activeLayerName = getSavedMapLayer();
   baseLayers[activeLayerName].addTo(map);
 
-  L.control.layers(baseLayers, null, {
+  hubsLayer = createRenewableHubsLayer();
+  hubsLayer.addTo(map);
+
+  L.control.layers(baseLayers, { 'Polos Renováveis': hubsLayer }, {
     position: 'topright',
     collapsed: true
   }).addTo(map);
 
   L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+  const CoordsBadgeControl = L.Control.extend({
+    options: { position: 'bottomleft' },
+    onAdd() {
+      const container = L.DomUtil.create('div', 'leaflet-control map-coords-badge');
+      container.setAttribute('aria-live', 'off');
+      container.textContent = 'Lat — | Lon —';
+      L.DomEvent.disableClickPropagation(container);
+      coordsBadgeEl = container;
+      return container;
+    }
+  });
+  new CoordsBadgeControl().addTo(map);
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
 
   const GlobalViewControl = L.Control.extend({
@@ -203,8 +234,24 @@ function initMap() {
     } catch (_) {}
   });
 
+  map.on('mousemove', (e) => {
+    const wrapped = e.latlng.wrap();
+    updateCoordsBadge(wrapped.lat, wrapped.lng, false);
+  });
+
+  map.on('mouseout', () => {
+    if (currentLat !== null && currentLon !== null) {
+      updateCoordsBadge(currentLat, currentLon, true);
+    } else if (coordsBadgeEl) {
+      coordsBadgeEl.textContent = 'Lat — | Lon —';
+      coordsBadgeEl.classList.remove('is-selected');
+    }
+  });
+
   map.on('click', (e) => {
-    const coords = normalizeCoords(e.latlng.lat, e.latlng.lng);
+    const wrapped = e.latlng.wrap();
+    const coords = normalizeCoords(wrapped.lat, wrapped.lng);
+    updateCoordsBadge(coords.lat, coords.lon, true);
     currentLocationLabel = '';
     setLocation(coords.lat, coords.lon);
   });
@@ -229,14 +276,55 @@ function escapeHtml(text) {
     .replace(/'/g, '&#39;');
 }
 
+function updateCoordsBadge(lat, lon, isSelected = false) {
+  if (!coordsBadgeEl) return;
+  const coords = normalizeCoords(lat, lon);
+  const latHem = coords.lat >= 0 ? 'N' : 'S';
+  const lonHem = coords.lon >= 0 ? 'E' : 'W';
+  coordsBadgeEl.textContent = `${Math.abs(coords.lat).toFixed(4)}°${latHem}, ${Math.abs(coords.lon).toFixed(4)}°${lonHem}`;
+  coordsBadgeEl.classList.toggle('is-selected', Boolean(isSelected));
+}
+
 function createMapMarkerIcon() {
   return L.divIcon({
     className: 'renew-map-pin-wrapper',
-    html: '<div class="renew-map-pin"><span></span></div>',
-    iconSize: [24, 24],
-    iconAnchor: [12, 12],
-    popupAnchor: [0, -14]
+    html: '<svg class="renew-map-pin-svg" width="30" height="38" viewBox="0 0 30 38" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M15 2C8.373 2 3 7.373 3 14c0 8.625 10.65 20.43 11.104 20.927a1.2 1.2 0 0 0 1.792 0C16.35 34.43 27 22.625 27 14 27 7.373 21.627 2 15 2Z" fill="#06b6d4" stroke="#04131c" stroke-width="2"/><circle cx="15" cy="14" r="5" fill="#04131c"/><circle cx="15" cy="14" r="2.5" fill="#34d399"/></svg>',
+    iconSize: [30, 38],
+    iconAnchor: [15, 36],
+    popupAnchor: [0, -34]
   });
+}
+
+function createHubMarkerIcon(kind) {
+  const safeKind = kind === 'wind' ? 'wind' : (kind === 'hybrid' ? 'hybrid' : 'solar');
+  return L.divIcon({
+    className: `renew-hub-pin-wrapper is-${safeKind}`,
+    html: '<span class="renew-hub-dot"></span>',
+    iconSize: [14, 14],
+    iconAnchor: [7, 7],
+    tooltipAnchor: [0, -8]
+  });
+}
+
+function createRenewableHubsLayer() {
+  const group = L.layerGroup();
+  RENEWABLE_HUBS.forEach((hub) => {
+    const hubMarker = L.marker([hub.lat, hub.lon], {
+      icon: createHubMarkerIcon(hub.kind),
+      keyboard: true,
+      title: hub.name
+    });
+    hubMarker.bindTooltip(
+      `<div class="hub-tooltip"><strong>${escapeHtml(hub.name)}</strong><span>${escapeHtml(hub.type)}</span></div>`,
+      { direction: 'top', opacity: 0.96, className: 'renew-hub-tooltip' }
+    );
+    hubMarker.on('click', (e) => {
+      L.DomEvent.stopPropagation(e);
+      setLocation(hub.lat, hub.lon, hub.label, { zoom: hub.zoom || 8, fly: true });
+    });
+    hubMarker.addTo(group);
+  });
+  return group;
 }
 
 let searchDebounceTimer = null;
@@ -252,6 +340,7 @@ function setLocation(lat, lon, label = '', options = {}) {
   currentLat = coords.lat;
   currentLon = coords.lon;
   currentLocationLabel = label;
+  updateCoordsBadge(coords.lat, coords.lon, true);
 
   clearCoordsFeedbackTimer();
   const coordsEl = document.getElementById('current-coords');
@@ -544,6 +633,8 @@ async function fetchLocationData(lat, lon) {
   }
   if (loading) loading.classList.remove('hidden');
 
+  destroyChart();
+
   // Reseta estado para a nova localização
   currentMetrics = {
     ghi: null,
@@ -691,6 +782,7 @@ async function fetchPowerData(lat, lon, requestId) {
   } catch (err) {
     if (requestId !== activeRequestId) return;
     currentMetrics.nasaError = true;
+    destroyChart();
     console.error('Erro NASA POWER:', err);
     document.getElementById('ghi-value').textContent = 'Erro';
     document.getElementById('wind-value').textContent = '—';
@@ -789,6 +881,13 @@ function computeNext24hTempStats(data, nowMs = Date.now()) {
   return { avg: parseFloat(avg.toFixed(1)), max: parseFloat(max.toFixed(1)) };
 }
 
+function destroyChart() {
+  if (chart) {
+    chart.destroy();
+    chart = null;
+  }
+}
+
 function processPowerData(data) {
   const props = data.properties?.parameter || {};
   const ghi = props.ALLSKY_SFC_SW_DWN || {};
@@ -834,10 +933,7 @@ function processPowerData(data) {
   const labels = validEntries.map(([d]) => d.slice(6, 8) + '/' + d.slice(4, 6));
   const chartData = validEntries.map(([, v]) => v);
 
-  if (chart) {
-    chart.destroy();
-    chart = null;
-  }
+  destroyChart();
   if (validEntries.length === 0) return;
 
   const ctx = document.getElementById('irradiance-chart').getContext('2d');
@@ -946,7 +1042,17 @@ function calculateEconomy() {
   const parsedPotential = parseFloat(potentialText);
   const potential = (typeof currentMetrics.solarPotential === 'number' && Number.isFinite(currentMetrics.solarPotential) && currentMetrics.solarPotential > 0)
     ? currentMetrics.solarPotential
-    : (Number.isFinite(parsedPotential) && parsedPotential > 0 ? parsedPotential : 1400);
+    : (Number.isFinite(parsedPotential) && parsedPotential > 0 ? parsedPotential : null);
+
+  const resultsEl = document.getElementById('calc-results');
+  if (potential === null) {
+    currentCalc = null;
+    if (resultsEl) {
+      resultsEl.innerHTML = '<div class="calc-row"><strong>Potencial solar indisponível</strong> <span>Selecione um ponto com dados NASA POWER válidos para calcular.</span></div>';
+    }
+    emitRenewHubUpdate('renewhub:calc-updated');
+    return;
+  }
 
   const annualProduction = size * potential;
   const annualSavings = annualProduction * tariff;
@@ -976,7 +1082,6 @@ function calculateEconomy() {
     maximumFractionDigits: digits
   });
 
-  const resultsEl = document.getElementById('calc-results');
   if (!resultsEl) return;
 
   resultsEl.innerHTML = `
@@ -992,7 +1097,10 @@ function calculateEconomy() {
 
 function escapeCsvField(value) {
   if (value === null || value === undefined) return '';
-  const str = String(value);
+  let str = String(value);
+  if (/^[=+\-@]/.test(str)) {
+    str = "'" + str;
+  }
   if (/[",\n\r]/.test(str)) {
     return '"' + str.replace(/"/g, '""') + '"';
   }

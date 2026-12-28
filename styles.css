@@ -553,6 +553,89 @@ button:focus-visible {
   border: none;
 }
 
+.renew-map-pin-svg {
+  display: block;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
+}
+
+.renew-hub-pin-wrapper {
+  background: transparent;
+  border: none;
+}
+
+.renew-hub-dot {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid #04131c;
+  box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.22), 0 2px 6px rgba(0, 0, 0, 0.55);
+  transition: transform 0.15s ease;
+}
+
+.renew-hub-pin-wrapper.is-solar .renew-hub-dot {
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.28), 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.renew-hub-pin-wrapper.is-wind .renew-hub-dot {
+  background: #06b6d4;
+  box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.28), 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.renew-hub-pin-wrapper.is-hybrid .renew-hub-dot {
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.28), 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.renew-hub-pin-wrapper:hover .renew-hub-dot {
+  transform: scale(1.25);
+}
+
+.renew-hub-tooltip {
+  background: rgba(13, 19, 32, 0.95) !important;
+  border: 1px solid var(--border-strong) !important;
+  color: var(--text-primary) !important;
+  border-radius: 6px !important;
+  padding: 0.3rem 0.5rem !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45) !important;
+}
+
+.renew-hub-tooltip::before {
+  border-top-color: rgba(13, 19, 32, 0.95) !important;
+}
+
+.hub-tooltip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  font-size: 0.74rem;
+  line-height: 1.25;
+}
+
+.hub-tooltip span {
+  color: var(--text-secondary);
+  font-size: 0.68rem;
+}
+
+.map-coords-badge {
+  background: rgba(13, 19, 32, 0.88);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  padding: 0.22rem 0.5rem;
+  letter-spacing: 0.02em;
+  pointer-events: auto;
+  backdrop-filter: blur(4px);
+}
+
+.map-coords-badge.is-selected {
+  color: var(--cyan-hover);
+  border-color: rgba(6, 182, 212, 0.5);
+}
+
 .renew-map-pin {
   width: 24px;
   height: 24px;
