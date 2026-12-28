@@ -1657,7 +1657,8 @@ const SHARE_PARAM_KEYS = [
   'lshd', 'lsoil', 'lunav', 'trkc',
   'mg', 'mgld', 'mgau', 'mgdp', 'mgsf', 'mgod',
   'pcl', 'pct', 'put', 'pen', 'pval',
-  'irec'
+  'irec',
+  'subd', 'subh'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1775,6 +1776,12 @@ function serializeSimulationParams(state) {
       params.set('mgod', String(Math.max(1, Math.min(365, Math.round(Number(state.mgod))))));
     }
   }
+  if (state.subd != null && state.subd !== '' && Number.isFinite(Number(state.subd))) {
+    params.set('subd', Math.max(0, Math.min(40, Number(state.subd))).toFixed(1));
+  }
+  if (state.subh != null && state.subh !== '' && Number.isFinite(Number(state.subh))) {
+    params.set('subh', String(Math.max(1, Math.min(25, Math.round(Number(state.subh))))));
+  }
   return params;
 }
 
@@ -1840,6 +1847,8 @@ function parseSimulationParams(search) {
   const rawMgsf = numOrNull('mgsf');
   const rawMgod = numOrNull('mgod');
   const rawIrec = numOrNull('irec');
+  const rawSubd = numOrNull('subd');
+  const rawSubh = numOrNull('subh');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -1910,7 +1919,9 @@ function parseSimulationParams(search) {
     mgdp: rawMgdp !== null ? Math.max(1, Math.min(30, rawMgdp)) : null,
     mgsf: rawMgsf !== null ? Math.max(0.20, Math.min(0.60, rawMgsf)) : null,
     mgod: rawMgod !== null ? Math.max(1, Math.min(365, Math.round(rawMgod))) : null,
-    irec: rawIrec !== null ? Math.max(0, Math.min(500, rawIrec)) : null
+    irec: rawIrec !== null ? Math.max(0, Math.min(500, rawIrec)) : null,
+    subd: rawSubd !== null ? Math.max(0, Math.min(40, rawSubd)) : null,
+    subh: rawSubh !== null ? Math.max(1, Math.min(25, Math.round(rawSubh))) : null
   };
 }
 
@@ -2156,6 +2167,250 @@ function computeAneelHomologationSchedule(kwp) {
       ? ('Enquadramento calculado para ' + fmtDec(safeKwp, 2) + ' kWp conforme REN ANEEL 1000/2021 e Lei 14.300/2022.')
       : 'Potência FV não informada ou zerada: exibindo referência padrão de Microgeração (≤ 75 kW).',
     checklist
+  };
+}
+
+const SUBSCRIPTION_DEFAULTS = {
+  discountPct: 15,
+  horizonYears: 5,
+  minDiscountPct: 0,
+  maxDiscountPct: 40,
+  minHorizonYears: 1,
+  maxHorizonYears: 25
+};
+
+function extractCumulativeCashflowSeries(cfObj) {
+  if (!cfObj || typeof cfObj !== 'object') return null;
+  if (Array.isArray(cfObj.years) && cfObj.years.length > 1) {
+    const out = new Array(26).fill(0);
+    const byYear = new Map();
+    for (let i = 0; i < cfObj.years.length; i++) {
+      const row = cfObj.years[i];
+      if (!row || typeof row !== 'object') continue;
+      const y = Number(row.year);
+      if (Number.isInteger(y) && y >= 0 && y <= 25) {
+        const val = Number.isFinite(Number(row.cumNominalBrl))
+          ? Number(row.cumNominalBrl)
+          : (Number.isFinite(Number(row.cumulative)) ? Number(row.cumulative) : null);
+        if (val !== null) byYear.set(y, val);
+      }
+    }
+    if (byYear.size === 0) return null;
+    let last = byYear.has(0) ? byYear.get(0) : 0;
+    out[0] = last;
+    for (let y = 1; y <= 25; y++) {
+      if (byYear.has(y)) last = byYear.get(y);
+      out[y] = Number.isFinite(last) ? last : 0;
+    }
+    return out;
+  }
+  if (Array.isArray(cfObj.cumulativeCashflow) && cfObj.cumulativeCashflow.length >= 25) {
+    const arr = cfObj.cumulativeCashflow;
+    const hasYear0 = arr.length >= 26;
+    const out = new Array(26).fill(0);
+    out[0] = hasYear0 && Number.isFinite(Number(arr[0])) ? Number(arr[0]) : 0;
+    for (let y = 1; y <= 25; y++) {
+      const raw = hasYear0 ? arr[y] : arr[y - 1];
+      out[y] = Number.isFinite(Number(raw)) ? Number(raw) : out[y - 1];
+    }
+    return out;
+  }
+  return null;
+}
+
+function findSubscriptionCrossover(pvCum, subCum) {
+  if (!Array.isArray(pvCum) || pvCum.length < 26) {
+    return { year: null, exactYears: null };
+  }
+  for (let y = 1; y <= 25; y++) {
+    const diff = pvCum[y] - subCum[y];
+    if (Number.isFinite(diff) && diff >= 0) {
+      const prevDiff = pvCum[y - 1] - subCum[y - 1];
+      let exactYears = y;
+      if (Number.isFinite(prevDiff) && prevDiff < 0 && (diff - prevDiff) > 0) {
+        const frac = (-prevDiff) / (diff - prevDiff);
+        exactYears = Number(Math.max(0, Math.min(25, (y - 1) + frac)).toFixed(2));
+      }
+      return { year: y, exactYears };
+    }
+  }
+  return { year: null, exactYears: null };
+}
+
+function computeSubscriptionVsOwnPv(params) {
+  const p = params || {};
+  const rawAnnualBill = Number(p.annualBillBaseBrl);
+  const annualBillBaseBrl = (Number.isFinite(rawAnnualBill) && rawAnnualBill > 0) ? rawAnnualBill : 0;
+
+  const rawEsc = Number(p.tariffEscalationPct);
+  const tariffEscalationPct = Number.isFinite(rawEsc) ? Math.max(0, Math.min(20, rawEsc)) : 0;
+
+  const rawDisc = p.discountPct === '' || p.discountPct === null || p.discountPct === undefined
+    ? SUBSCRIPTION_DEFAULTS.discountPct
+    : Number(p.discountPct);
+  const discountPct = Number.isFinite(rawDisc)
+    ? Math.max(SUBSCRIPTION_DEFAULTS.minDiscountPct, Math.min(SUBSCRIPTION_DEFAULTS.maxDiscountPct, rawDisc))
+    : SUBSCRIPTION_DEFAULTS.discountPct;
+
+  const rawHoriz = p.horizonYears === '' || p.horizonYears === null || p.horizonYears === undefined
+    ? SUBSCRIPTION_DEFAULTS.horizonYears
+    : Number(p.horizonYears);
+  const horizonYears = Number.isFinite(rawHoriz)
+    ? Math.max(SUBSCRIPTION_DEFAULTS.minHorizonYears, Math.min(SUBSCRIPTION_DEFAULTS.maxHorizonYears, Math.round(rawHoriz)))
+    : SUBSCRIPTION_DEFAULTS.horizonYears;
+
+  const cashSeries = extractCumulativeCashflowSeries(p.cashflowCash) || new Array(26).fill(0);
+  const finEnabled = Boolean(
+    p.cashflowFinanced &&
+    p.cashflowFinanced.active !== false &&
+    extractCumulativeCashflowSeries(p.cashflowFinanced)
+  );
+  const finSeries = finEnabled ? extractCumulativeCashflowSeries(p.cashflowFinanced) : null;
+  const financedSystemLabel = finEnabled && p.cashflowFinanced && p.cashflowFinanced.systemLabel
+    ? String(p.cashflowFinanced.systemLabel)
+    : 'Price/SAC';
+  const financedOptionLabel = finEnabled
+    ? ('FV Próprio — Financiado (' + financedSystemLabel + ')')
+    : 'FV Próprio — Financiado';
+
+  const subCum = new Array(26).fill(0);
+  const yearlyRows = [];
+  let subAnnualYear1 = 0;
+
+  for (let y = 1; y <= 25; y++) {
+    const escFactor = Math.pow(1 + (tariffEscalationPct / 100), y - 1);
+    const subAnnual = annualBillBaseBrl * (discountPct / 100) * escFactor;
+    const safeSubAnnual = Number.isFinite(subAnnual) ? subAnnual : 0;
+    if (y === 1) subAnnualYear1 = safeSubAnnual;
+    subCum[y] = subCum[y - 1] + safeSubAnnual;
+    yearlyRows.push({
+      year: y,
+      subscriptionAnnualBrl: safeSubAnnual,
+      subscriptionCumBrl: subCum[y],
+      cashCumBrl: cashSeries[y],
+      financedCumBrl: finSeries ? finSeries[y] : null
+    });
+  }
+
+  const cashCross = findSubscriptionCrossover(cashSeries, subCum);
+  const finCross = finSeries ? findSubscriptionCrossover(finSeries, subCum) : { year: null, exactYears: null };
+
+  const makeMilestone = (y) => {
+    const subVal = subCum[y];
+    const cashVal = cashSeries[y];
+    const finVal = finSeries ? finSeries[y] : null;
+    let bestKey = 'subscription';
+    let bestLabel = 'Assinatura GD';
+    let bestVal = subVal;
+    if (cashVal > bestVal) {
+      bestKey = 'cash';
+      bestLabel = 'FV Próprio (À Vista)';
+      bestVal = cashVal;
+    }
+    if (finVal !== null && finVal > bestVal) {
+      bestKey = 'financed';
+      bestLabel = 'FV Próprio (' + financedSystemLabel + ')';
+      bestVal = finVal;
+    }
+    return {
+      year: y,
+      isSelectedHorizon: y === horizonYears,
+      subscriptionBrl: subVal,
+      cashBrl: cashVal,
+      financedBrl: finVal,
+      bestKey,
+      bestLabel
+    };
+  };
+
+  const milestoneYears = [5, 10, 25];
+  if (!milestoneYears.includes(horizonYears)) {
+    milestoneYears.push(horizonYears);
+    milestoneYears.sort((a, b) => a - b);
+  }
+  const comparisonRows = milestoneYears.map(makeMilestone);
+  const milestones = {
+    y5: makeMilestone(5),
+    y10: makeMilestone(10),
+    y25: makeMilestone(25),
+    horizon: makeMilestone(horizonYears)
+  };
+
+  const hSub = milestones.horizon.subscriptionBrl;
+  const hCash = milestones.horizon.cashBrl;
+  const hFin = milestones.horizon.financedBrl;
+  const winnerKey = milestones.horizon.bestKey;
+
+  const bestPvAtHorizon = hFin !== null ? Math.max(hCash, hFin) : hCash;
+  const advantageAtHorizonBrl = winnerKey === 'subscription'
+    ? Math.max(0, hSub - bestPvAtHorizon)
+    : Math.max(0, (winnerKey === 'financed' && hFin !== null ? hFin : hCash) - hSub);
+
+  const crossoverCashText = cashCross.year !== null
+    ? ('Ano ' + cashCross.year + ' (' + fmtDec(cashCross.exactYears, 1) + ' anos)')
+    : 'Sem cruzamento em 25 anos';
+  const crossoverFinancedText = !finEnabled
+    ? 'Ative o Financiamento Solar acima'
+    : (finCross.year !== null
+      ? ('Ano ' + finCross.year + ' (' + fmtDec(finCross.exactYears, 1) + ' anos)')
+      : 'Sem cruzamento em 25 anos');
+
+  let recommendationHeadline = '';
+  let recommendationDetail = '';
+  const anoStr = horizonYears === 1 ? '1 ano' : (horizonYears + ' anos');
+
+  if (winnerKey === 'subscription') {
+    recommendationHeadline = 'Energia por Assinatura (0 CAPEX)';
+    const crossHint = cashCross.year !== null
+      ? ('O FV Próprio à vista só ultrapassa a assinatura no Ano ' + cashCross.year + '.')
+      : 'Com estes parâmetros, o FV Próprio não supera a assinatura em 25 anos.';
+    recommendationDetail =
+      'Para permanência de ' + anoStr + ' no imóvel, a Energia por Assinatura gera ' +
+      fmtBrl(advantageAtHorizonBrl) + ' a mais em caixa líquido que o melhor cenário de FV Próprio, sem desembolso inicial nem vínculo com telhado próprio. ' +
+      crossHint;
+  } else if (winnerKey === 'financed') {
+    recommendationHeadline = financedOptionLabel;
+    recommendationDetail =
+      'Para permanência de ' + anoStr + ', o ' + financedOptionLabel + ' supera a Energia por Assinatura em ' +
+      fmtBrl(advantageAtHorizonBrl) + ' acumulados (cruzamento no ' + crossoverFinancedText +
+      '). Para inquilinos, confirme autorização do proprietário ou portabilidade dos créditos GD antes de instalar.';
+  } else {
+    recommendationHeadline = 'FV Próprio — À Vista';
+    recommendationDetail =
+      'Para permanência de ' + anoStr + ', o FV Próprio à vista supera a Energia por Assinatura em ' +
+      fmtBrl(advantageAtHorizonBrl) + ' acumulados (cruzamento no ' + crossoverCashText +
+      '). Para imóveis alugados, avalie contrato de longo prazo ou cláusula de portabilidade/indenização.';
+  }
+
+  return {
+    annualBillBaseBrl,
+    tariffEscalationPct,
+    discountPct,
+    horizonYears,
+    financedActive: finEnabled,
+    financedSystemLabel,
+    financedOptionLabel,
+    subscriptionYear1Brl: subAnnualYear1,
+    subscription25yBrl: subCum[25],
+    cash25yBrl: cashSeries[25],
+    financed25yBrl: finSeries ? finSeries[25] : null,
+    crossoverCashYear: cashCross.year,
+    crossoverCashExactYears: cashCross.exactYears,
+    crossoverCashText,
+    crossoverFinancedYear: finCross.year,
+    crossoverFinancedExactYears: finCross.exactYears,
+    crossoverFinancedText,
+    milestones,
+    comparisonRows,
+    yearlyRows,
+    recommendation: {
+      winnerKey,
+      winnerLabel: recommendationHeadline,
+      horizonYears,
+      advantageAtHorizonBrl,
+      headline: recommendationHeadline,
+      detail: recommendationDetail
+    }
   };
 }
 
@@ -2433,6 +2688,20 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
     fmtInt(esg.irecEligible25y) + ' em 25a, receita est. ' + fmtBrl(esg.irecRevenue25y) +
     ' a ' + fmtBrl(esg.irecPriceBrlPerMwh) + '/MWh)'
   );
+  const subCmp = sim.subscriptionComparison || computeSubscriptionVsOwnPv({
+    annualBillBaseBrl: (Number(sim.totalAnnualKwh) || 0) * (Number(sel && sel.tariff) || 0),
+    tariffEscalationPct: sim.cashflow25y ? sim.cashflow25y.tariffEscalationPct : 0,
+    discountPct: sel && sel.subDiscountPct != null ? sel.subDiscountPct : SUBSCRIPTION_DEFAULTS.discountPct,
+    horizonYears: sel && sel.subHorizonYears != null ? sel.subHorizonYears : SUBSCRIPTION_DEFAULTS.horizonYears,
+    cashflowCash: sim.cashflow25y || null,
+    cashflowFinanced: sim.financing && sim.financing.active ? sim.financing : null
+  });
+  lines.push(
+    'Assinatura GD (' + fmtDec(subCmp.discountPct, 1) + '% desc., 0 CAPEX) vs. FV Próprio: 25a ' +
+    fmtBrl(subCmp.subscription25yBrl) + ' vs. ' + fmtBrl(subCmp.cash25yBrl) + ' (à vista) | Cruzamento: ' +
+    subCmp.crossoverCashText + ' | Recomendação (' + subCmp.horizonYears + 'a): ' +
+    subCmp.recommendation.headline
+  );
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
   }
@@ -2531,6 +2800,12 @@ function buildProjectJsonPayload(state, exportedAt) {
   }
   if (s.irec != null && s.irec !== '' && Number.isFinite(Number(s.irec))) {
     params.irec = Number(Math.max(0, Math.min(500, Number(s.irec))).toFixed(2));
+  }
+  if (s.subd != null && s.subd !== '' && Number.isFinite(Number(s.subd))) {
+    params.subd = Number(Math.max(0, Math.min(40, Number(s.subd))).toFixed(1));
+  }
+  if (s.subh != null && s.subh !== '' && Number.isFinite(Number(s.subh))) {
+    params.subh = Math.max(1, Math.min(25, Math.round(Number(s.subh))));
   }
   return {
     schema: PROJECT_JSON_SCHEMA,
@@ -2719,7 +2994,9 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     put: has('put') && typeof source.put === 'string' ? sanitizeProposalText(source.put, 120) : null,
     pen: has('pen') && typeof source.pen === 'string' ? sanitizeProposalText(source.pen, 120) : null,
     pval: clampNum('pval', 1, 180, true),
-    irec: clampNum('irec', 0, 500, false)
+    irec: clampNum('irec', 0, 500, false),
+    subd: clampNum('subd', 0, 40, false),
+    subh: clampNum('subh', 1, 25, true)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -4109,6 +4386,14 @@ function runSimulationMath(input) {
       avoidedFactorKgPerKwh: co2FactorKgPerKwh,
       inventoryFactorKgPerKwh: co2InventoryFactorKgPerKwh
     }),
+    subscriptionComparison: computeSubscriptionVsOwnPv({
+      annualBillBaseBrl: totalAnnualKwh * tariff,
+      tariffEscalationPct: cashflow25y.tariffEscalationPct,
+      discountPct: input.subDiscountPct !== undefined ? input.subDiscountPct : SUBSCRIPTION_DEFAULTS.discountPct,
+      horizonYears: input.subHorizonYears !== undefined ? input.subHorizonYears : SUBSCRIPTION_DEFAULTS.horizonYears,
+      cashflowCash: cashflow25y,
+      cashflowFinanced: financing && financing.active ? financing : null
+    }),
     monthlySolar,
     monthlyWind,
     monthlyScee,
@@ -4431,6 +4716,8 @@ function initSimulatorPage() {
   const propValidityInput = document.getElementById('sim-prop-validity');
   const propPrintBtn = document.getElementById('sim-prop-print-btn');
   const esgIrecPriceInput = document.getElementById('sim-esg-irec-price');
+  const subDiscountInput = document.getElementById('sim-sub-discount');
+  const subHorizonInput = document.getElementById('sim-sub-horizon');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -4761,6 +5048,8 @@ function initSimulatorPage() {
     if (propEngineerInput && urlState.pen != null) propEngineerInput.value = sanitizeProposalText(urlState.pen, 120);
     if (propValidityInput && urlState.pval != null) propValidityInput.value = String(Math.max(1, Math.min(180, Math.round(Number(urlState.pval)))));
     if (esgIrecPriceInput && urlState.irec != null) esgIrecPriceInput.value = String(Math.max(0, Math.min(500, Number(urlState.irec))));
+    if (subDiscountInput && urlState.subd != null) subDiscountInput.value = String(Math.max(0, Math.min(40, Number(urlState.subd))));
+    if (subHorizonInput && urlState.subh != null) subHorizonInput.value = String(Math.max(1, Math.min(25, Math.round(Number(urlState.subh)))));
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -4826,7 +5115,8 @@ function initSimulatorPage() {
     lossShadingInput, lossSoilingInput, lossUnavailInput, trackerCapexPctInput,
     mgEnabledInput, mgLoadKwhInput, mgAutonomyDaysInput, mgDieselPriceInput, mgDieselSfcInput, mgOpDaysInput,
     propClientInput, propCityInput, propUtilityInput, propEngineerInput, propValidityInput,
-    esgIrecPriceInput
+    esgIrecPriceInput,
+    subDiscountInput, subHorizonInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -5083,7 +5373,9 @@ function initSimulatorPage() {
       put: propUtilityInput ? sanitizeProposalText(propUtilityInput.value, 120) : '',
       pen: propEngineerInput ? sanitizeProposalText(propEngineerInput.value, 120) : '',
       pval: propValidityInput ? propValidityInput.value : String(PROPOSAL_DEFAULTS.validityDays),
-      irec: esgIrecPriceInput ? esgIrecPriceInput.value : String(ESG_DEFAULTS.irecPriceBrlPerMwh)
+      irec: esgIrecPriceInput ? esgIrecPriceInput.value : String(ESG_DEFAULTS.irecPriceBrlPerMwh),
+      subd: subDiscountInput ? subDiscountInput.value : String(SUBSCRIPTION_DEFAULTS.discountPct),
+      subh: subHorizonInput ? subHorizonInput.value : String(SUBSCRIPTION_DEFAULTS.horizonYears)
     };
   }
 
@@ -5279,6 +5571,8 @@ function initSimulatorPage() {
     if (propEngineerInput) propEngineerInput.value = '';
     if (propValidityInput) propValidityInput.value = String(PROPOSAL_DEFAULTS.validityDays);
     if (esgIrecPriceInput) esgIrecPriceInput.value = String(ESG_DEFAULTS.irecPriceBrlPerMwh);
+    if (subDiscountInput) subDiscountInput.value = String(SUBSCRIPTION_DEFAULTS.discountPct);
+    if (subHorizonInput) subHorizonInput.value = String(SUBSCRIPTION_DEFAULTS.horizonYears);
     applyPreset('residencial-5kwp');
   });
 
@@ -5646,7 +5940,13 @@ function initSimulatorPage() {
       },
       irecPriceBrlPerMwh: (esgIrecPriceInput && esgIrecPriceInput.value !== '' && Number.isFinite(Number(esgIrecPriceInput.value)))
         ? Math.max(0, Math.min(500, Number(esgIrecPriceInput.value)))
-        : ESG_DEFAULTS.irecPriceBrlPerMwh
+        : ESG_DEFAULTS.irecPriceBrlPerMwh,
+      subDiscountPct: (subDiscountInput && subDiscountInput.value !== '' && Number.isFinite(Number(subDiscountInput.value)))
+        ? Math.max(0, Math.min(40, Number(subDiscountInput.value)))
+        : SUBSCRIPTION_DEFAULTS.discountPct,
+      subHorizonYears: (subHorizonInput && subHorizonInput.value !== '' && Number.isFinite(Number(subHorizonInput.value)))
+        ? Math.max(1, Math.min(25, Math.round(Number(subHorizonInput.value))))
+        : SUBSCRIPTION_DEFAULTS.horizonYears
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -5837,6 +6137,7 @@ function initSimulatorPage() {
     renderMicrogridSection(sim);
     renderProposalSection(sim, sel);
     renderEsgSection(sim);
+    renderSubscriptionSection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -6938,6 +7239,92 @@ function initSimulatorPage() {
     );
   }
 
+
+  function renderSubscriptionSection(sim) {
+    const sub = sim && sim.subscriptionComparison;
+    if (!sub) return;
+
+    const setTxt = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    };
+
+    const crossBadge = sub.crossoverCashYear !== null
+      ? ('Cruzamento: Ano ' + sub.crossoverCashYear)
+      : 'Sem cruzamento em 25a';
+    setTxt(
+      'res-sub-summary-badge',
+      fmtDec(sub.discountPct, 1) + '% desc. · ' + crossBadge + ' · ' + sub.recommendation.headline
+    );
+
+    setTxt('res-sub-25y', fmtBrl(sub.subscription25yBrl));
+    setTxt('res-sub-y1', 'Ano 1: ' + fmtBrl(sub.subscriptionYear1Brl) + '/ano (' + fmtDec(sub.discountPct, 1) + '% desc.)');
+
+    setTxt('res-sub-cash-25y', fmtBrl(sub.cash25yBrl));
+    setTxt('res-sub-cash-crossover', 'Cruzamento: ' + sub.crossoverCashText);
+
+    if (sub.financedActive && sub.financed25yBrl !== null) {
+      setTxt('res-sub-fin-25y', fmtBrl(sub.financed25yBrl));
+      setTxt('res-sub-fin-crossover', sub.financedSystemLabel + ' · ' + sub.crossoverFinancedText);
+      setTxt('res-sub-fin-col-head', sub.financedOptionLabel);
+    } else {
+      setTxt('res-sub-fin-25y', 'Desativado');
+      setTxt('res-sub-fin-crossover', 'Ative o Financiamento Solar acima');
+      setTxt('res-sub-fin-col-head', 'FV Próprio — Financiado');
+    }
+
+    setTxt('res-sub-rec-winner', sub.recommendation.headline);
+    setTxt(
+      'res-sub-rec-horizon',
+      'Horizonte: ' + sub.horizonYears + (sub.horizonYears === 1 ? ' ano' : ' anos') +
+      ' (+' + fmtBrl(sub.recommendation.advantageAtHorizonBrl) + ')'
+    );
+
+    const recNote = document.getElementById('res-sub-rec-note');
+    if (recNote) {
+      while (recNote.firstChild) recNote.removeChild(recNote.firstChild);
+      const strong = document.createElement('strong');
+      strong.textContent = 'Recomendação (' + sub.horizonYears + (sub.horizonYears === 1 ? ' ano' : ' anos') + '): ';
+      recNote.appendChild(strong);
+      recNote.appendChild(document.createTextNode(sub.recommendation.detail));
+    }
+
+    const tbody = document.getElementById('res-sub-table-body');
+    if (tbody) {
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      sub.comparisonRows.forEach((row) => {
+        const tr = document.createElement('tr');
+        const th = document.createElement('th');
+        th.setAttribute('scope', 'row');
+        const yLabel = row.year === 1 ? '1 ano' : (row.year + ' anos');
+        th.textContent = row.isSelectedHorizon ? (yLabel + ' (seu horizonte)') : yLabel;
+        tr.appendChild(th);
+
+        const cells = [
+          fmtBrl(row.subscriptionBrl),
+          fmtBrl(row.cashBrl),
+          (sub.financedActive && row.financedBrl !== null) ? fmtBrl(row.financedBrl) : 'Ative o Financiamento Solar acima',
+          row.bestLabel
+        ];
+        cells.forEach((val) => {
+          const td = document.createElement('td');
+          td.textContent = val;
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+
+    setTxt(
+      'res-sub-footnote',
+      'Premissas: conta anual base de ' + fmtBrl(sub.annualBillBaseBrl) +
+      '/ano com reajuste real de ' + fmtDec(sub.tariffEscalationPct, 1) +
+      '%/ano. Assinatura GD Remota assume 0 CAPEX, 0 O&M e desconto constante de ' +
+      fmtDec(sub.discountPct, 1) +
+      '% sobre a parcela compensável. FV Próprio reutiliza o fluxo de caixa líquido acumulado (CAPEX, Lei 14.300, degradação, O&M e financiamento Price/SAC quando ativo).'
+    );
+  }
+
   function renderMicrogridSection(sim) {
     const mg = sim.hybridMicrogrid;
     if (!mg) return;
@@ -7268,6 +7655,8 @@ if (typeof module !== 'undefined' && module.exports) {
     computeAneelHomologationSchedule,
     ESG_DEFAULTS,
     computeEsgAndCarbonCredits,
+    SUBSCRIPTION_DEFAULTS,
+    computeSubscriptionVsOwnPv,
     slugifyProjectName,
     computeTiltFactor,
     computeIrrPct,

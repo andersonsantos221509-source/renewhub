@@ -1431,11 +1431,13 @@
       .sim-prop-tier-note {
         color: #334155 !important;
       }
-      #sim-esg-details {
+      #sim-esg-details,
+      #sim-subscription-details {
         break-inside: avoid;
         page-break-inside: avoid;
       }
-      .sim-esg-inputs-grid {
+      .sim-esg-inputs-grid,
+      .sim-sub-inputs-grid {
         display: none !important;
       }
     }
@@ -2901,6 +2903,74 @@
               </div>
 
               <p id="res-esg-footnote" class="sim-prop-tier-note"></p>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-subscription-details" aria-label="Energia por Assinatura (GD Remota 0 CAPEX) vs. FV Próprio">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Energia por Assinatura (GD Remota 0 CAPEX) vs. FV Próprio</span>
+              <span id="res-sub-summary-badge" class="sim-cat-count">—</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div class="sim-bess-scope" role="note">
+                <strong>Para inquilinos e PMEs sem telhado próprio:</strong>
+                compara a <strong>Energia por Assinatura (GD Remota — 0 CAPEX)</strong> com o <strong>FV Próprio (À Vista e Financiado Price/SAC)</strong>,
+                reusando o mesmo fluxo de caixa de 25 anos (Lei 14.300, degradação, O&amp;M e reajuste tarifário).
+              </div>
+
+              <div class="sim-fin-inputs-grid sim-sub-inputs-grid">
+                <div class="sim-field">
+                  <label for="sim-sub-discount">Desconto da Assinatura GD Remota (% na conta)</label>
+                  <input type="number" id="sim-sub-discount" min="0" max="40" step="0.5" value="15" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-sub-horizon">Horizonte de permanência no imóvel (anos)</label>
+                  <input type="number" id="sim-sub-horizon" min="1" max="25" step="1" value="5" />
+                </div>
+              </div>
+
+              <div class="sim-fin-kpi-grid" aria-label="Indicadores comparativos Assinatura GD vs. FV Próprio">
+                <div class="sim-metric-box">
+                  <span>Assinatura GD (25 anos · 0 CAPEX)</span>
+                  <strong id="res-sub-25y">—</strong>
+                  <small id="res-sub-y1">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>FV Próprio — À Vista (25 anos)</span>
+                  <strong id="res-sub-cash-25y">—</strong>
+                  <small id="res-sub-cash-crossover">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>FV Próprio — Financiado (25 anos)</span>
+                  <strong id="res-sub-fin-25y">—</strong>
+                  <small id="res-sub-fin-crossover">—</small>
+                </div>
+                <div class="sim-metric-box accent-eco">
+                  <span>Recomendação no Horizonte</span>
+                  <strong id="res-sub-rec-winner">—</strong>
+                  <small id="res-sub-rec-horizon">—</small>
+                </div>
+              </div>
+
+              <div id="res-sub-rec-note" class="sim-bess-scope" role="status"></div>
+
+              <div class="sim-table-wrap">
+                <table class="sim-table" id="res-sub-table">
+                  <caption>Economia líquida acumulada: Energia por Assinatura (GD Remota) vs. FV Próprio</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Horizonte</th>
+                      <th scope="col">Assinatura GD (0 CAPEX)</th>
+                      <th scope="col">FV Próprio — À Vista</th>
+                      <th scope="col" id="res-sub-fin-col-head">FV Próprio — Financiado</th>
+                      <th scope="col">Melhor Opção</th>
+                    </tr>
+                  </thead>
+                  <tbody id="res-sub-table-body"></tbody>
+                </table>
+              </div>
+
+              <p id="res-sub-footnote" class="sim-prop-tier-note"></p>
             </div>
           </details>
 
