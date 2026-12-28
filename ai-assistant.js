@@ -124,7 +124,9 @@
     'energia', 'renovavel', 'renovaveis', 'geracao', 'csv', 'exportar',
     'biblioteca', 'catalogo', 'simulador', 'simulacao', 'material', 'materiais',
     'fiob', '14300', 'tir', 'vpl', 'lcoe', 'sensibilidade', 'simultaneidade', 'wacc',
-    'derating', 'meteorologico', 'meteorologicos'
+    'derating', 'meteorologico', 'meteorologicos',
+    'pina', 'pinb', 'pin', 'pins', 'esg', 'sin', 'escopo', 'escopo2', 'emissao', 'emissoes',
+    'tco2', 'mcti', 'ons', 'perfil', 'perfis', 'horario', 'horaria', 'horarios', 'curva', 'curvas', 'carga', 'ponta'
   ]);
 
   let chatHistory = []; // Memória de janela deslizante (máx 6 mensagens)
@@ -426,6 +428,147 @@
       }
     }
 
+    // Dataset ESG / SIN Brasil (fator de emissão tCO2/MWh, Escopo 2, etc.) — defensivo
+    const esgSources = [
+      benchmarks.esgSin,
+      benchmarks.esg,
+      benchmarks.sin,
+      benchmarks.sinEmissionFactor,
+      benchmarks.emissions,
+      benchmarks.carbonFactors
+    ].filter((v) => v && typeof v === 'object');
+    const seenEsgIds = new Set();
+    const pushEsgEntry = (entry, fallbackId) => {
+      if (!entry || typeof entry !== 'object') return;
+      const id = String(entry.id || entry.key || fallbackId || `esg-${seenEsgIds.size + 1}`);
+      if (seenEsgIds.has(id)) return;
+      seenEsgIds.add(id);
+      const name = entry.name || entry.label || entry.title || entry.region || 'SIN Brasil (ESG)';
+      const parts = [];
+      const tco2 = readValidMetric(entry.factorTco2Mwh ?? entry.tco2Mwh ?? entry.emissionFactorTco2Mwh ?? entry.sinFactorTco2Mwh ?? entry.factor);
+      const kgKwh = readValidMetric(entry.factorKgKwh ?? entry.kgCo2Kwh ?? entry.kgKwh);
+      const marginal = readValidMetric(entry.marginalTco2Mwh ?? entry.marginalFactorTco2Mwh);
+      if (tco2 !== null) parts.push(`Fator SIN ${tco2} tCO₂/MWh`);
+      if (kgKwh !== null) parts.push(`${kgKwh} kgCO₂/kWh`);
+      if (marginal !== null) parts.push(`Marginal ${marginal} tCO₂/MWh`);
+      if (entry.year || entry.referenceYear) parts.push(`Ano ${entry.year || entry.referenceYear}`);
+      if (entry.scope) parts.push(String(entry.scope));
+      if (entry.source || entry.org) parts.push(`Fonte: ${entry.source || entry.org}`);
+      if (entry.notes || entry.description) parts.push(String(entry.notes || entry.description));
+      if (parts.length === 0) return;
+      const title = `ESG / SIN: ${name}`;
+      const content = truncateChunk(parts.join(' · '), 256);
+      const titleTokens = extractSpecificTags([name, 'esg', 'sin', 'co2', 'emissao']);
+      const tagSet = extractSpecificTags(['esg', 'sin', 'co2', 'carbono', 'emissao', 'emissoes', 'escopo2', 'tco2', 'mwh', 'mcti', 'ons', 'fator', 'benchmark', name, id]);
+      out.push({
+        id: `bench:esg-${id}`,
+        title,
+        content,
+        source: 'benchmark',
+        titleTokens,
+        tagSet,
+        contentTokens: new Set(tokenize(title + ' ' + content))
+      });
+    };
+    for (let i = 0; i < esgSources.length; i++) {
+      const blk = esgSources[i];
+      if (Array.isArray(blk)) {
+        blk.forEach((item, idx) => pushEsgEntry(item, `esg-${i}-${idx}`));
+      } else {
+        pushEsgEntry(blk, `esg-${i}`);
+        if (blk.sin && typeof blk.sin === 'object') pushEsgEntry(blk.sin, `esg-sin-${i}`);
+        const nestedLists = [blk.factors, blk.items, blk.series, blk.scenarios];
+        nestedLists.forEach((list, lIdx) => {
+          if (Array.isArray(list)) list.forEach((item, idx) => pushEsgEntry(item, `esg-${i}-${lIdx}-${idx}`));
+        });
+      }
+    }
+
+    // Perfis horários 24h (curvas de carga / geração solar e eólica) — defensivo
+    const profileSources = [
+      benchmarks.profiles24h,
+      benchmarks.hourlyProfiles24h,
+      benchmarks.hourlyProfiles,
+      benchmarks.perfis24h,
+      benchmarks.loadProfiles24h,
+      benchmarks.generationProfiles24h,
+      benchmarks.profiles
+    ].filter((v) => v && typeof v === 'object');
+    const seenProfileIds = new Set();
+    const pushProfile24h = (entry, fallbackKey) => {
+      if (!entry) return;
+      let arr = null;
+      let obj = null;
+      if (Array.isArray(entry)) {
+        arr = entry;
+      } else if (typeof entry === 'object') {
+        obj = entry;
+        arr = Array.isArray(entry.hours) ? entry.hours
+          : (Array.isArray(entry.values) ? entry.values
+            : (Array.isArray(entry.curve) ? entry.curve
+              : (Array.isArray(entry.profile) ? entry.profile
+                : (Array.isArray(entry.data) ? entry.data : null))));
+      }
+      const id = String((obj && (obj.id || obj.key)) || fallbackKey || `p24-${seenProfileIds.size + 1}`);
+      if (seenProfileIds.has(id)) return;
+      seenProfileIds.add(id);
+      const name = (obj && (obj.name || obj.label || obj.title)) || String(fallbackKey || 'Perfil 24h');
+      const parts = [];
+      if (obj && (obj.type || obj.category)) parts.push(String(obj.type || obj.category));
+      if (obj && obj.peakHour !== undefined && obj.peakHour !== null) parts.push(`Pico ${obj.peakHour}h`);
+      if (obj && readValidMetric(obj.peakPct ?? obj.peakValue) !== null) {
+        parts.push(`Máx ${readValidMetric(obj.peakPct ?? obj.peakValue)}${obj.unit ? ' ' + obj.unit : ''}`);
+      }
+      if (Array.isArray(arr) && arr.length > 0) {
+        const nums = arr.map((v) => Number(typeof v === 'object' && v !== null ? (v.value ?? v.pct ?? v.kw ?? v.cf) : v));
+        let maxVal = -Infinity;
+        let maxIdx = -1;
+        let sum = 0;
+        let valid = 0;
+        for (let h = 0; h < nums.length; h++) {
+          if (Number.isFinite(nums[h])) {
+            sum += nums[h];
+            valid++;
+            if (nums[h] > maxVal) { maxVal = nums[h]; maxIdx = h; }
+          }
+        }
+        if (valid > 0) {
+          const avg = sum / valid;
+          parts.push(`${valid}h · Pico ${maxIdx}h (${Number(maxVal.toFixed(2))}) · Média ${Number(avg.toFixed(2))}`);
+        }
+      }
+      if (obj && (obj.notes || obj.description)) parts.push(String(obj.notes || obj.description));
+      if (parts.length === 0) return;
+      const title = `Perfil 24h: ${name}`;
+      const content = truncateChunk(parts.join(' · '), 256);
+      const titleTokens = extractSpecificTags([name, 'perfil', '24h', 'horario', 'curva']);
+      const tagSet = extractSpecificTags(['perfil', 'perfis', '24h', 'horario', 'horaria', 'curva', 'carga', 'geracao', 'ponta', 'benchmark', name, obj && obj.type, obj && obj.category, id]);
+      out.push({
+        id: `bench:profile24h-${id}`,
+        title,
+        content,
+        source: 'benchmark',
+        titleTokens,
+        tagSet,
+        contentTokens: new Set(tokenize(title + ' ' + content))
+      });
+    };
+    for (let i = 0; i < profileSources.length; i++) {
+      const srcBlock = profileSources[i];
+      if (Array.isArray(srcBlock)) {
+        srcBlock.forEach((item, idx) => pushProfile24h(item, `p24-${i}-${idx}`));
+      } else {
+        for (const [k, v] of Object.entries(srcBlock)) {
+          if (k === 'meta' || k === 'source' || k === 'updated') continue;
+          if (Array.isArray(v) && v.length > 0 && typeof v[0] === 'object' && v[0] !== null && !('value' in v[0] && v.length === 24)) {
+            v.forEach((item, idx) => pushProfile24h(item, `${k}-${idx}`));
+          } else if (v && typeof v === 'object') {
+            pushProfile24h(v, k);
+          }
+        }
+      }
+    }
+
     return out;
   }
 
@@ -535,12 +678,14 @@
 
   function shouldInjectLocationContext(query, state, ragChunks) {
     const hasLocation = Number.isFinite(state?.lat) && Number.isFinite(state?.lon);
-    if (!hasLocation) return false;
+    const hasPins = Boolean(extractPinComparison(state));
+    const hasSim = Boolean(getSimulatorLiveContext(state));
+    if (!hasLocation && !hasPins && !hasSim) return false;
     if (isRenewHubQuery(query, ragChunks)) return true;
-    // Referência implícita ao ponto selecionado no mapa ou pedido de explicação dos números calculados
+    // Referência implícita ao ponto selecionado no mapa, Pin A/B, simulador ou explicação dos números
     const nq = normalizeText(query);
     if (isExplainNumbersQuery(nq)) return true;
-    return /\b(esse|este|essa|esta|aqui|daqui|ponto|lugar|local|regiao|cidade|estes|esses|numeros|resultados|calculos)\b/.test(nq);
+    return /\b(esse|este|essa|esta|aqui|daqui|ponto|pontos|lugar|local|regiao|cidade|estes|esses|numeros|resultados|calculos|pin|pins|lcoe|sensibilidade)\b/.test(nq);
   }
 
   function safeSessionGet(key) {
@@ -898,6 +1043,84 @@
       '</ul>';
   }
 
+  function normalizePinPoint(raw, fallbackLabel) {
+    if (!raw || typeof raw !== 'object') return null;
+    const rm = raw.metrics && typeof raw.metrics === 'object' ? raw.metrics : {};
+    const lat = Number.isFinite(Number(raw.lat)) ? Number(raw.lat) : null;
+    const lon = Number.isFinite(Number(raw.lon ?? raw.lng)) ? Number(raw.lon ?? raw.lng) : null;
+    const ghi = readValidMetric(raw.ghi ?? raw.climatologyGhi ?? rm.ghi ?? rm.climatologyGhi);
+    const ws50m = readValidMetric(raw.ws50m ?? rm.ws50m);
+    const wind10m = readValidMetric(raw.wind ?? raw.wind10m ?? raw.ws10m ?? rm.wind);
+    const solarPotential = readValidMetric(raw.solarPotential ?? rm.solarPotential);
+    const score = readValidMetric(raw.score ?? rm.score);
+    const hasAny = (lat !== null && lon !== null) || ghi !== null || ws50m !== null || wind10m !== null || solarPotential !== null || score !== null;
+    if (!hasAny) return null;
+    const rawLabel = raw.label || raw.locationLabel || raw.name || '';
+    const label = rawLabel
+      ? String(rawLabel).split(',')[0].trim().slice(0, 42)
+      : (lat !== null && lon !== null ? `${lat.toFixed(2)}, ${lon.toFixed(2)}` : fallbackLabel);
+    return {
+      label,
+      lat: lat !== null ? Number(lat.toFixed(3)) : null,
+      lon: lon !== null ? Number(lon.toFixed(3)) : null,
+      ghi,
+      ws50m,
+      wind10m,
+      solarPotential,
+      score,
+      soilingRisk: String(raw.soilingRisk || rm.soilingRisk || '').trim()
+    };
+  }
+
+  function extractPinComparison(state) {
+    try {
+      const ctx = typeof window !== 'undefined' && window.RenewHubContext ? window.RenewHubContext : null;
+      const sources = [];
+      if (state && typeof state === 'object') sources.push(state);
+      if (ctx && typeof ctx === 'object') {
+        sources.push(ctx);
+        if (typeof ctx.getComparison === 'function') {
+          const c = ctx.getComparison();
+          if (c && typeof c === 'object') sources.push(c);
+        }
+      }
+      let rawA = null;
+      let rawB = null;
+      for (const s of sources) {
+        const nested = s.compare || s.comparison || s.compareState || null;
+        const candidates = nested && typeof nested === 'object' ? [nested, s] : [s];
+        for (const c of candidates) {
+          const a = c.pinA || c.locationA || c.pointA || c.a || (Array.isArray(c.pins) && c.pins.length >= 2 ? c.pins[0] : null);
+          const b = c.pinB || c.locationB || c.pointB || c.b || (Array.isArray(c.pins) && c.pins.length >= 2 ? c.pins[1] : null);
+          if (a && b && typeof a === 'object' && typeof b === 'object') {
+            rawA = a;
+            rawB = b;
+            break;
+          }
+        }
+        if (rawA && rawB) break;
+      }
+      const pinA = normalizePinPoint(rawA, 'Pin A');
+      const pinB = normalizePinPoint(rawB, 'Pin B');
+      if (!pinA || !pinB) return null;
+      const pctDelta = (a, b) => (a !== null && b !== null && a > 0 ? Number((((b - a) / a) * 100).toFixed(1)) : null);
+      const windA = pinA.ws50m !== null ? pinA.ws50m : pinA.wind10m;
+      const windB = pinB.ws50m !== null ? pinB.ws50m : pinB.wind10m;
+      const windUnit = (pinA.ws50m !== null && pinB.ws50m !== null) ? '50 m' : '10 m';
+      return {
+        pinA,
+        pinB,
+        windUnit,
+        deltaGhiPct: pctDelta(pinA.ghi, pinB.ghi),
+        deltaWindPct: pctDelta(windA, windB),
+        deltaPotentialPct: pctDelta(pinA.solarPotential, pinB.solarPotential),
+        deltaScore: (pinA.score !== null && pinB.score !== null) ? Number((pinB.score - pinA.score).toFixed(1)) : null
+      };
+    } catch {
+      return null;
+    }
+  }
+
   function buildCompactSnapshot(state) {
     const m = state.metrics || {};
     const rec = computeRecommendations(state);
@@ -927,6 +1150,44 @@
     };
     if (ws50m !== null) snapshot.ws50m = ws50m;
     if (climatologyGhi !== null) snapshot.climatologyGhi = climatologyGhi;
+
+    const pinComp = extractPinComparison(state);
+    if (pinComp) {
+      snapshot.comparacaoPins = {
+        pinA: {
+          local: pinComp.pinA.label,
+          ghi: pinComp.pinA.ghi,
+          vento: pinComp.pinA.ws50m ?? pinComp.pinA.wind10m,
+          geracaoKwhKwp: pinComp.pinA.solarPotential,
+          score: pinComp.pinA.score
+        },
+        pinB: {
+          local: pinComp.pinB.label,
+          ghi: pinComp.pinB.ghi,
+          vento: pinComp.pinB.ws50m ?? pinComp.pinB.wind10m,
+          geracaoKwhKwp: pinComp.pinB.solarPotential,
+          score: pinComp.pinB.score
+        },
+        deltaGhiPctBvsA: pinComp.deltaGhiPct,
+        deltaVentoPctBvsA: pinComp.deltaWindPct,
+        deltaScoreBvsA: pinComp.deltaScore
+      };
+    }
+
+    const sim = getSimulatorLiveContext(state);
+    if (sim) {
+      const simCompact = {};
+      if (sim.lcoeText) simCompact.lcoe = sim.lcoeText;
+      if (sim.lcoeUsdText) simCompact.lcoeUsd = sim.lcoeUsdText;
+      if (sim.npv25y) simCompact.vpl25a = sim.npv25y;
+      if (sim.discountedPayback) simCompact.paybackDescontado = sim.discountedPayback;
+      else if (sim.payback) simCompact.payback = sim.payback;
+      if (sim.sensitivitySummary) simCompact.sensibilidade = sim.sensitivitySummary;
+      if (sim.wacc) simCompact.waccPct = sim.wacc;
+      if (sim.fiobYear) simCompact.fiobAno = sim.fiobYear;
+      if (Object.keys(simCompact).length > 0) snapshot.simulador = simCompact;
+    }
+
     return snapshot;
   }
 
@@ -938,10 +1199,10 @@
   }
 
   function hasDeterministicNumbers(state) {
-    if (!state || typeof state !== 'object') return false;
-    const m = state.metrics || {};
-    const opt = getOptionalMetrics(state);
-    const hasMetrics = Number.isFinite(state.lat) && Number.isFinite(state.lon) && (
+    const st = state && typeof state === 'object' ? state : {};
+    const m = st.metrics || {};
+    const opt = getOptionalMetrics(st);
+    const hasMetrics = Number.isFinite(st.lat) && Number.isFinite(st.lon) && (
       readValidMetric(m.ghi) !== null ||
       opt.climatologyGhi !== null ||
       readValidMetric(m.wind) !== null ||
@@ -950,8 +1211,11 @@
       readValidMetric(m.score) !== null ||
       readValidMetric(m.forecastGhi24h) !== null
     );
-    const hasCalc = Boolean(state.calc && Number.isFinite(state.calc.size));
-    return hasMetrics || hasCalc;
+    const hasCalc = Boolean(st.calc && Number.isFinite(st.calc.size));
+    const hasPins = Boolean(extractPinComparison(st));
+    const sim = getSimulatorLiveContext(st);
+    const hasSim = Boolean(sim && (sim.lcoeText || sim.payback || sim.discountedPayback || sim.npv25y || sim.sensitivitySummary || sim.savingsAnnual || sim.totalAnnual));
+    return hasMetrics || hasCalc || hasPins || hasSim;
   }
 
   function isExplainNumbersQuery(normalizedQuery) {
@@ -1020,6 +1284,51 @@
       bullets.push(`- **Previsão 24h (Open-Meteo):** **${f24.toFixed(2)} kWh/m²** esperados nas próximas 24h.${tempNote}`);
     }
 
+    const pinComp = extractPinComparison(state);
+    if (pinComp) {
+      const a = pinComp.pinA;
+      const b = pinComp.pinB;
+      const pParts = [];
+      if (a.ghi !== null && b.ghi !== null) {
+        const d = pinComp.deltaGhiPct !== null ? ` (${pinComp.deltaGhiPct >= 0 ? '+' : ''}${pinComp.deltaGhiPct}%)` : '';
+        pParts.push(`GHI **${a.ghi.toFixed(2)}** vs **${b.ghi.toFixed(2)} kWh/m²/dia**${d}`);
+      }
+      const wA = a.ws50m ?? a.wind10m;
+      const wB = b.ws50m ?? b.wind10m;
+      if (wA !== null && wB !== null) {
+        const d = pinComp.deltaWindPct !== null ? ` (${pinComp.deltaWindPct >= 0 ? '+' : ''}${pinComp.deltaWindPct}%)` : '';
+        pParts.push(`Vento (${pinComp.windUnit}) **${wA.toFixed(2)}** vs **${wB.toFixed(2)} m/s**${d}`);
+      }
+      if (a.solarPotential !== null && b.solarPotential !== null) {
+        pParts.push(`Rendimento **${Math.round(a.solarPotential)}** vs **${Math.round(b.solarPotential)} kWh/kWp/ano**`);
+      }
+      if (a.score !== null && b.score !== null) {
+        const diff = pinComp.deltaScore !== null ? ` (${pinComp.deltaScore >= 0 ? '+' : ''}${pinComp.deltaScore} pts)` : '';
+        pParts.push(`Score **${a.score}** vs **${b.score}/100**${diff}`);
+      }
+      bullets.push(`- **Comparação Pin A (${a.label}) vs Pin B (${b.label}):** ${pParts.join(' · ') || 'dois pontos ativos no comparador'}. Diferenças percentuais mostram quanto o Pin B rende acima ou abaixo do Pin A.`);
+    }
+
+    const sim = getSimulatorLiveContext(state);
+    if (sim) {
+      if (sim.lcoeText) {
+        const usdNote = sim.lcoeUsdText ? ` (${sim.lcoeUsdText})` : '';
+        const refNote = sim.atbRefLcoe ? ` · Ref. NREL ATB 2024: ${sim.atbRefLcoe}${sim.atbStatus ? ` (${sim.atbStatus})` : ''}` : '';
+        bullets.push(`- **LCOE (Custo Nivelado de Energia):** **${sim.lcoeText}**${usdNote}${refNote}. Representa o custo médio nivelado por unidade gerada em 25 anos (CAPEX + O&M + WACC + degradação); quanto menor frente à tarifa local, maior a margem do projeto.`);
+      }
+      const finParts = [];
+      if (sim.npv25y) finParts.push(`VPL 25 anos: **${sim.npv25y}**`);
+      if (sim.discountedPayback) finParts.push(`Payback descontado: **${sim.discountedPayback}**`);
+      else if (sim.payback) finParts.push(`Payback: **${sim.payback}**`);
+      if (sim.savingsAnnual) finParts.push(`Economia anual: **${sim.savingsAnnual}**`);
+      if (finParts.length) {
+        bullets.push(`- **Indicadores do Simulador:** ${finParts.join(' · ')} (valores já calculados deterministicamente).`);
+      }
+      if (sim.sensitivitySummary) {
+        bullets.push(`- **Matriz de Sensibilidade:** ${sim.sensitivitySummary}. Mostra o intervalo entre cenário otimista, base e conservador ao variar CAPEX e tarifa (testa a resiliência do retorno).`);
+      }
+    }
+
     return bullets.join('\n');
   }
 
@@ -1036,55 +1345,197 @@
     return bullets.join('\n');
   }
 
-  function getSimulatorLiveContext() {
-    if (typeof document === 'undefined') return null;
+  function summarizeSensitivityData(rawSens) {
+    if (!rawSens || typeof rawSens !== 'object') return '';
+    try {
+      // Formato 3x3 de simulador.js: { rows: [{ label, capexBrl, cells: [{ paybackYears, npv25yBrl, isBase }] }] }
+      if (Array.isArray(rawSens.rows) && rawSens.rows.length > 0) {
+        let bestPb = Infinity;
+        let worstPb = -Infinity;
+        let basePb = null;
+        let baseNpv = null;
+        for (const r of rawSens.rows) {
+          if (!r || !Array.isArray(r.cells)) continue;
+          for (const cell of r.cells) {
+            if (!cell || typeof cell !== 'object') continue;
+            const pb = readValidMetric(cell.paybackYears ?? cell.payback);
+            const npv = readValidMetric(cell.npv25yBrl ?? cell.npv ?? cell.vpl);
+            if (pb !== null) {
+              if (pb < bestPb) bestPb = pb;
+              if (pb > worstPb) worstPb = pb;
+            }
+            if (cell.isBase) {
+              if (pb !== null) basePb = pb;
+              if (npv !== null) baseNpv = npv;
+            }
+          }
+        }
+        const parts = [];
+        if (Number.isFinite(bestPb)) parts.push(`Otimista ${bestPb.toFixed(1)} anos`);
+        if (basePb !== null) parts.push(`Base ${basePb.toFixed(1)} anos${baseNpv !== null ? ` (VPL R$ ${Math.round(baseNpv).toLocaleString('pt-BR')})` : ''}`);
+        if (Number.isFinite(worstPb)) parts.push(`Conservador ${worstPb.toFixed(1)} anos`);
+        return parts.join(' · ');
+      }
+      // Formato cenários nomeados: { otimista, base, conservador } ou { optimistic, base, conservative }
+      const opt = rawSens.otimista || rawSens.optimistic || null;
+      const base = rawSens.base || rawSens.baseline || null;
+      const cons = rawSens.conservador || rawSens.conservative || null;
+      const fmtScen = (label, sc) => {
+        if (!sc) return '';
+        if (typeof sc === 'string' || typeof sc === 'number') return `${label}: ${sc}`;
+        const p = [];
+        const pb = readValidMetric(sc.paybackYears ?? sc.payback);
+        const lcoe = readValidMetric(sc.lcoeBrlKwh ?? sc.lcoeBrlMwh ?? sc.lcoe);
+        const npv = readValidMetric(sc.npv25yBrl ?? sc.npv ?? sc.vpl);
+        if (pb !== null) p.push(`payback ${pb.toFixed(1)}a`);
+        if (lcoe !== null) p.push(`LCOE ${lcoe}`);
+        if (npv !== null) p.push(`VPL R$ ${Math.round(npv).toLocaleString('pt-BR')}`);
+        return p.length ? `${label} (${p.join(', ')})` : '';
+      };
+      const named = [fmtScen('Otimista', opt), fmtScen('Base', base), fmtScen('Conservador', cons)].filter(Boolean);
+      if (named.length) return named.join(' · ');
+    } catch {
+      return '';
+    }
+    return '';
+  }
+
+  function readSensitivityFromDom() {
+    if (typeof document === 'undefined') return '';
+    try {
+      const tbody = document.getElementById('sim-sensitivity-tbody');
+      if (tbody) {
+        const cells = Array.from(tbody.querySelectorAll('td'));
+        if (cells.length > 0) {
+          const cellTexts = cells
+            .map((td) => String(td.textContent || '').replace(/\s+/g, ' ').trim())
+            .filter((t) => t && t !== '—' && t !== 'N/D');
+          if (cellTexts.length > 0) {
+            const baseCell = cells.find((td) => td.className && String(td.className).includes('is-base'));
+            const baseText = baseCell ? String(baseCell.textContent || '').replace(/\s+/g, ' ').trim() : '';
+            const first = cellTexts[0];
+            const last = cellTexts[cellTexts.length - 1];
+            const parts = [];
+            if (first) parts.push(`Extremo 1: ${first.slice(0, 48)}`);
+            if (baseText) parts.push(`Base: ${baseText.slice(0, 48)}`);
+            if (last && last !== first) parts.push(`Extremo 2: ${last.slice(0, 48)}`);
+            return parts.join(' · ');
+          }
+        }
+      }
+      const caption = document.getElementById('res-sens-caption');
+      const capText = caption && typeof caption.textContent === 'string' ? caption.textContent.trim() : '';
+      return capText && capText !== '—' ? capText.slice(0, 180) : '';
+    } catch {
+      return '';
+    }
+  }
+
+  function getSimulatorLiveContext(state) {
     const readText = (id) => {
+      if (typeof document === 'undefined') return '';
       const el = document.getElementById(id);
       const t = el && typeof el.textContent === 'string' ? el.textContent.trim() : '';
-      return t && t !== '—' && t !== '-' ? t : '';
+      return t && t !== '—' && t !== '-' && t !== 'N/D' ? t : '';
     };
     const readVal = (id) => {
+      if (typeof document === 'undefined') return '';
       const el = document.getElementById(id);
       return el && typeof el.value === 'string' ? el.value.trim() : '';
     };
+
     const data = {
       location: readText('sim-loc-label'),
       payback: readText('res-payback'),
+      discountedPayback: readText('res-disc-payback'),
+      nominalPayback: readText('res-nom-payback'),
+      npv25y: readText('res-npv-25y'),
       savingsAnnual: readText('res-savings-annual'),
       totalAnnual: readText('res-total-annual'),
       cableDrop: readText('res-cable-drop'),
+      lcoeText: readText('res-lcoe-brl'),
+      lcoeUsdText: readText('res-lcoe-usd'),
+      atbStatus: readText('res-atb-status'),
+      atbRefLcoe: readText('res-atb-ref-lcoe'),
+      sensitivitySummary: readSensitivityFromDom(),
       tariff: readVal('sim-tariff'),
       fiobYear: readVal('sim-fiob-year'),
       simultaneity: readVal('sim-simultaneity'),
       fiobShare: readVal('sim-fiob-share'),
       wacc: readVal('sim-wacc')
     };
+
+    // Mescla defensiva com contexto estruturado em state / window.RenewHubContext
+    try {
+      const ctx = typeof window !== 'undefined' && window.RenewHubContext ? window.RenewHubContext : null;
+      const simSources = [
+        state && (state.simulator || state.simulador),
+        ctx && (ctx.simulator || ctx.simulador),
+        state,
+        ctx
+      ].filter((v) => v && typeof v === 'object');
+      for (const s of simSources) {
+        const lcoeObj = s.lcoe && typeof s.lcoe === 'object' ? s.lcoe : s;
+        const lcoeBrlKwh = readValidMetric(lcoeObj.lcoeBrlKwh ?? lcoeObj.brlKwh ?? (typeof s.lcoe === 'number' && s.lcoe < 10 ? s.lcoe : null));
+        const lcoeBrlMwh = readValidMetric(lcoeObj.lcoeBrlMwh ?? lcoeObj.brlMwh ?? (typeof s.lcoe === 'number' && s.lcoe >= 10 ? s.lcoe : null));
+        const lcoeUsdMwh = readValidMetric(lcoeObj.lcoeUsdMwh ?? lcoeObj.usdMwh);
+        if (!data.lcoeText) {
+          if (lcoeBrlKwh !== null) data.lcoeText = `R$ ${lcoeBrlKwh.toFixed(2)}/kWh`;
+          else if (lcoeBrlMwh !== null) data.lcoeText = `R$ ${Math.round(lcoeBrlMwh)}/MWh`;
+          else if (typeof s.lcoe === 'string' && s.lcoe.trim()) data.lcoeText = s.lcoe.trim();
+        }
+        if (!data.lcoeUsdText && lcoeUsdMwh !== null) {
+          data.lcoeUsdText = `US$ ${lcoeUsdMwh.toFixed(1)}/MWh`;
+        }
+        if (!data.npv25y && readValidMetric(s.npv25yBrl ?? s.vpl25y ?? s.npv) !== null) {
+          data.npv25y = `R$ ${Math.round(readValidMetric(s.npv25yBrl ?? s.vpl25y ?? s.npv)).toLocaleString('pt-BR')}`;
+        }
+        if (!data.discountedPayback && readValidMetric(s.discountedPaybackYears) !== null) {
+          data.discountedPayback = `${readValidMetric(s.discountedPaybackYears).toFixed(1)} anos`;
+        }
+        if (!data.sensitivitySummary) {
+          const sens = s.sensitivityMatrix || s.sensitivity || s.sensibilidade || null;
+          const sum = summarizeSensitivityData(sens);
+          if (sum) data.sensitivitySummary = sum;
+        }
+      }
+    } catch {
+      // Ignora campos malformados defensivamente
+    }
+
     const hasAny = Object.values(data).some(Boolean);
     return hasAny ? data : null;
   }
 
   function buildSimulatorFinanceResponse(q, state) {
-    const sim = getSimulatorLiveContext();
+    const sim = getSimulatorLiveContext(state);
     const bullets = [];
-    if (/tir|vpl/.test(q)) {
+    if (/\btir\b|\bvpl\b/.test(q)) {
       bullets.push('- **Como melhorar TIR e VPL no Simulador:**');
       bullets.push('- **Aumente a simultaneidade (autoconsumo instantâneo):** deslocar cargas (climatização, bombas, recarga) para o horário solar reduz a parcela injetada sujeita ao Fio B (Lei 14.300).');
       bullets.push('- **Otimize CAPEX (R$/kWp) e perdas:** compare módulos TOPCon/PERC e mantenha queda de tensão CC <= 2% (bitola 6 mm² ou 10 mm² em trechos longos) e FDI do inversor entre 1,1 e 1,3.');
       bullets.push('- **Sensibilidade ao WACC e tarifa:** reduzir o custo de capital (WACC) eleva diretamente o VPL; tarifas regionais mais altas encurtam o payback descontado e aumentam a TIR.');
-    } else if (/fios*b|fiob|14.?300/.test(q) && !/sensibilidade|payback/.test(q)) {
+    } else if (/\blcoe\b/.test(q) && !/fio\s*b|fiob|sensibilidade/.test(q)) {
+      bullets.push('- **LCOE (Custo Nivelado de Energia — 25 anos):**');
+      bullets.push('- **Conceito:** divide o valor presente dos custos totais (CAPEX + O&M) pela energia total gerada descontada pelo **WACC** ao longo de 25 anos (já considerando degradação anual).');
+      bullets.push('- **Leitura prática:** compare o LCOE (R$/kWh ou R$/MWh) com a tarifa da distribuidora e com o benchmark **NREL ATB 2024**; quanto menor o LCOE frente à tarifa, maior a viabilidade econômica.');
+    } else if (/\bfio\s*b\b|\bfiob\b|14\.?300/.test(q) && !/sensibilidade|payback/.test(q)) {
       bullets.push('- **Impacto do Fio B (Lei 14.300 / GD):**');
       bullets.push('- **Regra de transição:** incide sobre a parcela de energia **injetada na rede** e compensada posteriormente, com escalonamento anual progressivo sobre o componente TUSD Fio B.');
       bullets.push('- **Autoconsumo isento:** a energia consumida instantaneamente durante a geração solar **não paga Fio B** — por isso a taxa de simultaneidade é a principal alavanca econômica.');
       bullets.push('- **Mitigação técnica:** combine gestão de carga diurna, dimensionamento aderente ao perfil de consumo e, quando aplicável, armazenamento LFP (LiFePO4) para deslocamento de ponta.');
     } else {
-      bullets.push('- **Payback, Fio B (Lei 14.300) e Sensibilidade (25 anos):**');
+      bullets.push('- **Payback, LCOE, Fio B (Lei 14.300) e Sensibilidade (25 anos):**');
       bullets.push('- **Payback simples vs descontado:** o payback simples mede o retorno nominal do CAPEX; o descontado aplica o **WACC** e a degradação linear anual (~0,4%–0,55%/ano), refletindo o retorno real junto ao **VPL**, **TIR** e **LCOE**.');
       bullets.push('- **Fio B (Lei 14.300):** cobra parcela progressiva da TUSD Fio B apenas sobre a energia injetada na rede; elevar a **simultaneidade** (autoconsumo instantâneo) reduz o impacto na fatura.');
-      bullets.push('- **Matriz de sensibilidade (3×3):** cruzar variações de Tarifa, CAPEX e Irradiação/Geração permite testar cenários conservadores e identificar o ponto de equilíbrio do projeto.');
+      bullets.push('- **Matriz de sensibilidade (3×3):** cruzar variações de Tarifa e CAPEX (±15%) permite testar cenários otimista, base e conservador e verificar a resiliência do projeto.');
     }
     if (sim) {
       const parts = [];
-      if (sim.payback) parts.push(`Payback: **${sim.payback}**`);
+      if (sim.lcoeText) parts.push(`LCOE: **${sim.lcoeText}**${sim.lcoeUsdText ? ` (${sim.lcoeUsdText})` : ''}`);
+      if (sim.npv25y) parts.push(`VPL 25a: **${sim.npv25y}**`);
+      if (sim.discountedPayback) parts.push(`Payback desc.: **${sim.discountedPayback}**`);
+      else if (sim.payback) parts.push(`Payback: **${sim.payback}**`);
       if (sim.savingsAnnual) parts.push(`Economia anual: **${sim.savingsAnnual}**`);
       if (sim.simultaneity) parts.push(`Simultaneidade: **${sim.simultaneity}%**`);
       if (sim.fiobYear) parts.push(`Ano Fio B: **${sim.fiobYear}**`);
@@ -1092,8 +1543,73 @@
       if (parts.length) {
         bullets.push(`- **Contexto vivo do Simulador:** ${parts.join(' · ')}.`);
       }
+      if (sim.sensitivitySummary) {
+        bullets.push(`- **Matriz de sensibilidade atual:** ${sim.sensitivitySummary}.`);
+      }
     } else if (state && state.calc && Number.isFinite(state.calc.payback)) {
       bullets.push(`- **Contexto atual da calculadora:** ${state.calc.size} kWp · Payback estimado **${state.calc.payback.toFixed(1)} anos**.`);
+    }
+    return bullets.join('\n');
+  }
+
+  function buildPinComparisonResponse(state) {
+    const pinComp = extractPinComparison(state);
+    if (!pinComp) {
+      return [
+        '- Ainda não há dois pontos ativos no comparador **Pin A vs Pin B**.',
+        '- Ative o modo de comparação no mapa, marque o **Pin A** e o **Pin B** e clique novamente para comparar GHI, vento, rendimento específico e score lado a lado.'
+      ].join('\n');
+    }
+    const a = pinComp.pinA;
+    const b = pinComp.pinB;
+    const bullets = [`- **Comparativo Pin A (${a.label}) vs Pin B (${b.label}):**`];
+    if (a.ghi !== null && b.ghi !== null) {
+      const d = pinComp.deltaGhiPct !== null ? ` (${pinComp.deltaGhiPct >= 0 ? '+' : ''}${pinComp.deltaGhiPct}% B vs A)` : '';
+      const win = b.ghi === a.ghi ? 'empate' : (b.ghi > a.ghi ? 'Pin B superior' : 'Pin A superior');
+      bullets.push(`- **Irradiação (GHI):** Pin A **${a.ghi.toFixed(2)}** vs Pin B **${b.ghi.toFixed(2)} kWh/m²/dia**${d} — ${win}.`);
+    }
+    const wA = a.ws50m ?? a.wind10m;
+    const wB = b.ws50m ?? b.wind10m;
+    if (wA !== null && wB !== null) {
+      const d = pinComp.deltaWindPct !== null ? ` (${pinComp.deltaWindPct >= 0 ? '+' : ''}${pinComp.deltaWindPct}% B vs A)` : '';
+      const win = wB === wA ? 'empate' : (wB > wA ? 'Pin B mais ventoso' : 'Pin A mais ventoso');
+      bullets.push(`- **Vento (${pinComp.windUnit}):** Pin A **${wA.toFixed(2)}** vs Pin B **${wB.toFixed(2)} m/s**${d} — ${win}.`);
+    }
+    if (a.solarPotential !== null && b.solarPotential !== null) {
+      const d = pinComp.deltaPotentialPct !== null ? ` (${pinComp.deltaPotentialPct >= 0 ? '+' : ''}${pinComp.deltaPotentialPct}%)` : '';
+      bullets.push(`- **Rendimento específico:** Pin A **${Math.round(a.solarPotential)}** vs Pin B **${Math.round(b.solarPotential)} kWh/kWp/ano**${d}.`);
+    }
+    if (a.score !== null && b.score !== null) {
+      const d = pinComp.deltaScore !== null ? ` (${pinComp.deltaScore >= 0 ? '+' : ''}${pinComp.deltaScore} pts)` : '';
+      const win = b.score === a.score ? 'empate técnico' : (b.score > a.score ? `vantagem geral para **Pin B (${b.label})**` : `vantagem geral para **Pin A (${a.label})**`);
+      bullets.push(`- **Score RenewHub:** Pin A **${a.score}/100** vs Pin B **${b.score}/100**${d} — ${win}.`);
+    }
+    return bullets.join('\n');
+  }
+
+  function buildEsgSinResponse(ragChunks, state) {
+    const esgChunks = (ragChunks || []).filter((c) => c.source === 'benchmark' && String(c.id || '').startsWith('bench:esg-'));
+    const bullets = ['- **ESG e Fator de Emissão do SIN (Brasil / Escopo 2):**'];
+    if (esgChunks.length > 0) {
+      esgChunks.slice(0, 2).forEach((c) => bullets.push(`- **${c.title}:** ${c.content}`));
+    } else {
+      bullets.push('- **SIN Brasil (MCTI / GHG Protocol Escopo 2):** o fator médio anual da rede brasileira varia conforme o despacho hidrelétrico/térmico (tipicamente ~0,03–0,09 tCO₂/MWh no SIN médio, versus fatores marginais mais altos em horários de ponta térmica).');
+    }
+    bullets.push('- **Uso em projetos renováveis:** multiplique a geração anual (MWh/ano) pelo fator de emissão de referência (tCO₂/MWh) para reportar emissões evitadas em inventários ESG/Escopo 2.');
+    if (state && state.calc && Number.isFinite(state.calc.co2SavingsTons)) {
+      bullets.push(`- **Cálculo atual na plataforma:** **${state.calc.co2SavingsTons.toFixed(2)} tCO₂/ano** estimadas para ${state.calc.size} kWp.`);
+    }
+    return bullets.join('\n');
+  }
+
+  function buildProfiles24hResponse(ragChunks) {
+    const pChunks = (ragChunks || []).filter((c) => c.source === 'benchmark' && String(c.id || '').startsWith('bench:profile24h-'));
+    const bullets = ['- **Perfis Horários 24h (Geração e Carga):**'];
+    if (pChunks.length > 0) {
+      pChunks.slice(0, 3).forEach((c) => bullets.push(`- **${c.title}:** ${c.content}`));
+    } else {
+      bullets.push('- **Curva solar 24h:** concentração entre 8h e 16h com pico próximo ao meio-dia solar (~11h–13h); exige casamento com carga diurna ou bateria LFP para elevar simultaneidade.');
+      bullets.push('- **Curva eólica e carga:** ventos frequentemente complementam o fim da tarde/noite (horário de ponta residencial 18h–21h), reduzindo injeção sujeita ao Fio B.');
     }
     return bullets.join('\n');
   }
@@ -1188,10 +1704,22 @@
       ].join('\n');
     }
 
+    const asksPinCompare = /\b(pin\s*a|pin\s*b|comparar\s+pins|a\s*vs\.?\s*b|dois\s+pontos)\b/.test(q);
+    const asksEsgSin = /\b(esg|sin|escopo\s*2|tco2|mcti)\b/.test(q) || (/\bfator\b/.test(q) && /\bemiss/.test(q));
+    const asksProfiles24h = (/\b(perfil|perfis|curva|curvas)\b/.test(q) && /\b(24h|horari|carga|geracao|solar|eolic)\b/.test(q)) || (/\b24h\b/.test(q) && /\b(perfil|perfis|curva|carga)\b/.test(q));
     const asksSimFinance = /\b(fio\s*b|fiob|14\.?300|sensibilidade|tir|vpl|lcoe|simultaneidade|wacc)\b/.test(q);
     const asksDerating = /\bderating\b/.test(q) || (/\beficiencia\b/.test(q) && /\b(compar|perda|perdas|termic|temperatura|pr|biblioteca)\b/.test(q));
     const asksWeatherAlerts = /\b(alerta|alertas|meteorologic)\b/.test(q) || (/\b24h\b/.test(q) && /\b(previsao|clima|tempo|calor|nuve)\b/.test(q));
 
+    if (asksPinCompare) {
+      return buildPinComparisonResponse(state);
+    }
+    if (asksEsgSin) {
+      return buildEsgSinResponse(ragChunks, state);
+    }
+    if (asksProfiles24h) {
+      return buildProfiles24hResponse(ragChunks);
+    }
     if (asksSimFinance) {
       return buildSimulatorFinanceResponse(q, state);
     }
@@ -1548,8 +2076,9 @@
       '.ai-copy-btn{margin-left:auto;padding:0.16rem 0.5rem;font-size:0.72rem;line-height:1.25;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:transparent;color:inherit;cursor:pointer;opacity:0.82;transition:opacity 0.15s,border-color 0.15s,color 0.15s;}' +
       '.ai-copy-btn:hover,.ai-copy-btn:focus-visible{opacity:1;border-color:#06b6d4;outline:none;}' +
       '.ai-copy-btn[data-copied="true"]{opacity:1;border-color:#10b981;color:#10b981;}' +
-      '.ai-clear-btn{padding:0.22rem 0.58rem;font-size:0.78rem;line-height:1.25;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:transparent;color:inherit;cursor:pointer;}' +
-      '.ai-clear-btn:hover,.ai-clear-btn:focus-visible{border-color:#06b6d4;outline:none;}' +
+      '.ai-clear-btn,.ai-export-md-btn{padding:0.22rem 0.58rem;font-size:0.78rem;line-height:1.25;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:transparent;color:inherit;cursor:pointer;transition:border-color 0.15s,color 0.15s;}' +
+      '.ai-clear-btn:hover,.ai-clear-btn:focus-visible,.ai-export-md-btn:hover,.ai-export-md-btn:focus-visible{border-color:#06b6d4;outline:none;}' +
+      '.ai-export-md-btn[data-exported="true"]{border-color:#10b981;color:#10b981;}' +
       '.ai-context-chip{cursor:pointer;}' +
       '@media (prefers-reduced-motion: reduce){.rh-typing-avatar,.ai-typing-mascot,.rh-mascot-eyes,.rh-mascot-spark,.rh-typing-dots span,.ai-typing-dot{animation:none;}.rh-typing-dots span,.ai-typing-dot{opacity:0.85;}}';
     document.head.appendChild(style);
@@ -1854,12 +2383,26 @@
     out.innerHTML = formatSafeMarkdown(buildExplainNumbersResponse(state));
   }
 
+  const LIBRARY_PAGE_SLUGS = [
+    'biblioteca',
+    'placas-solares',
+    'geradores-eolicos',
+    'fios-cabos',
+    'inversores-baterias',
+    'estruturas-protecoes',
+    'componentes-extras',
+    'baterias',
+    'inversores',
+    'estruturas',
+    'materiais'
+  ];
+
   function detectCurrentPage() {
     const path = (typeof window !== 'undefined' && window.location && typeof window.location.pathname === 'string')
       ? window.location.pathname.toLowerCase()
       : '';
     if (path.includes('simulador')) return 'simulador';
-    if (path.includes('biblioteca')) return 'biblioteca';
+    if (LIBRARY_PAGE_SLUGS.some((slug) => path.includes(slug))) return 'biblioteca';
     if (typeof document !== 'undefined') {
       if (document.getElementById('sim-panel-select') || document.getElementById('sim-fiob-year') || document.getElementById('res-payback')) {
         return 'simulador';
@@ -1915,11 +2458,19 @@
     const mapLabel = shortLoc
       ? `Analisar este ponto do mapa (${shortLoc})`
       : 'Analisar este ponto do mapa';
-    return [
+    const homeChips = [
       {
         label: mapLabel,
         prompt: mapLabel
-      },
+      }
+    ];
+    if (extractPinComparison(st)) {
+      homeChips.push({
+        label: 'Comparar Pin A vs Pin B',
+        prompt: 'Comparar Pin A vs Pin B'
+      });
+    }
+    homeChips.push(
       {
         label: 'Dimensionar sistema para este local',
         prompt: 'Dimensionar sistema para este local'
@@ -1928,7 +2479,8 @@
         label: 'Alertas meteorológicos 24h',
         prompt: 'Alertas meteorológicos 24h'
       }
-    ];
+    );
+    return homeChips;
   }
 
   function ensureQuickPromptsContainer() {
@@ -2014,6 +2566,134 @@
       clearBtn.addEventListener('click', () => resetConversation(true));
     }
     return clearBtn;
+  }
+
+  function stripHtmlForMarkdown(text) {
+    return String(text || '')
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+      .replace(/<\/?[a-zA-Z!/?][^>]*>/g, '')
+      .replace(/\r\n/g, '\n')
+      .trim();
+  }
+
+  function buildConversationMarkdown(state) {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const dateStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const st = state || getState();
+    const lines = [
+      '# RenewHub — Conversa com Assistente Técnico',
+      '',
+      `- **Data/Hora:** ${dateStr} ${timeStr}`
+    ];
+    if (st && Number.isFinite(st.lat) && Number.isFinite(st.lon)) {
+      const locLabel = stripHtmlForMarkdown(st.locationLabel || `${st.lat.toFixed(3)}, ${st.lon.toFixed(3)}`);
+      lines.push(`- **Localização:** ${locLabel} (${st.lat.toFixed(3)}, ${st.lon.toFixed(3)})`);
+      const m = st.metrics || {};
+      const mParts = [];
+      if (readValidMetric(m.ghi) !== null) mParts.push(`GHI ${readValidMetric(m.ghi).toFixed(2)} kWh/m²/dia`);
+      if (readValidMetric(m.wind) !== null) mParts.push(`Vento ${readValidMetric(m.wind).toFixed(2)} m/s`);
+      if (readValidMetric(m.score) !== null) mParts.push(`Score ${readValidMetric(m.score)}/100`);
+      if (mParts.length) lines.push(`- **Métricas:** ${mParts.join(' · ')}`);
+    }
+    lines.push('', '---', '');
+    for (const turn of chatHistory) {
+      const heading = turn.role === 'user' ? '### Usuário' : '### Assistente';
+      const clean = stripHtmlForMarkdown(turn.text);
+      if (!clean) continue;
+      lines.push(heading, '', clean, '');
+    }
+    return { markdown: lines.join('\n').trim() + '\n', dateStr };
+  }
+
+  function exportConversationMarkdown(triggerBtn) {
+    const btn = triggerBtn || (typeof document !== 'undefined' ? document.getElementById('ai-export-md-btn') : null);
+    if (!Array.isArray(chatHistory) || chatHistory.length === 0) {
+      if (btn) {
+        const prev = btn.textContent || 'Exportar .md';
+        btn.textContent = 'Sem mensagens';
+        setTimeout(() => { btn.textContent = prev; }, 1600);
+      }
+      return false;
+    }
+    let objectUrl = '';
+    try {
+      const { markdown, dateStr } = buildConversationMarkdown(getState());
+      const filename = `renewhub-chat-${dateStr}.md`;
+      const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+      if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function' || typeof document === 'undefined') {
+        return false;
+      }
+      objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = filename;
+      link.rel = 'noopener';
+      link.style.display = 'none';
+      if (document.body) document.body.appendChild(link);
+      link.click();
+      if (link.parentNode) link.parentNode.removeChild(link);
+      if (btn) {
+        btn.dataset.exported = 'true';
+        btn.textContent = 'Exportado';
+        setTimeout(() => {
+          btn.dataset.exported = 'false';
+          btn.textContent = 'Exportar .md';
+        }, 1600);
+      }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      if (objectUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        try { URL.revokeObjectURL(objectUrl); } catch {}
+      }
+    }
+  }
+
+  function mountExportMdButton() {
+    if (typeof document === 'undefined') return null;
+    let exportBtn = document.getElementById('ai-export-md-btn');
+    if (!exportBtn) {
+      const clearBtn = document.getElementById('ai-clear-btn');
+      const chatRoot = document.getElementById('ai-assistant');
+      const headerActions =
+        (clearBtn && clearBtn.parentNode) ||
+        (chatRoot && chatRoot.querySelector('.ai-header-actions')) ||
+        document.querySelector('.ai-header-actions') ||
+        (chatRoot && chatRoot.querySelector('.ai-card-header')) ||
+        document.querySelector('.ai-quick-prompts');
+      const messagesBox = document.getElementById('ai-messages');
+      if (!headerActions && (!messagesBox || !messagesBox.parentNode)) return null;
+
+      exportBtn = document.createElement('button');
+      exportBtn.type = 'button';
+      exportBtn.id = 'ai-export-md-btn';
+      exportBtn.className = 'ai-btn-ghost ai-export-md-btn';
+      exportBtn.title = 'Exportar conversa em Markdown';
+      exportBtn.setAttribute('aria-label', 'Exportar conversa em Markdown');
+      exportBtn.textContent = 'Exportar .md';
+
+      if (clearBtn && clearBtn.parentNode) {
+        clearBtn.parentNode.insertBefore(exportBtn, clearBtn.nextSibling);
+      } else if (headerActions) {
+        headerActions.appendChild(exportBtn);
+      } else {
+        messagesBox.parentNode.insertBefore(exportBtn, messagesBox);
+      }
+    } else {
+      exportBtn.setAttribute('aria-label', 'Exportar conversa em Markdown');
+      exportBtn.title = 'Exportar conversa em Markdown';
+      exportBtn.textContent = 'Exportar .md';
+    }
+
+    if (!exportBtn.dataset.rhBound) {
+      exportBtn.dataset.rhBound = 'true';
+      exportBtn.addEventListener('click', () => exportConversationMarkdown(exportBtn));
+    }
+    return exportBtn;
   }
 
   function mountExplainButton() {
@@ -2107,6 +2787,7 @@
     renderContextualChips(getState());
     mountExplainButton();
     mountClearButton();
+    mountExportMdButton();
     if (restoredLocationState) {
       renderRecommendations(getState());
       updateExplainButtonState(getState());
@@ -2185,6 +2866,11 @@
     }
 
     window.addEventListener('renewhub:data-updated', (e) => handleLocationUpdate(e.detail || getState()));
+    window.addEventListener('renewhub:compare-updated', (e) => {
+      const st = e.detail || getState();
+      updateExplainButtonState(st);
+      renderContextualChips(st);
+    });
     window.addEventListener('renewhub:calc-updated', (e) => {
       const st = e.detail || getState();
       renderRecommendations(st);
