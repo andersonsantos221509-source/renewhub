@@ -1666,7 +1666,8 @@ const SHARE_PARAM_KEYS = [
   'cmu', 'cms', 'cmp',
   'ppat', 'ppay', 'ppae', 'ppax',
   'omsi', 'omsl', 'omsd', 'omso',
-  'crte', 'crtm', 'crts'
+  'crte', 'crtm', 'crts',
+  'txrg', 'txrt', 'txdp', 'txic'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1899,6 +1900,18 @@ function serializeSimulationParams(state) {
   if (state.crts != null && state.crts !== '' && Number.isFinite(Number(state.crts))) {
     params.set('crts', String(Math.max(20, Math.min(95, Math.round(Number(state.crts))))));
   }
+  if (state.txrg === 'lucro_real' || state.txrg === 'simples_presumido') {
+    params.set('txrg', state.txrg);
+  }
+  if (state.txrt != null && state.txrt !== '' && Number.isFinite(Number(state.txrt))) {
+    params.set('txrt', String(Math.max(0, Math.min(40, Number(state.txrt)))));
+  }
+  if (state.txdp != null && state.txdp !== '' && Number.isFinite(Number(state.txdp))) {
+    params.set('txdp', String(Math.max(5, Math.min(25, Math.round(Number(state.txdp))))));
+  }
+  if (state.txic === 'exempt' || state.txic === 'partial_tusd' || state.txic === 'full_icms') {
+    params.set('txic', state.txic);
+  }
   return params;
 }
 
@@ -2002,6 +2015,10 @@ function parseSimulationParams(search) {
   const rawCrte = numOrNull('crte');
   const rawCrtm = numOrNull('crtm');
   const rawCrts = numOrNull('crts');
+  const rawTxrg = params.has('txrg') ? String(params.get('txrg') || '').toLowerCase() : null;
+  const rawTxrt = numOrNull('txrt');
+  const rawTxdp = numOrNull('txdp');
+  const rawTxic = params.has('txic') ? String(params.get('txic') || '').toLowerCase() : null;
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -2110,7 +2127,11 @@ function parseSimulationParams(search) {
     omso: rawOmso !== null ? Math.max(0, Math.min(5, rawOmso)) : null,
     crte: rawCrte !== null ? Math.max(0, Math.min(100, Math.round(rawCrte))) : null,
     crtm: rawCrtm !== null ? Math.max(0, Math.min(50, Math.round(rawCrtm))) : null,
-    crts: rawCrts !== null ? Math.max(20, Math.min(95, Math.round(rawCrts))) : null
+    crts: rawCrts !== null ? Math.max(20, Math.min(95, Math.round(rawCrts))) : null,
+    txrg: (rawTxrg === 'lucro_real' || rawTxrg === 'simples_presumido') ? rawTxrg : null,
+    txrt: rawTxrt !== null ? Math.max(0, Math.min(40, rawTxrt)) : null,
+    txdp: rawTxdp !== null ? Math.max(5, Math.min(25, Math.round(rawTxdp))) : null,
+    txic: (rawTxic === 'exempt' || rawTxic === 'partial_tusd' || rawTxic === 'full_icms') ? rawTxic : null
   };
 }
 
@@ -4159,6 +4180,244 @@ function computeCurtailmentAndZeroGrid(params) {
   };
 }
 
+const B2B_TAX_DEFAULTS = {
+  regime: 'lucro_real',
+  taxRatePct: 34,
+  depYears: 10,
+  icmsMode: 'exempt'
+};
+
+const B2B_TAX_ICMS_MODES = {
+  exempt: {
+    id: 'exempt',
+    haircutPct: 0,
+    label: 'Isento (Convênio ICMS 16/15)'
+  },
+  partial_tusd: {
+    id: 'partial_tusd',
+    haircutPct: 10,
+    label: 'ICMS parcial sobre TUSD/Fio B (10%)'
+  },
+  full_icms: {
+    id: 'full_icms',
+    haircutPct: 18,
+    label: 'ICMS integral sobre economia (18%)'
+  }
+};
+
+function computeB2bAfterTaxCashflow(params) {
+  const p = params && typeof params === 'object' ? params : {};
+  const safeNum = (v, fallback) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  };
+
+  const regime = String(p.regime || '').toLowerCase() === 'simples_presumido'
+    ? 'simples_presumido'
+    : B2B_TAX_DEFAULTS.regime;
+  const taxRatePct = Math.max(0, Math.min(40, safeNum(p.taxRatePct, B2B_TAX_DEFAULTS.taxRatePct)));
+  const depYears = Math.max(5, Math.min(25, Math.round(safeNum(p.depYears, B2B_TAX_DEFAULTS.depYears))));
+  const icmsKey = String(p.icmsMode || '').toLowerCase();
+  const icmsInfo = B2B_TAX_ICMS_MODES[icmsKey] || B2B_TAX_ICMS_MODES[B2B_TAX_DEFAULTS.icmsMode];
+  const icmsMode = icmsInfo.id;
+  const icmsHaircutPct = icmsInfo.haircutPct;
+
+  let baseCashflow = (p.baseCashflow && Array.isArray(p.baseCashflow.years) && p.baseCashflow.years.length >= 2)
+    ? p.baseCashflow
+    : null;
+
+  const baseParamsIn = p.cashflowBaseParams && typeof p.cashflowBaseParams === 'object'
+    ? p.cashflowBaseParams
+    : {};
+
+  const annualKwh = Math.max(0, safeNum(p.annualKwh, safeNum(baseParamsIn.annualKwh, 0)));
+  const explicitCapex = p.totalCapex !== undefined
+    ? p.totalCapex
+    : (p.capexBrl !== undefined ? p.capexBrl : baseParamsIn.capexBrl);
+
+  if (!baseCashflow) {
+    baseCashflow = computeCashflow25y({
+      annualKwh,
+      tariff: Math.max(0, safeNum(p.tariffBrlPerKwh, safeNum(baseParamsIn.tariff, 0.85))),
+      capexBrl: Math.max(0, safeNum(explicitCapex, 0)),
+      fioBYear: baseParamsIn.fioBYear != null ? baseParamsIn.fioBYear : '2026',
+      simultaneityPct: baseParamsIn.simultaneityPct != null ? baseParamsIn.simultaneityPct : 35,
+      fioBSharePct: baseParamsIn.fioBSharePct != null ? baseParamsIn.fioBSharePct : 28,
+      degradationAnnualPct: baseParamsIn.degradationAnnualPct != null ? baseParamsIn.degradationAnnualPct : DEFAULT_DEGRADATION_ANNUAL_PCT,
+      waccPct: p.waccPct != null ? safeNum(p.waccPct, 8.0) : (baseParamsIn.waccPct != null ? baseParamsIn.waccPct : 8.0),
+      omPct: baseParamsIn.omPct != null ? baseParamsIn.omPct : 1.0,
+      fxBrlUsd: baseParamsIn.fxBrlUsd != null ? baseParamsIn.fxBrlUsd : 5.50,
+      tariffEscalationPct: baseParamsIn.tariffEscalationPct != null ? baseParamsIn.tariffEscalationPct : 0.0,
+      invRepEnabled: Boolean(baseParamsIn.invRepEnabled),
+      invRepYear: baseParamsIn.invRepYear != null ? baseParamsIn.invRepYear : 12,
+      invRepPct: baseParamsIn.invRepPct != null ? baseParamsIn.invRepPct : 15,
+      horizonYears: baseParamsIn.horizonYears != null ? baseParamsIn.horizonYears : CASHFLOW_HORIZON_YEARS
+    });
+  }
+
+  const inferredCapex = (baseCashflow.years[0] && Number.isFinite(Number(baseCashflow.years[0].cfBrl)))
+    ? Math.max(0, -Number(baseCashflow.years[0].cfBrl))
+    : 0;
+  const totalCapex = explicitCapex !== undefined
+    ? Math.max(0, safeNum(explicitCapex, inferredCapex))
+    : inferredCapex;
+
+  const waccPct = Math.max(0, safeNum(p.waccPct, safeNum(baseCashflow.waccPct, 8.0)));
+  const wacc = waccPct / 100;
+  const horizonYears = Math.max(1, Math.round(safeNum(baseCashflow.horizonYears, baseCashflow.years.length - 1 || CASHFLOW_HORIZON_YEARS)));
+  const isLucroReal = regime === 'lucro_real';
+  const effectiveTaxRate = isLucroReal ? (taxRatePct / 100) : 0;
+
+  const years = [];
+  const preTaxFlows = [-totalCapex];
+  const afterTaxFlows = [-totalCapex];
+
+  let cumPreTaxNominal = -totalCapex;
+  let cumAfterTaxNominal = -totalCapex;
+  let cumAfterTaxDiscounted = -totalCapex;
+  let pvAfterTaxNetCfBrl = 0;
+
+  let totalDepreciation25yBrl = 0;
+  let totalTaxShield25yBrl = 0;
+  let totalIrpjCsllOnSavings25yBrl = 0;
+  let totalIcmsLoss25yBrl = 0;
+
+  years.push({
+    year: 0,
+    preTaxCfBrl: -totalCapex,
+    afterTaxCfBrl: -totalCapex,
+    cfBrl: -totalCapex,
+    depreciationBrl: 0,
+    taxShieldBrl: 0,
+    irpjCsllBrl: 0,
+    icmsLossBrl: 0,
+    cumPreTaxNominalBrl: cumPreTaxNominal,
+    cumNominalBrl: cumAfterTaxNominal,
+    cumDiscountedBrl: cumAfterTaxDiscounted
+  });
+
+  for (let y = 1; y <= horizonYears; y++) {
+    const row = baseCashflow.years[y] || {};
+    const preTaxNetY = Number.isFinite(Number(row.cfBrl)) ? Number(row.cfBrl) : 0;
+    const grossSavingsY = Number.isFinite(Number(row.netSavingsBrl))
+      ? Math.max(0, Number(row.netSavingsBrl))
+      : Math.max(0, preTaxNetY);
+
+    const icmsLossY = grossSavingsY * (icmsHaircutPct / 100);
+    const operatingCashAfterIcmsY = preTaxNetY - icmsLossY;
+
+    let depreciationY = 0;
+    let taxShieldY = 0;
+    let taxOnOperatingY = 0;
+    let afterTaxCashflowY = operatingCashAfterIcmsY;
+
+    if (isLucroReal && effectiveTaxRate > 0) {
+      depreciationY = (y <= depYears && totalCapex > 0) ? (totalCapex / depYears) : 0;
+      taxShieldY = depreciationY * effectiveTaxRate;
+      taxOnOperatingY = Math.max(0, operatingCashAfterIcmsY) * effectiveTaxRate;
+      afterTaxCashflowY = operatingCashAfterIcmsY - taxOnOperatingY + taxShieldY;
+    }
+
+    const discountFactor = Math.pow(1 + wacc, y);
+    const discountedAfterTaxY = afterTaxCashflowY / discountFactor;
+
+    cumPreTaxNominal += preTaxNetY;
+    cumAfterTaxNominal += afterTaxCashflowY;
+    cumAfterTaxDiscounted += discountedAfterTaxY;
+    pvAfterTaxNetCfBrl += discountedAfterTaxY;
+
+    totalDepreciation25yBrl += depreciationY;
+    totalTaxShield25yBrl += taxShieldY;
+    totalIrpjCsllOnSavings25yBrl += taxOnOperatingY;
+    totalIcmsLoss25yBrl += icmsLossY;
+
+    preTaxFlows.push(preTaxNetY);
+    afterTaxFlows.push(afterTaxCashflowY);
+
+    years.push({
+      year: y,
+      preTaxCfBrl: preTaxNetY,
+      afterTaxCfBrl: afterTaxCashflowY,
+      cfBrl: afterTaxCashflowY,
+      depreciationBrl: depreciationY,
+      taxShieldBrl: taxShieldY,
+      irpjCsllBrl: taxOnOperatingY,
+      icmsLossBrl: icmsLossY,
+      cumPreTaxNominalBrl: cumPreTaxNominal,
+      cumNominalBrl: cumAfterTaxNominal,
+      cumDiscountedBrl: cumAfterTaxDiscounted
+    });
+  }
+
+  const preTaxNpvBrl = Number.isFinite(Number(baseCashflow.npv25yBrl)) ? Number(baseCashflow.npv25yBrl) : 0;
+  const afterTaxNpvBrl = -totalCapex + pvAfterTaxNetCfBrl;
+  const npvDeltaBrl = afterTaxNpvBrl - preTaxNpvBrl;
+
+  const preTaxIrrPct = computeIrrPct(preTaxFlows);
+  const afterTaxIrrPct = computeIrrPct(afterTaxFlows);
+  const irrDeltaPct = (preTaxIrrPct !== null && afterTaxIrrPct !== null)
+    ? (afterTaxIrrPct - preTaxIrrPct)
+    : null;
+
+  const preTaxPaybackYears = (totalCapex > 0 && Number.isFinite(Number(baseCashflow.nominalPaybackYears)))
+    ? Number(baseCashflow.nominalPaybackYears)
+    : null;
+  const afterTaxPaybackYears = totalCapex > 0
+    ? computeSustainedPayback(years, 'cumNominalBrl')
+    : null;
+  const afterTaxDiscountedPaybackYears = totalCapex > 0
+    ? computeSustainedPayback(years, 'cumDiscountedBrl')
+    : null;
+  const paybackDeltaYears = (preTaxPaybackYears !== null && afterTaxPaybackYears !== null)
+    ? (afterTaxPaybackYears - preTaxPaybackYears)
+    : null;
+
+  const preTaxCumulativeCash25yBrl = Number.isFinite(Number(baseCashflow.cumulativeNetCash25yBrl))
+    ? Number(baseCashflow.cumulativeNetCash25yBrl)
+    : cumPreTaxNominal;
+  const afterTaxCumulativeCash25yBrl = cumAfterTaxNominal;
+  const cumulativeCashDeltaBrl = afterTaxCumulativeCash25yBrl - preTaxCumulativeCash25yBrl;
+
+  const regimeLabel = isLucroReal ? 'Lucro Real' : 'Simples / Lucro Presumido';
+  const annualDepreciationBrl = (isLucroReal && effectiveTaxRate > 0 && totalCapex > 0)
+    ? (totalCapex / depYears)
+    : 0;
+  const annualTaxShieldBrl = annualDepreciationBrl * effectiveTaxRate;
+
+  return {
+    regime,
+    regimeLabel,
+    taxRatePct,
+    depYears,
+    icmsMode,
+    icmsModeLabel: icmsInfo.label,
+    icmsHaircutPct,
+    horizonYears,
+    waccPct,
+    totalCapex,
+    annualDepreciationBrl,
+    annualTaxShieldBrl,
+    totalDepreciation25yBrl,
+    totalTaxShield25yBrl,
+    totalIrpjCsllOnSavings25yBrl,
+    totalIcmsLoss25yBrl,
+    preTaxNpvBrl,
+    afterTaxNpvBrl,
+    npvDeltaBrl,
+    preTaxIrrPct,
+    afterTaxIrrPct,
+    irrDeltaPct,
+    preTaxPaybackYears,
+    afterTaxPaybackYears,
+    afterTaxDiscountedPaybackYears,
+    paybackDeltaYears,
+    preTaxCumulativeCash25yBrl,
+    afterTaxCumulativeCash25yBrl,
+    cumulativeCashDeltaBrl,
+    years
+  };
+}
+
 function buildExecutiveSummary(sim, sel, location, shareUrl) {
   if (!sim || !sel) return '';
   const loc = location || { label: 'Localização personalizada', lat: null, lon: null };
@@ -4519,6 +4778,26 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
     'ΔVPL 25a: ' + fmtBrl(curt.npvDelta25yBrl) + ' | ' +
     'BESS est.: ' + fmtDec(curt.bessNominalKwh, 1) + ' kWh nom.'
   );
+  const b2bTax = sim.b2bAfterTax || computeB2bAfterTaxCashflow({
+    annualKwh: sim.totalAnnualKwh,
+    totalCapex: sim.totalCostBrl,
+    tariffBrlPerKwh: sim.tariff,
+    baseCashflow: sim.cashflow25y,
+    cashflowBaseParams: sim.cashflowBaseParams || null,
+    regime: sel && sel.taxRegime != null ? sel.taxRegime : B2B_TAX_DEFAULTS.regime,
+    taxRatePct: sel && sel.taxRatePct != null ? sel.taxRatePct : B2B_TAX_DEFAULTS.taxRatePct,
+    depYears: sel && sel.taxDepYears != null ? sel.taxDepYears : B2B_TAX_DEFAULTS.depYears,
+    icmsMode: sel && sel.taxIcmsMode != null ? sel.taxIcmsMode : B2B_TAX_DEFAULTS.icmsMode
+  });
+  const taxIrrText = b2bTax.afterTaxIrrPct !== null ? (fmtDec(b2bTax.afterTaxIrrPct, 1) + '% a.a.') : 'N/D';
+  const taxPbText = b2bTax.afterTaxPaybackYears !== null ? (fmtDec(b2bTax.afterTaxPaybackYears, 1) + ' anos') : '> 25 anos';
+  lines.push(
+    'Fluxo Pós-Impostos B2B (' + b2bTax.regimeLabel + ' ' + fmtDec(b2bTax.taxRatePct, 0) + '% · Depr. ' + b2bTax.depYears + 'a · ' + b2bTax.icmsModeLabel + '): ' +
+    'VPL pós ' + fmtBrl(b2bTax.afterTaxNpvBrl) + ' (pré ' + fmtBrl(b2bTax.preTaxNpvBrl) + ') | ' +
+    'TIR pós ' + taxIrrText + ' | ' +
+    'Payback pós ' + taxPbText + ' | ' +
+    'Escudo fiscal: ' + fmtBrl(b2bTax.totalTaxShield25yBrl)
+  );
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
   }
@@ -4731,6 +5010,18 @@ function buildProjectJsonPayload(state, exportedAt) {
   }
   if (s.crts != null && s.crts !== '' && Number.isFinite(Number(s.crts))) {
     params.crts = Math.max(20, Math.min(95, Math.round(Number(s.crts))));
+  }
+  if (s.txrg === 'lucro_real' || s.txrg === 'simples_presumido') {
+    params.txrg = s.txrg;
+  }
+  if (s.txrt != null && s.txrt !== '' && Number.isFinite(Number(s.txrt))) {
+    params.txrt = Number(Math.max(0, Math.min(40, Number(s.txrt))).toFixed(1));
+  }
+  if (s.txdp != null && s.txdp !== '' && Number.isFinite(Number(s.txdp))) {
+    params.txdp = Math.max(5, Math.min(25, Math.round(Number(s.txdp))));
+  }
+  if (s.txic === 'exempt' || s.txic === 'partial_tusd' || s.txic === 'full_icms') {
+    params.txic = s.txic;
   }
   return {
     schema: PROJECT_JSON_SCHEMA,
@@ -4959,7 +5250,15 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     omso: clampNum('omso', 0, 5, false),
     crte: clampNum('crte', 0, 100, true),
     crtm: clampNum('crtm', 0, 50, true),
-    crts: clampNum('crts', 20, 95, true)
+    crts: clampNum('crts', 20, 95, true),
+    txrg: (has('txrg') && (String(source.txrg).toLowerCase() === 'lucro_real' || String(source.txrg).toLowerCase() === 'simples_presumido'))
+      ? String(source.txrg).toLowerCase()
+      : null,
+    txrt: clampNum('txrt', 0, 40, false),
+    txdp: clampNum('txdp', 5, 25, true),
+    txic: (has('txic') && (String(source.txic).toLowerCase() === 'exempt' || String(source.txic).toLowerCase() === 'partial_tusd' || String(source.txic).toLowerCase() === 'full_icms'))
+      ? String(source.txic).toLowerCase()
+      : null
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -6457,6 +6756,17 @@ function runSimulationMath(input) {
       monthlyCutPct: input.curtMonthlyCutPct !== undefined ? input.curtMonthlyCutPct : CURTAILMENT_DEFAULTS.monthlyCutPct,
       selfConsumptionPct: input.curtSelfConsPct !== undefined ? input.curtSelfConsPct : CURTAILMENT_DEFAULTS.selfConsumptionPct
     }),
+    b2bAfterTax: computeB2bAfterTaxCashflow({
+      annualKwh: totalAnnualKwh,
+      totalCapex: totalCostBrl,
+      tariffBrlPerKwh: tariff,
+      baseCashflow: cashflow25y,
+      cashflowBaseParams,
+      regime: input.taxRegime !== undefined ? input.taxRegime : B2B_TAX_DEFAULTS.regime,
+      taxRatePct: input.taxRatePct !== undefined ? input.taxRatePct : B2B_TAX_DEFAULTS.taxRatePct,
+      depYears: input.taxDepYears !== undefined ? input.taxDepYears : B2B_TAX_DEFAULTS.depYears,
+      icmsMode: input.taxIcmsMode !== undefined ? input.taxIcmsMode : B2B_TAX_DEFAULTS.icmsMode
+    }),
     monthlySolar,
     monthlyWind,
     monthlyScee,
@@ -6817,6 +7127,10 @@ function initSimulatorPage() {
   const curtExportLimitInput = document.getElementById('sim-curt-export-limit-pct');
   const curtMonthlyCutInput = document.getElementById('sim-curt-monthly-cut-pct');
   const curtSelfConsInput = document.getElementById('sim-curt-self-cons-pct');
+  const taxRegimeInput = document.getElementById('sim-tax-regime');
+  const taxRateInput = document.getElementById('sim-tax-rate');
+  const taxDepYearsInput = document.getElementById('sim-tax-dep-years');
+  const taxIcmsModeInput = document.getElementById('sim-tax-icms-mode');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -7185,6 +7499,10 @@ function initSimulatorPage() {
     if (curtExportLimitInput && urlState.crte != null) curtExportLimitInput.value = String(Math.max(0, Math.min(100, Math.round(Number(urlState.crte)))));
     if (curtMonthlyCutInput && urlState.crtm != null) curtMonthlyCutInput.value = String(Math.max(0, Math.min(50, Math.round(Number(urlState.crtm)))));
     if (curtSelfConsInput && urlState.crts != null) curtSelfConsInput.value = String(Math.max(20, Math.min(95, Math.round(Number(urlState.crts)))));
+    if (taxRegimeInput && (urlState.txrg === 'lucro_real' || urlState.txrg === 'simples_presumido')) taxRegimeInput.value = urlState.txrg;
+    if (taxRateInput && urlState.txrt != null) taxRateInput.value = String(Math.max(0, Math.min(40, Number(urlState.txrt))));
+    if (taxDepYearsInput && urlState.txdp != null) taxDepYearsInput.value = String(Math.max(5, Math.min(25, Math.round(Number(urlState.txdp)))));
+    if (taxIcmsModeInput && (urlState.txic === 'exempt' || urlState.txic === 'partial_tusd' || urlState.txic === 'full_icms')) taxIcmsModeInput.value = urlState.txic;
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -7260,7 +7578,8 @@ function initSimulatorPage() {
     commUnitKwhInput, commSharePctInput, commSponsorsInput,
     ppaTariffInput, ppaTermInput, ppaEscalationInput, ppaTransferInput,
     omSlaInsuranceInput, omSlaSlaInput, omSlaDowntimeInput, omSlaOmInput,
-    curtExportLimitInput, curtMonthlyCutInput, curtSelfConsInput
+    curtExportLimitInput, curtMonthlyCutInput, curtSelfConsInput,
+    taxRegimeInput, taxRateInput, taxDepYearsInput, taxIcmsModeInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -7555,7 +7874,11 @@ function initSimulatorPage() {
       omso: omSlaOmInput ? omSlaOmInput.value : OM_SLA_DEFAULTS.omPct.toFixed(1),
       crte: curtExportLimitInput ? curtExportLimitInput.value : String(CURTAILMENT_DEFAULTS.exportLimitPct),
       crtm: curtMonthlyCutInput ? curtMonthlyCutInput.value : String(CURTAILMENT_DEFAULTS.monthlyCutPct),
-      crts: curtSelfConsInput ? curtSelfConsInput.value : String(CURTAILMENT_DEFAULTS.selfConsumptionPct)
+      crts: curtSelfConsInput ? curtSelfConsInput.value : String(CURTAILMENT_DEFAULTS.selfConsumptionPct),
+      txrg: taxRegimeInput ? taxRegimeInput.value : B2B_TAX_DEFAULTS.regime,
+      txrt: taxRateInput ? taxRateInput.value : String(B2B_TAX_DEFAULTS.taxRatePct),
+      txdp: taxDepYearsInput ? taxDepYearsInput.value : String(B2B_TAX_DEFAULTS.depYears),
+      txic: taxIcmsModeInput ? taxIcmsModeInput.value : B2B_TAX_DEFAULTS.icmsMode
     };
   }
 
@@ -7789,6 +8112,10 @@ function initSimulatorPage() {
       if (curtExportLimitInput) curtExportLimitInput.value = String(CURTAILMENT_DEFAULTS.exportLimitPct);
       if (curtMonthlyCutInput) curtMonthlyCutInput.value = String(CURTAILMENT_DEFAULTS.monthlyCutPct);
       if (curtSelfConsInput) curtSelfConsInput.value = String(CURTAILMENT_DEFAULTS.selfConsumptionPct);
+      if (taxRegimeInput) taxRegimeInput.value = B2B_TAX_DEFAULTS.regime;
+      if (taxRateInput) taxRateInput.value = String(B2B_TAX_DEFAULTS.taxRatePct);
+      if (taxDepYearsInput) taxDepYearsInput.value = String(B2B_TAX_DEFAULTS.depYears);
+      if (taxIcmsModeInput) taxIcmsModeInput.value = B2B_TAX_DEFAULTS.icmsMode;
     applyPreset('residencial-5kwp');
   });
 
@@ -8268,7 +8595,19 @@ function initSimulatorPage() {
         : CURTAILMENT_DEFAULTS.monthlyCutPct,
       curtSelfConsPct: (curtSelfConsInput && curtSelfConsInput.value !== '' && Number.isFinite(Number(curtSelfConsInput.value)))
         ? Math.max(20, Math.min(95, Math.round(Number(curtSelfConsInput.value))))
-        : CURTAILMENT_DEFAULTS.selfConsumptionPct
+        : CURTAILMENT_DEFAULTS.selfConsumptionPct,
+      taxRegime: (taxRegimeInput && (taxRegimeInput.value === 'lucro_real' || taxRegimeInput.value === 'simples_presumido'))
+        ? taxRegimeInput.value
+        : B2B_TAX_DEFAULTS.regime,
+      taxRatePct: (taxRateInput && taxRateInput.value !== '' && Number.isFinite(Number(taxRateInput.value)))
+        ? Math.max(0, Math.min(40, Number(taxRateInput.value)))
+        : B2B_TAX_DEFAULTS.taxRatePct,
+      taxDepYears: (taxDepYearsInput && taxDepYearsInput.value !== '' && Number.isFinite(Number(taxDepYearsInput.value)))
+        ? Math.max(5, Math.min(25, Math.round(Number(taxDepYearsInput.value))))
+        : B2B_TAX_DEFAULTS.depYears,
+      taxIcmsMode: (taxIcmsModeInput && (taxIcmsModeInput.value === 'exempt' || taxIcmsModeInput.value === 'partial_tusd' || taxIcmsModeInput.value === 'full_icms'))
+        ? taxIcmsModeInput.value
+        : B2B_TAX_DEFAULTS.icmsMode
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -8468,6 +8807,7 @@ function initSimulatorPage() {
     renderPpaSection(sim);
     renderOmSlaSection(sim);
     renderCurtailmentSection(sim);
+    renderTaxSection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -11023,6 +11363,138 @@ if (typeof document !== 'undefined') {
       'Nota regulatória (ANEEL REN 1000/2021 Art. 73 & REN 1059/2023): quando a distribuidora aponta inversão de fluxo de potência no orçamento de conexão, o consumidor pode optar por redução de potência injetável, modo Zero-Grid (Grid-Zero), deslocamento de cargas ou sistema de armazenamento (BESS). O fluxo de 25 anos reutiliza integralmente computeCashflow25y (degradação, WACC, O&M e Fio B).'
     );
   }
+
+  function renderTaxSection(sim) {
+    if (!sim) return;
+    const t = computeB2bAfterTaxCashflow({
+      annualKwh: sim.totalAnnualKwh,
+      totalCapex: sim.totalCostBrl,
+      tariffBrlPerKwh: sim.tariff,
+      baseCashflow: sim.cashflow25y,
+      cashflowBaseParams: sim.cashflowBaseParams || null,
+      regime: taxRegimeInput ? taxRegimeInput.value : B2B_TAX_DEFAULTS.regime,
+      taxRatePct: (taxRateInput && taxRateInput.value !== '') ? Number(taxRateInput.value) : B2B_TAX_DEFAULTS.taxRatePct,
+      depYears: (taxDepYearsInput && taxDepYearsInput.value !== '') ? Number(taxDepYearsInput.value) : B2B_TAX_DEFAULTS.depYears,
+      icmsMode: taxIcmsModeInput ? taxIcmsModeInput.value : B2B_TAX_DEFAULTS.icmsMode
+    });
+
+    const fmtIrr = (v) => (v !== null ? (fmtDec(v, 1) + '% a.a.') : 'N/D');
+    const fmtPb = (yr) => (yr !== null ? (fmtDec(yr, 1) + ' anos') : '> 25 anos');
+    const fmtSignedBrl = (v) => (v > 0 ? ('+' + fmtBrl(v)) : fmtBrl(v));
+    const fmtSignedIrr = (v) => (v !== null ? ((v > 0 ? '+' : '') + fmtDec(v, 1) + ' p.p.') : 'N/D');
+    const fmtSignedPb = (v) => (v !== null ? ((v > 0 ? '+' : '') + fmtDec(v, 1) + ' anos') : 'N/D');
+
+    setTxt(
+      'res-tax-summary-badge',
+      t.regimeLabel + ' · VPL pós ' + fmtBrl(t.afterTaxNpvBrl) + ' · TIR ' + fmtIrr(t.afterTaxIrrPct)
+    );
+
+    setTxt('res-tax-npv', fmtBrl(t.afterTaxNpvBrl));
+    setTxt(
+      'res-tax-npv-sub',
+      'Pré-impostos: ' + fmtBrl(t.preTaxNpvBrl) + ' · ΔVPL: ' + fmtSignedBrl(t.npvDeltaBrl)
+    );
+
+    setTxt('res-tax-irr', fmtIrr(t.afterTaxIrrPct));
+    setTxt(
+      'res-tax-irr-sub',
+      'Pré-impostos: ' + fmtIrr(t.preTaxIrrPct) + ' · ΔTIR: ' + fmtSignedIrr(t.irrDeltaPct)
+    );
+
+    setTxt('res-tax-payback', fmtPb(t.afterTaxPaybackYears));
+    setTxt(
+      'res-tax-payback-sub',
+      'Pré-impostos: ' + fmtPb(t.preTaxPaybackYears) + ' · Δ: ' + fmtSignedPb(t.paybackDeltaYears)
+    );
+
+    setTxt('res-tax-shield', fmtBrl(t.totalTaxShield25yBrl));
+    setTxt(
+      'res-tax-shield-sub',
+      t.regime === 'lucro_real'
+        ? ('Depreciação linear em ' + t.depYears + ' anos (' + fmtBrl(t.annualTaxShieldBrl) + '/ano)')
+        : 'Não aplicável no Simples / Lucro Presumido'
+    );
+
+    const tbody = document.getElementById('res-tax-table-body');
+    if (tbody) {
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      const rows = [
+        {
+          label: 'VPL (25 anos, TMA ' + fmtDec(t.waccPct, 1) + '% a.a.)',
+          pre: fmtBrl(t.preTaxNpvBrl),
+          post: fmtBrl(t.afterTaxNpvBrl),
+          diff: fmtSignedBrl(t.npvDeltaBrl)
+        },
+        {
+          label: 'TIR (% a.a.)',
+          pre: fmtIrr(t.preTaxIrrPct),
+          post: fmtIrr(t.afterTaxIrrPct),
+          diff: fmtSignedIrr(t.irrDeltaPct)
+        },
+        {
+          label: 'Payback Estimado (nominal)',
+          pre: fmtPb(t.preTaxPaybackYears),
+          post: fmtPb(t.afterTaxPaybackYears),
+          diff: fmtSignedPb(t.paybackDeltaYears)
+        },
+        {
+          label: 'Fluxo Acumulado (25 anos)',
+          pre: fmtBrl(t.preTaxCumulativeCash25yBrl),
+          post: fmtBrl(t.afterTaxCumulativeCash25yBrl),
+          diff: fmtSignedBrl(t.cumulativeCashDeltaBrl)
+        },
+        {
+          label: 'Escudo Fiscal da Depreciação (' + t.depYears + ' anos)',
+          pre: '—',
+          post: fmtBrl(t.totalTaxShield25yBrl),
+          diff: t.regime === 'lucro_real'
+            ? ('Encerrada no Ano ' + t.depYears + ' (' + fmtBrl(t.annualDepreciationBrl) + '/ano depr.)')
+            : 'Sem escudo fiscal neste regime'
+        },
+        {
+          label: 'IRPJ / CSLL sobre Economia (25 anos)',
+          pre: '—',
+          post: fmtBrl(-t.totalIrpjCsllOnSavings25yBrl),
+          diff: t.regime === 'lucro_real'
+            ? ('Alíquota combinada: ' + fmtDec(t.taxRatePct, 0) + '%')
+            : 'Sem tributação adicional sobre economia'
+        },
+        {
+          label: 'Impacto ICMS Estadual (25 anos)',
+          pre: '—',
+          post: fmtBrl(-t.totalIcmsLoss25yBrl),
+          diff: t.icmsModeLabel
+        }
+      ];
+      rows.forEach((r) => {
+        const tr = document.createElement('tr');
+        const th = document.createElement('th');
+        th.setAttribute('scope', 'row');
+        th.textContent = r.label;
+        const tdPre = document.createElement('td');
+        tdPre.textContent = r.pre;
+        const tdPost = document.createElement('td');
+        tdPost.textContent = r.post;
+        const tdDiff = document.createElement('td');
+        tdDiff.textContent = r.diff;
+        tr.appendChild(th);
+        tr.appendChild(tdPre);
+        tr.appendChild(tdPost);
+        tr.appendChild(tdDiff);
+        tbody.appendChild(tr);
+      });
+    }
+
+    setTxt(
+      'res-tax-footnote',
+      'Premissas aplicadas: ' + t.regimeLabel +
+      ' · Alíquota IRPJ+CSLL ' + fmtDec(t.taxRatePct, 0) + '%' +
+      ' · Depreciação linear ' + t.depYears + ' anos (zero após Ano ' + t.depYears + ')' +
+      ' · ' + t.icmsModeLabel +
+      ' · PIS/COFINS isentos na compensação SCEE (Lei 13.169/2015). Estimativa gerencial — valide com sua contabilidade.'
+    );
+  }
+
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -11089,6 +11561,8 @@ if (typeof module !== 'undefined' && module.exports) {
     computeInsuranceAndOmSla,
     CURTAILMENT_DEFAULTS,
     computeCurtailmentAndZeroGrid,
+    B2B_TAX_DEFAULTS,
+    computeB2bAfterTaxCashflow,
     slugifyProjectName,
     computeTiltFactor,
     computeIrrPct,

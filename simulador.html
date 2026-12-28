@@ -1440,7 +1440,8 @@
       #sim-community-details,
       #sim-ppa-details,
       #sim-om-sla-details,
-      #sim-curtailment-details {
+      #sim-curtailment-details,
+      #sim-tax-details {
         break-inside: avoid;
         page-break-inside: avoid;
       }
@@ -1452,7 +1453,9 @@
       .sim-ps-inputs-grid,
       .sim-comm-inputs-grid,
       .sim-ppa-inputs-grid,
-      .sim-omsla-inputs-grid {
+      .sim-omsla-inputs-grid,
+      .sim-curt-inputs-grid,
+      .sim-tax-inputs-grid {
         display: none !important;
       }
     }
@@ -3615,6 +3618,89 @@
               <div class="sim-bess-scope" role="note" id="res-curt-rec-note"></div>
 
               <p id="res-curt-footnote" class="sim-prop-tier-note"></p>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-tax-details" aria-label="Fluxo Pós-Impostos B2B (Lucro Real, Depreciação, IRPJ/CSLL, ICMS e PIS/COFINS)">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Fluxo Pós-Impostos B2B (Lucro Real · Depreciação · IRPJ/CSLL · ICMS)</span>
+              <span id="res-tax-summary-badge" class="sim-cat-count">—</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div class="sim-bess-scope" role="note">
+                <strong>Escopo Tributário B2B:</strong>
+                reutiliza o fluxo de 25 anos (<code>computeCashflow25y</code>) e o solver determinístico de TIR (<code>computeIrrPct</code>) para comparar <strong>Pré-Impostos vs. Pós-Impostos</strong> no <strong>Lucro Real</strong> (escudo fiscal da depreciação linear encerrada exatamente no prazo escolhido + IRPJ/CSLL sobre a economia de energia) ou <strong>Simples/Lucro Presumido</strong>, considerando <strong>PIS/COFINS (Lei 13.169/2015)</strong> e <strong>Convênio ICMS 16/15</strong>.
+              </div>
+
+              <div class="sim-fin-inputs-grid sim-tax-inputs-grid">
+                <div class="sim-field">
+                  <label for="sim-tax-regime">Regime tributário da empresa</label>
+                  <select id="sim-tax-regime">
+                    <option value="lucro_real" selected>Lucro Real (IRPJ + CSLL + Depreciação)</option>
+                    <option value="simples_presumido">Simples Nacional / Lucro Presumido (sem escudo fiscal de depreciação)</option>
+                  </select>
+                </div>
+                <div class="sim-field">
+                  <label for="sim-tax-rate">Alíquota combinada IRPJ + CSLL (% — referência editável)</label>
+                  <input type="number" id="sim-tax-rate" min="0" max="40" step="1" value="34" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-tax-dep-years">Prazo de depreciação linear do ativo FV (anos — ref. IN RFB 1.700/2017)</label>
+                  <input type="number" id="sim-tax-dep-years" min="5" max="25" step="1" value="10" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-tax-icms-mode">Tratamento de ICMS na energia compensada (Convênio ICMS 16/15)</label>
+                  <select id="sim-tax-icms-mode">
+                    <option value="exempt" selected>Isento na energia compensada (Convênio ICMS 16/15 — maioria dos estados)</option>
+                    <option value="partial_tusd">ICMS sobre TUSD / Fio B (incidência parcial estadual — 10% sobre economia)</option>
+                    <option value="full_icms">Sem isenção / incidência sobre fatura compensada (18% sobre economia)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="sim-subgrid-4" style="margin-bottom: 0.85rem;">
+                <div class="sim-metric-box accent-eco">
+                  <span>VPL Pós-Impostos (25 anos)</span>
+                  <strong id="res-tax-npv">—</strong>
+                  <small id="res-tax-npv-sub">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>TIR Pós-Impostos (% a.a.)</span>
+                  <strong id="res-tax-irr">—</strong>
+                  <small id="res-tax-irr-sub">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Payback Pós-Impostos</span>
+                  <strong id="res-tax-payback">—</strong>
+                  <small id="res-tax-payback-sub">—</small>
+                </div>
+                <div class="sim-metric-box accent-eco">
+                  <span>Escudo Fiscal da Depreciação</span>
+                  <strong id="res-tax-shield">—</strong>
+                  <small id="res-tax-shield-sub">—</small>
+                </div>
+              </div>
+
+              <div class="sim-table-wrap" style="margin-bottom: 0.75rem;">
+                <table class="sim-table" id="sim-tax-table" aria-label="Comparativo Financeiro Pré-Impostos vs. Pós-Impostos B2B em 25 anos">
+                  <thead>
+                    <tr>
+                      <th scope="col">Indicador Financeiro (25 anos)</th>
+                      <th scope="col">Pré-Impostos</th>
+                      <th scope="col">Pós-Impostos</th>
+                      <th scope="col">Diferença / Impacto</th>
+                    </tr>
+                  </thead>
+                  <tbody id="res-tax-table-body"></tbody>
+                </table>
+              </div>
+
+              <div class="sim-bess-scope" role="note" id="res-tax-icms-note">
+                <strong>Variação Estadual (Convênio ICMS 16/15 &amp; PIS/COFINS Lei 13.169/2015):</strong>
+                a isenção de ICMS no SCEE varia por UF — alguns estados tributam a parcela de TUSD/Fio B ou restringem a isenção acima de 1 MW e em modalidades de geração compartilhada. <strong>Aviso contábil/tributário:</strong> Estimativa gerencial para apoio à decisão; valide o enquadramento de depreciação, créditos de PIS/COFINS e isenção estadual de ICMS com sua contabilidade ou consultoria tributária.
+              </div>
+
+              <p id="res-tax-footnote" class="sim-prop-tier-note"></p>
             </div>
           </details>
 
