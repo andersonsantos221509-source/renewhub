@@ -437,6 +437,54 @@
   }
 }
 
+/* === 5. Map Tool Panels & Astronomical Telemetry Micro-Animations === */
+#map .map-area-panel:not(.is-hidden),
+#map .map-compare-panel:not(.is-hidden) {
+  animation: rhMapPanelIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+#map .map-favorites-panel:not(.is-hidden),
+#map .map-fav-panel:not(.is-hidden) {
+  animation: rhFadeIn 180ms ease both;
+}
+
+@keyframes rhFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+#map .map-area-vertex-dot {
+  animation: rhVertexPop 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.astro-telemetry-card:not(.hidden),
+.astro-card:not(.hidden),
+.solar-astro-card:not(.hidden) {
+  animation: rhPanelReveal 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes rhMapPanelIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes rhVertexPop {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 /* === Accessibility: Reduced Motion === */
 @media (prefers-reduced-motion: reduce) {
   .rh-logo-loader,
@@ -449,7 +497,31 @@
   .rh-mascot-body,
   .rh-mascot-spark,
   .rh-mascot-eyes,
-  .rh-typing-dots span {
+  .rh-typing-dots span,
+  .wind-rose-card,
+  .wind-rose-sector,
+  #results-panel .metric-card,
+  .workflow-card,
+  .showcase-card,
+  .sim-metric-box,
+  .sim-mppt-item,
+  #map .map-area-panel,
+  #map .map-area-btn,
+  #map .map-area-gcr-btn,
+  #map .map-area-action-btn,
+  #map .map-area-sim-link,
+  #map .map-area-vertex-dot,
+  #map .map-compare-panel,
+  #map .map-compare-btn,
+  #map .map-favorites-panel,
+  #map .map-favorites-btn,
+  #map .map-favorites-item,
+  #map .map-fav-panel,
+  #map .map-fav-btn,
+  #map .map-fav-item,
+  .astro-telemetry-card,
+  .astro-card,
+  .solar-astro-card {
     animation: none !important;
     transition: none !important;
   }
