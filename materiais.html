@@ -8,6 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="stylesheet" href="library.css">
   <script src="data/catalog.js" defer></script>
+  <script src="data/benchmarks.js" defer></script>
   <script src="library.js" defer></script>
   <script src="ai-assistant.js" defer></script>
 </head>
@@ -49,6 +50,117 @@
           <p>Precisa de explicação passo a passo? Acesse os guias específicos de <a href="inversores-baterias.html">Inversores e Baterias</a> ou <a href="estruturas-protecoes.html">Estruturas e Proteções</a>.</p>
           <a class="btn btn-primary btn-sm" href="simulador.html">Abrir Simulador</a>
         </aside>
+      </section>
+
+
+      <section class="section" id="calculadora-ev-wallbox" aria-labelledby="ev-calc-title">
+        <div class="section-head">
+          <h2 id="ev-calc-title">Calculadora EV / Wallbox + Excedente Solar</h2>
+          <p class="section-sub">Dimensione quantos kWp solares extras são necessários para abastecer seu veículo elétrico em casa, compare tempos de recarga (3,7 a 22 kW) e o custo real em R$/km (solar vs rede vs gasolina). Todas as premissas são editáveis.</p>
+        </div>
+
+        <div class="cable-calc-grid" data-ev-wallbox-calc>
+          <form class="cable-calc-form" id="ev-wallbox-form" novalidate>
+            <div class="calc-field">
+              <label for="ev-monthly-km">Distância mensal (km/mês)</label>
+              <input type="number" id="ev-monthly-km" name="monthlyKm" value="1200" min="0.1" step="any" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="ev-consumption">Consumo do EV (kWh/100 km)</label>
+              <input type="number" id="ev-consumption" name="evKwhPer100Km" value="16.5" min="0.1" step="any" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="ev-eff">Eficiência de carga (%)</label>
+              <input type="number" id="ev-eff" name="chargeEffPct" value="90" min="0.1" max="100" step="any" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="ev-battery">Bateria do EV (kWh)</label>
+              <input type="number" id="ev-battery" name="batteryKwh" value="50" min="0.1" step="any" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="ev-yield">Geração solar específica (kWh/kWp·mês)</label>
+              <input type="number" id="ev-yield" name="solarSpecificYieldKwhPerKwpMonth" value="125" min="0.1" step="any" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="ev-solar-lcoe">LCOE solar (R$/kWh)</label>
+              <input type="number" id="ev-solar-lcoe" name="solarLcoeBrlPerKwh" value="0.25" min="0.01" step="any" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="ev-grid-tariff">Tarifa da rede elétrica (R$/kWh)</label>
+              <input type="number" id="ev-grid-tariff" name="gridTariffBrlPerKwh" value="0.95" min="0.01" step="any" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="ev-gas-price">Preço da gasolina (R$/L)</label>
+              <input type="number" id="ev-gas-price" name="gasPriceBrlPerL" value="6.10" min="0.01" step="any" inputmode="decimal">
+            </div>
+
+            <div class="calc-field calc-field-full">
+              <label for="ev-gas-kml">Consumo do carro a gasolina de referência (km/L)</label>
+              <input type="number" id="ev-gas-kml" name="gasKmPerL" value="11.5" min="0.1" step="any" inputmode="decimal">
+            </div>
+
+            <div class="calc-presets calc-field-full" role="group" aria-label="Perfis rápidos de uso EV">
+              <span class="calc-presets-label">Perfis:</span>
+              <button type="button" class="filter-btn" data-ev-preset="urbano">Urbano (800 km/mês)</button>
+              <button type="button" class="filter-btn" data-ev-preset="padrao">Padrão BR (1.200 km/mês)</button>
+              <button type="button" class="filter-btn" data-ev-preset="rodoviario">Intenso / App (2.500 km/mês)</button>
+            </div>
+          </form>
+
+          <div class="cable-calc-result" id="ev-wallbox-result" aria-live="polite">
+            <div class="calc-status-row">
+              <span class="calc-status-badge status-ok" data-ev-status>Cálculo determinístico ativo</span>
+              <span class="calc-norm-tag">IEC 61851-1 · ABNT NBR 17019</span>
+            </div>
+
+            <div class="calc-kpi-grid calc-kpi-grid-4">
+              <div class="calc-kpi calc-kpi-primary">
+                <span>kWp solar extra necessários</span>
+                <strong data-ev-kwp>—</strong>
+                <small data-ev-panels style="display:block;opacity:.8;margin-top:.2rem;"></small>
+              </div>
+              <div class="calc-kpi">
+                <span>Consumo no Wallbox (mês)</span>
+                <strong data-ev-kwh>—</strong>
+                <small data-ev-vehicle-kwh style="display:block;opacity:.8;margin-top:.2rem;"></small>
+              </div>
+              <div class="calc-kpi">
+                <span>Custo R$/km (Solar / Rede / Gas.)</span>
+                <strong data-ev-cost-km>—</strong>
+                <small data-ev-monthly-costs style="display:block;opacity:.8;margin-top:.2rem;"></small>
+              </div>
+              <div class="calc-kpi">
+                <span>Economia anual vs gasolina</span>
+                <strong data-ev-savings-gas>—</strong>
+                <small data-ev-savings-grid style="display:block;opacity:.8;margin-top:.2rem;"></small>
+              </div>
+            </div>
+
+            <p class="calc-note" data-ev-note></p>
+          </div>
+        </div>
+
+        <div class="table-wrap" style="margin-top:1.25rem;">
+          <table class="spec-table" aria-label="Tempo de recarga EV por potência de carregador e equipamentos compatíveis">
+            <thead>
+              <tr>
+                <th scope="col">Potência / Circuito</th>
+                <th scope="col" class="num">Recarga 20→80%</th>
+                <th scope="col" class="num">Recarga 0→100%</th>
+                <th scope="col" class="num">Recuperação (km/h)</th>
+                <th scope="col">Wallbox no Catálogo</th>
+              </tr>
+            </thead>
+            <tbody id="ev-charging-tbody"></tbody>
+          </table>
+        </div>
       </section>
 
       <section class="section">
@@ -94,5 +206,157 @@
       </div>
     </div>
   </footer>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      var bench = window.RenewHubBenchmarks;
+      var form = document.getElementById("ev-wallbox-form");
+      if (!bench || typeof bench.calculateEvWallboxSolar !== "function" || !form) return;
+
+      var statusEl = document.querySelector("[data-ev-status]");
+      var kwpEl = document.querySelector("[data-ev-kwp]");
+      var panelsEl = document.querySelector("[data-ev-panels]");
+      var kwhEl = document.querySelector("[data-ev-kwh]");
+      var vehicleKwhEl = document.querySelector("[data-ev-vehicle-kwh]");
+      var costKmEl = document.querySelector("[data-ev-cost-km]");
+      var monthlyCostsEl = document.querySelector("[data-ev-monthly-costs]");
+      var savingsGasEl = document.querySelector("[data-ev-savings-gas]");
+      var savingsGridEl = document.querySelector("[data-ev-savings-grid]");
+      var noteEl = document.querySelector("[data-ev-note]");
+      var tbody = document.getElementById("ev-charging-tbody");
+
+      function fmtNum(n, minD, maxD) {
+        if (!Number.isFinite(n)) return "—";
+        return n.toLocaleString("pt-BR", { minimumFractionDigits: minD, maximumFractionDigits: maxD });
+      }
+
+      function fmtHours(h) {
+        if (!Number.isFinite(h) || h < 0) return "—";
+        var hrs = Math.floor(h);
+        var mins = Math.round((h - hrs) * 60);
+        if (mins === 60) { hrs += 1; mins = 0; }
+        return hrs + "h " + (mins < 10 ? "0" : "") + mins + "min";
+      }
+
+      function escHtml(s) {
+        return String(s == null ? "" : s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function findWallbox(powerKw) {
+        var acc = (window.RenewHubCatalog && Array.isArray(window.RenewHubCatalog.accessories))
+          ? window.RenewHubCatalog.accessories
+          : [];
+        if (powerKw === 7.4) {
+          return acc.find(function (it) { return it.id === "acc-wallbox-7kw" || it.id === "acc-weg-wemob-7kw"; })
+            || acc.find(function (it) { return it.subtype === "wallbox" && /7[,.]4|7s*kW/i.test(it.name || ""); })
+            || null;
+        }
+        if (powerKw === 22) {
+          return acc.find(function (it) { return it.id === "acc-wallbox-22kw" || it.id === "acc-weg-wemob-22kw"; })
+            || acc.find(function (it) { return it.subtype === "wallbox" && /22s*kW/i.test(it.name || ""); })
+            || null;
+        }
+        return null;
+      }
+
+      function render() {
+        var params = {
+          monthlyKm: form.elements.monthlyKm.value,
+          evKwhPer100Km: form.elements.evKwhPer100Km.value,
+          chargeEffPct: form.elements.chargeEffPct.value,
+          batteryKwh: form.elements.batteryKwh.value,
+          solarSpecificYieldKwhPerKwpMonth: form.elements.solarSpecificYieldKwhPerKwpMonth.value,
+          solarLcoeBrlPerKwh: form.elements.solarLcoeBrlPerKwh.value,
+          gridTariffBrlPerKwh: form.elements.gridTariffBrlPerKwh.value,
+          gasPriceBrlPerL: form.elements.gasPriceBrlPerL.value,
+          gasKmPerL: form.elements.gasKmPerL.value
+        };
+
+        var res = bench.calculateEvWallboxSolar(params);
+        if (!res.ok) {
+          statusEl.textContent = "Entrada inválida";
+          statusEl.className = "calc-status-badge status-warn";
+          kwpEl.textContent = "—";
+          panelsEl.textContent = "";
+          kwhEl.textContent = "—";
+          vehicleKwhEl.textContent = "";
+          costKmEl.textContent = "—";
+          monthlyCostsEl.textContent = "";
+          savingsGasEl.textContent = "—";
+          savingsGridEl.textContent = "";
+          noteEl.textContent = res.error || "Informe valores numéricos maiores que zero.";
+          tbody.innerHTML = '<tr><td colspan="5">Corrija os valores acima (&gt; 0) para exibir os tempos de recarga.</td></tr>';
+          return;
+        }
+
+        statusEl.textContent = "Cálculo determinístico válido";
+        statusEl.className = "calc-status-badge status-ok";
+        kwpEl.textContent = fmtNum(res.extraSolarKwp, 2, 2) + " kWp";
+        panelsEl.textContent = "~" + res.extraPanels580W + " módulo(s) de 580 Wp";
+        kwhEl.textContent = fmtNum(res.monthlyChargerKwh, 1, 1) + " kWh/mês";
+        vehicleKwhEl.textContent = fmtNum(res.monthlyVehicleKwh, 1, 1) + " kWh úteis no EV";
+        costKmEl.textContent = "R$ " + fmtNum(res.solarBrlPerKm, 2, 2) + " / " + fmtNum(res.gridBrlPerKm, 2, 2) + " / " + fmtNum(res.gasBrlPerKm, 2, 2);
+        monthlyCostsEl.textContent = "Mês: R$ " + fmtNum(res.monthlySolarCostBrl, 0, 0) + " solar vs R$ " + fmtNum(res.monthlyGasCostBrl, 0, 0) + " gas.";
+        savingsGasEl.textContent = "R$ " + fmtNum(res.annualSavingsVsGasBrl, 0, 0) + "/ano";
+        savingsGridEl.textContent = "vs rede: R$ " + fmtNum(res.annualSavingsVsGridBrl, 0, 0) + "/ano";
+        noteEl.textContent = "Com " + fmtNum(res.inputs.monthlyKm, 0, 0) + " km/mês a " + fmtNum(res.inputs.evKwhPer100Km, 1, 1) + " kWh/100 km e eficiência de " + fmtNum(res.inputs.chargeEffPct, 0, 1) + "%, o excedente solar de " + fmtNum(res.extraSolarKwp, 2, 2) + " kWp economiza R$ " + fmtNum(res.monthlySavingsVsGasBrl, 2, 2) + "/mês frente à gasolina e R$ " + fmtNum(res.monthlySavingsVsGridBrl, 2, 2) + "/mês frente à tarifa da rede.";
+
+        tbody.innerHTML = res.chargingTimes.map(function (row) {
+          var wb = findWallbox(row.powerKw);
+          var catalogCell = '<span style="opacity:.7;">Carregador portátil / trifásico sob consulta</span>';
+          if (wb) {
+            var priceTxt = Number.isFinite(Number(wb.priceBrl))
+              ? " · R$ " + Number(wb.priceBrl).toLocaleString("pt-BR")
+              : "";
+            catalogCell =
+              '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;">' +
+                '<strong>' + escHtml(wb.name) + '</strong>' +
+                '<span style="opacity:.8;font-size:.85em;">' + escHtml(priceTxt) + '</span>' +
+                '<div style="display:flex;gap:.35rem;flex-wrap:wrap;">' +
+                  '<button type="button" class="filter-btn" data-view-spec="' + escHtml(wb.id) + '">Ficha técnica</button>' +
+                  '<button type="button" class="btn btn-primary btn-sm" data-use-kit="' + escHtml(wb.id) + '">Usar no Simulador</button>' +
+                '</div>' +
+              '</div>';
+          }
+          return (
+            "<tr>" +
+              '<th scope="row">' + fmtNum(row.powerKw, 1, 1) + " kW <small style="display:block;font-weight:400;opacity:.75;">" + escHtml(row.circuitLabel) + "</small></th>" +
+              '<td class="num">' + fmtHours(row.charge20to80Hours) + "</td>" +
+              '<td class="num">' + fmtHours(row.fullChargeHours) + "</td>" +
+              '<td class="num">' + fmtNum(row.kmPerChargeHour, 0, 1) + " km/h</td>" +
+              "<td>" + catalogCell + "</td>" +
+            "</tr>"
+          );
+        }).join("");
+      }
+
+      form.addEventListener("input", render);
+      form.addEventListener("change", render);
+
+      var presets = {
+        urbano: { monthlyKm: 800, evKwhPer100Km: 15.0, chargeEffPct: 90, batteryKwh: 44.9, solarSpecificYieldKwhPerKwpMonth: 125, solarLcoeBrlPerKwh: 0.25, gridTariffBrlPerKwh: 0.95, gasPriceBrlPerL: 6.10, gasKmPerL: 11.5 },
+        padrao: bench.evWallboxDefaults,
+        rodoviario: { monthlyKm: 2500, evKwhPer100Km: 18.0, chargeEffPct: 90, batteryKwh: 65, solarSpecificYieldKwhPerKwpMonth: 125, solarLcoeBrlPerKwh: 0.25, gridTariffBrlPerKwh: 0.95, gasPriceBrlPerL: 6.10, gasKmPerL: 11.5 }
+      };
+
+      form.querySelectorAll("[data-ev-preset]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var key = btn.getAttribute("data-ev-preset");
+          var p = presets[key];
+          if (!p) return;
+          Object.keys(p).forEach(function (k) {
+            if (form.elements[k]) form.elements[k].value = p[k];
+          });
+          render();
+        });
+      });
+
+      render();
+    });
+  </script>
 </body>
 </html>

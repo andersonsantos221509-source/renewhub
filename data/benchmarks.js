@@ -514,7 +514,156 @@
         warnings: warnings,
         standard: "PVLIB / Geometria Solar Solstício de Inverno"
       };
+    },
+    // =========================================================================
+    // 7. Recarga de Veículo Elétrico (EV / Wallbox) + Excedente Solar
+    //    Premissas padrão Brasil 2025/2026 (todas editáveis na interface)
+    // =========================================================================
+    evWallboxDefaults: {
+      monthlyKm: 1200,
+      evKwhPer100Km: 16.5,
+      chargeEffPct: 90,
+      batteryKwh: 50,
+      solarSpecificYieldKwhPerKwpMonth: 125,
+      solarLcoeBrlPerKwh: 0.25,
+      gridTariffBrlPerKwh: 0.95,
+      gasPriceBrlPerL: 6.10,
+      gasKmPerL: 11.5
+    },
+
+    /**
+     * Calculadora determinística de Recarga EV / Wallbox + Excedente Solar.
+     * Valida estritamente todos os inputs > 0 (e chargeEffPct em (0, 100]) sem nunca retornar NaN ou Infinity.
+     */
+    calculateEvWallboxSolar: function (params) {
+      const defaults = this.evWallboxDefaults;
+      const input = (params && typeof params === "object") ? params : {};
+
+      const readPositive = function (key, label) {
+        const raw = Object.prototype.hasOwnProperty.call(input, key) && input[key] !== undefined
+          ? input[key]
+          : defaults[key];
+        if (raw === null || raw === "" || typeof raw === "boolean") {
+          return { ok: false, error: label + " deve ser um número maior que zero." };
+        }
+        const num = Number(raw);
+        if (!Number.isFinite(num) || num <= 0) {
+          return { ok: false, error: label + " deve ser um número finito maior que zero." };
+        }
+        return { ok: true, value: num };
+      };
+
+      const fail = function (msg) {
+        return {
+          ok: false,
+          error: msg,
+          monthlyVehicleKwh: 0,
+          monthlyChargerKwh: 0,
+          extraSolarKwp: 0,
+          extraPanels580W: 0,
+          chargingTimes: [],
+          solarBrlPerKm: 0,
+          gridBrlPerKm: 0,
+          gasBrlPerKm: 0,
+          monthlySolarCostBrl: 0,
+          monthlyGridCostBrl: 0,
+          monthlyGasCostBrl: 0,
+          monthlySavingsVsGasBrl: 0,
+          annualSavingsVsGasBrl: 0,
+          monthlySavingsVsGridBrl: 0,
+          annualSavingsVsGridBrl: 0
+        };
+      };
+
+      const fields = [
+        ["monthlyKm", "Distância mensal (km/mês)"],
+        ["evKwhPer100Km", "Consumo do EV (kWh/100 km)"],
+        ["chargeEffPct", "Eficiência de carga (%)"],
+        ["batteryKwh", "Capacidade da bateria do EV (kWh)"],
+        ["solarSpecificYieldKwhPerKwpMonth", "Geração solar específica (kWh/kWp·mês)"],
+        ["solarLcoeBrlPerKwh", "LCOE solar (R$/kWh)"],
+        ["gridTariffBrlPerKwh", "Tarifa da rede elétrica (R$/kWh)"],
+        ["gasPriceBrlPerL", "Preço da gasolina (R$/L)"],
+        ["gasKmPerL", "Consumo a gasolina (km/L)"]
+      ];
+
+      const vals = {};
+      for (let i = 0; i < fields.length; i++) {
+        const res = readPositive(fields[i][0], fields[i][1]);
+        if (!res.ok) return fail(res.error);
+        vals[fields[i][0]] = res.value;
+      }
+
+      if (vals.chargeEffPct > 100) {
+        return fail("Eficiência de carga (%) deve estar entre 0,1% e 100%.");
+      }
+
+      const round = function (n, dec) {
+        if (!Number.isFinite(n)) return 0;
+        const p = Math.pow(10, dec);
+        return Math.round(n * p) / p;
+      };
+
+      const eff = vals.chargeEffPct / 100;
+      const monthlyVehicleKwh = (vals.monthlyKm / 100) * vals.evKwhPer100Km;
+      const monthlyChargerKwh = monthlyVehicleKwh / eff;
+      const extraSolarKwp = monthlyChargerKwh / vals.solarSpecificYieldKwhPerKwpMonth;
+      const extraPanels580W = Math.ceil((extraSolarKwp * 1000) / 580);
+
+      const powerSpecs = [
+        { powerKw: 3.7, circuitLabel: "Monofásico 16 A · 220 V", catalogId: null },
+        { powerKw: 7.4, circuitLabel: "Monofásico 32 A · 220 V (Wallbox Residencial)", catalogId: "acc-weg-wemob-7kw" },
+        { powerKw: 11,  circuitLabel: "Trifásico 16 A · 380 V", catalogId: null },
+        { powerKw: 22,  circuitLabel: "Trifásico 32 A · 380 V (Estação Comercial)", catalogId: "acc-weg-wemob-22kw" }
+      ];
+
+      const chargingTimes = powerSpecs.map(function (spec) {
+        const fullChargeHours = (vals.batteryKwh / eff) / spec.powerKw;
+        const charge20to80Hours = fullChargeHours * 0.6;
+        const kmPerChargeHour = ((spec.powerKw * eff) / vals.evKwhPer100Km) * 100;
+        return {
+          powerKw: spec.powerKw,
+          circuitLabel: spec.circuitLabel,
+          catalogId: spec.catalogId,
+          fullChargeHours: round(fullChargeHours, 2),
+          charge20to80Hours: round(charge20to80Hours, 2),
+          kmPerChargeHour: round(kmPerChargeHour, 1)
+        };
+      });
+
+      const monthlySolarCostBrl = monthlyChargerKwh * vals.solarLcoeBrlPerKwh;
+      const monthlyGridCostBrl = monthlyChargerKwh * vals.gridTariffBrlPerKwh;
+      const gasBrlPerKm = vals.gasPriceBrlPerL / vals.gasKmPerL;
+      const monthlyGasCostBrl = gasBrlPerKm * vals.monthlyKm;
+      const solarBrlPerKm = monthlySolarCostBrl / vals.monthlyKm;
+      const gridBrlPerKm = monthlyGridCostBrl / vals.monthlyKm;
+      const monthlySavingsVsGasBrl = (gasBrlPerKm - solarBrlPerKm) * vals.monthlyKm;
+      const annualSavingsVsGasBrl = monthlySavingsVsGasBrl * 12;
+      const monthlySavingsVsGridBrl = (gridBrlPerKm - solarBrlPerKm) * vals.monthlyKm;
+      const annualSavingsVsGridBrl = monthlySavingsVsGridBrl * 12;
+
+      return {
+        ok: true,
+        error: null,
+        inputs: vals,
+        monthlyVehicleKwh: round(monthlyVehicleKwh, 2),
+        monthlyChargerKwh: round(monthlyChargerKwh, 2),
+        extraSolarKwp: round(extraSolarKwp, 2),
+        extraPanels580W: extraPanels580W,
+        chargingTimes: chargingTimes,
+        solarBrlPerKm: round(solarBrlPerKm, 4),
+        gridBrlPerKm: round(gridBrlPerKm, 4),
+        gasBrlPerKm: round(gasBrlPerKm, 4),
+        monthlySolarCostBrl: round(monthlySolarCostBrl, 2),
+        monthlyGridCostBrl: round(monthlyGridCostBrl, 2),
+        monthlyGasCostBrl: round(monthlyGasCostBrl, 2),
+        monthlySavingsVsGasBrl: round(monthlySavingsVsGasBrl, 2),
+        annualSavingsVsGasBrl: round(annualSavingsVsGasBrl, 2),
+        monthlySavingsVsGridBrl: round(monthlySavingsVsGridBrl, 2),
+        annualSavingsVsGridBrl: round(annualSavingsVsGridBrl, 2)
+      };
     }
+
   };
 
   global.RenewHubBenchmarks = RenewHubBenchmarks;
