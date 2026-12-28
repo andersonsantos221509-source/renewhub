@@ -14,11 +14,11 @@
   <meta property="og:title" content="Materiais Essenciais (BoS) — Catálogo Completo — RenewHub">
   <meta property="og:description" content="Visão consolidada de inversores, baterias, estruturas, proteções e acessórios para sistemas renováveis.">
   <meta property="og:url" content="https://andersonsantos221509-source.github.io/renewhub/materiais.html">
-  <meta property="og:image" content="https://andersonsantos221509-source.github.io/renewhub/logo.svg">
+  <meta property="og:image" content="https://andersonsantos221509-source.github.io/renewhub/og-image.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Materiais Essenciais (BoS) — Catálogo Completo — RenewHub">
   <meta name="twitter:description" content="Visão consolidada de inversores, baterias, estruturas, proteções e acessórios para sistemas renováveis.">
-  <meta name="twitter:image" content="https://andersonsantos221509-source.github.io/renewhub/logo.svg">
+  <meta name="twitter:image" content="https://andersonsantos221509-source.github.io/renewhub/og-image.png">
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="stylesheet" href="library.css">
   <script src="data/catalog.js" defer></script>
@@ -173,6 +173,121 @@
               </tr>
             </thead>
             <tbody id="ev-charging-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+
+      <section class="section" id="aquecimento-solar-termico" aria-labelledby="solar-thermal-title">
+        <div class="section-head">
+          <h2 id="solar-thermal-title">Calculadora de Aquecimento Solar Térmico (NBR 15569)</h2>
+          <p class="section-sub">Dimensione área coletora (m²), placas de 2 m² e volume de boiler para Coletor Plano ou Tubo a Vácuo, comparando economia anual, payback e CO₂ evitado (SIN Brasil) frente a aquecimento elétrico e GLP.</p>
+        </div>
+
+        <div class="cable-calc-grid" data-solar-thermal-calc>
+          <form class="cable-calc-form" id="solar-thermal-form" novalidate>
+            <div class="calc-presets calc-field-full" role="group" aria-label="Cenários rápidos de consumo de água quente">
+              <span class="calc-presets-label">Cenários:</span>
+              <button type="button" class="filter-btn active" data-st-preset="residencia">Residência 4 pessoas (200 L/dia)</button>
+              <button type="button" class="filter-btn" data-st-preset="pousada">Pousada / 8 quartos (600 L/dia)</button>
+              <button type="button" class="filter-btn" data-st-preset="vestiario">Vestiário / Academia (1.200 L/dia)</button>
+            </div>
+
+            <div class="calc-presets calc-field-full" role="group" aria-label="Tipo de coletor solar térmico">
+              <span class="calc-presets-label">Coletor:</span>
+              <button type="button" class="filter-btn active" data-st-collector="plano" aria-pressed="true">Coletor Plano (η 0,62)</button>
+              <button type="button" class="filter-btn" data-st-collector="vacuo" aria-pressed="false">Tubo a Vácuo (η 0,74)</button>
+              <input type="hidden" id="st-collector-type" name="collectorType" value="plano">
+            </div>
+
+            <div class="calc-field">
+              <label for="st-liters">Demanda diária de água quente (L/dia)</label>
+              <input type="number" id="st-liters" name="litersDay" value="200" min="1" step="any" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="st-delta-t">Elevação de temperatura ΔT (°C)</label>
+              <input type="number" id="st-delta-t" name="deltaTC" value="25" min="1" step="any" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="st-hsp">Irradiação solar HSP (h/dia)</label>
+              <input type="number" id="st-hsp" name="hspHoursDay" value="5.2" min="0.1" step="0.1" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="st-eff">Eficiência do coletor η (0,50–0,80)</label>
+              <input type="number" id="st-eff" name="collectorEfficiency" value="0.62" min="0.50" max="0.80" step="0.01" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="st-fraction">Fração solar anual (%)</label>
+              <input type="number" id="st-fraction" name="solarFractionPct" value="75" min="1" max="100" step="1" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="st-capex-m2">CAPEX instalado por m² (R$/m²)</label>
+              <input type="number" id="st-capex-m2" name="capexPerM2Brl" value="2400" min="1" step="any" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="st-tariff">Tarifa elétrica (R$/kWh)</label>
+              <input type="number" id="st-tariff" name="tariffBrlKwh" value="0.95" min="0.01" step="0.01" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="st-glp-price">Preço do GLP (R$/kg)</label>
+              <input type="number" id="st-glp-price" name="glpPriceBrlKg" value="8.50" min="0.01" step="0.05" inputmode="decimal">
+            </div>
+          </form>
+
+          <div class="cable-calc-result" id="solar-thermal-result" aria-live="polite">
+            <div class="calc-status-row">
+              <span class="calc-status-badge status-ok" data-st-status>Dimensionamento térmico válido</span>
+              <span class="calc-norm-tag">ABNT NBR 15569 · INMETRO</span>
+            </div>
+
+            <div class="calc-note" role="alert" data-st-error style="display:none;color:#fca5a5;border-color:rgba(248,113,113,.45);"></div>
+
+            <div class="calc-kpi-grid calc-kpi-grid-4">
+              <div class="calc-kpi calc-kpi-primary">
+                <span>Área Coletora &amp; Placas</span>
+                <strong data-st-area>—</strong>
+                <small data-st-plates style="display:block;opacity:.8;margin-top:.2rem;"></small>
+              </div>
+              <div class="calc-kpi">
+                <span>Boiler Recomendado</span>
+                <strong data-st-boiler>—</strong>
+                <small data-st-capex style="display:block;opacity:.8;margin-top:.2rem;"></small>
+              </div>
+              <div class="calc-kpi">
+                <span>Economia &amp; Payback vs. Elétrico</span>
+                <strong data-st-savings-elec>—</strong>
+                <small data-st-payback-elec style="display:block;opacity:.8;margin-top:.2rem;"></small>
+              </div>
+              <div class="calc-kpi">
+                <span>Economia vs. GLP &amp; CO₂ Evitado</span>
+                <strong data-st-savings-glp>—</strong>
+                <small data-st-co2 style="display:block;opacity:.8;margin-top:.2rem;"></small>
+              </div>
+            </div>
+
+            <p class="calc-note" data-st-note></p>
+          </div>
+        </div>
+
+        <div class="compare-table-wrap" style="margin-top:1.25rem;">
+          <table class="spec-table" aria-label="Comparativo anual: Solar Térmico vs Aquecimento Elétrico vs GLP">
+            <thead>
+              <tr>
+                <th scope="col">Sistema de Aquecimento</th>
+                <th scope="col" class="num">Energia / Combustível anual</th>
+                <th scope="col" class="num">Custo / Economia anual</th>
+                <th scope="col" class="num">Payback estimado</th>
+                <th scope="col" class="num">CO₂ evitado / ano</th>
+              </tr>
+            </thead>
+            <tbody id="solar-thermal-tbody"></tbody>
           </table>
         </div>
       </section>

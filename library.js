@@ -4697,6 +4697,302 @@
     render();
   }
 
+
+  function resolveBrazilCo2AvoidedFactor() {
+    const FALLBACK = 0.2870;
+    try {
+      const bench =
+        (typeof window !== "undefined" && window.RenewHubBenchmarks) ||
+        (typeof globalThis !== "undefined" && globalThis.RenewHubBenchmarks) ||
+        null;
+      if (bench && typeof bench.getBrazilCo2Factor === "function") {
+        const raw = bench.getBrazilCo2Factor("avoided");
+        if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) return raw;
+        if (raw && typeof raw === "object") {
+          const candidate =
+            raw.factorKgPerKwh ?? raw.kgCo2PerKwh ?? raw.kgCO2PerKwh ?? raw.value;
+          const n = Number(candidate);
+          if (Number.isFinite(n) && n > 0) return n;
+        }
+      }
+    } catch (_) {
+      // fallback deterministic factor
+    }
+    return FALLBACK;
+  }
+
+  /**
+   * Calculadora determinística de Aquecimento Solar Térmico (ABNT NBR 15569)
+   * Coletor Plano / Tubo a Vácuo vs. Elétrico / GLP
+   */
+  function calculateSolarThermal(input) {
+    const src = input && typeof input === "object" ? input : {};
+    function parseStrict(val, fallback) {
+      if (val === undefined) return fallback;
+      if (val === null || val === "" || typeof val === "boolean") return NaN;
+      const n = Number(val);
+      return Number.isFinite(n) ? n : NaN;
+    }
+
+    const rawType = src.collectorType === undefined ? "plano" : String(src.collectorType).toLowerCase().trim();
+    if (rawType !== "plano" && rawType !== "vacuo") {
+      return { ok: false, error: "Tipo de coletor inválido. Use 'plano' ou 'vacuo'." };
+    }
+    const collectorType = rawType;
+    const defaultEff = collectorType === "vacuo" ? 0.74 : 0.62;
+    const defaultCapexM2 = collectorType === "vacuo" ? 2900 : 2400;
+
+    const litersDay = parseStrict(src.litersDay, 200);
+    const deltaTC = parseStrict(src.deltaTC, 25);
+    const hspHoursDay = parseStrict(src.hspHoursDay, 5.2);
+    const collectorEfficiency = parseStrict(src.collectorEfficiency, defaultEff);
+    const solarFractionPct = parseStrict(src.solarFractionPct, 75);
+    const tariffBrlKwh = parseStrict(src.tariffBrlKwh, 0.95);
+    const glpPriceBrlKg = parseStrict(src.glpPriceBrlKg, 8.50);
+    const capexPerM2Brl = parseStrict(src.capexPerM2Brl, defaultCapexM2);
+
+    if (!Number.isFinite(litersDay) || litersDay <= 0) {
+      return { ok: false, error: "Demanda diária (L/dia) deve ser um número maior que zero." };
+    }
+    if (!Number.isFinite(deltaTC) || deltaTC <= 0) {
+      return { ok: false, error: "Elevação de temperatura ΔT (°C) deve ser maior que zero." };
+    }
+    if (!Number.isFinite(hspHoursDay) || hspHoursDay <= 0) {
+      return { ok: false, error: "Irradiação solar HSP (h/dia) deve ser maior que zero." };
+    }
+    if (!Number.isFinite(collectorEfficiency) || collectorEfficiency < 0.50 || collectorEfficiency > 0.80) {
+      return { ok: false, error: "Eficiência do coletor deve estar entre 0,50 e 0,80." };
+    }
+    if (!Number.isFinite(solarFractionPct) || solarFractionPct <= 0 || solarFractionPct > 100) {
+      return { ok: false, error: "Fração solar anual (%) deve ser maior que 0 e no máximo 100." };
+    }
+    if (!Number.isFinite(tariffBrlKwh) || tariffBrlKwh <= 0) {
+      return { ok: false, error: "Tarifa elétrica (R$/kWh) deve ser maior que zero." };
+    }
+    if (!Number.isFinite(glpPriceBrlKg) || glpPriceBrlKg <= 0) {
+      return { ok: false, error: "Preço do GLP (R$/kg) deve ser maior que zero." };
+    }
+    if (!Number.isFinite(capexPerM2Brl) || capexPerM2Brl <= 0) {
+      return { ok: false, error: "CAPEX por m² (R$/m²) deve ser maior que zero." };
+    }
+
+    const dailyThermalKwh = (litersDay * deltaTC * 4.186) / 3600;
+    const solarThermalKwhDay = dailyThermalKwh * (solarFractionPct / 100);
+    const collectorAreaM2 = solarThermalKwhDay / (hspHoursDay * collectorEfficiency);
+    const collectors2m2Count = Math.max(1, Math.ceil(collectorAreaM2 / 2.0));
+    const boilerVolumeL = Math.max(100, Math.ceil((litersDay * 1.15) / 50) * 50);
+    const capexBrl = Math.max(collectorAreaM2, 2.0) * capexPerM2Brl;
+
+    const co2KgPerKwh = resolveBrazilCo2AvoidedFactor();
+
+    // vs. Elétrico (chuveiro / boiler elétrico η = 0.95)
+    const electricKwhYear = (solarThermalKwhDay * 365) / 0.95;
+    const annualSavingsElectricBrl = electricKwhYear * tariffBrlKwh;
+    const paybackElectricYears = annualSavingsElectricBrl > 0 ? capexBrl / annualSavingsElectricBrl : null;
+    const co2AvoidedElectricTonsYear = (electricKwhYear * co2KgPerKwh) / 1000;
+
+    // vs. GLP (PCI 12.8 kWh/kg, aquecedor a gás η = 0.84, IPCC 2.98 kgCO2/kg)
+    const glpKgYear = (solarThermalKwhDay * 365) / (12.8 * 0.84);
+    const annualSavingsGlpBrl = glpKgYear * glpPriceBrlKg;
+    const paybackGlpYears = annualSavingsGlpBrl > 0 ? capexBrl / annualSavingsGlpBrl : null;
+    const co2AvoidedGlpTonsYear = (glpKgYear * 2.98) / 1000;
+
+    return {
+      ok: true,
+      inputs: {
+        litersDay,
+        deltaTC,
+        hspHoursDay,
+        collectorType,
+        collectorEfficiency,
+        solarFractionPct,
+        tariffBrlKwh,
+        glpPriceBrlKg,
+        capexPerM2Brl
+      },
+      dailyThermalKwh,
+      solarThermalKwhDay,
+      annualSolarThermalKwh: solarThermalKwhDay * 365,
+      collectorAreaM2,
+      collectors2m2Count,
+      boilerVolumeL,
+      capexBrl,
+      co2KgPerKwh,
+      electricKwhYear,
+      annualSavingsElectricBrl,
+      paybackElectricYears,
+      co2AvoidedElectricTonsYear,
+      glpKgYear,
+      annualSavingsGlpBrl,
+      paybackGlpYears,
+      co2AvoidedGlpTonsYear
+    };
+  }
+
+  function initSolarThermalCalculator() {
+    const root = document.querySelector("[data-solar-thermal-calc]");
+    const form = document.getElementById("solar-thermal-form");
+    if (!root || !form) return;
+
+    const statusEl = root.querySelector("[data-st-status]");
+    const errorEl = root.querySelector("[data-st-error]");
+    const areaEl = root.querySelector("[data-st-area]");
+    const platesEl = root.querySelector("[data-st-plates]");
+    const boilerEl = root.querySelector("[data-st-boiler]");
+    const capexEl = root.querySelector("[data-st-capex]");
+    const savElecEl = root.querySelector("[data-st-savings-elec]");
+    const payElecEl = root.querySelector("[data-st-payback-elec]");
+    const savGlpEl = root.querySelector("[data-st-savings-glp]");
+    const co2El = root.querySelector("[data-st-co2]");
+    const noteEl = root.querySelector("[data-st-note]");
+    const tbody = document.getElementById("solar-thermal-tbody");
+
+    const fmt = (v, d = 2) =>
+      Number.isFinite(v)
+        ? v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d })
+        : "—";
+    const fmtBrl = (v) =>
+      Number.isFinite(v)
+        ? "R$ " + v.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 0 })
+        : "—";
+
+    const getVal = (id) => {
+      const el = document.getElementById(id);
+      return el ? el.value : "";
+    };
+    const setVal = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.value = String(v);
+    };
+
+    const PRESETS = {
+      residencia: { litersDay: 200, deltaTC: 25, hspHoursDay: 5.2, solarFractionPct: 75 },
+      pousada: { litersDay: 600, deltaTC: 25, hspHoursDay: 5.2, solarFractionPct: 75 },
+      vestiario: { litersDay: 1200, deltaTC: 22, hspHoursDay: 5.2, solarFractionPct: 75 }
+    };
+
+    function render() {
+      const res = calculateSolarThermal({
+        litersDay: getVal("st-liters"),
+        deltaTC: getVal("st-delta-t"),
+        hspHoursDay: getVal("st-hsp"),
+        collectorType: getVal("st-collector-type") || "plano",
+        collectorEfficiency: getVal("st-eff"),
+        solarFractionPct: getVal("st-fraction"),
+        tariffBrlKwh: getVal("st-tariff"),
+        glpPriceBrlKg: getVal("st-glp-price"),
+        capexPerM2Brl: getVal("st-capex-m2")
+      });
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Verifique os parâmetros";
+          statusEl.className = "calc-status-badge status-warn";
+        }
+        if (errorEl) {
+          errorEl.textContent = res.error;
+          errorEl.style.display = "block";
+        }
+        [areaEl, boilerEl, savElecEl, savGlpEl].forEach((el) => { if (el) el.textContent = "—"; });
+        [platesEl, capexEl, payElecEl, co2El].forEach((el) => { if (el) el.textContent = ""; });
+        if (noteEl) noteEl.textContent = "";
+        if (tbody) {
+          tbody.innerHTML = '<tr><td colspan="5">Corrija os campos inválidos acima para exibir o comparativo térmico.</td></tr>';
+        }
+        return;
+      }
+
+      if (statusEl) {
+        statusEl.textContent = "Dimensionamento térmico válido";
+        statusEl.className = "calc-status-badge status-ok";
+      }
+      if (errorEl) {
+        errorEl.textContent = "";
+        errorEl.style.display = "none";
+      }
+
+      const typeLabel = res.inputs.collectorType === "vacuo" ? "Tubo a Vácuo" : "Coletor Plano";
+      if (areaEl) areaEl.textContent = fmt(res.collectorAreaM2, 2) + " m²";
+      if (platesEl) platesEl.textContent = res.collectors2m2Count + " placa(s) de 2,0 m² (" + typeLabel + ")";
+      if (boilerEl) boilerEl.textContent = res.boilerVolumeL.toLocaleString("pt-BR") + " L";
+      if (capexEl) capexEl.textContent = "CAPEX est.: " + fmtBrl(res.capexBrl);
+      if (savElecEl) savElecEl.textContent = fmtBrl(res.annualSavingsElectricBrl) + "/ano";
+      if (payElecEl) payElecEl.textContent = "Payback: " + fmt(res.paybackElectricYears, 1) + " anos";
+      if (savGlpEl) savGlpEl.textContent = fmtBrl(res.annualSavingsGlpBrl) + "/ano";
+      if (co2El) {
+        co2El.textContent =
+          "CO₂ evitado: " + fmt(res.co2AvoidedElectricTonsYear, 2) + " t/ano (elét.) · " +
+          fmt(res.co2AvoidedGlpTonsYear, 2) + " t/ano (GLP)";
+      }
+      if (noteEl) {
+        noteEl.textContent =
+          "Demanda térmica diária: " + fmt(res.dailyThermalKwh, 2) + " kWh/dia (" +
+          fmt(res.solarThermalKwhDay, 2) + " kWh/dia solares à fração de " +
+          fmt(res.inputs.solarFractionPct, 0) + "%). Fator de emissão SIN evitado: " +
+          fmt(res.co2KgPerKwh, 4) + " kgCO₂/kWh.";
+      }
+
+      if (tbody) {
+        tbody.innerHTML =
+          "<tr>" +
+            '<th scope="row">Solar Térmico (' + typeLabel + ")</th>" +
+            '<td class="num">' + fmt(res.annualSolarThermalKwh, 0) + " kWh térm./ano</td>" +
+            '<td class="num">CAPEX ' + fmtBrl(res.capexBrl) + "</td>" +
+            '<td class="num">Base (' + res.collectors2m2Count + "×2 m² · " + res.boilerVolumeL + " L)</td>" +
+            '<td class="num">0,00 tCO₂/ano (solar)</td>' +
+          "</tr>" +
+          "<tr>" +
+            '<th scope="row">Aquecimento Elétrico (η = 95%)</th>' +
+            '<td class="num">' + fmt(res.electricKwhYear, 0) + " kWh/ano</td>" +
+            '<td class="num">Economia ' + fmtBrl(res.annualSavingsElectricBrl) + "/ano</td>" +
+            '<td class="num">' + fmt(res.paybackElectricYears, 1) + " anos</td>" +
+            '<td class="num">' + fmt(res.co2AvoidedElectricTonsYear, 2) + " tCO₂/ano</td>" +
+          "</tr>" +
+          "<tr>" +
+            '<th scope="row">Aquecedor a Gás GLP (η = 84%)</th>' +
+            '<td class="num">' + fmt(res.glpKgYear, 1) + " kg GLP/ano</td>" +
+            '<td class="num">Economia ' + fmtBrl(res.annualSavingsGlpBrl) + "/ano</td>" +
+            '<td class="num">' + fmt(res.paybackGlpYears, 1) + " anos</td>" +
+            '<td class="num">' + fmt(res.co2AvoidedGlpTonsYear, 2) + " tCO₂/ano</td>" +
+          "</tr>";
+      }
+    }
+
+    root.querySelectorAll("[data-st-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-st-preset");
+        const p = PRESETS[key];
+        if (!p) return;
+        root.querySelectorAll("[data-st-preset]").forEach((b) => b.classList.toggle("active", b === btn));
+        setVal("st-liters", p.litersDay);
+        setVal("st-delta-t", p.deltaTC);
+        setVal("st-hsp", p.hspHoursDay);
+        setVal("st-fraction", p.solarFractionPct);
+        render();
+      });
+    });
+
+    root.querySelectorAll("[data-st-collector]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const type = btn.getAttribute("data-st-collector");
+        if (type !== "plano" && type !== "vacuo") return;
+        root.querySelectorAll("[data-st-collector]").forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle("active", active);
+          b.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+        setVal("st-collector-type", type);
+        setVal("st-eff", type === "vacuo" ? "0.74" : "0.62");
+        setVal("st-capex-m2", type === "vacuo" ? "2900" : "2400");
+        render();
+      });
+    });
+
+    form.addEventListener("input", render);
+    form.addEventListener("change", render);
+    render();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -4713,7 +5009,8 @@
       gammaFn,
       calculateWindWeibullAep,
       calculateWindGeneration,
-      calculateSolarWaterPumping
+      calculateSolarWaterPumping,
+      calculateSolarThermal
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -4732,7 +5029,8 @@
       gammaFn,
       calculateWindWeibullAep,
       calculateWindGeneration,
-      calculateSolarWaterPumping
+      calculateSolarWaterPumping,
+      calculateSolarThermal
     };
   }
 
@@ -4753,6 +5051,7 @@
       initHybridBatteryVerifier(catalog);
       initWindWeibullCalculator(catalog);
       initSolarWaterPumpingCalculator(catalog);
+      initSolarThermalCalculator();
       initEsgMctiTable();
       initComparator(catalog);
     });
