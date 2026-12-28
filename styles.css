@@ -1,15 +1,16 @@
 :root {
-  --bg-base: #070b14;
-  --bg-surface: #0f172a;
-  --bg-elevated: #162033;
-  --bg-input: #0b1220;
-  --border: #1e2d44;
-  --border-strong: #2d4363;
-  --text-primary: #eef4fb;
-  --text-secondary: #9fb0c7;
-  --text-muted: #6c809a;
+  --bg-base: #050811;
+  --bg-surface: #0a101f;
+  --bg-elevated: #0f192d;
+  --bg-input: #070c18;
+  --border: #182842;
+  --border-strong: #243c60;
+  --text-primary: #f0f6ff;
+  --text-secondary: #9bb1cc;
+  --text-muted: #647b99;
   --cyan: #00d4ff;
-  --green: #00ff88;
+  --aqua: #00f5c4;
+  --heading-grad: linear-gradient(90deg, #ffffff 0%, #c8f6ff 55%, #00d4ff 100%);
 }
 
 * {
@@ -39,9 +40,10 @@ main {
 }
 
 header {
-  background: linear-gradient(135deg, #09131e 0%, #0e2230 55%, #12313f 100%);
-  padding: 1.35rem 2rem;
-  border-bottom: 1px solid rgba(0, 212, 255, 0.2);
+  background: linear-gradient(125deg, #050811 0%, #070e1d 55%, #0c1d33 100%);
+  padding: 1.1rem 2rem;
+  border-bottom: 1px solid rgba(0, 212, 255, 0.22);
+  box-shadow: 0 2px 24px rgba(0, 212, 255, 0.08);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -52,36 +54,35 @@ header {
 .logo {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
 }
 
-.bolt {
-  font-size: 1.85rem;
-  filter: drop-shadow(0 0 8px rgba(0, 212, 255, 0.45));
+.brand-heading {
+  display: flex;
+  align-items: center;
+  line-height: 1;
 }
 
-header h1 {
-  font-size: 1.75rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  background: linear-gradient(90deg, var(--cyan), var(--green));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+.site-logo {
+  display: block;
+  height: 48px;
+  width: auto;
+  mix-blend-mode: lighten;
+  filter: drop-shadow(0 0 12px rgba(0, 212, 255, 0.18));
 }
 
 .tagline {
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   color: var(--text-secondary);
   max-width: 520px;
   line-height: 1.45;
 }
 
 .search-section {
-  padding: 1.15rem 2rem;
+  padding: 1.1rem 2rem;
   background: var(--bg-surface);
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.6rem;
   border-bottom: 1px solid var(--border);
 }
 
@@ -100,7 +101,7 @@ header h1 {
   border: 1px solid var(--border-strong);
   background: var(--bg-input);
   color: var(--text-primary);
-  font-size: 0.96rem;
+  font-size: 0.95rem;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 
@@ -111,16 +112,16 @@ header h1 {
 #location-input:focus {
   outline: none;
   border-color: var(--cyan);
-  box-shadow: 0 0 0 3px rgba(0, 212, 255, 0.18);
+  box-shadow: 0 0 0 3px rgba(0, 212, 255, 0.2), 0 0 16px rgba(0, 212, 255, 0.12);
 }
 
 button {
-  background: linear-gradient(135deg, var(--cyan), #0099cc);
-  color: #04131c;
+  background: linear-gradient(135deg, var(--cyan) 0%, #009fd4 100%);
+  color: #03121c;
   border: none;
-  padding: 0.8rem 1.4rem;
+  padding: 0.8rem 1.45rem;
   border-radius: 10px;
-  font-size: 0.94rem;
+  font-size: 0.93rem;
   font-weight: 700;
   letter-spacing: 0.01em;
   cursor: pointer;
@@ -130,8 +131,8 @@ button {
 
 button:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 18px rgba(0, 212, 255, 0.28);
-  filter: brightness(1.05);
+  box-shadow: 0 6px 20px rgba(0, 212, 255, 0.34);
+  filter: brightness(1.06);
 }
 
 button:active {
@@ -139,12 +140,12 @@ button:active {
 }
 
 button:focus-visible {
-  outline: 2px solid var(--green);
+  outline: 2px solid var(--aqua);
   outline-offset: 2px;
 }
 
 .coords {
-  font-size: 0.86rem;
+  font-size: 0.85rem;
   color: var(--text-secondary);
 }
 
@@ -152,7 +153,7 @@ button:focus-visible {
   flex: 1;
   display: grid;
   grid-template-columns: 1.15fr 1fr;
-  height: calc(100vh - 205px);
+  height: calc(100vh - 196px);
   min-height: 520px;
 }
 
@@ -164,7 +165,7 @@ button:focus-visible {
   width: 100%;
   height: 100%;
   min-width: 0;
-  background: #0b1322;
+  background: #070d1b;
 }
 
 #results-panel {
@@ -178,11 +179,13 @@ button:focus-visible {
 }
 
 #results-panel h2 {
-  font-size: 1.25rem;
+  font-size: 1.3rem;
   font-weight: 700;
   margin-bottom: 1.15rem;
-  color: var(--green);
   letter-spacing: -0.01em;
+  background: var(--heading-grad);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .metrics {
@@ -193,36 +196,37 @@ button:focus-visible {
 }
 
 .metric-card {
-  background: var(--bg-elevated);
+  background: linear-gradient(180deg, #111d33 0%, var(--bg-elevated) 100%);
   padding: 1rem 0.9rem;
   border-radius: 12px;
   text-align: center;
   border: 1px solid var(--border);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 0.35rem;
-  transition: border-color 0.2s, transform 0.15s;
+  transition: border-color 0.2s, transform 0.15s, box-shadow 0.2s;
 }
 
 .metric-card:hover {
-  border-color: var(--border-strong);
+  border-color: rgba(0, 212, 255, 0.42);
+  box-shadow: 0 8px 24px rgba(0, 212, 255, 0.12);
   transform: translateY(-2px);
 }
 
 .metric-card.solar { border-top: 3px solid #fbbf24; }
 .metric-card.wind { border-top: 3px solid var(--cyan); }
-.metric-card.potential { border-top: 3px solid var(--green); }
-.metric-card.score { border-top: 3px solid #a78bfa; }
-.metric-card.forecast { border-top: 3px solid #fb923c; }
+.metric-card.potential { border-top: 3px solid var(--aqua); }
+.metric-card.score { border-top: 3px solid #38bdf8; }
+.metric-card.forecast { border-top: 3px solid #2dd4bf; }
 
 .metric-card h3 {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--text-secondary);
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
 }
 
 .metric-card .value {
@@ -231,6 +235,7 @@ button:focus-visible {
   color: #ffffff;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
+  text-shadow: 0 0 18px rgba(0, 212, 255, 0.18);
 }
 
 .metric-card .unit {
@@ -247,7 +252,8 @@ button:focus-visible {
   padding: 0.9rem 1.15rem;
   margin-bottom: 1.25rem;
   background: rgba(0, 212, 255, 0.07);
-  border: 1px solid rgba(0, 212, 255, 0.25);
+  border: 1px solid rgba(0, 212, 255, 0.28);
+  box-shadow: 0 0 20px rgba(0, 212, 255, 0.08);
   border-radius: 10px;
   color: var(--cyan);
   font-size: 0.92rem;
@@ -262,7 +268,7 @@ button:focus-visible {
   border-radius: 50%;
   border: 2px solid rgba(0, 212, 255, 0.22);
   border-top-color: var(--cyan);
-  border-right-color: var(--green);
+  border-right-color: var(--aqua);
   animation: spin 0.75s linear infinite;
 }
 
@@ -273,18 +279,21 @@ button:focus-visible {
 }
 
 .calculator {
-  background: var(--bg-elevated);
+  background: linear-gradient(180deg, #101c31 0%, var(--bg-elevated) 100%);
   padding: 1.25rem;
   border-radius: 12px;
   border: 1px solid var(--border);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.26);
   margin-bottom: 1.25rem;
 }
 
 .calculator h3 {
-  font-size: 1rem;
+  font-size: 1.02rem;
   font-weight: 700;
-  color: var(--text-primary);
   margin-bottom: 0.85rem;
+  background: var(--heading-grad);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .calculator label {
@@ -310,7 +319,7 @@ button:focus-visible {
 .calculator input:focus {
   outline: none;
   border-color: var(--cyan);
-  box-shadow: 0 0 0 3px rgba(0, 212, 255, 0.16);
+  box-shadow: 0 0 0 3px rgba(0, 212, 255, 0.18);
 }
 
 .calc-actions {
@@ -325,12 +334,12 @@ button:focus-visible {
 }
 
 #export-btn {
-  background: linear-gradient(135deg, var(--green), #059669);
-  color: #041910;
+  background: linear-gradient(135deg, var(--aqua) 0%, #00b894 100%);
+  color: #031915;
 }
 
 #export-btn:hover {
-  box-shadow: 0 6px 18px rgba(0, 255, 136, 0.25);
+  box-shadow: 0 6px 20px rgba(0, 245, 196, 0.3);
 }
 
 #calc-results {
@@ -338,7 +347,7 @@ button:focus-visible {
   padding: 0.9rem 1rem;
   background: var(--bg-input);
   border-radius: 10px;
-  border: 1px solid var(--border);
+  border: 1px solid rgba(0, 212, 255, 0.16);
   font-size: 0.92rem;
   line-height: 1.5;
 }
@@ -353,7 +362,7 @@ button:focus-visible {
   align-items: baseline;
   gap: 0.75rem;
   padding: 0.42rem 0;
-  border-bottom: 1px solid rgba(30, 45, 68, 0.75);
+  border-bottom: 1px solid rgba(24, 40, 66, 0.8);
 }
 
 .calc-row:last-child {
@@ -378,7 +387,7 @@ button:focus-visible {
 }
 
 .calc-row.calc-eco span {
-  color: var(--green);
+  color: var(--aqua);
   font-weight: 700;
 }
 
@@ -393,7 +402,7 @@ button:focus-visible {
 }
 
 footer {
-  background: #0a101d;
+  background: var(--bg-base);
   padding: 0.95rem 2rem;
   text-align: center;
   font-size: 0.82rem;
@@ -405,11 +414,15 @@ footer {
   header {
     flex-direction: column;
     align-items: flex-start;
-    padding: 1.2rem 1.5rem;
+    padding: 1rem 1.5rem;
+  }
+
+  .site-logo {
+    height: 42px;
   }
 
   .search-section {
-    padding: 1.1rem 1.5rem;
+    padding: 1rem 1.5rem;
   }
 
   .search-box {
@@ -435,20 +448,20 @@ footer {
 
 @media (max-width: 600px) {
   header {
-    padding: 1rem 1.1rem;
+    padding: 0.9rem 1.1rem;
     gap: 0.45rem;
   }
 
-  header h1 {
-    font-size: 1.5rem;
+  .site-logo {
+    height: 38px;
   }
 
   .tagline {
-    font-size: 0.86rem;
+    font-size: 0.85rem;
   }
 
   .search-section {
-    padding: 0.95rem 1.1rem;
+    padding: 0.9rem 1.1rem;
   }
 
   .search-box {
