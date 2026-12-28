@@ -10,6 +10,9 @@
     sessionKeyName: 'renewhub_dev_gemini_key', // Apenas sessionStorage (opcional/dev)
     historyStorageKey: 'renewhub_ai_history_v1',
     locationStorageKey: 'renewhub_ai_location_v1',
+    toneStorageKey: 'renewhub_ai_tone_v1',
+    defaultCo2FactorAvoided: 0.2870, // MCTI/SIRENE 2025 — margem de operação (kg CO2/kWh)
+    defaultCo2FactorAverage: 0.0461, // MCTI/SIRENE 2025 — fator médio Escopo 2 (kg CO2/kWh)
     defaultMonthlyConsumptionKwh: 350,
     assumedPrPercent: 85, // Consistente com app.js (ghi * 365 * 0.85)
     maxHistoryMessages: 6,
@@ -53,8 +56,8 @@
     {
       id: 'calculator',
       title: 'Calculadora Solar e CO2',
-      tags: ['calculadora', 'economia', 'payback', 'retorno', 'custo', 'capex', 'tarifa', 'co2', 'carbono', 'fator', 'capacidade'],
-      content: 'Produção anual = kWp × rendimento específico (GHI × 365 × 0,85, PR 85%). CO2 evitado usa 0,45 kg/kWh (rede BR). Fator de capacidade = rendimento / 8760.'
+      tags: ['calculadora', 'economia', 'payback', 'retorno', 'custo', 'capex', 'tarifa', 'co2', 'carbono', 'fator', 'capacidade', 'mcti', 'sirene'],
+      content: 'Produção anual = kWp × rendimento específico (GHI × 365 × 0,85, PR 85%). CO2 evitado usa fator dinâmico SIN/MCTI (ref. 0,2870 kg/kWh margem de operação). Fator de capacidade = rendimento / 8760.'
     },
     {
       id: 'sizing',
@@ -103,6 +106,30 @@
       title: 'Biblioteca Técnica: Eficiência e Derating',
       tags: ['derating', 'eficiencia', 'termico', 'temperatura', 'perdas', 'pr', 'coeficiente', 'perc', 'topcon', 'bifacial', 'inversor', 'biblioteca'],
       content: 'Eficiência STC típica: PERC 20-21,5% (-0,35%/°C), TOPCon N-Type 22-23,2% (-0,29%/°C), HJT/HPBC 22,5-24% (-0,26%/°C). Derating total (PR ~80-85%) combina temperatura da célula (>25°C), derating térmico do inversor (>45-50°C), sujeira (2-4%), mismatch (1-2%), queda em cabos (<=2% CC) e clipping (FDI 1,1-1,3).'
+    },
+    {
+      id: 'financiamento-price-sac',
+      title: 'Financiamento Solar: Price vs SAC',
+      tags: ['financiamento', 'price', 'sac', 'parcela', 'parcelas', 'juros', 'cet', 'prazo', 'carencia', 'credito', 'amortizacao', 'simulador'],
+      content: 'Price tem parcelas fixas e juros totais maiores; SAC amortiza principal constante com parcelas decrescentes e menos juros. Compare economia mensal da usina vs parcela, CET (% a.a.) e fluxo líquido no prazo.'
+    },
+    {
+      id: 'ev-wallbox',
+      title: 'EV / Wallbox + Excedente Solar',
+      tags: ['ev', 'wallbox', 'veiculo', 'eletrico', 'recarga', 'carregador', 'gasolina', 'autonomia', 'kwp', 'kwh', 'materiais'],
+      content: 'Recarga de EV demanda (km/mês × kWh/100km) / eficiência de carga. Wallbox típico: 3,7–22 kW (7,4 kW 1F 32A é padrão residencial). kWp solar extra = kWh/mês ÷ geração específica; compare R$/km solar vs rede vs gasolina.'
+    },
+    {
+      id: 'stringbox-nbr16690',
+      title: 'String-Box e Proteções (NBR 16690 / NBR 5410)',
+      tags: ['stringbox', 'string', 'box', 'nbr', '16690', '5410', 'protecao', 'protecoes', 'dps', 'gpv', 'fusivel', 'voc', 'isc', 'seccionadora', 'disjuntor'],
+      content: 'NBR 16690 dimensiona fusível gPV (>=1,56×Isc com >=3 strings paralelas), DPS CC Classe II (Ucpv >=1,15×Voc frio), seccionadora CC, disjuntor CA e DPS CA (NBR 5410), além de cabo com queda <=2% CC.'
+    },
+    {
+      id: 'eolica-betz',
+      title: 'Energia Eólica e Limite de Betz',
+      tags: ['betz', 'eolica', 'eolico', 'rotor', 'varrida', 'diametro', 'cp', 'densidade', 'ar', 'potencia', 'vento', 'aerogerador', 'turbina'],
+      content: 'Potência eólica P = 0,5 × ρ × A × v³ × Cp (ρ ≈ 1,225 kg/m³, A = π·D²/4). Limite de Betz impõe Cp <= 0,593 (59,3%); turbinas reais operam em Cp ~0,35–0,45. Dobrar a velocidade do vento multiplica a potência por 8×.'
     }
   ];
 
@@ -128,10 +155,16 @@
     'pina', 'pinb', 'pin', 'pins', 'esg', 'sin', 'escopo', 'escopo2', 'emissao', 'emissoes',
     'tco2', 'mcti', 'ons', 'perfil', 'perfis', 'horario', 'horaria', 'horarios', 'curva', 'curvas', 'carga', 'ponta',
     'bess', 'arbitragem', 'aneel', 'dod', 'soc', 'autonomia', 'intermediaria', 'foraponta',
-    'geodesica', 'geodesico', 'poligono', 'gcr', 'terreno', 'hectare', 'hectares', 'm2', 'vertice', 'vertices'
+    'geodesica', 'geodesico', 'poligono', 'gcr', 'terreno', 'hectare', 'hectares', 'm2', 'vertice', 'vertices',
+    'financiamento', 'price', 'sac', 'parcela', 'parcelas', 'juros', 'cet', 'amortizacao', 'carencia',
+    'ev', 'wallbox', 'veiculo', 'eletrico', 'recarga', 'carregador', 'gasolina',
+    'stringbox', '16690', '5410', 'protecao', 'protecoes', 'dps', 'gpv', 'fusivel', 'voc', 'isc', 'seccionadora', 'disjuntor',
+    'betz', 'rotor', 'varrida', 'diametro', 'cp', 'densidade',
+    'memorial', 'checklist', 'vistoria', 'previstoria', 'sirene'
   ]);
 
   let chatHistory = []; // Memória de janela deslizante (máx 6 mensagens)
+  let currentTone = 'tecnico'; // 'tecnico' (padrão) ou 'didatico'
   let restoredLocationState = null; // Último snapshot restaurado via sessionStorage
   let lastLocationKey = '';
   let lastSuggestedKwp = null;
@@ -186,6 +219,86 @@
       ws50m: readValidMetric(rawWs50m),
       climatologyGhi: readValidMetric(rawClimGhi)
     };
+  }
+
+  function getDynamicCo2Factor(mode = 'avoided') {
+    const key = String(mode || 'avoided').toLowerCase().trim();
+    const isAvg = key === 'average' || key === 'medio' || key === 'médio' || key === 'inventory' || key === 'escopo2';
+    const fallback = isAvg ? AI_CONFIG.defaultCo2FactorAverage : AI_CONFIG.defaultCo2FactorAvoided;
+    try {
+      const bench = typeof window !== 'undefined' ? window.RenewHubBenchmarks : null;
+      if (bench && typeof bench.getBrazilCo2Factor === 'function') {
+        const val = Number(bench.getBrazilCo2Factor(isAvg ? 'average' : 'avoided'));
+        if (Number.isFinite(val) && val > 0) return val;
+      }
+      const grid = bench && bench.co2GridBrazil;
+      if (grid && typeof grid === 'object') {
+        const candidate = isAvg
+          ? Number(grid.averageFactor && grid.averageFactor.kgCO2PerKwh)
+          : Number(grid.operatingMargin && grid.operatingMargin.kgCO2PerKwh);
+        if (Number.isFinite(candidate) && candidate > 0) return candidate;
+      }
+    } catch {}
+    return fallback;
+  }
+
+  function formatCo2FactorPtBr(val) {
+    const n = Number(val);
+    const safe = Number.isFinite(n) && n > 0 ? n : AI_CONFIG.defaultCo2FactorAvoided;
+    return safe.toFixed(4).replace('.', ',');
+  }
+
+  function normalizeTone(val) {
+    return String(val || '').trim().toLowerCase() === 'didatico' ? 'didatico' : 'tecnico';
+  }
+
+  function getTone() {
+    return currentTone;
+  }
+
+  function isDidacticTone() {
+    return currentTone === 'didatico';
+  }
+
+  function loadToneFromSession() {
+    const raw = safeSessionGet(AI_CONFIG.toneStorageKey);
+    return normalizeTone(raw);
+  }
+
+  function saveToneToSession(tone) {
+    safeSessionSet(AI_CONFIG.toneStorageKey, normalizeTone(tone));
+  }
+
+  function syncToneToggleUi() {
+    if (typeof document === 'undefined') return;
+    const btn = document.getElementById('ai-tone-toggle');
+    if (!btn) return;
+    const didactic = currentTone === 'didatico';
+    btn.setAttribute('aria-pressed', didactic ? 'true' : 'false');
+    btn.dataset.tone = currentTone;
+    btn.textContent = didactic ? 'Tom: Didático' : 'Tom: Técnico';
+    btn.title = didactic
+      ? 'Modo Didático ativo — clique para alternar para Técnico'
+      : 'Modo Técnico ativo — clique para alternar para Didático';
+    btn.setAttribute(
+      'aria-label',
+      didactic
+        ? 'Alternar tom entre Didático e Técnico (atual: Didático)'
+        : 'Alternar tom entre Didático e Técnico (atual: Técnico)'
+    );
+  }
+
+  function setTone(nextTone, options = {}) {
+    currentTone = normalizeTone(nextTone);
+    if (options.persist !== false) {
+      saveToneToSession(currentTone);
+    }
+    syncToneToggleUi();
+    return currentTone;
+  }
+
+  function toggleTone() {
+    return setTone(currentTone === 'didatico' ? 'tecnico' : 'didatico');
   }
 
   function truncateChunk(text, maxLen = 256) {
@@ -574,17 +687,30 @@
     return out;
   }
 
+  let lastIndexedCo2Factor = null;
+
   function getIndexedChunks() {
-    if (!kbIndexCache) {
-      kbIndexCache = RENEWHUB_KB.map((chunk) => ({
-        id: chunk.id,
-        title: chunk.title,
-        content: chunk.content,
-        source: 'kb',
-        titleTokens: extractSpecificTags([chunk.title]),
-        tagSet: new Set(chunk.tags),
-        contentTokens: new Set(tokenize(chunk.title + ' ' + chunk.content))
-      }));
+    const liveCo2 = getDynamicCo2Factor('avoided');
+    if (!kbIndexCache || lastIndexedCo2Factor !== liveCo2) {
+      lastIndexedCo2Factor = liveCo2;
+      const co2Str = formatCo2FactorPtBr(liveCo2);
+      kbIndexCache = RENEWHUB_KB.map((chunk) => {
+        const content = chunk.id === 'calculator'
+          ? truncateChunk(
+              'Produção anual = kWp × rendimento específico (GHI × 365 × 0,85, PR 85%). CO2 evitado usa fator SIN/MCTI ' + co2Str + ' kg/kWh (margem de operação). Fator de capacidade = rendimento / 8760.',
+              256
+            )
+          : chunk.content;
+        return {
+          id: chunk.id,
+          title: chunk.title,
+          content,
+          source: 'kb',
+          titleTokens: extractSpecificTags([chunk.title]),
+          tagSet: new Set(chunk.tags),
+          contentTokens: new Set(tokenize(chunk.title + ' ' + content))
+        };
+      });
     }
 
     const catRef = typeof window !== 'undefined' ? window.RenewHubCatalog || null : null;
@@ -684,12 +810,16 @@
     const hasSim = Boolean(getSimulatorLiveContext(state));
     const hasBess = Boolean(extractBessLiveContext(state));
     const hasArea = Boolean(extractGeodesicAreaContext(state));
-    if (!hasLocation && !hasPins && !hasSim && !hasBess && !hasArea) return false;
+    const hasFinancing = Boolean(extractFinancingContext(state));
+    const hasEv = Boolean(extractEvWallboxContext(state));
+    const hasStringBox = Boolean(extractStringBoxContext(state));
+    const hasBetz = Boolean(extractWindBetzContext(state));
+    if (!hasLocation && !hasPins && !hasSim && !hasBess && !hasArea && !hasFinancing && !hasEv && !hasStringBox && !hasBetz) return false;
     if (isRenewHubQuery(query, ragChunks)) return true;
-    // Referência implícita ao ponto selecionado no mapa, Pin A/B, área geodésica, simulador/BESS ou explicação dos números
+    // Referência implícita ao ponto selecionado no mapa, Pin A/B, área geodésica, simulador/BESS, calculadoras ou explicação dos números
     const nq = normalizeText(query);
     if (isExplainNumbersQuery(nq)) return true;
-    return /\b(esse|este|essa|esta|aqui|daqui|ponto|pontos|lugar|local|regiao|cidade|estes|esses|numeros|resultados|calculos|pin|pins|lcoe|sensibilidade|bess|tarifa|branca|ponta|area|poligono|geodesica|terreno|telhado)\b/.test(nq);
+    return /\b(esse|este|essa|esta|aqui|daqui|ponto|pontos|lugar|local|regiao|cidade|estes|esses|numeros|resultados|calculos|pin|pins|lcoe|sensibilidade|bess|tarifa|branca|ponta|area|poligono|geodesica|terreno|telhado|financiamento|price|sac|parcela|wallbox|ev|stringbox|16690|dps|fusivel|betz|memorial|checklist|vistoria)\b/.test(nq);
   }
 
   function safeSessionGet(key) {
@@ -1410,6 +1540,372 @@
     return parts.join(' · ');
   }
 
+  function readNumericInputOrField(elOrVal, minVal = -Infinity, maxVal = Infinity) {
+    let raw = elOrVal;
+    if (raw && typeof raw === 'object' && 'value' in raw) {
+      raw = raw.value;
+    }
+    if (raw === null || raw === undefined || raw === '') return null;
+    const n = typeof raw === 'number' ? raw : parseFloat(String(raw).replace(',', '.'));
+    return Number.isFinite(n) && n >= minVal && n <= maxVal ? n : null;
+  }
+
+  function readDomText(ids) {
+    if (typeof document === 'undefined') return null;
+    for (const id of ids) {
+      const el = document.getElementById(id);
+      if (el) {
+        const txt = cleanTextSnippet(el.textContent, 160);
+        if (txt && txt !== '—' && txt !== '-') return txt;
+      }
+    }
+    return null;
+  }
+
+  function readDomNumber(ids, minVal = -Infinity, maxVal = Infinity) {
+    if (typeof document === 'undefined') return null;
+    for (const id of ids) {
+      const el = document.getElementById(id);
+      if (el) {
+        const v = readNumericInputOrField(el, minVal, maxVal);
+        if (v !== null) return v;
+      }
+    }
+    return null;
+  }
+
+  // 1) Financiamento Solar Price / SAC (simulador.html) — defensivo
+  function extractFinancingContext(state) {
+    try {
+      const st = state && typeof state === 'object' ? state : {};
+      const winCtx = (typeof window !== 'undefined' && window.RenewHubContext && typeof window.RenewHubContext.getState === 'function')
+        ? window.RenewHubContext.getState()
+        : null;
+      const winSim = (typeof window !== 'undefined' && window.RenewHubSimulator && typeof window.RenewHubSimulator === 'object')
+        ? window.RenewHubSimulator
+        : null;
+      const raw = st.financing || st.financiamento || (st.simulator && st.simulator.financing) ||
+        (winCtx && (winCtx.financing || winCtx.financiamento)) ||
+        (winSim && (winSim.financing || winSim.financiamento)) || null;
+
+      const out = {
+        system: null,
+        amountBrl: null,
+        entryBrl: null,
+        months: null,
+        rateMonthlyPct: null,
+        cetAnnualPct: null,
+        priceInstallment: null,
+        sacFirstInstallment: null,
+        sacLastInstallment: null,
+        priceTotalInterest: null,
+        sacTotalInterest: null,
+        interestSavingsSac: null,
+        netMonthlyCashflow: null,
+        monthlySavingsBrl: null,
+        rawSummary: null
+      };
+
+      if (raw && typeof raw === 'object') {
+        if (raw.system || raw.sistema) out.system = cleanTextSnippet(raw.system || raw.sistema, 40);
+        out.amountBrl = readNumericInputOrField(raw.amountBrl ?? raw.valorFinanciado ?? raw.principal, 0);
+        out.entryBrl = readNumericInputOrField(raw.entryBrl ?? raw.entrada, 0);
+        out.months = readNumericInputOrField(raw.months ?? raw.prazoMeses ?? raw.prazo, 1);
+        out.rateMonthlyPct = readNumericInputOrField(raw.rateMonthlyPct ?? raw.taxaMensalPct ?? raw.taxaMensal, 0);
+        out.cetAnnualPct = readNumericInputOrField(raw.cetAnnualPct ?? raw.cetAnualPct ?? raw.cet, 0);
+        out.priceInstallment = cleanTextSnippet(raw.priceInstallment ?? raw.parcelaPrice, 60) || null;
+        out.sacFirstInstallment = cleanTextSnippet(raw.sacFirstInstallment ?? raw.primeiraParcelaSac ?? raw.parcelaSac, 60) || null;
+        out.sacLastInstallment = cleanTextSnippet(raw.sacLastInstallment ?? raw.ultimaParcelaSac, 60) || null;
+        out.priceTotalInterest = cleanTextSnippet(raw.priceTotalInterest ?? raw.jurosTotaisPrice, 60) || null;
+        out.sacTotalInterest = cleanTextSnippet(raw.sacTotalInterest ?? raw.jurosTotaisSac, 60) || null;
+        out.interestSavingsSac = cleanTextSnippet(raw.interestSavingsSac ?? raw.economiaJurosSac, 60) || null;
+        out.netMonthlyCashflow = cleanTextSnippet(raw.netMonthlyCashflow ?? raw.fluxoLiquidoMensal ?? raw.fluxoLiquido, 80) || null;
+        out.monthlySavingsBrl = readNumericInputOrField(raw.monthlySavingsBrl ?? raw.economiaMensal, 0);
+        out.rawSummary = cleanTextSnippet(raw.summary ?? raw.rawSummary, 180) || null;
+      }
+
+      if (typeof document !== 'undefined') {
+        const container = document.getElementById('sim-financing-card') ||
+          document.getElementById('sim-financiamento') ||
+          document.getElementById('financing-calc') ||
+          document.querySelector('[data-financing-calc]');
+        if (container) {
+          const isHidden = container.classList && (container.classList.contains('hidden') || container.classList.contains('is-hidden'));
+          if (!isHidden) {
+            if (!out.system) out.system = readDomText(['sim-fin-system', 'res-fin-system']);
+            if (out.months === null) out.months = readDomNumber(['sim-fin-months', 'sim-fin-prazo'], 1);
+            if (out.rateMonthlyPct === null) out.rateMonthlyPct = readDomNumber(['sim-fin-rate', 'sim-fin-taxa'], 0);
+            if (out.cetAnnualPct === null) out.cetAnnualPct = readDomNumber(['sim-fin-cet'], 0);
+            if (!out.priceInstallment) out.priceInstallment = readDomText(['res-fin-price-parcela', 'res-fin-price-installment']);
+            if (!out.sacFirstInstallment) out.sacFirstInstallment = readDomText(['res-fin-sac-parcela', 'res-fin-sac-first']);
+            if (!out.sacLastInstallment) out.sacLastInstallment = readDomText(['res-fin-sac-last']);
+            if (!out.priceTotalInterest) out.priceTotalInterest = readDomText(['res-fin-price-juros', 'res-fin-price-interest']);
+            if (!out.sacTotalInterest) out.sacTotalInterest = readDomText(['res-fin-sac-juros', 'res-fin-sac-interest']);
+            if (!out.interestSavingsSac) out.interestSavingsSac = readDomText(['res-fin-sac-savings', 'res-fin-diff-juros']);
+            if (!out.netMonthlyCashflow) out.netMonthlyCashflow = readDomText(['res-fin-fluxo', 'res-fin-cashflow']);
+            const cetText = readDomText(['res-fin-cet']);
+            if (out.cetAnnualPct === null && cetText) {
+              const m = cetText.match(/(\d+(?:[.,]\d+)?)/);
+              if (m) out.cetAnnualPct = readNumericInputOrField(m[1], 0);
+            }
+            if (!out.rawSummary) {
+              out.rawSummary = readDomText(['res-fin-summary']) || cleanTextSnippet(container.textContent, 180) || null;
+            }
+          }
+        }
+      }
+
+      const hasAny = Boolean(
+        out.priceInstallment || out.sacFirstInstallment || out.priceTotalInterest ||
+        out.sacTotalInterest || out.cetAnnualPct !== null || out.netMonthlyCashflow ||
+        (out.months !== null && out.rateMonthlyPct !== null) || out.rawSummary
+      );
+      return hasAny ? out : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // 2) EV / Wallbox (materiais.html) — leitura defensiva dos IDs reais (#calculadora-ev-wallbox)
+  function extractEvWallboxContext(state) {
+    try {
+      const st = state && typeof state === 'object' ? state : {};
+      const winCtx = (typeof window !== 'undefined' && window.RenewHubContext && typeof window.RenewHubContext.getState === 'function')
+        ? window.RenewHubContext.getState()
+        : null;
+      const raw = st.evWallbox || st.ev || (winCtx && (winCtx.evWallbox || winCtx.ev)) || null;
+
+      const out = {
+        monthlyKm: null,
+        kwhPer100Km: null,
+        chargeEffPct: null,
+        batteryKwh: null,
+        solarYieldKwhKwpMonth: null,
+        monthlyKwhNeeded: null,
+        extraSolarKwp: null,
+        wallboxKw: null,
+        solarCostPerKm: null,
+        gridCostPerKm: null,
+        gasCostPerKm: null,
+        monthlySavingsVsGas: null,
+        resultSummary: null
+      };
+
+      if (raw && typeof raw === 'object') {
+        out.monthlyKm = readNumericInputOrField(raw.monthlyKm ?? raw.kmMes, 0.1);
+        out.kwhPer100Km = readNumericInputOrField(raw.kwhPer100Km ?? raw.evKwhPer100Km ?? raw.consumoKwh100Km, 0.1);
+        out.chargeEffPct = readNumericInputOrField(raw.chargeEffPct ?? raw.eficienciaPct, 1, 100);
+        out.batteryKwh = readNumericInputOrField(raw.batteryKwh ?? raw.bateriaKwh, 0.1);
+        out.solarYieldKwhKwpMonth = readNumericInputOrField(raw.solarYieldKwhKwpMonth ?? raw.solarSpecificYieldKwhPerKwpMonth, 1);
+        out.monthlyKwhNeeded = readNumericInputOrField(raw.monthlyKwhNeeded ?? raw.kwhMes, 0.1);
+        out.extraSolarKwp = readNumericInputOrField(raw.extraSolarKwp ?? raw.kwpAdicional ?? raw.kwpSolar, 0.01);
+        out.wallboxKw = readNumericInputOrField(raw.wallboxKw ?? raw.potenciaWallboxKw, 0.1);
+        out.solarCostPerKm = readNumericInputOrField(raw.solarCostPerKm, 0);
+        out.gridCostPerKm = readNumericInputOrField(raw.gridCostPerKm, 0);
+        out.gasCostPerKm = readNumericInputOrField(raw.gasCostPerKm, 0);
+        out.monthlySavingsVsGas = readNumericInputOrField(raw.monthlySavingsVsGas ?? raw.economiaMensalGasolina, 0);
+        out.resultSummary = cleanTextSnippet(raw.resultSummary ?? raw.summary, 180) || null;
+      }
+
+      if (typeof document !== 'undefined') {
+        const container = document.getElementById('calculadora-ev-wallbox') ||
+          document.getElementById('ev-wallbox-form') ||
+          document.querySelector('[data-ev-wallbox-calc]');
+        if (container) {
+          if (out.monthlyKm === null) out.monthlyKm = readDomNumber(['ev-monthly-km'], 0.1);
+          if (out.kwhPer100Km === null) out.kwhPer100Km = readDomNumber(['ev-consumption'], 0.1);
+          if (out.chargeEffPct === null) out.chargeEffPct = readDomNumber(['ev-eff'], 1, 100);
+          if (out.batteryKwh === null) out.batteryKwh = readDomNumber(['ev-battery'], 0.1);
+          if (out.solarYieldKwhKwpMonth === null) out.solarYieldKwhKwpMonth = readDomNumber(['ev-yield'], 1);
+          const solarLcoe = readDomNumber(['ev-solar-lcoe'], 0);
+          const gridTariff = readDomNumber(['ev-grid-tariff'], 0);
+          const gasPrice = readDomNumber(['ev-gas-price'], 0);
+          const gasKml = readDomNumber(['ev-gas-kml'], 0.1);
+
+          if (!out.resultSummary) {
+            out.resultSummary = readDomText(['ev-wallbox-result']);
+          }
+
+          if (out.monthlyKwhNeeded === null && out.monthlyKm !== null && out.kwhPer100Km !== null) {
+            const eff = (out.chargeEffPct !== null ? out.chargeEffPct : 90) / 100;
+            out.monthlyKwhNeeded = Number(((out.monthlyKm * out.kwhPer100Km / 100) / eff).toFixed(1));
+          }
+          if (out.extraSolarKwp === null && out.monthlyKwhNeeded !== null && out.solarYieldKwhKwpMonth !== null && out.solarYieldKwhKwpMonth > 0) {
+            out.extraSolarKwp = Number((out.monthlyKwhNeeded / out.solarYieldKwhKwpMonth).toFixed(2));
+          }
+          if (out.solarCostPerKm === null && solarLcoe !== null && out.kwhPer100Km !== null) {
+            const eff = (out.chargeEffPct !== null ? out.chargeEffPct : 90) / 100;
+            out.solarCostPerKm = Number((((out.kwhPer100Km / 100) / eff) * solarLcoe).toFixed(2));
+          }
+          if (out.gridCostPerKm === null && gridTariff !== null && out.kwhPer100Km !== null) {
+            const eff = (out.chargeEffPct !== null ? out.chargeEffPct : 90) / 100;
+            out.gridCostPerKm = Number((((out.kwhPer100Km / 100) / eff) * gridTariff).toFixed(2));
+          }
+          if (out.gasCostPerKm === null && gasPrice !== null && gasKml !== null) {
+            out.gasCostPerKm = Number((gasPrice / gasKml).toFixed(2));
+          }
+          if (out.monthlySavingsVsGas === null && out.monthlyKm !== null && out.gasCostPerKm !== null && out.solarCostPerKm !== null) {
+            const diff = (out.gasCostPerKm - out.solarCostPerKm) * out.monthlyKm;
+            if (Number.isFinite(diff) && diff > 0) out.monthlySavingsVsGas = Number(diff.toFixed(0));
+          }
+        }
+      }
+
+      const hasAny = Boolean(
+        out.monthlyKwhNeeded !== null || out.extraSolarKwp !== null || out.monthlyKm !== null ||
+        out.wallboxKw !== null || out.resultSummary
+      );
+      return hasAny ? out : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // 3) String-Box NBR 16690 (estruturas-protecoes.html) — leitura defensiva (#protection-calc)
+  function extractStringBoxContext(state) {
+    try {
+      const st = state && typeof state === 'object' ? state : {};
+      const winCtx = (typeof window !== 'undefined' && window.RenewHubContext && typeof window.RenewHubContext.getState === 'function')
+        ? window.RenewHubContext.getState()
+        : null;
+      const raw = st.stringBox || st.protectionCalc || (winCtx && (winCtx.stringBox || winCtx.protectionCalc)) || null;
+
+      const out = {
+        vocColdV: null,
+        iscA: null,
+        stringsParallel: null,
+        acKw: null,
+        phase: null,
+        powerFactor: null,
+        fuseGpvA: null,
+        dpsDcV: null,
+        dpsAc: null,
+        dcSwitch: null,
+        acBreaker: null,
+        cableMm2: null,
+        resultsSummary: null,
+        warningsSummary: null
+      };
+
+      if (raw && typeof raw === 'object') {
+        out.vocColdV = readNumericInputOrField(raw.vocColdV ?? raw.vocFrio ?? raw.voc, 1);
+        out.iscA = readNumericInputOrField(raw.iscA ?? raw.isc, 0.1);
+        out.stringsParallel = readNumericInputOrField(raw.stringsParallel ?? raw.strings, 1);
+        out.acKw = readNumericInputOrField(raw.acKw ?? raw.potenciaCaKw ?? raw.kw, 0.1);
+        out.phase = cleanTextSnippet(raw.phase ?? raw.fase, 40) || null;
+        out.powerFactor = readNumericInputOrField(raw.powerFactor ?? raw.cosPhi, 0.1, 1);
+        out.fuseGpvA = cleanTextSnippet(raw.fuseGpvA ?? raw.fusivelGpv, 40) || null;
+        out.dpsDcV = cleanTextSnippet(raw.dpsDcV ?? raw.dpsCc, 40) || null;
+        out.dpsAc = cleanTextSnippet(raw.dpsAc ?? raw.dpsCa, 40) || null;
+        out.dcSwitch = cleanTextSnippet(raw.dcSwitch ?? raw.seccionadoraCc, 50) || null;
+        out.acBreaker = cleanTextSnippet(raw.acBreaker ?? raw.disjuntorCa, 50) || null;
+        out.cableMm2 = cleanTextSnippet(raw.cableMm2 ?? raw.secaoCabo, 40) || null;
+        out.resultsSummary = cleanTextSnippet(raw.resultsSummary ?? raw.summary, 180) || null;
+        out.warningsSummary = cleanTextSnippet(raw.warningsSummary ?? raw.warnings, 140) || null;
+      }
+
+      if (typeof document !== 'undefined') {
+        const container = document.getElementById('protection-calc') || document.querySelector('[data-protection-calc]');
+        if (container) {
+          if (out.vocColdV === null) out.vocColdV = readDomNumber(['pc-voc'], 1);
+          if (out.iscA === null) out.iscA = readDomNumber(['pc-isc'], 0.1);
+          if (out.stringsParallel === null) out.stringsParallel = readDomNumber(['pc-strings'], 1);
+          if (out.acKw === null) out.acKw = readDomNumber(['pc-kw'], 0.1);
+          if (out.powerFactor === null) out.powerFactor = readDomNumber(['pc-pf'], 0.1, 1);
+          if (!out.phase) {
+            const phaseEl = document.getElementById('pc-phase');
+            if (phaseEl && phaseEl.value) {
+              const selectedOpt = phaseEl.options && phaseEl.selectedIndex >= 0 ? phaseEl.options[phaseEl.selectedIndex] : null;
+              out.phase = cleanTextSnippet((selectedOpt && selectedOpt.textContent) || phaseEl.value, 40) || null;
+            }
+          }
+          if (!out.resultsSummary) out.resultsSummary = readDomText(['pc-results']);
+          if (!out.warningsSummary) out.warningsSummary = readDomText(['pc-warnings']);
+        }
+      }
+
+      const hasAny = Boolean(
+        out.vocColdV !== null || out.iscA !== null || out.acKw !== null ||
+        out.fuseGpvA || out.dpsDcV || out.acBreaker || out.resultsSummary
+      );
+      return hasAny ? out : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // 4) Eólica Betz (geradores-eolicos.html) — defensivo
+  function extractWindBetzContext(state) {
+    try {
+      const st = state && typeof state === 'object' ? state : {};
+      const winCtx = (typeof window !== 'undefined' && window.RenewHubContext && typeof window.RenewHubContext.getState === 'function')
+        ? window.RenewHubContext.getState()
+        : null;
+      const raw = st.windBetz || st.betz || (winCtx && (winCtx.windBetz || winCtx.betz)) || null;
+
+      const out = {
+        rotorDiameterM: null,
+        sweptAreaM2: null,
+        windSpeedMs: null,
+        airDensityKgM3: null,
+        cp: null,
+        betzLimit: 0.593,
+        powerW: null,
+        powerKw: null,
+        annualKwh: null,
+        resultsSummary: null
+      };
+
+      if (raw && typeof raw === 'object') {
+        out.rotorDiameterM = readNumericInputOrField(raw.rotorDiameterM ?? raw.diameterM ?? raw.diametroM, 0.1);
+        out.sweptAreaM2 = readNumericInputOrField(raw.sweptAreaM2 ?? raw.areaVarridaM2 ?? raw.areaM2, 0.01);
+        out.windSpeedMs = readNumericInputOrField(raw.windSpeedMs ?? raw.velocidadeVentoMs ?? raw.windMs, 0.1);
+        out.airDensityKgM3 = readNumericInputOrField(raw.airDensityKgM3 ?? raw.densidadeAr ?? raw.rho, 0.5, 2.0);
+        out.cp = readNumericInputOrField(raw.cp ?? raw.coeficientePotencia, 0.01, 0.593);
+        out.powerW = readNumericInputOrField(raw.powerW ?? raw.potenciaW, 0);
+        out.powerKw = readNumericInputOrField(raw.powerKw ?? raw.potenciaKw, 0);
+        out.annualKwh = readNumericInputOrField(raw.annualKwh ?? raw.geracaoAnualKwh, 0);
+        out.resultsSummary = cleanTextSnippet(raw.resultsSummary ?? raw.summary, 180) || null;
+      }
+
+      if (typeof document !== 'undefined') {
+        const container = document.getElementById('wind-betz-calc') ||
+          document.getElementById('betz-calc') ||
+          document.getElementById('calculadora-betz') ||
+          document.querySelector('[data-betz-calc]');
+        if (container) {
+          if (out.rotorDiameterM === null) out.rotorDiameterM = readDomNumber(['betz-diameter', 'betz-rotor', 'wind-betz-diameter'], 0.1);
+          if (out.sweptAreaM2 === null) out.sweptAreaM2 = readDomNumber(['betz-area', 'wind-betz-area'], 0.01);
+          if (out.windSpeedMs === null) out.windSpeedMs = readDomNumber(['betz-wind', 'betz-speed', 'wind-betz-speed'], 0.1);
+          if (out.airDensityKgM3 === null) out.airDensityKgM3 = readDomNumber(['betz-rho', 'betz-density', 'wind-betz-rho'], 0.5, 2.0);
+          if (out.cp === null) out.cp = readDomNumber(['betz-cp', 'wind-betz-cp'], 0.01, 0.593);
+          if (out.powerW === null) out.powerW = readDomNumber(['betz-power', 'betz-power-w'], 0);
+          if (out.powerKw === null) out.powerKw = readDomNumber(['betz-power-kw'], 0);
+          if (out.annualKwh === null) out.annualKwh = readDomNumber(['betz-annual-kwh'], 0);
+          if (!out.resultsSummary) out.resultsSummary = readDomText(['betz-results', 'wind-betz-results']) || cleanTextSnippet(container.textContent, 180) || null;
+        }
+      }
+
+      if (out.sweptAreaM2 === null && out.rotorDiameterM !== null) {
+        out.sweptAreaM2 = Number((Math.PI * Math.pow(out.rotorDiameterM / 2, 2)).toFixed(2));
+      }
+      if (out.powerKw === null && out.powerW !== null) {
+        out.powerKw = Number((out.powerW / 1000).toFixed(2));
+      }
+      if (out.powerW === null && out.powerKw !== null) {
+        out.powerW = Math.round(out.powerKw * 1000);
+      }
+
+      const hasAny = Boolean(
+        out.rotorDiameterM !== null || out.sweptAreaM2 !== null || out.windSpeedMs !== null ||
+        out.powerW !== null || out.powerKw !== null || out.annualKwh !== null || out.resultsSummary
+      );
+      return hasAny ? out : null;
+    } catch {
+      return null;
+    }
+  }
+
   function buildCompactSnapshot(state) {
     const m = state.metrics || {};
     const rec = computeRecommendations(state);
@@ -1507,6 +2003,59 @@
       if (Object.keys(areaCompact).length > 0) snapshot.areaMapa = areaCompact;
     }
 
+    const fin = extractFinancingContext(state);
+    if (fin) {
+      const finCompact = {};
+      if (fin.system) finCompact.sistema = fin.system;
+      if (fin.months !== null) finCompact.prazoMeses = fin.months;
+      if (fin.rateMonthlyPct !== null) finCompact.taxaMensalPct = fin.rateMonthlyPct;
+      if (fin.cetAnnualPct !== null) finCompact.cetAnualPct = fin.cetAnnualPct;
+      if (fin.priceInstallment) finCompact.parcelaPrice = fin.priceInstallment;
+      if (fin.sacFirstInstallment) finCompact.parcelaSacInicial = fin.sacFirstInstallment;
+      if (fin.priceTotalInterest) finCompact.jurosPrice = fin.priceTotalInterest;
+      if (fin.sacTotalInterest) finCompact.jurosSac = fin.sacTotalInterest;
+      if (fin.netMonthlyCashflow) finCompact.fluxoLiquido = fin.netMonthlyCashflow;
+      if (Object.keys(finCompact).length > 0) snapshot.financiamento = finCompact;
+    }
+
+    const ev = extractEvWallboxContext(state);
+    if (ev) {
+      const evCompact = {};
+      if (ev.monthlyKm !== null) evCompact.kmMes = ev.monthlyKm;
+      if (ev.monthlyKwhNeeded !== null) evCompact.kwhMes = ev.monthlyKwhNeeded;
+      if (ev.wallboxKw !== null) evCompact.wallboxKw = ev.wallboxKw;
+      if (ev.extraSolarKwp !== null) evCompact.kwpSolarExtra = ev.extraSolarKwp;
+      if (ev.monthlySavingsVsGas !== null) evCompact.economiaMensalVsGasolina = ev.monthlySavingsVsGas;
+      if (Object.keys(evCompact).length > 0) snapshot.evWallbox = evCompact;
+    }
+
+    const sb = extractStringBoxContext(state);
+    if (sb) {
+      const sbCompact = {};
+      if (sb.vocColdV !== null) sbCompact.vocFrioV = sb.vocColdV;
+      if (sb.iscA !== null) sbCompact.iscA = sb.iscA;
+      if (sb.stringsParallel !== null) sbCompact.strings = sb.stringsParallel;
+      if (sb.acKw !== null) sbCompact.potenciaCaKw = sb.acKw;
+      if (sb.fuseGpvA) sbCompact.fusivelGpv = sb.fuseGpvA;
+      if (sb.dpsDcV) sbCompact.dpsCc = sb.dpsDcV;
+      if (sb.acBreaker) sbCompact.disjuntorCa = sb.acBreaker;
+      if (sb.cableMm2) sbCompact.caboMm2 = sb.cableMm2;
+      if (Object.keys(sbCompact).length > 0) snapshot.stringBox = sbCompact;
+    }
+
+    const betz = extractWindBetzContext(state);
+    if (betz) {
+      const bCompact = {};
+      if (betz.rotorDiameterM !== null) bCompact.diametroM = betz.rotorDiameterM;
+      if (betz.sweptAreaM2 !== null) bCompact.areaVarridaM2 = betz.sweptAreaM2;
+      if (betz.windSpeedMs !== null) bCompact.ventoMs = betz.windSpeedMs;
+      if (betz.cp !== null) bCompact.cp = betz.cp;
+      if (betz.powerKw !== null) bCompact.potenciaKw = betz.powerKw;
+      if (betz.annualKwh !== null) bCompact.geracaoAnualKwh = betz.annualKwh;
+      if (Object.keys(bCompact).length > 0) snapshot.eolicaBetz = bCompact;
+    }
+
+    snapshot.fatorCo2KgKwh = getDynamicCo2Factor('avoided');
     return snapshot;
   }
 
@@ -1536,7 +2085,11 @@
     const hasSim = Boolean(sim && (sim.lcoeText || sim.payback || sim.discountedPayback || sim.npv25y || sim.sensitivitySummary || sim.savingsAnnual || sim.totalAnnual));
     const hasBess = Boolean(extractBessLiveContext(st));
     const hasArea = Boolean(extractGeodesicAreaContext(st));
-    return hasMetrics || hasCalc || hasPins || hasSim || hasBess || hasArea;
+    const hasFinancing = Boolean(extractFinancingContext(st));
+    const hasEv = Boolean(extractEvWallboxContext(st));
+    const hasStringBox = Boolean(extractStringBoxContext(st));
+    const hasBetz = Boolean(extractWindBetzContext(st));
+    return hasMetrics || hasCalc || hasPins || hasSim || hasBess || hasArea || hasFinancing || hasEv || hasStringBox || hasBetz;
   }
 
   function isExplainNumbersQuery(normalizedQuery) {
@@ -1566,35 +2119,52 @@
         ? `${state.lat.toFixed(2)}, ${state.lon.toFixed(2)}`
         : 'Simulação atual');
 
-    const bullets = [`- **Leitura didática dos números — ${locName}** (valores determinísticos já calculados):`];
+    const didactic = isDidacticTone();
+    const co2FactorStr = formatCo2FactorPtBr(getDynamicCo2Factor('avoided'));
+    const bullets = [
+      didactic
+        ? `- **Resumo simples dos números — ${locName}** (explicação acessível dos valores já calculados):`
+        : `- **Leitura técnica dos números — ${locName}** (valores determinísticos já calculados):`
+    ];
 
     if (ghi30d !== null || climatologyGhi !== null) {
       const ghiTxt = ghi30d !== null ? `GHI 30d de **${ghi30d.toFixed(2)} kWh/m²/dia**` : '';
       const climTxt = climatologyGhi !== null ? `climatologia anual de **${climatologyGhi.toFixed(2)} kWh/m²/dia**` : '';
       const sep = ghiTxt && climTxt ? ' e ' : '';
-      const potTxt = solarPot !== null ? ` Com PR ${AI_CONFIG.assumedPrPercent}%, isso corresponde ao rendimento específico de **${solarPot} kWh/kWp/ano**.` : '';
-      bullets.push(`- **Irradiação Solar:** ${ghiTxt}${sep}${climTxt} indica a energia solar média incidente por m² ao dia.${potTxt}`);
+      if (didactic) {
+        const potTxt = solarPot !== null ? ` Na prática, cada 1 kWp instalado gera cerca de **${solarPot} kWh/ano** já descontando perdas reais de calor, cabos e sujeira (PR ${AI_CONFIG.assumedPrPercent}%).` : '';
+        bullets.push(`- **Sol no local:** ${ghiTxt}${sep}${climTxt} mostra quanta energia solar chega por metro quadrado em um dia médio.${potTxt}`);
+      } else {
+        const potTxt = solarPot !== null ? ` Com PR ${AI_CONFIG.assumedPrPercent}%, corresponde ao rendimento específico de **${solarPot} kWh/kWp/ano**.` : '';
+        bullets.push(`- **Irradiação Solar (GHI):** ${ghiTxt}${sep}${climTxt} (incidência global horizontal média).${potTxt}`);
+      }
     }
 
     if (ws50m !== null || wind10m !== null) {
       const w50Txt = ws50m !== null ? `**${ws50m.toFixed(2)} m/s** a 50 m (referência comercial >= 6,0 m/s)` : '';
       const w10Txt = wind10m !== null ? `**${wind10m.toFixed(2)} m/s** a 10 m` : '';
       const sep = w50Txt && w10Txt ? ' e ' : '';
-      bullets.push(`- **Vento:** ${w50Txt}${sep}${w10Txt}. Turbinas costumam partir (cut-in) em ~3–4 m/s; alturas maiores reduzem perdas por rugosidade.`);
+      bullets.push(didactic
+        ? `- **Vento no local:** ${w50Txt}${sep}${w10Txt}. A maioria das turbinas só começa a gerar energia acima de 3–4 m/s, e torres mais altas pegam vento mais limpo e constante.`
+        : `- **Recurso Eólico:** ${w50Txt}${sep}${w10Txt}. Cut-in típico em ~3–4 m/s; maior altura de cubo reduz efeito de rugosidade superficial.`
+      );
     }
 
     if (score !== null) {
-      bullets.push(`- **Score (${score}/100):** combina o recurso solar (até 70 pts, ref. 6 kWh/m²/dia) e eólico (até 30 pts, ref. 7 m/s) para triagem rápida do local.`);
+      bullets.push(didactic
+        ? `- **Nota geral (${score}/100):** junta o potencial de sol (até 70 pontos) e o de vento (até 30 pontos) para você comparar locais com facilidade.`
+        : `- **Score (${score}/100):** pondera recurso solar (até 70 pts, ref. 6 kWh/m²/dia) e eólico (até 30 pts, ref. 7 m/s) para triagem do sítio.`
+      );
     }
 
     if (state.calc && Number.isFinite(state.calc.size)) {
       const sav = readValidMetric(state.calc.annualSavings);
       const pb = readValidMetric(state.calc.payback);
       const co2 = readValidMetric(state.calc.co2SavingsTons);
-      const parts = [`sistema de **${state.calc.size} kWp**`];
+      const parts = [didactic ? `sistema de **${state.calc.size} kWp** (potência de pico das placas)` : `sistema de **${state.calc.size} kWp**`];
       if (sav !== null) parts.push(`economia estimada de **R$ ${Math.round(sav).toLocaleString('pt-BR')}/ano**`);
-      if (pb !== null) parts.push(`payback simples de **${pb.toFixed(1)} anos**`);
-      if (co2 !== null) parts.push(`**${co2.toFixed(2)} t CO₂/ano** evitadas (fator 0,45 kg/kWh)`);
+      if (pb !== null) parts.push(didactic ? `retorno do investimento em **${pb.toFixed(1)} anos**` : `payback simples de **${pb.toFixed(1)} anos**`);
+      if (co2 !== null) parts.push(`**${co2.toFixed(2)} t CO₂/ano** evitadas (fator SIN/MCTI ${co2FactorStr} kg/kWh)`);
       bullets.push(`- **Simulação Financeira:** ${parts.join(' · ')}.`);
     }
 
@@ -1671,7 +2241,84 @@
         const ratioNote = (area.usableAreaM2 !== null && area.estimatedKwp !== null && area.estimatedKwp > 0)
           ? (' Densidade resultante ≈ **' + (area.usableAreaM2 / area.estimatedKwp).toFixed(1) + ' m² úteis/kWp**.')
           : '';
-        bullets.push('- **Área Geodésica & kWp do Mapa:** ' + areaTxt + '.' + ratioNote + ' O GCR (Ground Coverage Ratio) desconta recuos, corredores e sombreamento entre fileiras para converter área bruta em área útil instalável.');
+        bullets.push(didactic
+          ? ('- **Área desenhada no mapa:** ' + areaTxt + '.' + ratioNote + ' O fator GCR desconta bordas, corredores e espaço para evitar sombra entre fileiras, mostrando quanto realmente cabe de placas.')
+          : ('- **Área Geodésica & kWp do Mapa:** ' + areaTxt + '.' + ratioNote + ' O GCR (Ground Coverage Ratio) desconta recuos, corredores e sombreamento entre fileiras para converter área bruta em área útil instalável.')
+        );
+      }
+    }
+
+    const fin = extractFinancingContext(state);
+    if (fin) {
+      const fParts = [];
+      if (fin.priceInstallment) fParts.push('Parcela Price: **' + fin.priceInstallment + '**');
+      if (fin.sacFirstInstallment) fParts.push('1ª Parcela SAC: **' + fin.sacFirstInstallment + '**');
+      if (fin.cetAnnualPct !== null) fParts.push('CET: **' + fin.cetAnnualPct.toFixed(2) + '% a.a.**');
+      if (fin.months !== null) fParts.push('Prazo: **' + fin.months + ' meses**');
+      if (fin.priceTotalInterest) fParts.push('Juros Price: **' + fin.priceTotalInterest + '**');
+      if (fin.sacTotalInterest) fParts.push('Juros SAC: **' + fin.sacTotalInterest + '**');
+      if (fin.netMonthlyCashflow) fParts.push('Fluxo líquido: **' + fin.netMonthlyCashflow + '**');
+      const detail = fParts.length ? fParts.join(' · ') : fin.rawSummary;
+      if (detail) {
+        bullets.push(didactic
+          ? ('- **Financiamento Solar (Price vs SAC):** ' + detail + '. Na tabela Price a parcela fica igual do começo ao fim; na SAC começa um pouco maior, vai caindo todo mês e paga menos juros no total.')
+          : ('- **Financiamento Solar (Price / SAC):** ' + detail + '. Compare o fluxo líquido (economia mensal da usina menos parcela) e o CET anual antes de escolher entre amortização constante (SAC) ou parcela fixa (Price).')
+        );
+      }
+    }
+
+    const ev = extractEvWallboxContext(state);
+    if (ev) {
+      const eParts = [];
+      if (ev.monthlyKm !== null) eParts.push('Rodagem: **' + ev.monthlyKm.toLocaleString('pt-BR') + ' km/mês**');
+      if (ev.monthlyKwhNeeded !== null) eParts.push('Recarga: **' + ev.monthlyKwhNeeded + ' kWh/mês**');
+      if (ev.extraSolarKwp !== null) eParts.push('Solar extra: **' + ev.extraSolarKwp + ' kWp**');
+      if (ev.wallboxKw !== null) eParts.push('Wallbox: **' + ev.wallboxKw + ' kW**');
+      if (ev.monthlySavingsVsGas !== null) eParts.push('Economia vs gasolina: **R$ ' + Math.round(ev.monthlySavingsVsGas).toLocaleString('pt-BR') + '/mês**');
+      const detail = eParts.length ? eParts.join(' · ') : ev.resultSummary;
+      if (detail) {
+        bullets.push(didactic
+          ? ('- **Carro Elétrico & Wallbox:** ' + detail + '. Mostra quanta energia extra seu sistema solar precisa gerar para abastecer o carro em casa por uma fração do custo da gasolina.')
+          : ('- **EV / Wallbox + Excedente Solar:** ' + detail + '. Dimensionamento considera eficiência de recarga e geração específica mensal (kWh/kWp·mês) para cobrir a demanda do carregador.')
+        );
+      }
+    }
+
+    const sb = extractStringBoxContext(state);
+    if (sb) {
+      const sParts = [];
+      if (sb.vocColdV !== null) sParts.push('Voc frio: **' + sb.vocColdV + ' V CC**');
+      if (sb.iscA !== null) sParts.push('Isc: **' + sb.iscA + ' A**');
+      if (sb.stringsParallel !== null) sParts.push('Strings: **' + sb.stringsParallel + '**');
+      if (sb.acKw !== null) sParts.push('CA: **' + sb.acKw + ' kW**');
+      if (sb.fuseGpvA) sParts.push('Fusível gPV: **' + sb.fuseGpvA + '**');
+      if (sb.dpsDcV) sParts.push('DPS CC: **' + sb.dpsDcV + '**');
+      if (sb.acBreaker) sParts.push('Disjuntor CA: **' + sb.acBreaker + '**');
+      if (sb.cableMm2) sParts.push('Cabo: **' + sb.cableMm2 + '**');
+      const detail = sParts.length ? sParts.join(' · ') : sb.resultsSummary;
+      if (detail) {
+        bullets.push(didactic
+          ? ('- **Proteções / String-Box (NBR 16690):** ' + detail + '. São os dispositivos de segurança (fusíveis, protetores contra surtos/raios e disjuntores) que protegem as placas, o inversor e a instalação elétrica.')
+          : ('- **String-Box & Proteções (NBR 16690 / NBR 5410):** ' + detail + '. Fusível gPV >= 1,56×Isc (>=3 strings paralelas), DPS CC Classe II >= 1,15×Voc frio e coordenação de disjuntor/DPS no lado CA.')
+        );
+      }
+    }
+
+    const betz = extractWindBetzContext(state);
+    if (betz) {
+      const wParts = [];
+      if (betz.rotorDiameterM !== null) wParts.push('Rotor: **' + betz.rotorDiameterM + ' m**');
+      if (betz.sweptAreaM2 !== null) wParts.push('Área varrida: **' + betz.sweptAreaM2 + ' m²**');
+      if (betz.windSpeedMs !== null) wParts.push('Vento: **' + betz.windSpeedMs + ' m/s**');
+      if (betz.cp !== null) wParts.push('Cp: **' + betz.cp + '** (Betz <= 0,593)');
+      if (betz.powerKw !== null) wParts.push('Potência: **' + betz.powerKw + ' kW**');
+      if (betz.annualKwh !== null) wParts.push('Geração est.: **' + Math.round(betz.annualKwh).toLocaleString('pt-BR') + ' kWh/ano**');
+      const detail = wParts.length ? wParts.join(' · ') : betz.resultsSummary;
+      if (detail) {
+        bullets.push(didactic
+          ? ('- **Cálculo Eólico (Limite de Betz):** ' + detail + '. Pela física (Limite de Betz), nenhuma turbina consegue aproveitar mais de 59,3% da energia do vento; e como a força cresce ao cubo da velocidade, um pouco mais de vento gera muito mais energia.')
+          : ('- **Eólica & Limite de Betz:** ' + detail + '. P = 0,5 × ρ × A × v³ × Cp com limite teórico de Betz Cp <= 0,593 (turbinas reais ~0,35–0,45).')
+        );
       }
     }
 
@@ -1936,10 +2583,12 @@
   function buildEsgSinResponse(ragChunks, state) {
     const esgChunks = (ragChunks || []).filter((c) => c.source === 'benchmark' && String(c.id || '').startsWith('bench:esg-'));
     const bullets = ['- **ESG e Fator de Emissão do SIN (Brasil / Escopo 2):**'];
+    const avoidedFactor = getDynamicCo2Factor('avoided');
+    const avgFactor = getDynamicCo2Factor('average');
     if (esgChunks.length > 0) {
       esgChunks.slice(0, 2).forEach((c) => bullets.push(`- **${c.title}:** ${c.content}`));
     } else {
-      bullets.push('- **SIN Brasil (MCTI / GHG Protocol Escopo 2):** o fator médio anual da rede brasileira varia conforme o despacho hidrelétrico/térmico (tipicamente ~0,03–0,09 tCO₂/MWh no SIN médio, versus fatores marginais mais altos em horários de ponta térmica).');
+      bullets.push(`- **SIN Brasil (MCTI / SIRENE):** Margem de Operação (emissões evitadas) = **${formatCo2FactorPtBr(avoidedFactor)} kg CO₂/kWh** (${formatCo2FactorPtBr(avoidedFactor)} tCO₂/MWh) | Fator Médio (Escopo 2) = **${formatCo2FactorPtBr(avgFactor)} kg CO₂/kWh**.`);
     }
     bullets.push('- **Uso em projetos renováveis:** multiplique a geração anual (MWh/ano) pelo fator de emissão de referência (tCO₂/MWh) para reportar emissões evitadas em inventários ESG/Escopo 2.');
     if (state && state.calc && Number.isFinite(state.calc.co2SavingsTons)) {
@@ -2072,6 +2721,466 @@
     ].join('\n');
   }
 
+  function buildFinancingResponse(state) {
+    const fin = extractFinancingContext(state);
+    const didactic = isDidacticTone();
+    const bullets = [
+      didactic
+        ? '- **Financiamento Solar (Price vs SAC) — explicação simples:**'
+        : '- **Financiamento Solar — Comparativo Price vs SAC:**'
+    ];
+    if (fin) {
+      const parts = [];
+      if (fin.system) parts.push('Modalidade: **' + fin.system + '**');
+      if (fin.months !== null) parts.push('Prazo: **' + fin.months + ' meses**');
+      if (fin.rateMonthlyPct !== null) parts.push('Taxa: **' + fin.rateMonthlyPct.toFixed(2) + '% a.m.**');
+      if (fin.cetAnnualPct !== null) parts.push('CET: **' + fin.cetAnnualPct.toFixed(2) + '% a.a.**');
+      if (fin.priceInstallment) parts.push('Parcela Price: **' + fin.priceInstallment + '**');
+      if (fin.sacFirstInstallment) parts.push('1ª Parcela SAC: **' + fin.sacFirstInstallment + '**');
+      if (fin.priceTotalInterest) parts.push('Juros Price: **' + fin.priceTotalInterest + '**');
+      if (fin.sacTotalInterest) parts.push('Juros SAC: **' + fin.sacTotalInterest + '**');
+      if (fin.netMonthlyCashflow) parts.push('Fluxo líquido: **' + fin.netMonthlyCashflow + '**');
+      if (parts.length) bullets.push('- **Cenário atual:** ' + parts.join(' · ') + '.');
+      else if (fin.rawSummary) bullets.push('- **Cenário atual:** ' + fin.rawSummary + '.');
+    }
+    if (didactic) {
+      bullets.push('- **Price (parcela fixa):** você paga o mesmo valor todo mês, o que facilita caber no orçamento — mas paga um pouco mais de juros no final.');
+      bullets.push('- **SAC (parcela decrescente):** começa mais alta e cai todo mês porque abate o mesmo valor da dívida desde o início, economizando juros totais.');
+      bullets.push('- **Dica prática:** compare a parcela mensal com a economia esperada na conta de luz e olhe sempre o **CET** (Custo Efetivo Total, que já inclui taxas e seguros).');
+    } else {
+      bullets.push('- **Price vs SAC:** Price mantém prestação constante (maior custo financeiro acumulado); SAC amortiza principal constante com prestações decrescentes e menor desembolso total de juros.');
+      bullets.push('- **Critério de decisão:** avalie o **fluxo de caixa líquido mensal** (economia da usina − parcela) e o **CET (% a.a.)** frente ao WACC/TIR do projeto.');
+    }
+    return bullets.join('\n');
+  }
+
+  function buildEvWallboxResponse(state) {
+    const ev = extractEvWallboxContext(state);
+    const didactic = isDidacticTone();
+    const bullets = [
+      didactic
+        ? '- **Carro Elétrico (EV) + Wallbox com Energia Solar:**'
+        : '- **Dimensionamento EV / Wallbox + Excedente Solar:**'
+    ];
+    if (ev) {
+      const parts = [];
+      if (ev.monthlyKm !== null) parts.push('Distância: **' + ev.monthlyKm.toLocaleString('pt-BR') + ' km/mês**');
+      if (ev.kwhPer100Km !== null) parts.push('Consumo EV: **' + ev.kwhPer100Km + ' kWh/100 km**');
+      if (ev.monthlyKwhNeeded !== null) parts.push('Energia de recarga: **' + ev.monthlyKwhNeeded + ' kWh/mês**');
+      if (ev.extraSolarKwp !== null) parts.push('Solar adicional: **' + ev.extraSolarKwp + ' kWp**');
+      if (ev.wallboxKw !== null) parts.push('Wallbox: **' + ev.wallboxKw + ' kW**');
+      if (ev.solarCostPerKm !== null && ev.gasCostPerKm !== null) {
+        parts.push(`Custo/km: **R$ ${ev.solarCostPerKm.toFixed(2)}** (solar) vs **R$ ${ev.gasCostPerKm.toFixed(2)}** (gasolina)`);
+      }
+      if (ev.monthlySavingsVsGas !== null) parts.push('Economia vs gasolina: **R$ ' + Math.round(ev.monthlySavingsVsGas).toLocaleString('pt-BR') + '/mês**');
+      if (parts.length) bullets.push('- **Valores da calculadora:** ' + parts.join(' · ') + '.');
+      else if (ev.resultSummary) bullets.push('- **Valores da calculadora:** ' + ev.resultSummary + '.');
+    }
+    if (didactic) {
+      bullets.push('- **Como funciona:** multiplicamos o quanto você roda no mês pelo consumo do carro e somamos a pequena perda do carregador (~10%) para descobrir quantos kWh extras o sol precisa gerar.');
+      bullets.push('- **Escolha do Wallbox:** um carregador de **7,4 kW** (monofásico 32A) carrega a maioria dos carros elétricos durante a noite em casa com segurança.');
+    } else {
+      bullets.push('- **Equação de demanda:** kWh/mês = `(km/mês × kWh/100km / 100) ÷ η_recarga`; potência FV adicional = `kWh/mês ÷ rendimento_específico_mensal`.');
+      bullets.push('- **Infraestrutura CA:** Wallbox 7,4 kW (1F 32A) ou 11–22 kW (3F) exige circuito dedicado com disjuntor e DR Tipo B ou Tipo A + detecção CC 6 mA (NBR 5410 / NBR 17019).');
+    }
+    return bullets.join('\n');
+  }
+
+  function buildStringBoxResponse(state) {
+    const sb = extractStringBoxContext(state);
+    const didactic = isDidacticTone();
+    const bullets = [
+      didactic
+        ? '- **String-Box e Proteções Elétricas (NBR 16690) — guia simples:**'
+        : '- **Dimensionamento de String-Box e Proteções (NBR 16690 / NBR 5410):**'
+    ];
+    if (sb) {
+      const parts = [];
+      if (sb.vocColdV !== null) parts.push('Voc frio: **' + sb.vocColdV + ' V CC**');
+      if (sb.iscA !== null) parts.push('Isc: **' + sb.iscA + ' A**');
+      if (sb.stringsParallel !== null) parts.push('Strings/MPPT: **' + sb.stringsParallel + '**');
+      if (sb.acKw !== null) parts.push('Potência CA: **' + sb.acKw + ' kW**');
+      if (sb.phase) parts.push('Rede: **' + sb.phase + '**');
+      if (sb.fuseGpvA) parts.push('Fusível gPV: **' + sb.fuseGpvA + '**');
+      if (sb.dpsDcV) parts.push('DPS CC: **' + sb.dpsDcV + '**');
+      if (sb.acBreaker) parts.push('Disjuntor CA: **' + sb.acBreaker + '**');
+      if (sb.cableMm2) parts.push('Cabo: **' + sb.cableMm2 + '**');
+      if (parts.length) bullets.push('- **Parâmetros lidos:** ' + parts.join(' · ') + '.');
+      else if (sb.resultsSummary) bullets.push('- **Parâmetros lidos:** ' + sb.resultsSummary + '.');
+      if (sb.warningsSummary) bullets.push('- **Alertas da calculadora:** ' + sb.warningsSummary + '.');
+    }
+    if (didactic) {
+      bullets.push('- **O que cada item protege:** o **DPS** desvia surtos de raios para o terra; o **fusível gPV** protege contra curto entre fileiras de placas; a **chave seccionadora** permite desligar o sistema com segurança na manutenção.');
+      bullets.push('- **Por que Voc frio importa:** em manhãs frias a tensão das placas sobe, por isso o DPS CC e a isolação dos cabos precisam suportar pelo menos 15% acima da tensão fria.');
+    } else {
+      bullets.push('- **Lado CC (NBR 16690):** fusível curva **gPV** `In >= 1,56 × Isc` (obrigatório para >= 3 strings em paralelo por MPPT), **DPS CC Classe II** com `Ucpv >= 1,15 × Voc_frio` e chave seccionadora CC sob carga.');
+      bullets.push('- **Lado CA (NBR 5410):** disjuntor dimensionado pela corrente nominal do inversor (`In >= 1,25 × I_CA`), DPS CA Classe II e cabo com queda de tensão <= 2% CC / <= 4% total.');
+    }
+    return bullets.join('\n');
+  }
+
+  function buildWindBetzResponse(state) {
+    const betz = extractWindBetzContext(state);
+    const didactic = isDidacticTone();
+    const bullets = [
+      didactic
+        ? '- **Energia Eólica e Limite de Betz — explicação simples:**'
+        : '- **Modelagem Eólica e Limite de Betz (Cp <= 0,593):**'
+    ];
+    if (betz) {
+      const parts = [];
+      if (betz.rotorDiameterM !== null) parts.push('Diâmetro: **' + betz.rotorDiameterM + ' m**');
+      if (betz.sweptAreaM2 !== null) parts.push('Área varrida: **' + betz.sweptAreaM2 + ' m²**');
+      if (betz.windSpeedMs !== null) parts.push('Vento: **' + betz.windSpeedMs + ' m/s**');
+      if (betz.airDensityKgM3 !== null) parts.push('ρ: **' + betz.airDensityKgM3 + ' kg/m³**');
+      if (betz.cp !== null) parts.push('Cp: **' + betz.cp + '**');
+      if (betz.powerKw !== null) parts.push('Potência: **' + betz.powerKw + ' kW** (' + (betz.powerW || Math.round(betz.powerKw * 1000)) + ' W)');
+      if (betz.annualKwh !== null) parts.push('Geração est.: **' + Math.round(betz.annualKwh).toLocaleString('pt-BR') + ' kWh/ano**');
+      if (parts.length) bullets.push('- **Dados da calculadora:** ' + parts.join(' · ') + '.');
+      else if (betz.resultsSummary) bullets.push('- **Dados da calculadora:** ' + betz.resultsSummary + '.');
+    }
+    if (didactic) {
+      bullets.push('- **O que é o Limite de Betz:** a física mostra que nenhuma turbina consegue capturar mais de **59,3%** da energia do vento (senão o ar pararia atrás das pás). Turbinas reais aproveitam cerca de 35% a 45%.');
+      bullets.push('- **Por que o vento importa tanto:** a potência cresce com o **cubo** da velocidade — dobrar a velocidade do vento multiplica a energia disponível por **8 vezes**.');
+    } else {
+      bullets.push('- **Fórmula:** `P = 0,5 × ρ × A × v³ × Cp`, onde `A = π·D²/4`, `ρ ≈ 1,225 kg/m³` ao nível do mar e `Cp_max = 16/27 ≈ 0,593` (Limite de Betz; operação prática `Cp ~ 0,35–0,45`).');
+      bullets.push('- **Sensibilidade cúbica:** variação de +10% em `v` eleva a potência disponível em ~33% (`1,1³`), reforçando o valor da altura de torre (`WS50M` vs `WS10M`).');
+    }
+    return bullets.join('\n');
+  }
+
+  // Redação defensiva contra vazamento acidental de chaves/tokens em exports
+  function redactSecretsFromText(text) {
+    return String(text || '')
+      .replace(/AIza[0-9A-Za-z_-]{16,}/g, '[REDACTED]')
+      .replace(/\b(sk-[0-9A-Za-z_-]{16,}|ghp_[0-9A-Za-z]{20,}|Bearer\s+[0-9A-Za-z._-]{16,})\b/gi, '[REDACTED]');
+  }
+
+  function safeVal(val, suffix = '') {
+    if (val === null || val === undefined || val === '') return 'Não informado';
+    if (typeof val === 'number') {
+      if (!Number.isFinite(val)) return 'Não informado';
+      return String(val) + suffix;
+    }
+    const clean = redactSecretsFromText(stripHtmlForMarkdown(val));
+    if (!clean || clean === 'undefined' || clean === 'NaN') return 'Não informado';
+    return clean + suffix;
+  }
+
+  function buildTechnicalMemorial(stateInput) {
+    const st = (stateInput && typeof stateInput === 'object') ? stateInput : getState();
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const dateStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+    const m = (st && st.metrics && typeof st.metrics === 'object') ? st.metrics : {};
+    const opt = getOptionalMetrics(st || {});
+    const rec = computeRecommendations(st || {});
+    const co2FactorAvoided = getDynamicCo2Factor('avoided');
+    const co2FactorAvg = getDynamicCo2Factor('average');
+    const pinComp = extractPinComparison(st);
+    const sim = getSimulatorLiveContext(st);
+    const bess = extractBessLiveContext(st);
+    const area = extractGeodesicAreaContext(st);
+    const fin = extractFinancingContext(st);
+    const ev = extractEvWallboxContext(st);
+    const sb = extractStringBoxContext(st);
+    const betz = extractWindBetzContext(st);
+
+    const hasCoords = Number.isFinite(st && st.lat) && Number.isFinite(st && st.lon);
+    const locationLabel = hasCoords
+      ? safeVal(st.locationLabel || `${st.lat.toFixed(4)}, ${st.lon.toFixed(4)}`)
+      : 'Não informado';
+
+    const ghi30d = readValidMetric(m.ghi);
+    const wind10m = readValidMetric(m.wind);
+    const solarPot = readValidMetric(m.solarPotential);
+    const score = readValidMetric(m.score);
+    const f24 = readValidMetric(m.forecastGhi24h);
+    const fTemp = readValidMetric(m.forecastMaxTemp24h);
+
+    const calcSize = st && st.calc && Number.isFinite(st.calc.size) ? st.calc.size : null;
+    const calcAnnualSav = st && st.calc ? readValidMetric(st.calc.annualSavings) : null;
+    const calcPayback = st && st.calc ? readValidMetric(st.calc.payback) : null;
+    const calcCost = st && st.calc ? readValidMetric(st.calc.estimatedCost) : null;
+    const calcCo2Tons = st && st.calc ? readValidMetric(st.calc.co2SavingsTons) : null;
+
+    // Checklist determinístico adaptado ao contexto presente
+    const checklist = [
+      { id: 'estrutura-telhado', category: 'Civil / Estrutura', item: 'Verificar integridade estrutural do telhado/solo, inclinação, orientação (Norte no Hemisfério Sul) e sombreamentos próximos (árvores, platibandas, chaminés).', done: false },
+      { id: 'padrao-entrada', category: 'Elétrica CA', item: 'Conferir padrão de entrada, disjuntor geral, tensão de fase (1F/2F/3F) e espaço disponível no QGBT conforme PRODIST / concessionária.', done: false },
+      { id: 'aterramento-bep', category: 'Segurança / NBR 5410', item: 'Validar malha de aterramento, Barramento de Equipotencialização Principal (BEP) e coordenação de DPS CC/CA Classe II.', done: false },
+      { id: 'cabos-nbr16612', category: 'Cabeamento / NBR 16612', item: 'Definir encaminhamento protegido contra UV (eletrodutos/calhas) e bitola dos cabos solares (queda de tensão <= 2% CC e <= 4% total).', done: false },
+      { id: 'local-inversor', category: 'Equipamentos', item: 'Confirmar local ventilado, abrigado de sol direto/chuva e com acesso livre para manutenção do inversor e leitura de monitoramento.', done: false }
+    ];
+    if (sb) {
+      checklist.push({ id: 'stringbox-nbr16690', category: 'String-Box / NBR 16690', item: 'Conferir fusíveis gPV (>=1,56×Isc quando >=3 strings paralelas), DPS CC >=1,15×Voc frio e chave seccionadora CC sob carga.', done: false });
+    }
+    if (bess) {
+      checklist.push({ id: 'bess-backup', category: 'Armazenamento / BESS', item: 'Validar ventilação/temperatura do ambiente das baterias LFP, quadro de cargas críticas de backup e programação horária da Tarifa Branca (Ponta 18h–21h).', done: false });
+    }
+    if (ev) {
+      checklist.push({ id: 'ev-wallbox', category: 'Mobilidade / Wallbox', item: 'Checar circuito exclusivo do Wallbox (NBR 17019), proteção DR Tipo B (ou Tipo A + 6 mA CC) e distância até a vaga do veículo.', done: false });
+    }
+    if (betz || (opt.ws50m !== null && opt.ws50m >= 4.5)) {
+      checklist.push({ id: 'torre-eolica', category: 'Eólica', item: 'Avaliar obstáculos num raio de 100 m, altura de torre, fundação/estaiamento e limites de ruído/licenciamento local.', done: false });
+    }
+    if (fin) {
+      checklist.push({ id: 'documentacao-credito', category: 'Financeiro', item: 'Validar CET anual, carência, seguros embutidos e compatibilidade da parcela (Price/SAC) com a economia mensal estimada.', done: false });
+    }
+
+    // Objeto JSON estritamente via allowlist (nunca inclui sessionStorage, chaves ou tokens)
+    const json = {
+      schema: 'renewhub.technical-memorial.v1',
+      generatedAt: `${dateStr} ${timeStr}`,
+      tone: currentTone,
+      location: {
+        label: locationLabel,
+        lat: hasCoords ? Number(st.lat.toFixed(4)) : null,
+        lon: hasCoords ? Number(st.lon.toFixed(4)) : null
+      },
+      satellite: {
+        ghi30dKwhM2Day: ghi30d,
+        climatologyGhiKwhM2Day: opt.climatologyGhi,
+        wind10mMs: wind10m,
+        wind50mMs: opt.ws50m,
+        specificYieldKwhKwpYear: solarPot,
+        assumedPrPct: AI_CONFIG.assumedPrPercent,
+        score: score,
+        forecast24hKwhM2: f24 !== null ? Number(f24.toFixed(2)) : null,
+        forecastMaxTempC: fTemp
+      },
+      esg: {
+        co2FactorAvoidedKgKwh: co2FactorAvoided,
+        co2FactorAverageKgKwh: co2FactorAvg,
+        source: 'MCTI / SIRENE (dinâmico via benchmarks.js ou fallback 0,2870 kg/kWh)'
+      },
+      sizingAndSimulation: {
+        suggestedKwp: rec.suggestedKwp,
+        targetConsumptionKwhMonth: rec.targetConsumption,
+        calculatedKwp: calcSize,
+        estimatedCapexBrl: calcCost !== null ? Math.round(calcCost) : null,
+        annualSavingsBrl: calcAnnualSav !== null ? Math.round(calcAnnualSav) : null,
+        simplePaybackYears: calcPayback !== null ? Number(calcPayback.toFixed(1)) : null,
+        co2AvoidedTonsYear: calcCo2Tons !== null ? Number(calcCo2Tons.toFixed(2)) : null,
+        simulator: sim ? {
+          lcoe: sim.lcoeText ? safeVal(sim.lcoeText) : null,
+          lcoeUsd: sim.lcoeUsdText ? safeVal(sim.lcoeUsdText) : null,
+          npv25y: sim.npv25y ? safeVal(sim.npv25y) : null,
+          payback: sim.discountedPayback ? safeVal(sim.discountedPayback) : (sim.payback ? safeVal(sim.payback) : null),
+          sensitivity: sim.sensitivitySummary ? safeVal(sim.sensitivitySummary) : null
+        } : null
+      },
+      modules: {
+        geodesicArea: area ? {
+          totalAreaM2: area.totalAreaM2,
+          usableAreaM2: area.usableAreaM2,
+          gcr: area.gcr,
+          estimatedKwp: area.estimatedKwp,
+          modules: area.modules
+        } : null,
+        pinComparison: pinComp ? {
+          pinA: { label: safeVal(pinComp.pinA.label), ghi: pinComp.pinA.ghi, score: pinComp.pinA.score },
+          pinB: { label: safeVal(pinComp.pinB.label), ghi: pinComp.pinB.ghi, score: pinComp.pinB.score },
+          deltaGhiPct: pinComp.deltaGhiPct,
+          deltaScore: pinComp.deltaScore
+        } : null,
+        bess: bess ? {
+          usableKwh: bess.usableKwh ? safeVal(bess.usableKwh) : null,
+          backupHours: bess.backupHours ? safeVal(bess.backupHours) : null,
+          arbitrageBrl: bess.arbitrageBrl ? safeVal(bess.arbitrageBrl) : null,
+          payback: bess.payback ? safeVal(bess.payback) : null
+        } : null,
+        financing: fin ? {
+          system: fin.system ? safeVal(fin.system) : null,
+          months: fin.months,
+          rateMonthlyPct: fin.rateMonthlyPct,
+          cetAnnualPct: fin.cetAnnualPct,
+          priceInstallment: fin.priceInstallment ? safeVal(fin.priceInstallment) : null,
+          sacFirstInstallment: fin.sacFirstInstallment ? safeVal(fin.sacFirstInstallment) : null,
+          netMonthlyCashflow: fin.netMonthlyCashflow ? safeVal(fin.netMonthlyCashflow) : null
+        } : null,
+        evWallbox: ev ? {
+          monthlyKm: ev.monthlyKm,
+          monthlyKwhNeeded: ev.monthlyKwhNeeded,
+          extraSolarKwp: ev.extraSolarKwp,
+          wallboxKw: ev.wallboxKw,
+          monthlySavingsVsGas: ev.monthlySavingsVsGas
+        } : null,
+        stringBox: sb ? {
+          vocColdV: sb.vocColdV,
+          iscA: sb.iscA,
+          stringsParallel: sb.stringsParallel,
+          acKw: sb.acKw,
+          fuseGpvA: sb.fuseGpvA ? safeVal(sb.fuseGpvA) : null,
+          dpsDcV: sb.dpsDcV ? safeVal(sb.dpsDcV) : null,
+          acBreaker: sb.acBreaker ? safeVal(sb.acBreaker) : null,
+          cableMm2: sb.cableMm2 ? safeVal(sb.cableMm2) : null
+        } : null,
+        windBetz: betz ? {
+          rotorDiameterM: betz.rotorDiameterM,
+          sweptAreaM2: betz.sweptAreaM2,
+          windSpeedMs: betz.windSpeedMs,
+          cp: betz.cp,
+          powerKw: betz.powerKw,
+          annualKwh: betz.annualKwh
+        } : null
+      },
+      preInspectionChecklist: checklist
+    };
+
+    const mdLines = [
+      '# RenewHub — Memorial Técnico Preliminar e Checklist de Pré-Vistoria',
+      '',
+      `- **Gerado em:** ${dateStr} ${timeStr}`,
+      `- **Localização:** ${locationLabel}` + (hasCoords ? ` (${st.lat.toFixed(4)}, ${st.lon.toFixed(4)})` : ''),
+      `- **Fator de Emissão CO₂ (SIN/MCTI):** ${formatCo2FactorPtBr(co2FactorAvoided)} kg CO₂/kWh (margem de operação / emissões evitadas)`,
+      '',
+      '## 1. Dados de Satélite e Recurso Energético',
+      `- **GHI (30d NASA POWER):** ${ghi30d !== null ? ghi30d.toFixed(2) + ' kWh/m²/dia' : 'Não informado'}`,
+      `- **Climatologia anual GHI:** ${opt.climatologyGhi !== null ? opt.climatologyGhi.toFixed(2) + ' kWh/m²/dia' : 'Não informado'}`,
+      `- **Vento (10 m / 50 m):** ${wind10m !== null ? wind10m.toFixed(2) + ' m/s' : 'Não informado'} / ${opt.ws50m !== null ? opt.ws50m.toFixed(2) + ' m/s' : 'Não informado'}`,
+      `- **Rendimento específico (PR ${AI_CONFIG.assumedPrPercent}%):** ${solarPot !== null ? solarPot + ' kWh/kWp/ano' : 'Não informado'}`,
+      `- **Score de adequação:** ${score !== null ? score + '/100' : 'Não informado'}`,
+      `- **Previsão 24h (Open-Meteo):** ${f24 !== null ? f24.toFixed(2) + ' kWh/m²' : 'Não informado'}` + (fTemp !== null ? ` · Tmáx ${fTemp.toFixed(1)} °C` : ''),
+      '',
+      '## 2. Dimensionamento, Simulação e Calculadoras',
+      `- **Potência FV (calculada / sugerida):** ${calcSize !== null ? calcSize + ' kWp' : 'Não informado'} / ${rec.suggestedKwp !== null ? rec.suggestedKwp + ' kWp' : 'Não informado'}`,
+      `- **Economia anual / Payback simples:** ${calcAnnualSav !== null ? 'R$ ' + Math.round(calcAnnualSav).toLocaleString('pt-BR') + '/ano' : 'Não informado'} / ${calcPayback !== null ? calcPayback.toFixed(1) + ' anos' : 'Não informado'}`,
+      `- **CO₂ evitado:** ${calcCo2Tons !== null ? calcCo2Tons.toFixed(2) + ' t CO₂/ano' : 'Não informado'}`
+    ];
+
+    if (sim && (sim.lcoeText || sim.npv25y || sim.payback || sim.discountedPayback || sim.sensitivitySummary)) {
+      const sParts = [];
+      if (sim.lcoeText) sParts.push('LCOE ' + safeVal(sim.lcoeText));
+      if (sim.npv25y) sParts.push('VPL 25a ' + safeVal(sim.npv25y));
+      if (sim.discountedPayback) sParts.push('Payback desc. ' + safeVal(sim.discountedPayback));
+      else if (sim.payback) sParts.push('Payback ' + safeVal(sim.payback));
+      if (sim.sensitivitySummary) sParts.push('Sensibilidade: ' + safeVal(sim.sensitivitySummary));
+      mdLines.push(`- **Simulador Financeiro (Lei 14.300):** ${sParts.join(' · ')}`);
+    }
+    if (area) {
+      mdLines.push(`- **Área Geodésica do Mapa:** ${safeVal(formatAreaSummaryText(area))}`);
+    }
+    if (bess) {
+      const bParts = [];
+      if (bess.usableKwh) bParts.push('Útil ' + safeVal(bess.usableKwh));
+      if (bess.backupHours) bParts.push('Backup ' + safeVal(bess.backupHours));
+      if (bess.arbitrageBrl) bParts.push('Arbitragem ' + safeVal(bess.arbitrageBrl));
+      if (bess.payback) bParts.push('Payback ' + safeVal(bess.payback));
+      mdLines.push(`- **BESS / Tarifa Branca:** ${bParts.length ? bParts.join(' · ') : safeVal(bess.rawSummary)}`);
+    }
+    if (fin) {
+      const fParts = [];
+      if (fin.priceInstallment) fParts.push('Price ' + safeVal(fin.priceInstallment));
+      if (fin.sacFirstInstallment) fParts.push('SAC 1ª ' + safeVal(fin.sacFirstInstallment));
+      if (fin.cetAnnualPct !== null) fParts.push('CET ' + fin.cetAnnualPct.toFixed(2) + '% a.a.');
+      if (fin.months !== null) fParts.push(fin.months + ' meses');
+      if (fin.netMonthlyCashflow) fParts.push('Fluxo ' + safeVal(fin.netMonthlyCashflow));
+      mdLines.push(`- **Financiamento Solar:** ${fParts.length ? fParts.join(' · ') : safeVal(fin.rawSummary)}`);
+    }
+    if (ev) {
+      const eParts = [];
+      if (ev.monthlyKwhNeeded !== null) eParts.push(ev.monthlyKwhNeeded + ' kWh/mês');
+      if (ev.extraSolarKwp !== null) eParts.push('+' + ev.extraSolarKwp + ' kWp');
+      if (ev.wallboxKw !== null) eParts.push('Wallbox ' + ev.wallboxKw + ' kW');
+      if (ev.monthlySavingsVsGas !== null) eParts.push('Economia R$ ' + Math.round(ev.monthlySavingsVsGas).toLocaleString('pt-BR') + '/mês');
+      mdLines.push(`- **EV / Wallbox:** ${eParts.length ? eParts.join(' · ') : safeVal(ev.resultSummary)}`);
+    }
+    if (sb) {
+      const sParts = [];
+      if (sb.vocColdV !== null) sParts.push('Voc frio ' + sb.vocColdV + ' V');
+      if (sb.iscA !== null) sParts.push('Isc ' + sb.iscA + ' A');
+      if (sb.fuseGpvA) sParts.push('gPV ' + safeVal(sb.fuseGpvA));
+      if (sb.dpsDcV) sParts.push('DPS CC ' + safeVal(sb.dpsDcV));
+      if (sb.acBreaker) sParts.push('Disjuntor CA ' + safeVal(sb.acBreaker));
+      mdLines.push(`- **String-Box (NBR 16690):** ${sParts.length ? sParts.join(' · ') : safeVal(sb.resultsSummary)}`);
+    }
+    if (betz) {
+      const wParts = [];
+      if (betz.rotorDiameterM !== null) wParts.push('Rotor ' + betz.rotorDiameterM + ' m');
+      if (betz.windSpeedMs !== null) wParts.push('Vento ' + betz.windSpeedMs + ' m/s');
+      if (betz.powerKw !== null) wParts.push('Potência ' + betz.powerKw + ' kW');
+      if (betz.annualKwh !== null) wParts.push(Math.round(betz.annualKwh).toLocaleString('pt-BR') + ' kWh/ano');
+      mdLines.push(`- **Eólica Betz:** ${wParts.length ? wParts.join(' · ') : safeVal(betz.resultsSummary)}`);
+    }
+
+    mdLines.push('', '## 3. Checklist de Pré-Vistoria Técnica');
+    for (const c of checklist) {
+      mdLines.push(`- [ ] **[${c.category}]** ${c.item}`);
+    }
+    mdLines.push('', '> Documento preliminar determinístico gerado pelo RenewHub. Valide em visita técnica e ART conforme NBR 16690, NBR 5410 e normas da distribuidora.');
+
+    const markdown = redactSecretsFromText(mdLines.join('\n').trim()) + '\n';
+    const jsonString = redactSecretsFromText(JSON.stringify(json, null, 2));
+    return {
+      markdown,
+      json,
+      jsonString,
+      dateStr,
+      filenameMd: `renewhub-memorial-${dateStr}.md`,
+      filenameJson: `renewhub-memorial-${dateStr}.json`
+    };
+  }
+
+  function exportTechnicalMemorial(format = 'md', triggerBtn) {
+    const isJson = String(format || 'md').toLowerCase() === 'json';
+    const btn = triggerBtn || (typeof document !== 'undefined' ? document.getElementById('ai-memorial-btn') : null);
+    let objectUrl = '';
+    try {
+      const mem = buildTechnicalMemorial(getState());
+      const content = isJson ? mem.jsonString : mem.markdown;
+      const filename = isJson ? mem.filenameJson : mem.filenameMd;
+      const mime = isJson ? 'application/json;charset=utf-8' : 'text/markdown;charset=utf-8';
+      const blob = new Blob([content], { type: mime });
+      if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function' || typeof document === 'undefined') {
+        return false;
+      }
+      objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = filename;
+      link.rel = 'noopener';
+      link.style.display = 'none';
+      if (document.body) document.body.appendChild(link);
+      link.click();
+      if (link.parentNode) link.parentNode.removeChild(link);
+      if (btn) {
+        btn.dataset.exported = 'true';
+        const prev = btn.textContent || 'Memorial .md';
+        btn.textContent = 'Baixado';
+        setTimeout(() => {
+          btn.dataset.exported = 'false';
+          btn.textContent = prev;
+        }, 1600);
+      }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      if (objectUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        const urlToRevoke = objectUrl;
+        setTimeout(() => {
+          try { URL.revokeObjectURL(urlToRevoke); } catch (_) {}
+        }, 1000);
+      }
+    }
+  }
+
+  function buildMemorialChatResponse(state) {
+    const mem = buildTechnicalMemorial(state);
+    const loc = mem.json.location.label;
+    const items = mem.json.preInspectionChecklist.slice(0, 5);
+    const bullets = [
+      `- **Memorial Técnico & Checklist de Pré-Vistoria — ${loc}** (determinístico, sem segredos):`,
+      `- **Recurso / CO₂:** GHI 30d **${mem.json.satellite.ghi30dKwhM2Day !== null ? mem.json.satellite.ghi30dKwhM2Day.toFixed(2) + ' kWh/m²/dia' : 'Não informado'}** · Fator SIN/MCTI **${formatCo2FactorPtBr(mem.json.esg.co2FactorAvoidedKgKwh)} kg CO₂/kWh**.`,
+      ...items.map((c) => `- **[ ] ${c.category}:** ${c.item}`),
+      '- Clique em **Memorial .md** no topo do chat para baixar o Memorial Técnico completo em Markdown (ou use `window.RenewHubAI.exportTechnicalMemorial("json")` para JSON).'
+    ];
+    return bullets.join('\n');
+  }
+
   function generateLocalResponse(query, state, ragChunks) {
     const q = normalizeText(query);
     const m = state.metrics || {};
@@ -2094,10 +3203,17 @@
     }
 
     if (/^(oi|ola|bom dia|boa tarde|boa noite|ajuda|help)\b/.test(q.trim())) {
+      if (isDidacticTone()) {
+        return [
+          '- Olá! Sou o assistente do **RenewHub** (no momento em modo **Didático**, com linguagem simples).',
+          '- Posso explicar passo a passo seus resultados de energia solar, vento, economia, financiamento, carro elétrico e proteções.',
+          '- Se quiser detalhes de engenharia e normas, clique em **Tom: Didático** no topo para alternar para **Técnico**.'
+        ].join('\n');
+      }
       return [
         '- Olá! Sou o assistente técnico integrado ao **RenewHub**.',
         '- Com o Gemini ativo (`./api/ai-chat` ou **API**), respondo a **qualquer pergunta** (temas gerais, código, engenharia, ciência ou negócios).',
-        '- Em modo local estático, analiso na hora dados **NASA POWER** (GHI, WS10M, WS50M), **Open-Meteo 24h**, dimensionamento (`kWp`) e a **Biblioteca Técnica**.'
+        '- Em modo local estático, analiso na hora dados **NASA POWER** (GHI, WS10M, WS50M), **Open-Meteo 24h**, dimensionamento (`kWp`), calculadoras e a **Biblioteca Técnica**.'
       ].join('\n');
     }
 
@@ -2109,18 +3225,42 @@
       ].join('\n');
     }
 
+    const asksMemorialChecklist = /\b(memorial\s*tecnico|memorial|pre[\s-]*vistoria|checklist)\b/.test(q);
+    const asksFinancing = /\b(price|sac|cet|amortizacao|parcela|parcelas|financiamento)\b/.test(q);
+    const asksEvWallbox = /\b(wallbox|veiculo\s+eletrico|carro\s+eletrico|recarga\s+ev)\b/.test(q) ||
+      (/\bev\b/.test(q) && /\b(recarga|wallbox|solar|gasolina|kwp|kwh|carregador|bateria|km)\b/.test(q));
+    const asksStringBox = /\b(string[\s-]*box|16690|gpv|dps\s*cc|dps\s*ca|seccionadora|voc\s*frio)\b/.test(q) ||
+      (/\b(fusivel|dps|protecao|protecoes)\b/.test(q) && /\b(string|nbr|5410|voc|isc|solar|disjuntor)\b/.test(q));
+    const asksWindBetz = /\b(betz|area\s+varrida|limite\s+de\s+betz)\b/.test(q) ||
+      (/\bcp\b/.test(q) && /\b(eolic|vento|rotor|turbina|aerogerador|potencia)\b/.test(q));
+
     const asksPinCompare = /\b(pin\s*a|pin\s*b|comparar\s+pins|a\s*vs\.?\s*b|dois\s+pontos)\b/.test(q);
     const asksBessTarifaBranca = /\b(bess|tarifa\s*branca|arbitragem|fora[\s-]*ponta|posto\s+ponta|grupo\s*b)\b/.test(q) ||
       (/\bponta\b/.test(q) && /\b(bateria|baterias|tarifa|aneel|horario|intermediari)\b/.test(q));
     const asksGeodesicArea = /\b(geodesic|poligono|medidor\s+de\s+area|gcr)\b/.test(q) ||
       /\barea\s+(desenhada|medida|util|total|do\s+mapa|do\s+telhado|do\s+terreno)\b/.test(q) ||
       (/\b(area|telhado|terreno)\b/.test(q) && /\b(kwp|m2|m²|hectare|hectares|modulo|modulos|potencia|mapa|poligono|sombreamento)\b/.test(q));
-    const asksEsgSin = /\b(esg|sin|escopo\s*2|tco2|mcti)\b/.test(q) || (/\bfator\b/.test(q) && /\bemiss/.test(q));
+    const asksEsgSin = /\b(esg|sin|escopo\s*2|tco2|mcti|sirene)\b/.test(q) || (/\bfator\b/.test(q) && /\bemiss/.test(q));
     const asksProfiles24h = (/\b(perfil|perfis|curva|curvas)\b/.test(q) && /\b(24h|horari|carga|geracao|solar|eolic)\b/.test(q)) || (/\b24h\b/.test(q) && /\b(perfil|perfis|curva|carga)\b/.test(q));
     const asksSimFinance = /\b(fio\s*b|fiob|14\.?300|sensibilidade|tir|vpl|lcoe|simultaneidade|wacc)\b/.test(q);
     const asksDerating = /\bderating\b/.test(q) || (/\beficiencia\b/.test(q) && /\b(compar|perda|perdas|termic|temperatura|pr|biblioteca)\b/.test(q));
     const asksWeatherAlerts = /\b(alerta|alertas|meteorologic)\b/.test(q) || (/\b24h\b/.test(q) && /\b(previsao|clima|tempo|calor|nuve)\b/.test(q));
 
+    if (asksMemorialChecklist) {
+      return buildMemorialChatResponse(state);
+    }
+    if (asksFinancing) {
+      return buildFinancingResponse(state);
+    }
+    if (asksEvWallbox) {
+      return buildEvWallboxResponse(state);
+    }
+    if (asksStringBox) {
+      return buildStringBoxResponse(state);
+    }
+    if (asksWindBetz) {
+      return buildWindBetzResponse(state);
+    }
     if (asksPinCompare) {
       return buildPinComparisonResponse(state);
     }
@@ -2283,7 +3423,7 @@
       return [
         `- **Simulação atual (${c.size} kWp) — ${locName}:**`,
         `- Economia anual: **R$ ${Math.round(c.annualSavings).toLocaleString('pt-BR')}** | Payback: **${c.payback ? c.payback.toFixed(1) + ' anos' : 'N/D'}** | CAPEX: R$ ${Math.round(c.estimatedCost).toLocaleString('pt-BR')}.`,
-        `- CO₂ evitado: **${c.co2SavingsTons.toFixed(2)} t/ano** (${Math.round(c.co2SavingsKg).toLocaleString('pt-BR')} kg/ano, fator 0,45 kg/kWh).`
+        `- CO₂ evitado: **${c.co2SavingsTons.toFixed(2)} t/ano** (${Math.round(c.co2SavingsKg).toLocaleString('pt-BR')} kg/ano, fator SIN/MCTI ${formatCo2FactorPtBr(getDynamicCo2Factor('avoided'))} kg/kWh).`
       ].join('\n');
     }
 
@@ -2370,6 +3510,7 @@
           message,
           history: sanitizeHistory(chatHistory),
           context: snapshot,
+          tone: currentTone,
           ragChunks: (ragChunks || []).map(({ id, title, content, score }) => ({ id, title, content, score }))
         })
       });
@@ -2398,6 +3539,9 @@
     }
     if (ragChunks.length > 0) {
       parts.push('BASE_TECNICA_RENEWHUB:\n' + ragChunks.map((c) => `[${c.title}] ${c.content}`).join('\n'));
+    }
+    if (currentTone === 'didatico') {
+      parts.push('TOM_RESPOSTA: didatico (explique siglas e termos técnicos em linguagem simples, mantendo bullets curtos).');
     }
     parts.push('PERGUNTA_USUARIO: ' + message);
 
@@ -2492,9 +3636,10 @@
       '.ai-copy-btn{margin-left:auto;padding:0.16rem 0.5rem;font-size:0.72rem;line-height:1.25;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:transparent;color:inherit;cursor:pointer;opacity:0.82;transition:opacity 0.15s,border-color 0.15s,color 0.15s;}' +
       '.ai-copy-btn:hover,.ai-copy-btn:focus-visible{opacity:1;border-color:#06b6d4;outline:none;}' +
       '.ai-copy-btn[data-copied="true"]{opacity:1;border-color:#10b981;color:#10b981;}' +
-      '.ai-clear-btn,.ai-export-md-btn{padding:0.22rem 0.58rem;font-size:0.78rem;line-height:1.25;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:transparent;color:inherit;cursor:pointer;transition:border-color 0.15s,color 0.15s;}' +
-      '.ai-clear-btn:hover,.ai-clear-btn:focus-visible,.ai-export-md-btn:hover,.ai-export-md-btn:focus-visible{border-color:#06b6d4;outline:none;}' +
-      '.ai-export-md-btn[data-exported="true"]{border-color:#10b981;color:#10b981;}' +
+      '.ai-clear-btn,.ai-export-md-btn,.ai-memorial-btn,.ai-tone-toggle{padding:0.22rem 0.54rem;font-size:0.76rem;line-height:1.25;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:transparent;color:inherit;cursor:pointer;transition:border-color 0.15s,color 0.15s,background 0.15s;}' +
+      '.ai-clear-btn:hover,.ai-clear-btn:focus-visible,.ai-export-md-btn:hover,.ai-export-md-btn:focus-visible,.ai-memorial-btn:hover,.ai-memorial-btn:focus-visible,.ai-tone-toggle:hover,.ai-tone-toggle:focus-visible{border-color:#06b6d4;outline:none;}' +
+      '.ai-export-md-btn[data-exported="true"],.ai-memorial-btn[data-exported="true"]{border-color:#10b981;color:#10b981;}' +
+      '.ai-tone-toggle[aria-pressed="true"]{border-color:#06b6d4;color:#22d3ee;background:rgba(6,182,212,0.12);}' +
       '.ai-context-chip{cursor:pointer;}' +
       '.rh-ai-fab-auto{position:fixed;right:1.25rem;bottom:1.25rem;z-index:1200;display:inline-flex;align-items:center;gap:0.4rem;padding:0.62rem 1rem;border-radius:999px;border:1px solid rgba(6,182,212,0.45);background:#0f172a;color:#e2e8f0;font-size:0.86rem;font-weight:600;cursor:pointer;box-shadow:0 10px 28px rgba(2,6,23,0.45);transition:transform 0.15s,border-color 0.15s;}' +
       '.rh-ai-fab-auto:hover,.rh-ai-fab-auto:focus-visible{transform:translateY(-1px);border-color:#22d3ee;outline:2px solid #22d3ee;outline-offset:2px;}' +
@@ -2855,8 +4000,14 @@
   }
 
   function getContextualPrompts(page, state) {
+    const st = state || getState();
+    const hasFin = Boolean(extractFinancingContext(st));
+    const hasEv = Boolean(extractEvWallboxContext(st));
+    const hasSb = Boolean(extractStringBoxContext(st));
+    const hasBetz = Boolean(extractWindBetzContext(st));
+
     if (page === 'simulador') {
-      return [
+      const simChips = [
         {
           label: 'Explicar payback/Fio B/sensibilidade',
           prompt: 'Explicar payback/Fio B/sensibilidade'
@@ -2864,15 +4015,42 @@
         {
           label: 'Como melhorar TIR e VPL?',
           prompt: 'Como melhorar TIR e VPL?'
-        },
-        {
-          label: 'Avaliar impacto do Fio B (Lei 14.300)',
-          prompt: 'Avaliar impacto do Fio B (Lei 14.300)'
         }
       ];
+      if (hasFin) {
+        simChips.push({
+          label: 'Comparar financiamento Price vs SAC',
+          prompt: 'Comparar financiamento Price vs SAC e impacto no fluxo líquido'
+        });
+      } else {
+        simChips.push({
+          label: 'Avaliar impacto do Fio B (Lei 14.300)',
+          prompt: 'Avaliar impacto do Fio B (Lei 14.300)'
+        });
+      }
+      return simChips;
     }
     if (page === 'biblioteca') {
-      return [
+      const libChips = [];
+      if (hasEv) {
+        libChips.push({
+          label: 'Explicar recarga EV / Wallbox',
+          prompt: 'Explicar dimensionamento EV / Wallbox e excedente solar'
+        });
+      }
+      if (hasSb) {
+        libChips.push({
+          label: 'Revisar String-Box (NBR 16690)',
+          prompt: 'Revisar dimensionamento de String-Box e proteções NBR 16690'
+        });
+      }
+      if (hasBetz) {
+        libChips.push({
+          label: 'Explicar cálculo eólico (Betz)',
+          prompt: 'Explicar cálculo de potência eólica e Limite de Betz'
+        });
+      }
+      libChips.push(
         {
           label: 'Comparar eficiência e derating',
           prompt: 'Comparar eficiência e derating'
@@ -2880,15 +4058,17 @@
         {
           label: 'Painel TOPCon vs PERC vs Bifacial',
           prompt: 'Painel TOPCon vs PERC vs Bifacial'
-        },
-        {
+        }
+      );
+      if (libChips.length < 3) {
+        libChips.push({
           label: 'Cabo solar 4 mm² vs 6 mm² (NBR 16612)',
           prompt: 'Cabo solar 4 mm² vs 6 mm² (NBR 16612)'
-        }
-      ];
+        });
+      }
+      return libChips.slice(0, 4);
     }
     // Home (index.html / mapa)
-    const st = state || getState();
     const hasLoc = Number.isFinite(st?.lat) && Number.isFinite(st?.lon);
     const shortLoc = hasLoc
       ? (st.locationLabel
@@ -3145,6 +4325,83 @@
     return exportBtn;
   }
 
+  function mountToneToggle() {
+    if (typeof document === 'undefined') return null;
+    let toneBtn = document.getElementById('ai-tone-toggle');
+    if (!toneBtn) {
+      const chatRoot = document.getElementById('ai-assistant');
+      const headerActions =
+        (chatRoot && chatRoot.querySelector('.ai-header-actions')) ||
+        document.querySelector('.ai-header-actions') ||
+        (chatRoot && chatRoot.querySelector('.ai-card-header')) ||
+        document.querySelector('.ai-quick-prompts');
+      const messagesBox = document.getElementById('ai-messages');
+      if (!headerActions && (!messagesBox || !messagesBox.parentNode)) return null;
+
+      toneBtn = document.createElement('button');
+      toneBtn.type = 'button';
+      toneBtn.id = 'ai-tone-toggle';
+      toneBtn.className = 'ai-btn-ghost ai-tone-toggle';
+
+      if (headerActions) {
+        headerActions.insertBefore(toneBtn, headerActions.firstChild || null);
+      } else {
+        messagesBox.parentNode.insertBefore(toneBtn, messagesBox);
+      }
+    }
+
+    syncToneToggleUi();
+
+    if (!toneBtn.dataset.rhBound) {
+      toneBtn.dataset.rhBound = 'true';
+      toneBtn.addEventListener('click', () => toggleTone());
+    }
+    return toneBtn;
+  }
+
+  function mountMemorialButton() {
+    if (typeof document === 'undefined') return null;
+    let memBtn = document.getElementById('ai-memorial-btn');
+    if (!memBtn) {
+      const exportBtn = document.getElementById('ai-export-md-btn');
+      const chatRoot = document.getElementById('ai-assistant');
+      const headerActions =
+        (exportBtn && exportBtn.parentNode) ||
+        (chatRoot && chatRoot.querySelector('.ai-header-actions')) ||
+        document.querySelector('.ai-header-actions') ||
+        (chatRoot && chatRoot.querySelector('.ai-card-header')) ||
+        document.querySelector('.ai-quick-prompts');
+      const messagesBox = document.getElementById('ai-messages');
+      if (!headerActions && (!messagesBox || !messagesBox.parentNode)) return null;
+
+      memBtn = document.createElement('button');
+      memBtn.type = 'button';
+      memBtn.id = 'ai-memorial-btn';
+      memBtn.className = 'ai-btn-ghost ai-memorial-btn';
+      memBtn.title = 'Baixar Memorial Técnico e Checklist de Pré-Vistoria (.md)';
+      memBtn.setAttribute('aria-label', 'Baixar Memorial Técnico e Checklist de Pré-Vistoria');
+      memBtn.textContent = 'Memorial .md';
+
+      if (exportBtn && exportBtn.parentNode) {
+        exportBtn.parentNode.insertBefore(memBtn, exportBtn.nextSibling);
+      } else if (headerActions) {
+        headerActions.appendChild(memBtn);
+      } else {
+        messagesBox.parentNode.insertBefore(memBtn, messagesBox);
+      }
+    } else {
+      memBtn.title = 'Baixar Memorial Técnico e Checklist de Pré-Vistoria (.md)';
+      memBtn.setAttribute('aria-label', 'Baixar Memorial Técnico e Checklist de Pré-Vistoria');
+      memBtn.textContent = 'Memorial .md';
+    }
+
+    if (!memBtn.dataset.rhBound) {
+      memBtn.dataset.rhBound = 'true';
+      memBtn.addEventListener('click', () => exportTechnicalMemorial('md', memBtn));
+    }
+    return memBtn;
+  }
+
   function mountExplainButton() {
     if (document.getElementById('ai-explain-numbers-btn')) {
       updateExplainButtonState(getState());
@@ -3342,11 +4599,14 @@
     if (restoredLocationState) {
       lastLocationKey = `${restoredLocationState.lat.toFixed(3)},${restoredLocationState.lon.toFixed(3)}`;
     }
+    currentTone = loadToneFromSession();
     restoreConversationFromSession();
     renderContextualChips(getState());
     mountExplainButton();
+    mountToneToggle();
     mountClearButton();
     mountExportMdButton();
+    mountMemorialButton();
     if (restoredLocationState) {
       renderRecommendations(getState());
       updateExplainButtonState(getState());
@@ -3628,6 +4888,21 @@
         }
       });
     }
+  }
+
+  if (typeof window !== 'undefined') {
+    window.RenewHubAI = Object.assign(window.RenewHubAI || {}, {
+      buildTechnicalMemorial,
+      exportTechnicalMemorial,
+      getDynamicCo2Factor,
+      getTone,
+      setTone,
+      toggleTone,
+      extractFinancingContext,
+      extractEvWallboxContext,
+      extractStringBoxContext,
+      extractWindBetzContext
+    });
   }
 
   document.addEventListener('DOMContentLoaded', initAssistant);
