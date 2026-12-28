@@ -244,6 +244,48 @@
       title: 'Linhas de Crédito Verde BR (BNDES, FNE, FNO, FCO, Pronaf)',
       tags: ['credito', 'verde', 'financiamento', 'bndes', 'fundo', 'clima', 'finem', 'fne', 'sol', 'fno', 'fco', 'pronaf', 'eco', 'rural', 'pme', 'industria', 'nordeste', 'norte', 'centro-oeste'],
       content: 'A triagem de Crédito Verde BR filtra linhas por perfil, região e CAPEX: BNDES Fundo Clima/Finem (nacional), FNE Sol (só NE), FNO (só N), FCO (só CO) e Pronaf Eco (rural nacional), com checklist documental e atalho ao Simulador Price/SAC.'
+    },
+    {
+      id: 'hidrogenio-verde-lei-14948',
+      title: 'Hidrogênio Verde (H₂V — Lei 14.948/2024)',
+      tags: ['h2v', 'hidrogenio', 'verde', 'lei', '14948', '14.948', 'eletrolise', 'eletrolisador', 'intensidade', 'carbono', 'baixa', 'emissao', 'solar', 'eolica', 'rehidro'],
+      content: 'A Lei 14.948/2024 institui o marco legal do hidrogênio de baixa emissão no Brasil (<= 7 kgCO2eq/kgH2). O H2V usa eletrólise alimentada por solar ou eólica com rastreabilidade de carbono e incentivos do Rehidro.'
+    },
+    {
+      id: 'biogas-biometano-cibiogas',
+      title: 'Biogás e Biometano (CIBiogás)',
+      tags: ['biogas', 'biometano', 'cibiogas', 'residuos', 'agroindustrial', 'urbano', 'biodigestor', 'motogerador', 'despacho', 'firme', 'metano', 'vinhaca', 'suinocultura', 'aterro'],
+      content: 'O módulo Biogás/Biometano (referência CIBiogás) estima energia a partir de resíduos agroindustriais e urbanos. Compara geração elétrica firme em motogerador vs. purificação para biometano combustível ou injeção na rede.'
+    },
+    {
+      id: 'economia-circular-pnrs-repowering',
+      title: 'Economia Circular FV (PNRS e Repowering Ano 25)',
+      tags: ['economia', 'circular', 'pnrs', '12305', '12.305', 'logistica', 'reversa', 'reciclagem', 'vidro', 'silicio', 'aluminio', 'repowering', 'ano', '25', 'descomissionamento'],
+      content: 'Pela PNRS (Lei 12.305/2010), módulos FV em fim de vida seguem logística reversa com reciclagem de vidro, alumínio e silício (>85% recuperável). O Repowering no ano 25 reaproveita estrutura e cabos com novos módulos.'
+    },
+    {
+      id: 'calendario-soiling-limpeza',
+      title: 'Calendário de Soiling e Limpeza de Módulos FV',
+      tags: ['soiling', 'sujeira', 'poeira', 'limpeza', 'lavagem', 'calendario', 'sazonalidade', 'estiagem', 'seca', 'chuva', 'perda', 'geracao', 'om', 'manutencao', 'intervalo'],
+      content: 'O Calendário de Soiling modela a sazonalidade de poeira e estiagem por região, onde perdas típicas vão de 2% a 15% na geração. Define o intervalo ótimo de lavagem balanceando custo de O&M contra receita recuperada.'
+    },
+    {
+      id: 'assinatura-vs-fv-proprio',
+      title: 'Energia por Assinatura vs. Usina FV Própria',
+      tags: ['assinatura', 'energia', 'gd', 'compartilhada', 'proprio', 'propria', 'usina', 'capex', 'zero', 'desconto', 'payback', 'vpl', '25', 'anos', 'aluguel', 'comparacao'],
+      content: 'Compara Energia por Assinatura/GD compartilhada (CAPEX zero, desconto típico de 10% a 20% na fatura, sem O&M) contra usina FV própria (exige CAPEX, payback de 3 a 5 anos e VPL superior ao longo de 25 anos).'
+    },
+    {
+      id: 'ranking-multi-sitios',
+      title: 'Ranking Multi-Sítios (Comparação Multicritério)',
+      tags: ['ranking', 'multi-sitios', 'multisitios', 'sitios', 'multicriterio', 'comparacao', 'pinos', 'locais', 'irradiancia', 'vento', 'area', 'rede', 'protegidas', 'lcoe'],
+      content: 'O Ranking Multi-Sítios classifica múltiplos pinos/locais por análise multicritério combinando irradiância (GHI), vento, área útil, distância à rede, áreas protegidas e LCOE estimado para priorizar o melhor terreno.'
+    },
+    {
+      id: 'vento-estrutura-nbr-6123',
+      title: 'Cargas de Vento em Estruturas FV (ABNT NBR 6123)',
+      tags: ['6123', 'nbr6123', 'nbr', 'vento', 'estrutura', 'estruturas', 'v0', 's1', 's2', 's3', 'succao', 'arrancamento', 'telhado', 'solo', 'fixacao', 'rajada', 'pressao'],
+      content: 'A ABNT NBR 6123 define a velocidade básica do vento V0 e os fatores S1 (topografia), S2 (rugosidade/altura) e S3 (estatístico) para dimensionar cargas de sucção e arrancamento em estruturas FV de telhado e solo.'
     }
   ];
 
@@ -282,7 +324,11 @@
     'weibull', 'aep', 'rayleigh', 'cf', 'equivalentes',
     'lv', 'hv', '48v', 'bms', 'eps', 'selic', 'cdi', 'descontado',
     'orcamento', 'auditar', 'auditoria', 'fornecedor', 'proposta', 'wp',
-    'credito', 'bndes', 'finem', 'fne', 'fno', 'fco', 'pronaf', 'eco', 'rural', 'pme', 'industria', 'pf', 'capa', 'homologacao'
+    'credito', 'bndes', 'finem', 'fne', 'fno', 'fco', 'pronaf', 'eco', 'rural', 'pme', 'industria', 'pf', 'capa', 'homologacao',
+    'h2v', 'hidrogenio', '14948', 'eletrolise', 'biogas', 'biometano', 'cibiogas', 'biodigestor',
+    'circular', 'pnrs', '12305', 'repowering', 'reciclagem', 'soiling', 'limpeza', 'lavagem', 'estiagem',
+    'assinatura', 'ranking', 'multisitios', 'sitios', '6123', 'nbr6123', 'v0', 's1', 's2', 's3', 'succao', 'arrancamento',
+    'rfp', 'termo', 'referencia', 'cotacao', 'edital', 'b2b', 'equalizacao', 'proponente', 'turnkey', 'epc', '16274'
   ]);
 
   let chatHistory = []; // Memória de janela deslizante (máx 6 mensagens)
@@ -4091,7 +4137,12 @@
   }
 
   function buildLibraryResponseFromChunks(ragChunks, hasLocation) {
-    const libIds = new Set(['panels-tech', 'wind-turbines', 'solar-cables', 'inverters-batteries']);
+    const libIds = new Set([
+      'panels-tech', 'wind-turbines', 'solar-cables', 'inverters-batteries',
+      'hidrogenio-verde-lei-14948', 'biogas-biometano-cibiogas', 'economia-circular-pnrs-repowering',
+      'calendario-soiling-limpeza', 'assinatura-vs-fv-proprio', 'ranking-multi-sitios',
+      'vento-estrutura-nbr-6123'
+    ]);
     const relevant = (ragChunks || []).filter(
       (c) => c.source === 'catalog' || c.source === 'benchmark' || libIds.has(c.id)
     );
@@ -6298,6 +6349,386 @@
     return bullets.join('\n');
   }
 
+  // ===== Gerador Determinístico de RFP / Termo de Referência B2B (Rodada 11) =====
+  const RFP_PENDING_LABEL = 'A definir pelo contratante';
+
+  function rfpVal(val, suffix = '') {
+    if (val === null || val === undefined || val === '') return RFP_PENDING_LABEL;
+    if (typeof val === 'number') {
+      if (!Number.isFinite(val)) return RFP_PENDING_LABEL;
+      return String(val) + suffix;
+    }
+    const clean = redactSecretsFromText(stripHtmlForMarkdown(String(val))).replace(/\s+/g, ' ').trim();
+    if (!clean || /^(undefined|nan|null)$/i.test(clean)) return RFP_PENDING_LABEL;
+    return clean + suffix;
+  }
+
+  function rfpNormalizeProfile(raw) {
+    const norm = normalizeText(String(raw || ''));
+    if (!norm) return '';
+    if (/\bhv\b|alta\s*tensao|high\s*voltage/.test(norm)) return 'Híbrido HV (>150 V) com BESS LFP';
+    if (/\blv\b|48\s*v|baixa\s*tensao|low\s*voltage/.test(norm)) return 'Híbrido LV (48 V) com BESS LFP';
+    if (/hibrid|bess|backup|bateria/.test(norm)) return 'Híbrido (FV + BESS LFP)';
+    if (/off[\s-]*grid|isolad/.test(norm)) return 'Off-Grid / Isolado com BESS';
+    if (/on[\s-]*grid|conectad|rede/.test(norm)) return 'On-Grid (Conectado à Rede — REN 1000)';
+    return rfpVal(raw);
+  }
+
+  function parseRfpQuery(query) {
+    const raw = String(query || '');
+    const q = normalizeText(raw);
+    const hasIntent =
+      /\b(rfp|termo\s+de\s+referencia|edital\s+b2b|cotacao\s+b2b|equalizacao\s+de\s+propostas)\b/.test(q) ||
+      (/\b(gerar|criar|montar|baixar|exportar)\b/.test(q) && /\b(rfp|termo\s+de\s+referencia|cotacao)\b/.test(q));
+    if (!hasIntent) return null;
+
+    const kwpMatch = raw.match(/(\d+(?:[.,]\d+)?)\s*kwp\b/i);
+    const kwhMatch = raw.match(/(\d+(?:[.,]\d+)?)\s*kwh(?:\s*\/\s*m[eê]s)?\b/i);
+    const prMatch = raw.match(/\bpr\s*(?:min(?:imo)?\s*)?(\d+(?:[.,]\d+)?)\s*%/i);
+
+    let profile = '';
+    if (/\bhv\b|alta\s*tensao/.test(q)) profile = 'hibrido-hv';
+    else if (/\blv\b|48\s*v/.test(q)) profile = 'hibrido-lv';
+    else if (/hibrid|bess|bateria/.test(q)) profile = 'hibrido';
+    else if (/on[\s-]*grid/.test(q)) profile = 'on-grid';
+
+    const kwp = kwpMatch ? Number(kwpMatch[1].replace(',', '.')) : undefined;
+    const kwhMonth = kwhMatch ? Number(kwhMatch[1].replace(',', '.')) : undefined;
+    const targetPrPct = prMatch ? Number(prMatch[1].replace(',', '.')) : undefined;
+
+    return {
+      kwp: Number.isFinite(kwp) && kwp > 0 ? kwp : undefined,
+      kwhMonth: Number.isFinite(kwhMonth) && kwhMonth > 0 ? kwhMonth : undefined,
+      targetPrPct: Number.isFinite(targetPrPct) && targetPrPct >= 60 && targetPrPct <= 95 ? targetPrPct : undefined,
+      profile
+    };
+  }
+
+  function buildRfpTerms(options) {
+    const hasOptionsObj = options && typeof options === 'object' && !Array.isArray(options);
+    const opts = hasOptionsObj ? options : {};
+    const isEmptyExplicitOpts = hasOptionsObj && Object.keys(opts).length === 0;
+    const st = opts.state !== undefined
+      ? ((opts.state && typeof opts.state === 'object') ? opts.state : {})
+      : (isEmptyExplicitOpts ? {} : (hasOptionsObj ? {} : getState()));
+
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const dateStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+    const tone = normalizeTone(opts.tone || getTone());
+    const didactic = tone === 'didatico';
+
+    const hasCoords = (opts.lat !== undefined && opts.lon !== undefined && Number.isFinite(Number(opts.lat)) && Number.isFinite(Number(opts.lon)))
+      ? true
+      : (Number.isFinite(st.lat) && Number.isFinite(st.lon));
+    const latNum = (opts.lat !== undefined && Number.isFinite(Number(opts.lat))) ? Number(opts.lat) : (Number.isFinite(st.lat) ? Number(st.lat) : NaN);
+    const lonNum = (opts.lon !== undefined && Number.isFinite(Number(opts.lon))) ? Number(opts.lon) : (Number.isFinite(st.lon) ? Number(st.lon) : NaN);
+
+    const rawCity = opts.location || opts.city || st.locationName || st.city || st.name || '';
+    const cityClean = rfpVal(rawCity);
+    const coordsStr = hasCoords && Number.isFinite(latNum) && Number.isFinite(lonNum)
+      ? `${latNum.toFixed(4)}, ${lonNum.toFixed(4)}`
+      : RFP_PENDING_LABEL;
+    const locationDisplay = cityClean !== RFP_PENDING_LABEL
+      ? (coordsStr !== RFP_PENDING_LABEL ? `${cityClean} (${coordsStr})` : cityClean)
+      : coordsStr;
+
+    const simLive = Object.keys(st).length > 0 ? getSimulatorLiveContext(st) : null;
+    const rec = Object.keys(st).length > 0 ? computeRecommendations(st) : null;
+
+    const explicitKwp = readValidMetric(opts.kwp);
+    const stateKwp = readValidMetric(st.systemKwp) ||
+      readValidMetric(st.kwp) ||
+      (simLive && readValidMetric(simLive.kwp)) ||
+      (rec && readValidMetric(rec.suggestedKwp));
+    const kwpVal = explicitKwp !== null ? explicitKwp : stateKwp;
+    const kwpDisplay = kwpVal !== null ? `${kwpVal.toFixed(2)} kWp` : RFP_PENDING_LABEL;
+
+    const explicitKwh = readValidMetric(opts.kwhMonth);
+    const stateKwh = readValidMetric(st.monthlyConsumption) ||
+      readValidMetric(st.kwhMonth) ||
+      (simLive && readValidMetric(simLive.monthlyKwh));
+    const kwhVal = explicitKwh !== null ? explicitKwh : stateKwh;
+    const kwhDisplay = kwhVal !== null ? `${Math.round(kwhVal)} kWh/mês` : RFP_PENDING_LABEL;
+
+    const profileDisplay = rfpNormalizeProfile(opts.profile || st.systemProfile || st.profile) || RFP_PENDING_LABEL;
+    const isHybrid = /hibrid|bess|off-grid/i.test(profileDisplay);
+    const modalityDisplay = rfpVal(opts.modality || 'Turn-key / EPC (Engenharia, Fornecimento, Instalação, Comissionamento e Homologação)');
+    const contractorDisplay = rfpVal(opts.contractorName || st.contractorName);
+    const projectTitleDisplay = rfpVal(opts.projectTitle || st.projectTitle);
+
+    const targetPrRaw = readValidMetric(opts.targetPrPct);
+    const targetPrDisplay = (targetPrRaw !== null && targetPrRaw >= 60 && targetPrRaw <= 95)
+      ? `>= ${targetPrRaw.toFixed(1)}%`
+      : '>= 75% a 78% (corrigido por temperatura e irradiância — ABNT NBR 16274)';
+
+    const capexBudgetRaw = readValidMetric(opts.capexBudgetBrl);
+    const capexBudgetDisplay = capexBudgetRaw !== null ? formatBrlAmount(capexBudgetRaw) : RFP_PENDING_LABEL;
+
+    let kitSummary = RFP_PENDING_LABEL + ' (especificação aberta por desempenho mínimo e certificação INMETRO/IEC)';
+    const rawKit = opts.kit || st.selectedKit || null;
+    if (rawKit && typeof rawKit === 'object') {
+      const modName = rfpVal((rawKit.module && (rawKit.module.name || rawKit.module.model)) || rawKit.moduleName);
+      const invName = rfpVal((rawKit.inverter && (rawKit.inverter.name || rawKit.inverter.model)) || rawKit.inverterName);
+      const batName = rfpVal((rawKit.battery && (rawKit.battery.name || rawKit.battery.model)) || rawKit.batteryName);
+      const parts = [];
+      if (modName !== RFP_PENDING_LABEL) parts.push(`Módulo ref.: ${modName}`);
+      if (invName !== RFP_PENDING_LABEL) parts.push(`Inversor ref.: ${invName}`);
+      if (batName !== RFP_PENDING_LABEL) parts.push(`Bateria ref.: ${batName}`);
+      if (parts.length > 0) {
+        kitSummary = parts.join(' | ') + ' (ou equivalente técnico comprovado)';
+      }
+    }
+
+    const mandatoryStandards = [
+      { code: 'ABNT NBR 16690', scope: 'Instalações elétricas de arranjos fotovoltaicos (strings, proteção CC, string-box, seccionamento e coordenação de isolamento).' },
+      { code: 'ABNT NBR 5410', scope: 'Instalações elétricas de baixa tensão, dimensionamento de condutores CA, eletrodutos, equipotencialização e aterramento (PE).' },
+      { code: 'ABNT NBR 6123', scope: 'Forças devidas ao vento em edificações e estruturas FV (velocidade básica V0, fatores S1/S2/S3, cargas de sucção e arrancamento).' },
+      { code: 'ABNT NBR 16274', scope: 'Documentação mínima, inspeção visual, ensaios de comissionamento em campo e verificação de desempenho.' },
+      { code: 'NR-10 e NR-35', scope: 'Segurança em serviços com eletricidade e trabalho em altura (equipe qualificada, EPIs/EPCs e permissões de trabalho).' },
+      { code: 'ANEEL REN 1000 / Lei 14.300', scope: 'Solicitação de acesso, orçamento de conexão, vistoria técnica, troca de medidor e homologação integral junto à distribuidora.' }
+    ];
+
+    const minimumWarranties = [
+      { item: 'Módulos Fotovoltaicos (Produto)', requirement: '>= 12 anos contra defeitos de fabricação (certificação INMETRO/IEC 61215 e IEC 61730)' },
+      { item: 'Módulos Fotovoltaicos (Desempenho Linear)', requirement: '>= 25 anos garantindo >= 80% a 84% da potência nominal no ano 25' },
+      { item: 'Inversor(es) / Microinversor(es)', requirement: '>= 5 a 10 anos de garantia de fábrica com assistência técnica e reposição no Brasil' },
+      { item: 'Estrutura de Fixação e Acessórios', requirement: '>= 10 a 15 anos contra corrosão e falha estrutural (laudo/cálculo conforme NBR 6123)' },
+      { item: 'Serviço de Instalação e Estanqueidade', requirement: '>= 2 a 5 anos cobrindo mão de obra, conexões elétricas, comissionamento e estanqueidade de cobertura' }
+    ];
+    if (isHybrid) {
+      minimumWarranties.push({
+        item: 'Baterias LFP (Sistema Híbrido/BESS)',
+        requirement: '>= 10 anos ou >= 6.000 ciclos (DoD >= 80%), respeitando estritamente compatibilidade de tensão LV (48 V) ou HV (>150 V) com o inversor'
+      });
+    }
+
+    const acceptanceCriteria = [
+      `Performance Ratio (PR) mínimo contratual: ${targetPrDisplay}.`,
+      'Ensaios de comissionamento em campo conforme ABNT NBR 16274: continuidade de aterramento/PE, polaridade, tensão de circuito aberto (Voc), corrente de curto-circuito (Isc), resistência de isolamento CC/CA e curva I-V / termografia.',
+      'Entrega de Data Book completo: ART ou TRT registrada (CREA/CFT), projeto as-built (diagrama unifilar e layout), datasheets, certificados de garantia, manual de O&M e credenciais de monitoramento remoto.',
+      'Aprovação formal da vistoria da distribuidora e ativação do medidor bidirecional / sistema de compensação (REN 1000/ANEEL).'
+    ];
+
+    const ren1000Schedule = [
+      { phase: '1. Visita Técnica Confirmatória', deadline: 'D+5 dias úteis', deliverable: 'Validação estrutural, elétrica, sombreamento e rota de cabos' },
+      { phase: '2. Projeto Executivo + ART/TRT', deadline: 'D+15 dias', deliverable: 'Memorial de cálculo (NBR 16690/5410/6123), unifilar e ART/TRT registrada' },
+      { phase: '3. Acesso / Orçamento de Conexão (REN 1000)', deadline: 'Até 15 dias (microgeração — distribuidora)', deliverable: 'Protocolo e emissão do Orçamento de Conexão pela distribuidora' },
+      { phase: '4. Fornecimento e Instalação Turn-key', deadline: 'D+30 a D+60 dias (conforme porte)', deliverable: 'Montagem mecânica, elétrica, proteções CC/CA e pré-comissionamento' },
+      { phase: '5. Vistoria da Distribuidora (REN 1000)', deadline: 'Até 7 dias após solicitação', deliverable: 'Inspeção e aprovação do ponto de conexão pela distribuidora' },
+      { phase: '6. Troca de Medidor e Aceite Final', deadline: 'Até 7 dias após vistoria aprovada', deliverable: 'Comissionamento NBR 16274, entrega do Data Book e Termo de Aceite Definitivo' }
+    ];
+
+    const equalizationRows = [
+      { criterion: 'CAPEX Total Turn-key (R$)', a: 'A preencher', b: 'A preencher', c: 'A preencher' },
+      { criterion: 'Preço Específico (R$/Wp)', a: 'A preencher', b: 'A preencher', c: 'A preencher' },
+      { criterion: 'Módulo (Marca / Modelo / Wp)', a: 'A preencher', b: 'A preencher', c: 'A preencher' },
+      { criterion: 'Inversor (Marca / Modelo / kW)', a: 'A preencher', b: 'A preencher', c: 'A preencher' },
+      { criterion: 'PR Mínimo Garantido (%)', a: 'A preencher', b: 'A preencher', c: 'A preencher' },
+      { criterion: 'Garantias (Módulo / Inversor / Estrutura / Serviço)', a: 'A preencher', b: 'A preencher', c: 'A preencher' },
+      { criterion: 'Prazo Total de Entrega (dias)', a: 'A preencher', b: 'A preencher', c: 'A preencher' },
+      { criterion: 'Inclui ART/TRT, Homologação REN 1000 e Ensaios NBR 16274?', a: 'Sim / Não', b: 'Sim / Não', c: 'Sim / Não' },
+      { criterion: 'Nota Técnica / Observações', a: 'A preencher', b: 'A preencher', c: 'A preencher' }
+    ];
+
+    const scopeNote = didactic
+      ? 'Este Termo de Referência (RFP) serve para pedir orçamentos padronizados a fornecedores e comparar propostas de forma justa — diferente do Memorial Técnico / Checklist de Pré-Vistoria, que documenta a inspeção técnica do local.'
+      : 'Escopo estritamente voltado à solicitação e equalização de cotações B2B/EPC (RFP). Documento distinto do Memorial Técnico & Checklist de Pré-Vistoria de campo.';
+
+    const jsonObj = {
+      documentType: 'rfp-b2b-cotacao',
+      title: 'RFP / Termo de Referência para Cotação B2B — RenewHub',
+      distinctFromPreInspection: true,
+      scopeDisclaimer: scopeNote,
+      generatedAt: `${dateStr} ${timeStr}`,
+      tone,
+      identificationAndScope: {
+        modality: modalityDisplay,
+        contractor: contractorDisplay,
+        projectTitle: projectTitleDisplay,
+        location: locationDisplay,
+        coordinates: coordsStr,
+        targetPowerKwp: kwpDisplay,
+        referenceConsumptionKwhMonth: kwhDisplay,
+        systemProfile: profileDisplay,
+        referenceCapexBudget: capexBudgetDisplay,
+        catalogKitReference: kitSummary
+      },
+      technicalRequirementsAndStandards: mandatoryStandards,
+      minimumWarranties,
+      performanceAndAcceptance: {
+        minimumContractualPr: targetPrDisplay,
+        criteria: acceptanceCriteria
+      },
+      ren1000Schedule,
+      proposalEqualizationTable: {
+        columns: ['Critério de Equalização', 'Proponente A', 'Proponente B', 'Proponente C'],
+        rows: equalizationRows
+      }
+    };
+
+    const mdLines = [
+      '# RFP / Termo de Referência para Cotação B2B — RenewHub',
+      `_Gerado localmente em ${dateStr} às ${timeStr} · Modo: ${didactic ? 'Didático' : 'Técnico'} · Documento determinístico (sem segredos/chaves de API)._`,
+      `> **Aviso de Escopo:** ${scopeNote}`,
+      '',
+      '## 1. Identificação e Escopo da Contratação',
+      `- **Objeto / Modalidade:** ${modalityDisplay}`,
+      `- **Contratante:** ${contractorDisplay}`,
+      `- **Projeto / Referência:** ${projectTitleDisplay}`,
+      `- **Localização / Coordenadas:** ${locationDisplay}`,
+      `- **Potência Alvo (kWp):** ${kwpDisplay}`,
+      `- **Consumo / Geração de Referência:** ${kwhDisplay}`,
+      `- **Tipo de Sistema / Perfil:** ${profileDisplay}`,
+      `- **Teto Orçamentário / CAPEX de Referência:** ${capexBudgetDisplay}`,
+      `- **Kit de Referência (Catálogo):** ${kitSummary}`,
+      '',
+      '## 2. Requisitos Técnicos e Normas Obrigatórias',
+      ...mandatoryStandards.map((s) => `- **${s.code}:** ${s.scope}`),
+      '- **Certificações:** Módulos e inversores devem possuir certificação INMETRO/IEC vigente, proteção anti-ilhamento e documentação técnica em português.',
+      '',
+      '## 3. Garantias Mínimas Exigidas',
+      ...minimumWarranties.map((w) => `- **${w.item}:** ${w.requirement}.`),
+      '',
+      '## 4. Desempenho Mínimo (PR) e Critérios de Aceite',
+      ...acceptanceCriteria.map((c) => `- ${c}`),
+      '',
+      '## 5. Cronograma Referencial (REN 1000/ANEEL)',
+      '| Etapa | Prazo Referencial | Entregável / Marco |',
+      '| --- | --- | --- |',
+      ...ren1000Schedule.map((p) => `| ${p.phase} | ${p.deadline} | ${p.deliverable} |`),
+      '',
+      '## 6. Tabela Comparativa de Equalização de Propostas',
+      '| Critério de Equalização | Proponente A | Proponente B | Proponente C |',
+      '| --- | --- | --- | --- |',
+      ...equalizationRows.map((r) => `| ${r.criterion} | ${r.a} | ${r.b} | ${r.c} |`),
+      '',
+      '---',
+      '_Instrução aos Proponentes: apresentar proposta técnica-comercial detalhada atendendo integralmente às seções 1 a 5, com planilha de preços aberta, cronograma físico e datasheets dos equipamentos ofertados._'
+    ];
+
+    const markdown = redactSecretsFromText(mdLines.join('\n'));
+    const jsonString = redactSecretsFromText(JSON.stringify(jsonObj, null, 2));
+    const safeJsonObj = JSON.parse(jsonString);
+
+    return {
+      markdown,
+      json: safeJsonObj,
+      jsonString,
+      filenameMd: `renewhub-rfp-cotacao-${dateStr}.md`,
+      filenameJson: `renewhub-rfp-cotacao-${dateStr}.json`
+    };
+  }
+
+  function exportRfpTerms(format = 'md', options = {}, triggerBtn) {
+    const isJson = String(format || 'md').toLowerCase() === 'json';
+    const isElem = options && typeof options === 'object' && typeof options.nodeType === 'number';
+    const opts = isElem ? {} : (options && typeof options === 'object' ? options : {});
+    const btn = triggerBtn || (isElem ? options : (typeof document !== 'undefined' ? document.getElementById('ai-rfp-btn') : null));
+    let objectUrl = '';
+    try {
+      const rfp = buildRfpTerms(opts.state !== undefined || Object.keys(opts).length > 0 ? opts : { state: getState() });
+      const content = isJson ? rfp.jsonString : rfp.markdown;
+      const filename = isJson ? rfp.filenameJson : rfp.filenameMd;
+      const mime = isJson ? 'application/json;charset=utf-8' : 'text/markdown;charset=utf-8';
+      const blob = new Blob([content], { type: mime });
+      if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function' || typeof document === 'undefined') {
+        return false;
+      }
+      objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = filename;
+      link.rel = 'noopener';
+      link.style.display = 'none';
+      if (document.body) document.body.appendChild(link);
+      link.click();
+      if (link.parentNode) link.parentNode.removeChild(link);
+      if (btn) {
+        btn.dataset.exported = 'true';
+        const prev = btn.textContent || 'Gerar RFP (.md)';
+        btn.textContent = isJson ? 'RFP .json baixado' : 'RFP .md baixado';
+        setTimeout(() => {
+          btn.dataset.exported = 'false';
+          btn.textContent = prev;
+        }, 1600);
+      }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      if (objectUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        const urlToRevoke = objectUrl;
+        setTimeout(() => {
+          try { URL.revokeObjectURL(urlToRevoke); } catch (_) {}
+        }, 1000);
+      }
+    }
+  }
+
+  function copyRfpMarkdown(options = {}, triggerBtn) {
+    const opts = options && typeof options === 'object' ? options : {};
+    const rfp = buildRfpTerms(opts.state !== undefined || Object.keys(opts).length > 0 ? opts : { state: getState() });
+    const text = rfp.markdown;
+    const setCopied = () => {
+      if (!triggerBtn) return;
+      const prev = triggerBtn.textContent || 'Copiar RFP (.md)';
+      triggerBtn.dataset.copied = 'true';
+      triggerBtn.textContent = 'RFP copiado';
+      setTimeout(() => {
+        triggerBtn.dataset.copied = 'false';
+        triggerBtn.textContent = prev;
+      }, 1600);
+    };
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(text).then(setCopied).catch(() => {});
+        return true;
+      }
+      if (typeof document !== 'undefined' && document.body) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand ? document.execCommand('copy') : false;
+        document.body.removeChild(ta);
+        if (ok) setCopied();
+        return ok;
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  }
+
+  function buildRfpChatResponse(query, state) {
+    const parsed = parseRfpQuery(query) || {};
+    const rfp = buildRfpTerms({ ...parsed, state: state || getState() });
+    const idScope = rfp.json.identificationAndScope;
+    const didactic = isDidacticTone();
+    const bullets = didactic
+      ? [
+          '- **RFP / Termo de Referência B2B (Cotação de Fornecedores)** pronto para exportação (.md / .json, 100% local):',
+          `- **Resumo do pedido:** Local **${idScope.location}** · Potência alvo **${idScope.targetPowerKwp}** · Perfil **${idScope.systemProfile}**.`,
+          '- **O que vai no documento (6 seções):** (1) Escopo Turn-key/EPC, (2) Normas obrigatórias (**ABNT NBR 16690, 5410, 6123, 16274**, NR-10/NR-35 e **REN 1000**), (3) Garantias mínimas (módulos 12/25 anos, inversor 5–10 anos, estrutura 10–15 anos, serviço 2–5 anos), (4) Desempenho mínimo (**PR >= 75–78%**) e aceite, (5) Cronograma REN 1000 e (6) Tabela pronta para comparar **Proponente A / B / C**.',
+          '- **Diferença para o Memorial:** este RFP é para **pedir e comparar orçamentos B2B**, enquanto o Memorial Técnico é o **checklist de pré-vistoria** do local.',
+          '- Clique em **Gerar RFP (.md)** no topo do chat para baixar em .md/.json ou copiar (também via `window.RenewHubAI.exportRfpTerms("md" | "json")`).'
+        ]
+      : [
+          '- **RFP / Termo de Referência B2B — RenewHub** (edital determinístico, distinto do Memorial de Pré-Vistoria, sem segredos):',
+          `- **Escopo:** Local **${idScope.location}** · Potência **${idScope.targetPowerKwp}** · Referência **${idScope.referenceConsumptionKwhMonth}** · Perfil **${idScope.systemProfile}**.`,
+          `- **Normas & PR:** **NBR 16690** (arranjos FV), **NBR 5410** (BT/PE), **NBR 6123** (vento), **NBR 16274** (comissionamento), **NR-10/35** e **REN 1000/ANEEL** · PR mínimo **${rfp.json.performanceAndAcceptance.minimumContractualPr}**.`,
+          '- **Garantias & Equalização:** Módulos >=12/25a, Inversor >=5–10a, Estrutura >=10–15a, Serviço >=2–5a + Cronograma REN 1000 + Tabela comparativa **Proponente A / B / C**.',
+          '- Use o botão **Gerar RFP (.md)** no topo do chat para exportar .md/.json ou copiar (`window.RenewHubAI.exportRfpTerms("md" | "json")`).'
+        ];
+    return bullets.join('\n');
+  }
+
 
   const DEFAULT_SOLAR_PRICE_RANGES_BRL_WP = {
     residential: { maxKwp: 12, tierLabel: 'Residencial (até 12 kWp)', minBrlPerWp: 2.60, maxBrlPerWp: 4.20 },
@@ -6768,6 +7199,11 @@
         '- Para auditar um orçamento solar localmente, clique no botão **Auditar orçamento** no topo do chat ou informe **kWp**, **valor total (R$)** e **geração prometida (kWh/mês)**.',
         '- Exemplo: `auditar orçamento 6 kWp R$ 22000 850 kWh/mês` (opcional: `HSP 5.1`).'
       ].join('\n');
+    }
+
+    const parsedRfp = parseRfpQuery(query);
+    if (parsedRfp) {
+      return buildRfpChatResponse(query, state);
     }
 
     const asksMemorialChecklist = /\b(memorial\s*tecnico|memorial|pre[\s-]*vistoria|checklist)\b/.test(q);
@@ -7285,6 +7721,14 @@
       '.ai-credit-triage-field input,.ai-credit-triage-field select{padding:0.34rem 0.48rem;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:#0b1120;color:#f8fafc;font-size:0.78rem;min-width:0;}' +
       '.ai-credit-triage-field input:focus-visible,.ai-credit-triage-field select:focus-visible{border-color:#22c55e;outline:none;}' +
       '.ai-credit-triage-actions{display:flex;align-items:center;justify-content:space-between;gap:0.42rem;flex-wrap:wrap;}' +
+      '.ai-rfp-panel{margin:0.35rem 0;padding:0.65rem;border-radius:10px;border:1px solid rgba(56,189,248,0.38);background:rgba(15,23,42,0.92);color:#e2e8f0;display:flex;flex-direction:column;gap:0.45rem;}' +
+      '.ai-rfp-panel.hidden{display:none;}' +
+      '.ai-rfp-panel-head{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;font-size:0.8rem;font-weight:600;color:#7dd3fc;}' +
+      '.ai-rfp-panel-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.42rem;}' +
+      '.ai-rfp-panel-field{display:flex;flex-direction:column;gap:0.16rem;font-size:0.72rem;color:#cbd5e1;}' +
+      '.ai-rfp-panel-field input,.ai-rfp-panel-field select{padding:0.34rem 0.48rem;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:#0b1120;color:#f8fafc;font-size:0.78rem;min-width:0;}' +
+      '.ai-rfp-panel-field input:focus-visible,.ai-rfp-panel-field select:focus-visible{border-color:#38bdf8;outline:none;}' +
+      '.ai-rfp-panel-actions{display:flex;align-items:center;gap:0.42rem;flex-wrap:wrap;}' +
       '.ai-credit-sim-link{display:inline-flex;align-items:center;padding:0.3rem 0.62rem;border-radius:6px;border:1px solid rgba(6,182,212,0.45);color:#67e8f9;font-size:0.75rem;font-weight:600;text-decoration:none;}' +
       '.ai-credit-sim-link:hover,.ai-credit-sim-link:focus-visible{border-color:#22d3ee;color:#f8fafc;outline:none;}' +
       '.ai-clear-btn:hover,.ai-clear-btn:focus-visible,.ai-export-md-btn:hover,.ai-export-md-btn:focus-visible,.ai-memorial-btn:hover,.ai-memorial-btn:focus-visible,.ai-tone-toggle:hover,.ai-tone-toggle:focus-visible{border-color:#06b6d4;outline:none;}' +
@@ -8880,6 +9324,187 @@
     return panel;
   }
 
+  function mountRfpGenerator() {
+    if (typeof document === 'undefined') return null;
+    const chatRoot = document.getElementById('ai-assistant') || document.getElementById('ai-drawer') || document.getElementById('ai-assistant-panel') || document.querySelector('.ai-card');
+    const messagesBox = document.getElementById('ai-messages') || document.getElementById('ai-chat-messages');
+    if (!chatRoot && !messagesBox) return null;
+
+    let toggleBtn = document.getElementById('ai-rfp-btn');
+    if (!toggleBtn) {
+      const creditBtn = document.getElementById('ai-credit-toggle-btn');
+      const memBtn = document.getElementById('ai-memorial-btn');
+      const headerActions =
+        (creditBtn && creditBtn.parentNode) ||
+        (memBtn && memBtn.parentNode) ||
+        (chatRoot && chatRoot.querySelector('.ai-header-actions')) ||
+        document.querySelector('.ai-header-actions') ||
+        (chatRoot && chatRoot.querySelector('.ai-card-header')) ||
+        document.querySelector('.ai-quick-prompts');
+
+      toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.id = 'ai-rfp-btn';
+      toggleBtn.className = 'ai-btn-ghost ai-rfp-btn';
+      toggleBtn.title = 'Gerar RFP / Termo de Referência B2B para cotação (.md / .json)';
+      toggleBtn.setAttribute('aria-label', 'Gerar RFP ou Termo de Referência B2B');
+      toggleBtn.setAttribute('aria-expanded', 'false');
+      toggleBtn.setAttribute('aria-controls', 'ai-rfp-panel');
+      toggleBtn.textContent = 'Gerar RFP (.md)';
+
+      if (creditBtn && creditBtn.parentNode) {
+        creditBtn.parentNode.insertBefore(toggleBtn, creditBtn.nextSibling);
+      } else if (memBtn && memBtn.parentNode) {
+        memBtn.parentNode.insertBefore(toggleBtn, memBtn.nextSibling);
+      } else if (headerActions) {
+        headerActions.appendChild(toggleBtn);
+      } else if (messagesBox && messagesBox.parentNode) {
+        messagesBox.parentNode.insertBefore(toggleBtn, messagesBox);
+      }
+    }
+
+    let panel = document.getElementById('ai-rfp-panel');
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = 'ai-rfp-panel';
+      panel.className = 'ai-rfp-panel hidden';
+      panel.setAttribute('role', 'region');
+      panel.setAttribute('aria-label', 'Gerador Determinístico de RFP / Termo de Referência B2B');
+      panel.setAttribute('aria-hidden', 'true');
+
+      const head = document.createElement('div');
+      head.className = 'ai-rfp-panel-head';
+      const headTitle = document.createElement('span');
+      headTitle.textContent = 'RFP / Termo de Referência B2B (Cotação & Equalização)';
+      head.appendChild(headTitle);
+
+      const grid = document.createElement('div');
+      grid.className = 'ai-rfp-panel-grid';
+
+      function makeField(id, labelText, placeholder, inputMode) {
+        const wrap = document.createElement('label');
+        wrap.className = 'ai-rfp-panel-field';
+        wrap.setAttribute('for', id);
+        const span = document.createElement('span');
+        span.textContent = labelText;
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.id = id;
+        inp.placeholder = placeholder;
+        inp.autocomplete = 'off';
+        if (inputMode) inp.setAttribute('inputmode', inputMode);
+        wrap.appendChild(span);
+        wrap.appendChild(inp);
+        return { wrap, inp };
+      }
+
+      const fKwp = makeField('ai-rfp-kwp', 'Potência alvo (kWp)', 'Ex.: 50 (opcional)', 'decimal');
+      const fProject = makeField('ai-rfp-project', 'Projeto / Contratante', 'Opcional', '');
+
+      const profWrap = document.createElement('label');
+      profWrap.className = 'ai-rfp-panel-field';
+      profWrap.setAttribute('for', 'ai-rfp-profile');
+      const profSpan = document.createElement('span');
+      profSpan.textContent = 'Perfil do Sistema';
+      const profSel = document.createElement('select');
+      profSel.id = 'ai-rfp-profile';
+      const profOpts = [
+        ['', 'A definir pelo contratante'],
+        ['on-grid', 'On-Grid (REN 1000)'],
+        ['hibrido-lv', 'Híbrido LV (48 V + BESS)'],
+        ['hibrido-hv', 'Híbrido HV (>150 V + BESS)']
+      ];
+      for (const [val, lbl] of profOpts) {
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = lbl;
+        profSel.appendChild(opt);
+      }
+      profWrap.appendChild(profSpan);
+      profWrap.appendChild(profSel);
+
+      grid.appendChild(fKwp.wrap);
+      grid.appendChild(profWrap);
+      grid.appendChild(fProject.wrap);
+
+      const actions = document.createElement('div');
+      actions.className = 'ai-rfp-panel-actions';
+
+      const dlMdBtn = document.createElement('button');
+      dlMdBtn.type = 'button';
+      dlMdBtn.id = 'ai-rfp-download-md-btn';
+      dlMdBtn.className = 'ai-btn-ghost';
+      dlMdBtn.textContent = 'Baixar RFP (.md)';
+
+      const dlJsonBtn = document.createElement('button');
+      dlJsonBtn.type = 'button';
+      dlJsonBtn.id = 'ai-rfp-download-json-btn';
+      dlJsonBtn.className = 'ai-btn-ghost';
+      dlJsonBtn.textContent = 'Baixar RFP (.json)';
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.id = 'ai-rfp-copy-md-btn';
+      copyBtn.className = 'ai-btn-ghost';
+      copyBtn.textContent = 'Copiar RFP (.md)';
+
+      const previewBtn = document.createElement('button');
+      previewBtn.type = 'button';
+      previewBtn.id = 'ai-rfp-preview-btn';
+      previewBtn.className = 'ai-btn-ghost';
+      previewBtn.textContent = 'Resumo no chat';
+
+      actions.appendChild(dlMdBtn);
+      actions.appendChild(dlJsonBtn);
+      actions.appendChild(copyBtn);
+      actions.appendChild(previewBtn);
+
+      panel.appendChild(head);
+      panel.appendChild(grid);
+      panel.appendChild(actions);
+
+      if (messagesBox && messagesBox.parentNode) {
+        messagesBox.parentNode.insertBefore(panel, messagesBox);
+      } else if (chatRoot) {
+        chatRoot.appendChild(panel);
+      }
+
+      const readOptions = () => {
+        const rawKwp = String(fKwp.inp.value || '').trim().replace(',', '.');
+        const parsedKwp = rawKwp ? Number(rawKwp) : undefined;
+        return {
+          state: getState(),
+          kwp: Number.isFinite(parsedKwp) && parsedKwp > 0 ? parsedKwp : undefined,
+          profile: profSel.value || undefined,
+          projectTitle: String(fProject.inp.value || '').trim() || undefined
+        };
+      };
+
+      dlMdBtn.addEventListener('click', () => exportRfpTerms('md', readOptions(), dlMdBtn));
+      dlJsonBtn.addEventListener('click', () => exportRfpTerms('json', readOptions(), dlJsonBtn));
+      copyBtn.addEventListener('click', () => copyRfpMarkdown(readOptions(), copyBtn));
+      previewBtn.addEventListener('click', () => {
+        const opts = readOptions();
+        const rfp = buildRfpTerms(opts);
+        const queryHint = opts.kwp ? `gerar rfp ${opts.kwp} kWp` : 'gerar rfp';
+        appendMessage('bot', buildRfpChatResponse(queryHint, opts.state), `RFP B2B · ${rfp.filenameMd}`);
+      });
+    }
+
+    if (toggleBtn && !toggleBtn.dataset.rhBound) {
+      toggleBtn.dataset.rhBound = 'true';
+      toggleBtn.addEventListener('click', () => {
+        const p = document.getElementById('ai-rfp-panel');
+        if (!p) return;
+        const willOpen = p.classList.contains('hidden');
+        p.classList.toggle('hidden', !willOpen);
+        p.setAttribute('aria-hidden', willOpen ? 'false' : 'true');
+        toggleBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      });
+    }
+    return toggleBtn;
+  }
+
   function updateOfflineBadge() {
     if (typeof document === 'undefined') return null;
     const badge = document.getElementById('ai-offline-badge');
@@ -8949,6 +9574,7 @@
     mountQuoteAuditor();
     mountKitSuggester();
     mountGreenCreditTriage();
+    mountRfpGenerator();
     mountOfflineBadge();
     if (restoredLocationState) {
       renderRecommendations(getState());
@@ -9237,6 +9863,10 @@
     window.RenewHubAI = Object.assign(window.RenewHubAI || {}, {
       buildTechnicalMemorial,
       exportTechnicalMemorial,
+      buildRfpTerms,
+      exportRfpTerms,
+      copyRfpMarkdown,
+      parseRfpQuery,
       getDynamicCo2Factor,
       getTone,
       setTone,
