@@ -7477,6 +7477,459 @@
     render();
   }
 
+
+  const NBR6123_ROUGHNESS_CATEGORIES = {
+    I: { code: "I", label: "Cat. I — Superfícies lisas (mar, lagos, planícies)", s2: 1.06 },
+    II: { code: "II", label: "Cat. II — Terrenos abertos rurais / fazendas", s2: 1.00 },
+    III: { code: "III", label: "Cat. III — Terrenos planos com obstáculos (subúrbios)", s2: 0.94 },
+    IV: { code: "IV", label: "Cat. IV — Áreas urbanas com edificações baixas", s2: 0.86 },
+    V: { code: "V", label: "Cat. V — Grandes centros urbanos / edifícios altos", s2: 0.74 }
+  };
+
+  function calculateWindLoadNbr6123(input) {
+    const cfg = input && typeof input === "object" ? input : {};
+    const GRAVITY_MS2 = 9.80665;
+
+    function parseNum(raw, defaultVal) {
+      if (raw === undefined) return defaultVal;
+      if (raw === null || raw === "" || typeof raw === "boolean") return NaN;
+      return Number(raw);
+    }
+
+    const v0 = parseNum(cfg.v0, 40);
+    if (!Number.isFinite(v0) || v0 < 30 || v0 > 50) {
+      return { ok: false, error: "Velocidade básica V0 deve estar entre 30 e 50 m/s (isopletas ABNT NBR 6123)." };
+    }
+
+    const s1 = parseNum(cfg.s1, 1.0);
+    if (!Number.isFinite(s1) || s1 < 0.9 || s1 > 1.2) {
+      return { ok: false, error: "Fator topográfico S1 deve estar entre 0,90 e 1,20." };
+    }
+
+    const rawCat = cfg.roughnessCategory === undefined ? "III" : String(cfg.roughnessCategory).trim().toUpperCase();
+    const catMeta = NBR6123_ROUGHNESS_CATEGORIES[rawCat];
+    if (!catMeta) {
+      return { ok: false, error: "Categoria de rugosidade S2 inválida. Utilize I, II, III, IV ou V." };
+    }
+
+    let s2 = catMeta.s2;
+    if (cfg.s2 !== undefined && cfg.s2 !== null && cfg.s2 !== "") {
+      const customS2 = typeof cfg.s2 === "boolean" ? NaN : Number(cfg.s2);
+      if (!Number.isFinite(customS2) || customS2 < 0.5 || customS2 > 1.35) {
+        return { ok: false, error: "Fator de rugosidade S2 customizado deve estar entre 0,50 e 1,35." };
+      }
+      s2 = customS2;
+    }
+
+    const s3 = parseNum(cfg.s3, 1.0);
+    if (!Number.isFinite(s3) || s3 < 0.88 || s3 > 1.10) {
+      return { ok: false, error: "Fator estatístico S3 deve estar entre 0,88 e 1,10." };
+    }
+
+    const tiltDeg = parseNum(cfg.tiltDeg, 15);
+    if (!Number.isFinite(tiltDeg) || tiltDeg < 5 || tiltDeg > 45) {
+      return { ok: false, error: "Inclinação dos módulos deve estar entre 5° e 45°." };
+    }
+
+    const moduleAreaM2 = parseNum(cfg.moduleAreaM2, 2.58);
+    if (!Number.isFinite(moduleAreaM2) || moduleAreaM2 < 0.5 || moduleAreaM2 > 5.0) {
+      return { ok: false, error: "Área unitária do módulo deve estar entre 0,50 e 5,00 m²." };
+    }
+
+    const moduleCount = parseNum(cfg.moduleCount, 12);
+    if (!Number.isFinite(moduleCount) || !Number.isInteger(moduleCount) || moduleCount < 1 || moduleCount > 100000) {
+      return { ok: false, error: "Número de módulos deve ser um inteiro entre 1 e 100.000." };
+    }
+
+    const vkMs = v0 * s1 * s2 * s3;
+    const vkKmh = vkMs * 3.6;
+    const qNm2 = 0.613 * vkMs * vkMs;
+    const qKgfm2 = qNm2 / GRAVITY_MS2;
+
+    const cpCompression = 0.55 + 0.015 * tiltDeg;
+    const cpSuction = 0.70 + 0.016 * tiltDeg;
+
+    const compressionPressureNm2 = qNm2 * cpCompression;
+    const compressionPressureKgfm2 = compressionPressureNm2 / GRAVITY_MS2;
+    const suctionPressureNm2 = qNm2 * cpSuction;
+    const suctionPressureKgfm2 = suctionPressureNm2 / GRAVITY_MS2;
+
+    const compressionForceModuleN = compressionPressureNm2 * moduleAreaM2;
+    const compressionForceModuleKgf = compressionForceModuleN / GRAVITY_MS2;
+    const suctionForceModuleN = suctionPressureNm2 * moduleAreaM2;
+    const suctionForceModuleKgf = suctionForceModuleN / GRAVITY_MS2;
+
+    const totalAreaM2 = moduleAreaM2 * moduleCount;
+    const totalSuctionForceKn = (suctionForceModuleN * moduleCount) / 1000;
+    const totalCompressionForceKn = (compressionForceModuleN * moduleCount) / 1000;
+
+    const minClampsPerModule = suctionForceModuleN > 2800 ? 6 : 4;
+    let recommendedSpanM = 0.9;
+    if (suctionPressureNm2 <= 750) {
+      recommendedSpanM = 1.8;
+    } else if (suctionPressureNm2 <= 1150) {
+      recommendedSpanM = 1.4;
+    } else if (suctionPressureNm2 <= 1600) {
+      recommendedSpanM = 1.1;
+    }
+
+    let severity = "severa";
+    if (qNm2 < 650) {
+      severity = "moderada";
+    } else if (qNm2 < 1050) {
+      severity = "alta";
+    }
+
+    const railSpec =
+      severity === "severa"
+        ? "trilho reforçado em alumínio 6005-T6 (seção pesada ≥ 48×48 mm) ou aço galvanizado a fogo (ABNT NBR 6323)"
+        : severity === "alta"
+          ? "trilho estrutural em alumínio 6005-T6 com perfil intermediário/pesado ou aço galvanizado a fogo"
+          : "trilho padrão em alumínio 6005-T6 anodizado";
+
+    const fastenerSpec =
+      severity === "severa"
+        ? "parafusos/ganchos em aço inox A4 (AISI 316) em zonas litorâneas ou A2 (304) com contraporca autotravante e verificação obrigatória de arrancamento na terça/lastro"
+        : "fixadores em aço inox A2 (AISI 304) ou A4 em ambiente salino, com conferência de lastro anti-arrancamento em lajes";
+
+    const recommendation =
+      "Utilizar " +
+      railSpec +
+      ", mínimo de " +
+      minClampsPerModule +
+      " grampos por módulo (" +
+      (minClampsPerModule === 6 ? "3 trilhos ou reforço intermediário contra alta sucção" : "2 trilhos padrão") +
+      "), vão máximo entre apoios de " +
+      fmtNumBr(recommendedSpanM, 1) +
+      " m e " +
+      fastenerSpec +
+      ".";
+
+    const catalogStructures = Array.isArray(cfg.structures)
+      ? cfg.structures
+      : (typeof window !== "undefined" &&
+          window.RenewHubCatalog &&
+          Array.isArray(window.RenewHubCatalog.structures)
+        ? window.RenewHubCatalog.structures
+        : []);
+
+    const rated = catalogStructures.filter(
+      (item) => item && typeof item.windLoadMs === "number" && Number.isFinite(item.windLoadMs)
+    );
+    const matching = rated
+      .filter((item) => item.windLoadMs >= vkMs)
+      .sort((a, b) => a.windLoadMs - b.windLoadMs)
+      .slice(0, 3);
+    const refStructures = (matching.length ? matching : catalogStructures.slice(0, 3)).map((item) => ({
+      id: item.id || "",
+      name: item.name || "",
+      brand: item.brand || "",
+      subtype: item.subtype || "",
+      windLoadMs: typeof item.windLoadMs === "number" ? item.windLoadMs : null,
+      fitsVk: typeof item.windLoadMs === "number" ? item.windLoadMs >= vkMs : false
+    }));
+
+    return {
+      ok: true,
+      v0,
+      s1,
+      roughnessCategory: catMeta.code,
+      roughnessLabel: catMeta.label,
+      s2,
+      s3,
+      tiltDeg,
+      moduleAreaM2,
+      moduleCount,
+      vkMs,
+      vkKmh,
+      qNm2,
+      qKgfm2,
+      cpCompression,
+      cpSuction,
+      compressionPressureNm2,
+      compressionPressureKgfm2,
+      suctionPressureNm2,
+      suctionPressureKgfm2,
+      compressionForceModuleN,
+      compressionForceModuleKgf,
+      suctionForceModuleN,
+      suctionForceModuleKgf,
+      totalAreaM2,
+      totalSuctionForceKn,
+      totalCompressionForceKn,
+      minClampsPerModule,
+      recommendedSpanM,
+      severity,
+      recommendation,
+      compatibleStructures: refStructures
+    };
+  }
+
+  function initWindLoadNbr6123Calculator(catalog) {
+    const root = document.querySelector("[data-wind-nbr6123-calc]");
+    if (!root) return;
+
+    const form = root.querySelector("#wind-nbr-form");
+    const v0Input = root.querySelector("#wind-nbr-v0");
+    const s1Input = root.querySelector("#wind-nbr-s1");
+    const catSelect = root.querySelector("#wind-nbr-cat");
+    const s3Input = root.querySelector("#wind-nbr-s3");
+    const tiltInput = root.querySelector("#wind-nbr-tilt");
+    const areaInput = root.querySelector("#wind-nbr-area");
+    const countInput = root.querySelector("#wind-nbr-count");
+
+    const statusEl = root.querySelector("[data-wind-nbr-status]");
+    const alertEl = root.querySelector("[data-wind-nbr-alert]");
+    const kpiVk = root.querySelector("[data-wind-nbr-kpi-vk]");
+    const kpiVkSub = root.querySelector("[data-wind-nbr-kpi-vk-sub]");
+    const kpiQ = root.querySelector("[data-wind-nbr-kpi-q]");
+    const kpiQSub = root.querySelector("[data-wind-nbr-kpi-q-sub]");
+    const kpiSuction = root.querySelector("[data-wind-nbr-kpi-suction]");
+    const kpiSuctionSub = root.querySelector("[data-wind-nbr-kpi-suction-sub]");
+    const kpiFix = root.querySelector("[data-wind-nbr-kpi-fix]");
+    const kpiFixSub = root.querySelector("[data-wind-nbr-kpi-fix-sub]");
+    const tbodyEl = root.querySelector("[data-wind-nbr-tbody]");
+    const noteEl = root.querySelector("[data-wind-nbr-note]");
+
+    if (!form) return;
+
+    const structuresList =
+      catalog && Array.isArray(catalog.structures)
+        ? catalog.structures
+        : (typeof window !== "undefined" &&
+            window.RenewHubCatalog &&
+            Array.isArray(window.RenewHubCatalog.structures)
+          ? window.RenewHubCatalog.structures
+          : []);
+
+    function setAlert(msg, isError) {
+      if (!alertEl) return;
+      if (!msg) {
+        alertEl.textContent = "";
+        alertEl.classList.add("hidden");
+      } else {
+        alertEl.textContent = msg;
+        alertEl.classList.remove("hidden");
+        alertEl.classList.toggle("calc-warn-danger", Boolean(isError));
+      }
+    }
+
+    function appendRow(label, value, ref) {
+      if (!tbodyEl) return;
+      const tr = document.createElement("tr");
+      const th = document.createElement("th");
+      th.setAttribute("scope", "row");
+      th.textContent = label;
+      const tdVal = document.createElement("td");
+      tdVal.className = "num";
+      tdVal.textContent = value;
+      const tdRef = document.createElement("td");
+      tdRef.textContent = ref;
+      tr.appendChild(th);
+      tr.appendChild(tdVal);
+      tr.appendChild(tdRef);
+      tbodyEl.appendChild(tr);
+    }
+
+    function render() {
+      const res = calculateWindLoadNbr6123({
+        v0: v0Input ? v0Input.value : 40,
+        s1: s1Input ? s1Input.value : 1.0,
+        roughnessCategory: catSelect ? catSelect.value : "III",
+        s3: s3Input ? s3Input.value : 1.0,
+        tiltDeg: tiltInput ? tiltInput.value : 15,
+        moduleAreaM2: areaInput ? areaInput.value : 2.58,
+        moduleCount: countInput ? countInput.value : 12,
+        structures: structuresList
+      });
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Parâmetro inválido";
+          statusEl.className = "calc-status-badge calc-status-err";
+        }
+        setAlert(res.error, true);
+        if (kpiVk) kpiVk.textContent = "—";
+        if (kpiVkSub) kpiVkSub.textContent = "";
+        if (kpiQ) kpiQ.textContent = "—";
+        if (kpiQSub) kpiQSub.textContent = "";
+        if (kpiSuction) kpiSuction.textContent = "—";
+        if (kpiSuctionSub) kpiSuctionSub.textContent = "";
+        if (kpiFix) kpiFix.textContent = "—";
+        if (kpiFixSub) kpiFixSub.textContent = "";
+        if (tbodyEl) {
+          tbodyEl.textContent = "";
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = "Corrija os campos";
+          const td = document.createElement("td");
+          td.setAttribute("colspan", "2");
+          td.textContent = res.error;
+          tr.appendChild(th);
+          tr.appendChild(td);
+          tbodyEl.appendChild(tr);
+        }
+        if (noteEl) noteEl.textContent = "";
+        return;
+      }
+
+      if (statusEl) {
+        const sevLabel =
+          res.severity === "moderada"
+            ? "Carga Moderada (NBR 6123)"
+            : res.severity === "alta"
+              ? "Carga Alta — Atenção à Sucção"
+              : "Carga Severa — Reforço Estrutural";
+        statusEl.textContent = sevLabel;
+        statusEl.className =
+          "calc-status-badge " +
+          (res.severity === "moderada"
+            ? "calc-status-ok"
+            : res.severity === "alta"
+              ? "calc-status-warn"
+              : "calc-status-err");
+      }
+
+      setAlert(
+        res.severity === "severa"
+          ? "Pressão dinâmica elevada (q ≥ 1.050 N/m²): exige verificação estrutural com ART, 6 grampos/módulo quando sucção > 2.800 N e redução de vão entre apoios."
+          : "",
+        res.severity === "severa"
+      );
+
+      if (kpiVk) kpiVk.textContent = fmtNumBr(res.vkMs, 1) + " m/s";
+      if (kpiVkSub) {
+        kpiVkSub.textContent =
+          fmtNumBr(res.vkKmh, 1) +
+          " km/h · S2=" +
+          fmtNumBr(res.s2, 2) +
+          " (Cat. " +
+          res.roughnessCategory +
+          ")";
+      }
+
+      if (kpiQ) kpiQ.textContent = fmtNumBr(res.qNm2, 1) + " N/m²";
+      if (kpiQSub) kpiQSub.textContent = fmtNumBr(res.qKgfm2, 1) + " kgf/m² (q = 0,613·Vk²)";
+
+      if (kpiSuction) kpiSuction.textContent = fmtNumBr(res.suctionForceModuleN, 0) + " N";
+      if (kpiSuctionSub) {
+        kpiSuctionSub.textContent =
+          fmtNumBr(res.suctionForceModuleKgf, 1) +
+          " kgf/mód · " +
+          fmtNumBr(res.suctionPressureNm2, 0) +
+          " N/m²";
+      }
+
+      if (kpiFix) kpiFix.textContent = res.minClampsPerModule + " grampos · vão ≤ " + fmtNumBr(res.recommendedSpanM, 1) + " m";
+      if (kpiFixSub) {
+        kpiFixSub.textContent =
+          "Arranjo total: " +
+          fmtNumBr(res.totalSuctionForceKn, 2) +
+          " kN sucção (" +
+          res.moduleCount +
+          " mód.)";
+      }
+
+      if (tbodyEl) {
+        tbodyEl.textContent = "";
+        appendRow(
+          "Velocidade Característica (Vk)",
+          fmtNumBr(res.vkMs, 2) + " m/s (" + fmtNumBr(res.vkKmh, 1) + " km/h)",
+          "V0=" +
+            fmtNumBr(res.v0, 0) +
+            " m/s · S1=" +
+            fmtNumBr(res.s1, 2) +
+            " · S2=" +
+            fmtNumBr(res.s2, 2) +
+            " (Cat. " +
+            res.roughnessCategory +
+            ") · S3=" +
+            fmtNumBr(res.s3, 2)
+        );
+        appendRow(
+          "Pressão Dinâmica de Obstrução (q)",
+          fmtNumBr(res.qNm2, 2) + " N/m² (" + fmtNumBr(res.qKgfm2, 2) + " kgf/m²)",
+          "ABNT NBR 6123: q = 0,613 · Vk² (ar padrão a 15 °C, 1 atm)"
+        );
+        appendRow(
+          "Sucção / Arrancamento por Módulo (crítico)",
+          fmtNumBr(res.suctionForceModuleN, 0) + " N (" + fmtNumBr(res.suctionForceModuleKgf, 1) + " kgf)",
+          "Cp_sucção = " +
+            fmtNumBr(res.cpSuction, 3) +
+            " a " +
+            fmtNumBr(res.tiltDeg, 0) +
+            "° · " +
+            fmtNumBr(res.suctionPressureNm2, 1) +
+            " N/m² (" +
+            fmtNumBr(res.suctionPressureKgfm2, 1) +
+            " kgf/m²)"
+        );
+        appendRow(
+          "Compressão (Pressão Descendente) por Módulo",
+          fmtNumBr(res.compressionForceModuleN, 0) + " N (" + fmtNumBr(res.compressionForceModuleKgf, 1) + " kgf)",
+          "Cp_comp = " +
+            fmtNumBr(res.cpCompression, 3) +
+            " a " +
+            fmtNumBr(res.tiltDeg, 0) +
+            "° · " +
+            fmtNumBr(res.compressionPressureNm2, 1) +
+            " N/m² (" +
+            fmtNumBr(res.compressionPressureKgfm2, 1) +
+            " kgf/m²)"
+        );
+        appendRow(
+          "Esforço Total do Arranjo (" + res.moduleCount + " módulos · " + fmtNumBr(res.totalAreaM2, 1) + " m²)",
+          fmtNumBr(res.totalSuctionForceKn, 2) + " kN sucção / " + fmtNumBr(res.totalCompressionForceKn, 2) + " kN comp.",
+          "Área unitária " + fmtNumBr(res.moduleAreaM2, 2) + " m² · verificar terças, ganchos e lastro"
+        );
+        appendRow(
+          "Recomendação de Fixação, Trilho & Vão",
+          res.minClampsPerModule + " grampos/mód · vão ≤ " + fmtNumBr(res.recommendedSpanM, 1) + " m",
+          res.recommendation
+        );
+        if (res.compatibleStructures.length > 0) {
+          const names = res.compatibleStructures
+            .map((s) => s.name + (s.windLoadMs ? " (" + s.windLoadMs + " m/s)" : ""))
+            .join(" · ");
+          appendRow(
+            "Referências no Catálogo RenewHub",
+            res.compatibleStructures.filter((s) => s.fitsVk).length + "/" + res.compatibleStructures.length + " ≥ Vk",
+            names
+          );
+        }
+      }
+
+      if (noteEl) {
+        noteEl.textContent =
+          "Estimativa preliminar determinística segundo ABNT NBR 6123 (Classe A, z = 10 m, envoltória conservadora de coeficientes Cp para placas inclinadas FV). Projetos definitivos em telhados/solo/lajes exigem memorial estrutural assinado por engenheiro habilitado (ART) considerando zonas de borda/canto e altura real da edificação.";
+      }
+    }
+
+    form.addEventListener("input", render);
+    form.addEventListener("change", render);
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      render();
+    });
+
+    root.querySelectorAll("[data-wind-nbr-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const parts = String(btn.getAttribute("data-wind-nbr-preset") || "").split(",");
+        if (parts.length >= 5) {
+          if (v0Input) v0Input.value = parts[0];
+          if (s1Input) s1Input.value = parts[1];
+          if (catSelect) catSelect.value = parts[2];
+          if (s3Input) s3Input.value = parts[3];
+          if (tiltInput) tiltInput.value = parts[4];
+          render();
+        }
+      });
+    });
+
+    render();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -7500,7 +7953,8 @@
       buildKitBomExport,
       calculateInverterClippingFdi,
       calculateGreenHydrogenLcoh,
-      calculateBiogasCogeneration
+      calculateBiogasCogeneration,
+      calculateWindLoadNbr6123
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -7526,7 +7980,8 @@
       buildKitBomExport,
       calculateInverterClippingFdi,
       calculateGreenHydrogenLcoh,
-      calculateBiogasCogeneration
+      calculateBiogasCogeneration,
+      calculateWindLoadNbr6123
     };
   }
 
@@ -7542,6 +7997,7 @@
       initStringMpptChecker(catalog);
       initInverterClippingFdiCalculator(catalog);
       initRowSpacingCalculator(catalog);
+      initWindLoadNbr6123Calculator(catalog);
       initProtectionCalculator(catalog);
       initGlobalCatalogSearch(catalog);
       initPanelPerformanceCalculator(catalog);

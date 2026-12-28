@@ -153,6 +153,116 @@
         </div>
       </section>
 
+      <section class="section" id="carga-vento-nbr6123" aria-labelledby="wind-nbr-title">
+        <details id="carga-vento-nbr6123-details" class="calc-collapsible" style="border:1px solid rgba(148,163,184,0.22);border-radius:14px;padding:1rem 1.15rem;background:rgba(15,23,42,0.45);">
+          <summary id="wind-nbr-title" style="cursor:pointer;font-size:1.18rem;font-weight:700;list-style-position:outside;">
+            Calculadora de Carga de Vento em Estruturas FV (ABNT NBR 6123)
+          </summary>
+          <p class="section-sub" style="margin-top:0.5rem;">Calcule velocidade característica Vk = V0·S1·S2·S3, pressão dinâmica q = 0,613·Vk² (N/m² e kgf/m²), esforços de sucção e compressão por módulo e recomendação de trilho, grampos e vão máximo entre apoios.</p>
+
+          <div class="cable-calc-grid calc-grid" data-wind-nbr6123-calc style="margin-top:0.9rem;">
+            <form class="cable-calc-form" id="wind-nbr-form" novalidate>
+              <div class="calc-field calc-field-full">
+                <span style="font-size:0.82rem;font-weight:600;display:block;margin-bottom:0.35rem;">Presets regionais (Isopletas ABNT NBR 6123)</span>
+                <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-wind-nbr-preset="30,1.0,III,1.0,10">Nordeste/Norte (30 m/s)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-wind-nbr-preset="40,1.0,III,1.0,15">Sudeste Urbano (40 m/s)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-wind-nbr-preset="48,1.05,II,1.0,25">Sul Rural/Litoral (45–50 m/s)</button>
+                </div>
+              </div>
+
+              <div class="calc-field">
+                <label for="wind-nbr-v0">Velocidade básica V0 (30–50 m/s)</label>
+                <input type="number" id="wind-nbr-v0" name="v0" value="40" min="30" max="50" step="1" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="wind-nbr-s1">Fator topográfico S1 (0,90–1,20)</label>
+                <input type="number" id="wind-nbr-s1" name="s1" value="1.0" min="0.9" max="1.2" step="0.05" inputmode="decimal">
+              </div>
+
+              <div class="calc-field calc-field-full">
+                <label for="wind-nbr-cat">Categoria de rugosidade S2 (Classe A, z = 10 m)</label>
+                <select id="wind-nbr-cat" name="roughnessCategory">
+                  <option value="I">Cat. I — Superfícies lisas (mar, lagos, planícies) · S2 = 1,06</option>
+                  <option value="II">Cat. II — Terrenos abertos rurais / fazendas · S2 = 1,00</option>
+                  <option value="III" selected>Cat. III — Terrenos planos com obstáculos (subúrbios) · S2 = 0,94</option>
+                  <option value="IV">Cat. IV — Áreas urbanas com edificações baixas · S2 = 0,86</option>
+                  <option value="V">Cat. V — Grandes centros urbanos / edifícios altos · S2 = 0,74</option>
+                </select>
+              </div>
+
+              <div class="calc-field">
+                <label for="wind-nbr-s3">Fator estatístico S3 (0,88–1,10)</label>
+                <input type="number" id="wind-nbr-s3" name="s3" value="1.0" min="0.88" max="1.10" step="0.02" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="wind-nbr-tilt">Inclinação dos módulos (5°–45°)</label>
+                <input type="number" id="wind-nbr-tilt" name="tiltDeg" value="15" min="5" max="45" step="1" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="wind-nbr-area">Área unitária do módulo (0,5–5,0 m²)</label>
+                <input type="number" id="wind-nbr-area" name="moduleAreaM2" value="2.58" min="0.5" max="5.0" step="0.01" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="wind-nbr-count">Número de módulos no arranjo</label>
+                <input type="number" id="wind-nbr-count" name="moduleCount" value="12" min="1" max="100000" step="1" inputmode="numeric">
+              </div>
+            </form>
+
+            <div class="cable-calc-result" id="wind-nbr-result" aria-live="polite">
+              <div class="calc-status-row">
+                <span class="calc-status-badge calc-status-ok" data-wind-nbr-status>Calculando carga de vento...</span>
+                <span class="calc-norm-tag">ABNT NBR 6123 · Vento FV</span>
+              </div>
+
+              <p class="calc-warn-note hidden" role="alert" data-wind-nbr-alert></p>
+
+              <div class="calc-kpi-grid calc-kpi-grid-4">
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>Velocidade Vk</span>
+                  <strong data-wind-nbr-kpi-vk>—</strong>
+                  <small data-wind-nbr-kpi-vk-sub></small>
+                </div>
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>Pressão Dinâmica q</span>
+                  <strong data-wind-nbr-kpi-q>—</strong>
+                  <small data-wind-nbr-kpi-q-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>Sucção Crítica / Módulo</span>
+                  <strong data-wind-nbr-kpi-suction>—</strong>
+                  <small data-wind-nbr-kpi-suction-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>Fixação &amp; Vão Máximo</span>
+                  <strong data-wind-nbr-kpi-fix>—</strong>
+                  <small data-wind-nbr-kpi-fix-sub></small>
+                </div>
+              </div>
+
+              <div class="compare-table-wrap" style="margin-top:0.85rem;">
+                <table class="spec-table compare-table calc-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Parâmetro / Esforço NBR 6123</th>
+                      <th scope="col" class="num">Resultado</th>
+                      <th scope="col">Premissa / Recomendação</th>
+                    </tr>
+                  </thead>
+                  <tbody data-wind-nbr-tbody>
+                    <tr><th scope="row">Carregando...</th><td colspan="2">—</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <p class="calc-formula-note" data-wind-nbr-note></p>
+            </div>
+          </div>
+        </details>
+      </section>
+
+
       <section class="section">
         <div class="section-head">
           <h2>Guia rápido de GCR e inclinação por aplicação</h2>
