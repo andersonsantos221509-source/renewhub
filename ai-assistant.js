@@ -130,6 +130,30 @@
       title: 'Energia Eólica e Limite de Betz',
       tags: ['betz', 'eolica', 'eolico', 'rotor', 'varrida', 'diametro', 'cp', 'densidade', 'ar', 'potencia', 'vento', 'aerogerador', 'turbina'],
       content: 'Potência eólica P = 0,5 × ρ × A × v³ × Cp (ρ ≈ 1,225 kg/m³, A = π·D²/4). Limite de Betz impõe Cp <= 0,593 (59,3%); turbinas reais operam em Cp ~0,35–0,45. Dobrar a velocidade do vento multiplica a potência por 8×.'
+    },
+    {
+      id: 'grupo-a-acl',
+      title: 'Modo Empresarial Grupo A e Mercado Livre (ACL)',
+      tags: ['grupoa', 'acl', 'mercado', 'livre', 'empresarial', 'demanda', 'azul', 'verde', 'tusd', 'ponta', 'portaria', 'mme', 'ccee', 'simulador'],
+      content: 'Grupo A (média/alta tensão) exige demanda contratada (kW) em modalidade Azul ou Verde (TUSD Ponta/Fora-Ponta). Pela Portaria MME 50/2022, todo Grupo A pode migrar ao Mercado Livre (ACL) com desconto típico de 15–35% na energia via CCEE/varejista.'
+    },
+    {
+      id: 'geracao-compartilhada-14300',
+      title: 'Geração Compartilhada (Lei 14.300 / REN 1000)',
+      tags: ['compartilhada', 'consorcio', 'cooperativa', 'condominio', 'autoconsumo', 'remoto', 'rateio', 'uc', 'ucs', '14300', 'ren1000', 'creditos', 'disponibilidade', 'biblioteca'],
+      content: 'Geração Compartilhada (Lei 14.300 / REN 1000) rateia créditos entre várias UCs (consórcio, cooperativa ou condomínio) na mesma distribuidora. Cada UC paga custo de disponibilidade (30/50/100 kWh) e transição do Fio B (60% em 2026 até 100% em 2029).'
+    },
+    {
+      id: 'vento-iec-declividade-kml',
+      title: 'Perfil Vertical IEC 61400-1, Declividade e KML',
+      tags: ['iec', '61400', 'shear', 'alpha', 'cisalhamento', 'hub', 'declividade', 'slope', 'inclinacao', 'elevacao', 'kml', 'geojson', 'poligono', 'terreno', 'mapa'],
+      content: 'O perfil vertical usa lei de potência v(z)=v_ref·(z/z_ref)^α (α típico 0,143) para estimar vento a 50–120 m e classe IEC 61400-1 (I/II/III/S). Declividade >15% no polígono (ou KML) indica alerta para tracker 1-eixo e custos extras de terraplanagem.'
+    },
+    {
+      id: 'weibull-aep',
+      title: 'Distribuição de Weibull e AEP Eólico',
+      tags: ['weibull', 'aep', 'fator', 'forma', 'escala', 'capacidade', 'cf', 'horas', 'equivalentes', 'eolico', 'eolica', 'turbina', 'aerogerador', 'rayleigh'],
+      content: 'Weibull modela o regime de ventos por k (forma; k≈2 = Rayleigh) e c (escala, m/s). A integração com a curva de potência estima a AEP (MWh/ano), fator de capacidade (CF% = AEP/(P_nom×8760)) e horas equivalentes anuais da turbina.'
     }
   ];
 
@@ -160,7 +184,11 @@
     'ev', 'wallbox', 'veiculo', 'eletrico', 'recarga', 'carregador', 'gasolina',
     'stringbox', '16690', '5410', 'protecao', 'protecoes', 'dps', 'gpv', 'fusivel', 'voc', 'isc', 'seccionadora', 'disjuntor',
     'betz', 'rotor', 'varrida', 'diametro', 'cp', 'densidade',
-    'memorial', 'checklist', 'vistoria', 'previstoria', 'sirene'
+    'memorial', 'checklist', 'vistoria', 'previstoria', 'sirene',
+    'grupoa', 'acl', 'demanda', 'azul', 'verde', 'tusd', 'ccee', 'empresarial', 'portaria',
+    'compartilhada', 'consorcio', 'cooperativa', 'condominio', 'rateio', 'uc', 'ucs', 'ren1000', 'disponibilidade',
+    'iec', '61400', 'shear', 'alpha', 'cisalhamento', 'hub', 'declividade', 'slope', 'elevacao', 'kml', 'geojson',
+    'weibull', 'aep', 'rayleigh', 'cf', 'equivalentes'
   ]);
 
   let chatHistory = []; // Memória de janela deslizante (máx 6 mensagens)
@@ -814,12 +842,16 @@
     const hasEv = Boolean(extractEvWallboxContext(state));
     const hasStringBox = Boolean(extractStringBoxContext(state));
     const hasBetz = Boolean(extractWindBetzContext(state));
-    if (!hasLocation && !hasPins && !hasSim && !hasBess && !hasArea && !hasFinancing && !hasEv && !hasStringBox && !hasBetz) return false;
+    const hasGrupoA = Boolean(extractGrupoAAclContext(state));
+    const hasSharedGen = Boolean(extractSharedGenContext(state));
+    const hasWindIec = Boolean(extractWindIecSlopeKmlContext(state));
+    const hasWeibull = Boolean(extractWeibullAepContext(state));
+    if (!hasLocation && !hasPins && !hasSim && !hasBess && !hasArea && !hasFinancing && !hasEv && !hasStringBox && !hasBetz && !hasGrupoA && !hasSharedGen && !hasWindIec && !hasWeibull) return false;
     if (isRenewHubQuery(query, ragChunks)) return true;
     // Referência implícita ao ponto selecionado no mapa, Pin A/B, área geodésica, simulador/BESS, calculadoras ou explicação dos números
     const nq = normalizeText(query);
     if (isExplainNumbersQuery(nq)) return true;
-    return /\b(esse|este|essa|esta|aqui|daqui|ponto|pontos|lugar|local|regiao|cidade|estes|esses|numeros|resultados|calculos|pin|pins|lcoe|sensibilidade|bess|tarifa|branca|ponta|area|poligono|geodesica|terreno|telhado|financiamento|price|sac|parcela|wallbox|ev|stringbox|16690|dps|fusivel|betz|memorial|checklist|vistoria)\b/.test(nq);
+    return /\b(esse|este|essa|esta|aqui|daqui|ponto|pontos|lugar|local|regiao|cidade|estes|esses|numeros|resultados|calculos|pin|pins|lcoe|sensibilidade|bess|tarifa|branca|ponta|area|poligono|geodesica|terreno|telhado|financiamento|price|sac|parcela|wallbox|ev|stringbox|16690|dps|fusivel|betz|memorial|checklist|vistoria|grupoa|acl|demanda|tusd|compartilhada|consorcio|cooperativa|rateio|iec|61400|shear|declividade|slope|kml|weibull|aep)\b/.test(nq);
   }
 
   function safeSessionGet(key) {
@@ -1906,6 +1938,500 @@
     }
   }
 
+
+  function extractGrupoAAclContext(state) {
+    const result = {
+      modality: '',
+      subgroup: '',
+      contractedDemandKw: null,
+      tusdPonta: null,
+      tusdForaPonta: null,
+      aclDiscountPct: null,
+      annualSavingsBrl: null,
+      annualSavingsText: '',
+      monthlySavingsText: '',
+      migrationEligible: null,
+      paybackText: '',
+      rawSummary: ''
+    };
+
+    try {
+      const ctx = typeof window !== 'undefined' && window.RenewHubContext ? window.RenewHubContext : null;
+      const sources = [
+        state && (state.grupoAAcl || state.grupoA || state.acl || state.mercadoLivre || state.enterprise || state.businessMode),
+        ctx && (ctx.grupoAAcl || ctx.grupoA || ctx.acl || ctx.mercadoLivre || ctx.enterprise || ctx.businessMode)
+      ].filter((v) => v && typeof v === 'object');
+
+      for (const s of sources) {
+        if (!result.modality && (s.modality || s.modalidade || s.tarifaModalidade)) {
+          result.modality = cleanTextSnippet(s.modality || s.modalidade || s.tarifaModalidade, 40);
+        }
+        if (!result.subgroup && (s.subgroup || s.subgrupo)) {
+          result.subgroup = cleanTextSnippet(s.subgroup || s.subgrupo, 24);
+        }
+        if (result.contractedDemandKw === null) {
+          const d = readNumericInputOrField(s.contractedDemandKw ?? s.demandaContratadaKw ?? s.demandaKw ?? s.demandKw, 1, 500000);
+          if (d !== null) result.contractedDemandKw = d;
+        }
+        if (result.tusdPonta === null) {
+          const tp = readNumericInputOrField(s.tusdPonta ?? s.tusdPontaBrl ?? s.demandaPontaBrl, 0, 10000);
+          if (tp !== null) result.tusdPonta = tp;
+        }
+        if (result.tusdForaPonta === null) {
+          const tf = readNumericInputOrField(s.tusdForaPonta ?? s.tusdForaBrl ?? s.demandaForaPontaBrl, 0, 10000);
+          if (tf !== null) result.tusdForaPonta = tf;
+        }
+        if (result.aclDiscountPct === null) {
+          const disc = readNumericInputOrField(s.aclDiscountPct ?? s.descontoAclPct ?? s.descontoPct ?? s.discountPct, 0, 80);
+          if (disc !== null) result.aclDiscountPct = disc;
+        }
+        if (result.annualSavingsBrl === null) {
+          const sav = readNumericInputOrField(s.annualSavingsBrl ?? s.economiaAnualBrl ?? s.aclSavingsAnnualBrl, 0, 1e10);
+          if (sav !== null) result.annualSavingsBrl = sav;
+        }
+        if (!result.annualSavingsText && (s.annualSavingsText || s.economiaAnual)) {
+          result.annualSavingsText = cleanTextSnippet(s.annualSavingsText || s.economiaAnual, 60);
+        }
+        if (!result.monthlySavingsText && (s.monthlySavingsText || s.economiaMensal)) {
+          result.monthlySavingsText = cleanTextSnippet(s.monthlySavingsText || s.economiaMensal, 60);
+        }
+        if (result.migrationEligible === null && (typeof s.migrationEligible === 'boolean' || typeof s.elegivelAcl === 'boolean' || s.portariaMme50 !== undefined)) {
+          result.migrationEligible = Boolean(s.migrationEligible ?? s.elegivelAcl ?? s.portariaMme50);
+        }
+        if (!result.paybackText && s.payback) {
+          result.paybackText = cleanTextSnippet(s.payback, 40);
+        }
+        if (!result.rawSummary && (s.summary || s.resumo)) {
+          result.rawSummary = cleanTextSnippet(s.summary || s.resumo, 220);
+        }
+      }
+    } catch {
+      // Ignora campos malformados defensivamente
+    }
+
+    if (typeof document !== 'undefined') {
+      const container = document.getElementById('sim-grupo-a') ||
+        document.getElementById('sim-acl-panel') ||
+        document.getElementById('sim-acl-details') ||
+        document.getElementById('grupo-a-acl') ||
+        (document.querySelector ? document.querySelector('[data-grupo-a-calc], [data-acl-calc], [data-grupo-a-acl]') : null);
+      const isVisible = container && !container.classList.contains('hidden') && !container.classList.contains('is-hidden');
+      if (isVisible) {
+        if (!result.modality) {
+          const modEl = document.getElementById('sim-grupo-a-modalidade') || document.getElementById('sim-acl-modalidade') || document.getElementById('grupo-a-modalidade');
+          if (modEl && modEl.value) result.modality = cleanTextSnippet(modEl.value, 40);
+          else result.modality = readDomText(['res-grupo-a-modalidade', 'res-acl-modalidade']);
+        }
+        if (result.contractedDemandKw === null) {
+          result.contractedDemandKw = readDomNumber(['sim-grupo-a-demanda', 'sim-demanda-kw', 'sim-acl-demanda', 'grupo-a-demanda'], 1, 500000);
+        }
+        if (result.tusdPonta === null) {
+          result.tusdPonta = readDomNumber(['sim-tusd-ponta', 'sim-grupo-a-tusd-ponta', 'grupo-a-tusd-ponta'], 0, 10000);
+        }
+        if (result.tusdForaPonta === null) {
+          result.tusdForaPonta = readDomNumber(['sim-tusd-fora', 'sim-grupo-a-tusd-fora', 'grupo-a-tusd-fora'], 0, 10000);
+        }
+        if (result.aclDiscountPct === null) {
+          result.aclDiscountPct = readDomNumber(['sim-acl-desconto', 'sim-grupo-a-desconto', 'acl-desconto'], 0, 80);
+        }
+        if (!result.annualSavingsText) {
+          result.annualSavingsText = readDomText(['res-acl-economia-anual', 'res-grupo-a-economia-anual', 'res-acl-economia']);
+        }
+        if (!result.monthlySavingsText) {
+          result.monthlySavingsText = readDomText(['res-acl-economia-mensal', 'res-grupo-a-economia-mensal']);
+        }
+        if (!result.paybackText) {
+          result.paybackText = readDomText(['res-acl-payback', 'res-grupo-a-payback']);
+        }
+        if (!result.rawSummary) {
+          const eligText = readDomText(['res-acl-elegibilidade', 'res-grupo-a-status']);
+          if (eligText) result.rawSummary = eligText;
+        }
+      }
+    }
+
+    const hasAny = Boolean(
+      result.modality ||
+      result.contractedDemandKw !== null ||
+      result.aclDiscountPct !== null ||
+      result.annualSavingsBrl !== null ||
+      result.annualSavingsText ||
+      result.monthlySavingsText ||
+      result.rawSummary
+    );
+    return hasAny ? result : null;
+  }
+
+  function extractSharedGenContext(state) {
+    const result = {
+      modality: '',
+      ucCount: null,
+      generationMonthlyKwh: null,
+      capexTotalBrl: null,
+      tariffBrlKwh: null,
+      fioBYear: null,
+      fioBSharePct: null,
+      simultaneityPct: null,
+      rateioMode: '',
+      monthlySavingsText: '',
+      annualSavingsText: '',
+      fioBCostText: '',
+      paybackText: '',
+      statusText: '',
+      noteText: ''
+    };
+
+    try {
+      const ctx = typeof window !== 'undefined' && window.RenewHubContext ? window.RenewHubContext : null;
+      const sources = [
+        state && (state.sharedGeneration || state.geracaoCompartilhada || state.sharedSolar || state.lei14300Shared),
+        ctx && (ctx.sharedGeneration || ctx.geracaoCompartilhada || ctx.sharedSolar || ctx.lei14300Shared)
+      ].filter((v) => v && typeof v === 'object');
+
+      for (const s of sources) {
+        if (!result.modality && (s.modality || s.modalidade || s.type)) {
+          result.modality = cleanTextSnippet(s.modality || s.modalidade || s.type, 50);
+        }
+        if (result.ucCount === null) {
+          const ucs = readNumericInputOrField(s.ucCount ?? s.numUcs ?? s.ucsCount ?? (Array.isArray(s.ucs) ? s.ucs.length : null), 1, 5000);
+          if (ucs !== null) result.ucCount = Math.round(ucs);
+        }
+        if (result.generationMonthlyKwh === null) {
+          result.generationMonthlyKwh = readNumericInputOrField(s.generationMonthlyKwh ?? s.geracaoMensalKwh, 1, 1e8);
+        }
+        if (result.capexTotalBrl === null) {
+          result.capexTotalBrl = readNumericInputOrField(s.capexTotalBrl ?? s.capexBrl, 1, 1e10);
+        }
+        if (result.tariffBrlKwh === null) {
+          result.tariffBrlKwh = readNumericInputOrField(s.tariffBrlKwh ?? s.tarifa, 0.01, 20);
+        }
+        if (result.fioBYear === null) {
+          const yr = readNumericInputOrField(s.fioBYear ?? s.anoFioB, 2023, 2040);
+          if (yr !== null) result.fioBYear = Math.round(yr);
+        }
+        if (result.fioBSharePct === null) {
+          result.fioBSharePct = readNumericInputOrField(s.fioBSharePct ?? s.parcelaFioBPct, 0, 100);
+        }
+        if (result.simultaneityPct === null) {
+          result.simultaneityPct = readNumericInputOrField(s.simultaneityPct ?? s.simultaneidadePct, 0, 100);
+        }
+        if (!result.rateioMode && (s.rateioMode || s.mode)) {
+          result.rateioMode = cleanTextSnippet(s.rateioMode || s.mode, 40);
+        }
+        if (!result.monthlySavingsText && (s.monthlySavingsText || s.economiaMensal)) {
+          result.monthlySavingsText = cleanTextSnippet(s.monthlySavingsText || s.economiaMensal, 60);
+        }
+        if (!result.annualSavingsText && (s.annualSavingsText || s.economiaAnual)) {
+          result.annualSavingsText = cleanTextSnippet(s.annualSavingsText || s.economiaAnual, 60);
+        }
+        if (!result.fioBCostText && (s.fioBCostText || s.custoFioB)) {
+          result.fioBCostText = cleanTextSnippet(s.fioBCostText || s.custoFioB, 60);
+        }
+        if (!result.paybackText && (s.paybackText || s.payback)) {
+          result.paybackText = cleanTextSnippet(s.paybackText || s.payback, 40);
+        }
+        if (!result.statusText && s.statusText) {
+          result.statusText = cleanTextSnippet(s.statusText, 60);
+        }
+        if (!result.noteText && (s.noteText || s.note)) {
+          result.noteText = cleanTextSnippet(s.noteText || s.note, 180);
+        }
+      }
+    } catch {
+      // Ignora campos malformados defensivamente
+    }
+
+    // Fallback DOM defensivo para biblioteca.html (#geracao-compartilhada / [data-shared-solar-calc])
+    if (typeof document !== 'undefined') {
+      const root = document.getElementById('geracao-compartilhada') ||
+        (document.querySelector ? document.querySelector('[data-shared-solar-calc]') : null);
+      if (root && !root.classList.contains('hidden') && !root.classList.contains('is-hidden')) {
+        const readAttrText = (sel) => {
+          const el = root.querySelector ? root.querySelector(sel) : null;
+          if (!el) return '';
+          const txt = cleanTextSnippet(el.textContent, 80);
+          if (!txt || txt === '—' || txt === '-' || /^calculando/i.test(txt) || /^carregando/i.test(txt)) return '';
+          return txt;
+        };
+        if (result.generationMonthlyKwh === null) result.generationMonthlyKwh = readDomNumber(['ss-gen'], 1, 1e8);
+        if (result.capexTotalBrl === null) result.capexTotalBrl = readDomNumber(['ss-capex'], 1, 1e10);
+        if (result.tariffBrlKwh === null) result.tariffBrlKwh = readDomNumber(['ss-tariff'], 0.01, 20);
+        if (result.fioBYear === null) {
+          const yr = readDomNumber(['ss-fiob-year'], 2023, 2040);
+          if (yr !== null) result.fioBYear = Math.round(yr);
+        }
+        if (result.fioBSharePct === null) result.fioBSharePct = readDomNumber(['ss-fiob-share'], 0, 100);
+        if (result.simultaneityPct === null) result.simultaneityPct = readDomNumber(['ss-simult'], 0, 100);
+        if (!result.rateioMode) {
+          const modeEl = document.getElementById('ss-mode');
+          if (modeEl && modeEl.value) {
+            result.rateioMode = modeEl.value === 'consumption' ? 'Proporcional ao consumo' : 'Rateio manual (%)';
+          }
+        }
+        if (!result.monthlySavingsText) result.monthlySavingsText = readAttrText('[data-ss-kpi-savings]');
+        if (!result.annualSavingsText) result.annualSavingsText = readAttrText('[data-ss-kpi-annual]');
+        if (!result.fioBCostText) result.fioBCostText = readAttrText('[data-ss-kpi-fiob]');
+        if (!result.paybackText) result.paybackText = readAttrText('[data-ss-kpi-payback]');
+        if (!result.statusText) result.statusText = readAttrText('[data-ss-status]');
+        if (!result.noteText) result.noteText = readAttrText('[data-ss-note]');
+        if (result.ucCount === null && root.querySelectorAll) {
+          const rows = root.querySelectorAll('[data-ss-tbody] tr');
+          let validRows = 0;
+          rows.forEach((tr) => {
+            const t = (tr.textContent || '').trim();
+            if (t && !/^carregando/i.test(t) && t !== '—') validRows += 1;
+          });
+          if (validRows > 0) result.ucCount = validRows;
+        }
+      }
+    }
+
+    const hasAny = Boolean(
+      result.ucCount !== null ||
+      result.generationMonthlyKwh !== null ||
+      result.monthlySavingsText ||
+      result.annualSavingsText ||
+      result.paybackText ||
+      result.modality
+    );
+    return hasAny ? result : null;
+  }
+
+  function extractWindIecSlopeKmlContext(state) {
+    const result = {
+      shearAlpha: null,
+      alphaSource: '',
+      hubHeightM: null,
+      speedAtHubMs: null,
+      speed50mMs: null,
+      speed80mMs: null,
+      speed100mMs: null,
+      speed120mMs: null,
+      powerDensityWm2: null,
+      iecClass: '',
+      iecLabel: '',
+      slopePct: null,
+      globalSlopePct: null,
+      highSlopeAlert: false,
+      minElevM: null,
+      maxElevM: null,
+      deltaHM: null,
+      elevationM: null,
+      kmlLoaded: false,
+      kmlName: '',
+      kmlFeatures: null,
+      domSlopeText: '',
+      domAlertText: ''
+    };
+
+    try {
+      const ctx = typeof window !== 'undefined' && window.RenewHubContext ? window.RenewHubContext : null;
+      const wpSources = [
+        state && state.windProfile,
+        state && state.metrics && state.metrics.windProfile,
+        ctx && ctx.windProfile
+      ].filter((v) => v && typeof v === 'object' && v.available !== false);
+
+      for (const wp of wpSources) {
+        if (result.shearAlpha === null) {
+          result.shearAlpha = readNumericInputOrField(wp.alpha ?? wp.shearAlpha, 0.01, 1);
+        }
+        if (!result.alphaSource && wp.alphaSource) {
+          result.alphaSource = cleanTextSnippet(wp.alphaSource, 30);
+        }
+        if (result.hubHeightM === null) {
+          result.hubHeightM = readNumericInputOrField(wp.hubHeightM ?? wp.hubHeight, 10, 300);
+        }
+        if (result.speedAtHubMs === null) {
+          result.speedAtHubMs = readNumericInputOrField(wp.speedMs ?? wp.speedAtHubMs, 0, 80);
+        }
+        if (result.powerDensityWm2 === null) {
+          result.powerDensityWm2 = readNumericInputOrField(wp.powerDensityWm2, 0, 100000);
+        }
+        if (!result.iecClass && wp.iecClass) {
+          result.iecClass = cleanTextSnippet(wp.iecClass, 16);
+        }
+        if (!result.iecLabel && wp.iecLabel) {
+          result.iecLabel = cleanTextSnippet(wp.iecLabel, 50);
+        }
+        if (result.speed50mMs === null) result.speed50mMs = readNumericInputOrField(wp.speed50mMs ?? wp.ws50m, 0, 80);
+        if (result.speed80mMs === null) result.speed80mMs = readNumericInputOrField(wp.speed80mMs ?? wp.ws80m, 0, 80);
+        if (result.speed100mMs === null) result.speed100mMs = readNumericInputOrField(wp.speed100mMs ?? wp.ws100m, 0, 80);
+        if (result.speed120mMs === null) result.speed120mMs = readNumericInputOrField(wp.speed120mMs ?? wp.ws120m, 0, 80);
+      }
+
+      // Extrapolação defensiva das alturas padrão (50/80/100/120 m) quando temos speedAtHubMs + hubHeightM + shearAlpha
+      if (result.speedAtHubMs !== null && result.hubHeightM !== null && result.shearAlpha !== null) {
+        const extrap = (h) => Number((result.speedAtHubMs * Math.pow(h / result.hubHeightM, result.shearAlpha)).toFixed(2));
+        if (result.speed50mMs === null) result.speed50mMs = extrap(50);
+        if (result.speed80mMs === null) result.speed80mMs = extrap(80);
+        if (result.speed100mMs === null) result.speed100mMs = extrap(100);
+        if (result.speed120mMs === null) result.speed120mMs = extrap(120);
+      }
+
+      const slopeSources = [
+        state && (state.terrainSlope || state.slopeScreening || state.terrain || (state.mapArea && state.mapArea.terrain)),
+        ctx && (ctx.terrainSlope || ctx.slopeScreening || ctx.terrain || (ctx.mapArea && ctx.mapArea.terrain))
+      ].filter((v) => v && typeof v === 'object');
+
+      for (const sl of slopeSources) {
+        if (result.slopePct === null) result.slopePct = readNumericInputOrField(sl.slopePct ?? sl.declividadePct ?? sl.meanSlopePct, 0, 200);
+        if (result.globalSlopePct === null) result.globalSlopePct = readNumericInputOrField(sl.globalSlopePct, 0, 200);
+        if (sl.highSlopeAlert === true || (result.slopePct !== null && result.slopePct > 15)) result.highSlopeAlert = true;
+        if (result.minElevM === null) result.minElevM = readNumericInputOrField(sl.minElevM, -500, 9000);
+        if (result.maxElevM === null) result.maxElevM = readNumericInputOrField(sl.maxElevM, -500, 9000);
+        if (result.deltaHM === null) result.deltaHM = readNumericInputOrField(sl.deltaHM, 0, 9000);
+      }
+
+      const elevRaw = readNumericInputOrField((state && (state.elevation ?? (state.metrics && state.metrics.elevation))) ?? (ctx && ctx.elevation), -500, 9000);
+      if (elevRaw !== null) result.elevationM = elevRaw;
+
+      const kmlSources = [
+        state && (state.kml || state.kmlImport || state.polygonKml),
+        ctx && (ctx.kml || ctx.kmlImport || ctx.polygonKml)
+      ].filter((v) => v && typeof v === 'object');
+
+      for (const k of kmlSources) {
+        if (k.loaded === true || k.imported === true || k.name || k.fileName || Number.isFinite(k.featuresCount)) {
+          result.kmlLoaded = true;
+        }
+        if (!result.kmlName && (k.name || k.fileName)) {
+          result.kmlName = cleanTextSnippet(k.name || k.fileName, 60);
+        }
+        if (result.kmlFeatures === null) {
+          const fc = readNumericInputOrField(k.featuresCount ?? k.polygonsCount ?? k.vertices, 1, 100000);
+          if (fc !== null) result.kmlFeatures = Math.round(fc);
+        }
+      }
+    } catch {
+      // Ignora campos malformados defensivamente
+    }
+
+    // Fallback DOM defensivo para #map-area-panel e popup IEC
+    if (typeof document !== 'undefined') {
+      const panel = document.getElementById('map-area-panel');
+      if (panel && !panel.classList.contains('hidden') && !panel.classList.contains('is-hidden')) {
+        const slopeValEl = panel.querySelector ? panel.querySelector('.map-area-terrain-val') : null;
+        if (slopeValEl && !result.domSlopeText) {
+          result.domSlopeText = cleanTextSnippet(slopeValEl.textContent, 50);
+          if (result.slopePct === null) {
+            const parsedSlope = readNumericInputOrField(result.domSlopeText, 0, 200);
+            if (parsedSlope !== null) result.slopePct = parsedSlope;
+          }
+        }
+        const alertEl = panel.querySelector ? panel.querySelector('.map-area-slope-alert') : null;
+        if (alertEl && !result.domAlertText) {
+          result.domAlertText = cleanTextSnippet(alertEl.textContent, 120);
+          result.highSlopeAlert = true;
+        }
+      }
+      if (!result.iecLabel && document.querySelector) {
+        const iecEl = document.querySelector('.map-popup-wind-iec');
+        if (iecEl) {
+          const txt = cleanTextSnippet(iecEl.textContent, 50);
+          if (txt && txt !== '—') result.iecLabel = txt;
+        }
+      }
+      if (!result.kmlLoaded) {
+        const kmlEl = document.getElementById('map-kml-status') || (document.querySelector ? document.querySelector('[data-kml-status]') : null);
+        if (kmlEl) {
+          const kt = cleanTextSnippet(kmlEl.textContent, 80);
+          if (kt && kt !== '—' && !/^nenhum/i.test(kt)) {
+            result.kmlLoaded = true;
+            if (!result.kmlName) result.kmlName = kt;
+          }
+        }
+      }
+    }
+
+    const hasWindIec = result.speedAtHubMs !== null || result.shearAlpha !== null || Boolean(result.iecClass || result.iecLabel);
+    const hasSlope = result.slopePct !== null || Boolean(result.domSlopeText || result.domAlertText);
+    const hasKml = result.kmlLoaded || Boolean(result.kmlName);
+    return (hasWindIec || hasSlope || hasKml) ? result : null;
+  }
+
+  function extractWeibullAepContext(state) {
+    const result = {
+      k: null,
+      c: null,
+      meanSpeedMs: null,
+      ratedPowerKw: null,
+      aepMwhYear: null,
+      aepKwhYear: null,
+      aepText: '',
+      capacityFactorPct: null,
+      equivalentHours: null,
+      rawSummary: ''
+    };
+
+    try {
+      const ctx = typeof window !== 'undefined' && window.RenewHubContext ? window.RenewHubContext : null;
+      const sources = [
+        state && (state.weibullAep || state.weibull || state.windWeibull || state.aep),
+        ctx && (ctx.weibullAep || ctx.weibull || ctx.windWeibull || ctx.aep)
+      ].filter((v) => v && typeof v === 'object');
+
+      for (const s of sources) {
+        if (result.k === null) result.k = readNumericInputOrField(s.k ?? s.shapeK ?? s.fatorForma, 0.5, 10);
+        if (result.c === null) result.c = readNumericInputOrField(s.c ?? s.scaleC ?? s.fatorEscala, 0.5, 40);
+        if (result.meanSpeedMs === null) result.meanSpeedMs = readNumericInputOrField(s.meanSpeedMs ?? s.vMean ?? s.velocidadeMedia, 0.1, 40);
+        if (result.ratedPowerKw === null) result.ratedPowerKw = readNumericInputOrField(s.ratedPowerKw ?? s.potenciaNominalKw ?? s.ratedKw, 0.1, 50000);
+        if (result.aepMwhYear === null) result.aepMwhYear = readNumericInputOrField(s.aepMwhYear ?? s.aepMwh, 0, 1e7);
+        if (result.aepKwhYear === null) result.aepKwhYear = readNumericInputOrField(s.aepKwhYear ?? s.aepKwh, 0, 1e10);
+        if (!result.aepText && (s.aepText || typeof s.aep === 'string')) {
+          result.aepText = cleanTextSnippet(s.aepText || s.aep, 60);
+        }
+        if (result.capacityFactorPct === null) result.capacityFactorPct = readNumericInputOrField(s.capacityFactorPct ?? s.cfPct ?? s.fatorCapacidadePct, 0, 100);
+        if (result.equivalentHours === null) result.equivalentHours = readNumericInputOrField(s.equivalentHours ?? s.horasEquivalentes, 0, 8760);
+        if (!result.rawSummary && (s.summary || s.resumo)) {
+          result.rawSummary = cleanTextSnippet(s.summary || s.resumo, 200);
+        }
+      }
+    } catch {
+      // Ignora campos malformados defensivamente
+    }
+
+    if (typeof document !== 'undefined') {
+      const container = document.getElementById('weibull-calc') ||
+        document.getElementById('wind-weibull-calc') ||
+        (document.querySelector ? document.querySelector('[data-weibull-calc], [data-wind-weibull]') : null);
+      if (container && !container.classList.contains('hidden') && !container.classList.contains('is-hidden')) {
+        if (result.k === null) result.k = readDomNumber(['weibull-k', 'wind-weibull-k'], 0.5, 10);
+        if (result.c === null) result.c = readDomNumber(['weibull-c', 'wind-weibull-c'], 0.5, 40);
+        if (result.meanSpeedMs === null) result.meanSpeedMs = readDomNumber(['weibull-vmean', 'wind-weibull-vmean'], 0.1, 40);
+        if (result.ratedPowerKw === null) result.ratedPowerKw = readDomNumber(['weibull-rated-kw', 'wind-weibull-kw'], 0.1, 50000);
+        if (!result.aepText) {
+          const el = document.getElementById('res-weibull-aep') || (container.querySelector ? container.querySelector('[data-weibull-aep]') : null);
+          if (el) {
+            const t = cleanTextSnippet(el.textContent, 60);
+            if (t && t !== '—') result.aepText = t;
+          }
+        }
+        if (result.capacityFactorPct === null) {
+          const el = document.getElementById('res-weibull-cf') || (container.querySelector ? container.querySelector('[data-weibull-cf]') : null);
+          if (el) result.capacityFactorPct = readNumericInputOrField(el.textContent, 0, 100);
+        }
+        if (result.equivalentHours === null) {
+          const el = document.getElementById('res-weibull-hours') || (container.querySelector ? container.querySelector('[data-weibull-hours]') : null);
+          if (el) result.equivalentHours = readNumericInputOrField(el.textContent, 0, 8760);
+        }
+        if (!result.rawSummary) result.rawSummary = readDomText(['res-weibull-summary']);
+      }
+    }
+
+    const hasAny = Boolean(
+      result.k !== null ||
+      result.c !== null ||
+      result.aepMwhYear !== null ||
+      result.aepKwhYear !== null ||
+      result.aepText ||
+      result.capacityFactorPct !== null ||
+      result.equivalentHours !== null ||
+      result.rawSummary
+    );
+    return hasAny ? result : null;
+  }
+
   function buildCompactSnapshot(state) {
     const m = state.metrics || {};
     const rec = computeRecommendations(state);
@@ -2055,6 +2581,63 @@
       if (Object.keys(bCompact).length > 0) snapshot.eolicaBetz = bCompact;
     }
 
+    const grupoA = extractGrupoAAclContext(state);
+    if (grupoA) {
+      const ga = {};
+      if (grupoA.modality) ga.modalidade = grupoA.modality;
+      if (grupoA.subgroup) ga.subgrupo = grupoA.subgroup;
+      if (grupoA.contractedDemandKw !== null) ga.demandaKw = grupoA.contractedDemandKw;
+      if (grupoA.tusdPonta !== null) ga.tusdPonta = grupoA.tusdPonta;
+      if (grupoA.tusdForaPonta !== null) ga.tusdForaPonta = grupoA.tusdForaPonta;
+      if (grupoA.aclDiscountPct !== null) ga.descontoAclPct = grupoA.aclDiscountPct;
+      if (grupoA.annualSavingsBrl !== null) ga.economiaAnualBrl = Math.round(grupoA.annualSavingsBrl);
+      else if (grupoA.annualSavingsText) ga.economiaAnual = grupoA.annualSavingsText;
+      if (grupoA.migrationEligible !== null) ga.elegivelMme50 = grupoA.migrationEligible;
+      if (Object.keys(ga).length > 0) snapshot.grupoAAcl = ga;
+    }
+
+    const sharedGen = extractSharedGenContext(state);
+    if (sharedGen) {
+      const sg = {};
+      if (sharedGen.modality) sg.modalidade = sharedGen.modality;
+      if (sharedGen.ucCount !== null) sg.ucs = sharedGen.ucCount;
+      if (sharedGen.generationMonthlyKwh !== null) sg.geracaoMensalKwh = sharedGen.generationMonthlyKwh;
+      if (sharedGen.fioBYear !== null) sg.anoFioB = sharedGen.fioBYear;
+      if (sharedGen.rateioMode) sg.rateio = sharedGen.rateioMode;
+      if (sharedGen.monthlySavingsText) sg.economiaMensal = sharedGen.monthlySavingsText;
+      if (sharedGen.annualSavingsText) sg.economiaAnual = sharedGen.annualSavingsText;
+      if (sharedGen.paybackText) sg.payback = sharedGen.paybackText;
+      if (Object.keys(sg).length > 0) snapshot.geracaoCompartilhada = sg;
+    }
+
+    const windIec = extractWindIecSlopeKmlContext(state);
+    if (windIec) {
+      const wi = {};
+      if (windIec.shearAlpha !== null) wi.shearAlpha = Number(windIec.shearAlpha.toFixed(3));
+      if (windIec.hubHeightM !== null) wi.alturaHubM = windIec.hubHeightM;
+      if (windIec.speedAtHubMs !== null) wi.ventoHubMs = Number(windIec.speedAtHubMs.toFixed(2));
+      if (windIec.iecClass) wi.classeIec = windIec.iecClass;
+      else if (windIec.iecLabel) wi.classeIec = windIec.iecLabel;
+      if (windIec.slopePct !== null) wi.declividadePct = windIec.slopePct;
+      if (windIec.highSlopeAlert) wi.alertaDeclividade = true;
+      if (windIec.kmlLoaded) wi.kml = windIec.kmlName || 'carregado';
+      if (Object.keys(wi).length > 0) snapshot.ventoIecTerreno = wi;
+    }
+
+    const weibull = extractWeibullAepContext(state);
+    if (weibull) {
+      const wb = {};
+      if (weibull.k !== null) wb.k = weibull.k;
+      if (weibull.c !== null) wb.cMs = weibull.c;
+      if (weibull.meanSpeedMs !== null) wb.vMediaMs = weibull.meanSpeedMs;
+      if (weibull.aepMwhYear !== null) wb.aepMwhAno = weibull.aepMwhYear;
+      else if (weibull.aepKwhYear !== null) wb.aepKwhAno = weibull.aepKwhYear;
+      else if (weibull.aepText) wb.aep = weibull.aepText;
+      if (weibull.capacityFactorPct !== null) wb.cfPct = weibull.capacityFactorPct;
+      if (weibull.equivalentHours !== null) wb.horasEquivalentes = Math.round(weibull.equivalentHours);
+      if (Object.keys(wb).length > 0) snapshot.weibullAep = wb;
+    }
+
     snapshot.fatorCo2KgKwh = getDynamicCo2Factor('avoided');
     return snapshot;
   }
@@ -2089,7 +2672,11 @@
     const hasEv = Boolean(extractEvWallboxContext(st));
     const hasStringBox = Boolean(extractStringBoxContext(st));
     const hasBetz = Boolean(extractWindBetzContext(st));
-    return hasMetrics || hasCalc || hasPins || hasSim || hasBess || hasArea || hasFinancing || hasEv || hasStringBox || hasBetz;
+    const hasGrupoA = Boolean(extractGrupoAAclContext(st));
+    const hasSharedGen = Boolean(extractSharedGenContext(st));
+    const hasWindIec = Boolean(extractWindIecSlopeKmlContext(st));
+    const hasWeibull = Boolean(extractWeibullAepContext(st));
+    return hasMetrics || hasCalc || hasPins || hasSim || hasBess || hasArea || hasFinancing || hasEv || hasStringBox || hasBetz || hasGrupoA || hasSharedGen || hasWindIec || hasWeibull;
   }
 
   function isExplainNumbersQuery(normalizedQuery) {
@@ -2318,6 +2905,81 @@
         bullets.push(didactic
           ? ('- **Cálculo Eólico (Limite de Betz):** ' + detail + '. Pela física (Limite de Betz), nenhuma turbina consegue aproveitar mais de 59,3% da energia do vento; e como a força cresce ao cubo da velocidade, um pouco mais de vento gera muito mais energia.')
           : ('- **Eólica & Limite de Betz:** ' + detail + '. P = 0,5 × ρ × A × v³ × Cp com limite teórico de Betz Cp <= 0,593 (turbinas reais ~0,35–0,45).')
+        );
+      }
+    }
+
+    const grupoA = extractGrupoAAclContext(state);
+    if (grupoA) {
+      const gaParts = [];
+      if (grupoA.modality) gaParts.push('Modalidade: **' + grupoA.modality + '**');
+      if (grupoA.contractedDemandKw !== null) gaParts.push('Demanda: **' + grupoA.contractedDemandKw + ' kW**');
+      if (grupoA.tusdPonta !== null || grupoA.tusdForaPonta !== null) {
+        gaParts.push('TUSD Ponta/FP: **' + (grupoA.tusdPonta !== null ? grupoA.tusdPonta : '—') + '/' + (grupoA.tusdForaPonta !== null ? grupoA.tusdForaPonta : '—') + '**');
+      }
+      if (grupoA.aclDiscountPct !== null) gaParts.push('Desconto ACL: **' + grupoA.aclDiscountPct + '%**');
+      if (grupoA.annualSavingsBrl !== null) gaParts.push('Economia: **R$ ' + Math.round(grupoA.annualSavingsBrl).toLocaleString('pt-BR') + '/ano**');
+      else if (grupoA.annualSavingsText) gaParts.push('Economia: **' + grupoA.annualSavingsText + '**');
+      const detail = gaParts.length ? gaParts.join(' · ') : grupoA.rawSummary;
+      if (detail) {
+        bullets.push(didactic
+          ? ('- **Empresarial Grupo A / Mercado Livre (ACL):** ' + detail + '. No Grupo A a empresa contrata demanda fixa (kW) e pode migrar ao Mercado Livre (Portaria MME 50/2022) para negociar energia com desconto.')
+          : ('- **Grupo A / ACL (Portaria MME 50/2022):** ' + detail + ' — otimize a demanda contratada (Azul vs Verde) para evitar ultrapassagem e valide o spread ACL líquido de encargos CCEE.')
+        );
+      }
+    }
+
+    const sharedGen = extractSharedGenContext(state);
+    if (sharedGen) {
+      const sgParts = [];
+      if (sharedGen.modality) sgParts.push(sharedGen.modality);
+      if (sharedGen.ucCount !== null) sgParts.push('**' + sharedGen.ucCount + ' UCs**');
+      if (sharedGen.generationMonthlyKwh !== null) sgParts.push('**' + Math.round(sharedGen.generationMonthlyKwh).toLocaleString('pt-BR') + ' kWh/mês**');
+      if (sharedGen.fioBYear !== null) sgParts.push('Fio B **' + sharedGen.fioBYear + '**');
+      if (sharedGen.monthlySavingsText) sgParts.push('Economia **' + sharedGen.monthlySavingsText + '/mês**');
+      if (sharedGen.paybackText) sgParts.push('Payback **' + sharedGen.paybackText + '**');
+      const detail = sgParts.length ? sgParts.join(' · ') : sharedGen.statusText;
+      if (detail) {
+        bullets.push(didactic
+          ? ('- **Geração Compartilhada (Lei 14.300):** ' + detail + '. Os créditos da usina são divididos entre as contas (UCs) cadastradas, mantendo a taxa mínima de cada fase e a regra do Fio B.')
+          : ('- **Geração Compartilhada (Lei 14.300 / REN 1000):** ' + detail + ' — considere custo de disponibilidade (30/50/100 kWh por UC), transição progressiva do Fio B e rateio (% ou consumo).')
+        );
+      }
+    }
+
+    const windIec = extractWindIecSlopeKmlContext(state);
+    if (windIec) {
+      const wiParts = [];
+      if (windIec.shearAlpha !== null) wiParts.push('α=**' + windIec.shearAlpha.toFixed(3) + '**');
+      if (windIec.hubHeightM !== null && windIec.speedAtHubMs !== null) wiParts.push('**' + windIec.speedAtHubMs.toFixed(2) + ' m/s** a ' + windIec.hubHeightM + ' m');
+      if (windIec.iecLabel) wiParts.push('IEC **' + windIec.iecLabel + '**');
+      else if (windIec.iecClass) wiParts.push('IEC **' + windIec.iecClass + '**');
+      if (windIec.slopePct !== null) wiParts.push('Declividade **' + windIec.slopePct.toFixed(1) + '%**' + (windIec.highSlopeAlert ? ' (alerta >15%)' : ''));
+      if (windIec.kmlLoaded) wiParts.push('KML **' + (windIec.kmlName || 'ativo') + '**');
+      if (wiParts.length) {
+        bullets.push(didactic
+          ? ('- **Perfil de Vento IEC / Terreno / KML:** ' + wiParts.join(' · ') + '. Quanto maior a torre, mais forte o vento (cisalhamento α); terrenos com declividade acima de 15% exigem atenção extra com estrutura e terraplanagem.')
+          : ('- **Vento Vertical IEC 61400-1 / Declividade / KML:** ' + wiParts.join(' · ') + ' — extrapolação por lei de potência v(z)=v_ref·(z/z_ref)^α e triagem topográfica para tracker 1-eixo/obras civis.')
+        );
+      }
+    }
+
+    const weibull = extractWeibullAepContext(state);
+    if (weibull) {
+      const wbParts = [];
+      if (weibull.k !== null) wbParts.push('k=**' + weibull.k + '**');
+      if (weibull.c !== null) wbParts.push('c=**' + weibull.c + ' m/s**');
+      if (weibull.meanSpeedMs !== null) wbParts.push('v̄=**' + weibull.meanSpeedMs + ' m/s**');
+      if (weibull.aepMwhYear !== null) wbParts.push('AEP **' + weibull.aepMwhYear + ' MWh/ano**');
+      else if (weibull.aepKwhYear !== null) wbParts.push('AEP **' + Math.round(weibull.aepKwhYear).toLocaleString('pt-BR') + ' kWh/ano**');
+      else if (weibull.aepText) wbParts.push('AEP **' + weibull.aepText + '**');
+      if (weibull.capacityFactorPct !== null) wbParts.push('CF **' + weibull.capacityFactorPct + '%**');
+      if (weibull.equivalentHours !== null) wbParts.push('**' + Math.round(weibull.equivalentHours) + ' h eq/ano**');
+      const detail = wbParts.length ? wbParts.join(' · ') : weibull.rawSummary;
+      if (detail) {
+        bullets.push(didactic
+          ? ('- **Weibull AEP (Eólica):** ' + detail + '. A curva de Weibull mostra quantas horas por ano o vento sopra em cada velocidade, permitindo prever a energia anual (AEP) e o aproveitamento da turbina (CF%).')
+          : ('- **Weibull AEP:** ' + detail + ' — k governa a dispersão (k≈2 Rayleigh) e c a escala de velocidade; valide perdas de disponibilidade/esteira sobre a AEP bruta.')
         );
       }
     }
@@ -2850,10 +3512,175 @@
   }
 
   // Redação defensiva contra vazamento acidental de chaves/tokens em exports
+
+  function buildGrupoAAclResponse(state) {
+    const ga = extractGrupoAAclContext(state);
+    const didactic = isDidacticTone();
+    if (ga) {
+      const lines = [
+        didactic
+          ? '**Empresarial Grupo A & Mercado Livre (ACL)** (resumo didático):'
+          : '**Modo Empresarial Grupo A / Mercado Livre (ACL — Portaria MME 50/2022):**'
+      ];
+      if (ga.modality || ga.subgroup) lines.push(`- **Enquadramento:** ${[ga.subgroup, ga.modality].filter(Boolean).join(' · ')}`);
+      if (ga.contractedDemandKw !== null) lines.push(`- **Demanda contratada:** ${ga.contractedDemandKw} kW`);
+      if (ga.tusdPonta !== null || ga.tusdForaPonta !== null) {
+        lines.push(`- **TUSD Ponta / Fora-Ponta:** ${ga.tusdPonta !== null ? ga.tusdPonta : '—'} / ${ga.tusdForaPonta !== null ? ga.tusdForaPonta : '—'}`);
+      }
+      if (ga.aclDiscountPct !== null) lines.push(`- **Desconto estimado no ACL:** ${ga.aclDiscountPct}%`);
+      if (ga.annualSavingsBrl !== null) lines.push(`- **Economia anual estimada:** R$ ${Math.round(ga.annualSavingsBrl).toLocaleString('pt-BR')}/ano`);
+      else if (ga.annualSavingsText) lines.push(`- **Economia anual estimada:** ${ga.annualSavingsText}`);
+      if (ga.monthlySavingsText) lines.push(`- **Economia mensal:** ${ga.monthlySavingsText}`);
+      if (ga.migrationEligible !== null) lines.push(`- **Migração ACL (Portaria MME 50/2022):** ${ga.migrationEligible ? 'Elegível (Grupo A)' : 'Verificar enquadramento'}`);
+      if (ga.paybackText) lines.push(`- **Payback:** ${ga.paybackText}`);
+      lines.push(
+        didactic
+          ? '- **Como interpretar:** compare Azul (demanda separada na Ponta) vs Verde (demanda única) e lembre que migrar ao ACL exige aviso prévio à distribuidora (geralmente 180 dias).'
+          : '- **Atenção técnica:** ajuste a demanda contratada (evitar ultrapassagem >5%), compare TUSD Azul vs Verde e contabilize custos de adequação SMF/CCEE ou comercializadora varejista.'
+      );
+      return lines.join('\n');
+    }
+    return didactic
+      ? [
+          '**Empresarial Grupo A e Mercado Livre (ACL):**',
+          '- Empresas em média/alta tensão (Grupo A) contratam demanda fixa em kW (modalidade Azul ou Verde).',
+          '- Pela **Portaria MME 50/2022**, todo consumidor do Grupo A pode migrar ao Mercado Livre (ACL) e negociar energia com desconto típico de 15% a 35%.',
+          '- Preencha os campos do Grupo A no **Simulador** para eu interpretar demanda, TUSD e economia anual.'
+        ].join('\n')
+      : [
+          '**Grupo A / Mercado Livre (ACL — Portaria MME 50/2022):**',
+          '- **Modalidades:** Azul (demanda contratada Ponta e Fora-Ponta) vs Verde (demanda única + TUSD energia Ponta elevada).',
+          '- **ACL:** elegível para todo o Grupo A via comercializador varejista ou CCEE (aviso prévio contratual e adequação SMF).',
+          '- Informe demanda (kW), modalidade e desconto ACL no **Simulador** para análise numérica.'
+        ].join('\n');
+  }
+
+  function buildSharedGenResponse(state) {
+    const sg = extractSharedGenContext(state);
+    const didactic = isDidacticTone();
+    if (sg) {
+      const lines = [
+        didactic
+          ? '**Geração Compartilhada (Lei 14.300)** (resumo didático):'
+          : '**Geração Compartilhada (Lei 14.300 / ANEEL REN 1000):**'
+      ];
+      if (sg.modality || sg.rateioMode) lines.push(`- **Modelo / Rateio:** ${[sg.modality, sg.rateioMode].filter(Boolean).join(' · ')}`);
+      if (sg.ucCount !== null) lines.push(`- **Unidades Consumidoras (UCs):** ${sg.ucCount}`);
+      if (sg.generationMonthlyKwh !== null) lines.push(`- **Geração mensal da usina:** ${Math.round(sg.generationMonthlyKwh).toLocaleString('pt-BR')} kWh/mês`);
+      if (sg.fioBYear !== null) lines.push(`- **Ano / Fio B:** ${sg.fioBYear}${sg.fioBSharePct !== null ? ` (parcela Fio B ${sg.fioBSharePct}%)` : ''}`);
+      if (sg.monthlySavingsText) lines.push(`- **Economia mensal consolidada:** ${sg.monthlySavingsText}`);
+      if (sg.annualSavingsText) lines.push(`- **Economia anual consolidada:** ${sg.annualSavingsText}`);
+      if (sg.fioBCostText) lines.push(`- **Custo total Fio B:** ${sg.fioBCostText}`);
+      if (sg.paybackText) lines.push(`- **Payback consolidado:** ${sg.paybackText}`);
+      lines.push(
+        didactic
+          ? '- **Dica:** cada conta (UC) continua pagando o custo mínimo da distribuidora (30/50/100 kWh conforme fase) e a parcela do Fio B sobre créditos compensados.'
+          : '- **Ponto crítico (GD II):** otimize o percentual de rateio para evitar créditos ociosos abaixo do custo de disponibilidade (30/50/100 kWh) e valide a incidência escalonada do Fio B.'
+      );
+      return lines.join('\n');
+    }
+    return didactic
+      ? [
+          '**Geração Compartilhada (Lei 14.300):**',
+          '- Permite dividir os créditos de uma usina solar entre várias contas (UCs) da mesma distribuidora via consórcio, cooperativa ou condomínio.',
+          '- Cada UC paga o custo de disponibilidade (30/50/100 kWh) e a regra de transição do Fio B (60% em 2026 até 100% em 2029).',
+          '- Abra a calculadora de Geração Compartilhada na **Biblioteca** para simular o rateio por UC.'
+        ].join('\n')
+      : [
+          '**Geração Compartilhada — Lei 14.300 / REN 1000:**',
+          '- **Modalidades:** consórcio, cooperativa, condomínio (EMUC) ou autoconsumo remoto na mesma área de concessão.',
+          '- **Regras:** rateio em % (soma 100%) ou ordem de prioridade, custo de disponibilidade por UC (30/50/100 kWh) e escalonamento do Fio B (GD II) vs direito adquirido (GD I).',
+          '- Use a calculadora em **Biblioteca → Geração Compartilhada** para análise por UC.'
+        ].join('\n');
+  }
+
+  function buildWindIecSlopeKmlResponse(state) {
+    const wi = extractWindIecSlopeKmlContext(state);
+    const didactic = isDidacticTone();
+    if (wi) {
+      const lines = [
+        didactic
+          ? '**Perfil de Vento (IEC 61400-1), Declividade e KML** (resumo didático):'
+          : '**Perfil Vertical IEC 61400-1, Declividade do Terreno e KML:**'
+      ];
+      if (wi.shearAlpha !== null) lines.push(`- **Expoente de cisalhamento (α):** ${wi.shearAlpha.toFixed(3)}${wi.alphaSource ? ` (${wi.alphaSource})` : ''}`);
+      if (wi.hubHeightM !== null && wi.speedAtHubMs !== null) {
+        lines.push(`- **Vento no cubo (${wi.hubHeightM} m):** ${wi.speedAtHubMs.toFixed(2)} m/s${wi.powerDensityWm2 !== null ? ` · densidade ${Math.round(wi.powerDensityWm2)} W/m²` : ''}`);
+      }
+      const hParts = [];
+      if (wi.speed50mMs !== null) hParts.push(`50 m: ${wi.speed50mMs.toFixed(2)} m/s`);
+      if (wi.speed80mMs !== null) hParts.push(`80 m: ${wi.speed80mMs.toFixed(2)} m/s`);
+      if (wi.speed100mMs !== null) hParts.push(`100 m: ${wi.speed100mMs.toFixed(2)} m/s`);
+      if (wi.speed120mMs !== null) hParts.push(`120 m: ${wi.speed120mMs.toFixed(2)} m/s`);
+      if (hParts.length) lines.push(`- **Perfil vertical:** ${hParts.join(' · ')}`);
+      if (wi.iecLabel || wi.iecClass) lines.push(`- **Classe IEC 61400-1:** ${wi.iecLabel || wi.iecClass}`);
+      if (wi.slopePct !== null || wi.domSlopeText) {
+        const sTxt = wi.slopePct !== null ? `${wi.slopePct.toFixed(1)}%` : wi.domSlopeText;
+        lines.push(`- **Declividade média do polígono:** ${sTxt}${wi.deltaHM !== null ? ` (Δh ${wi.deltaHM} m)` : ''}${wi.highSlopeAlert ? ' — **ALERTA >15%** (impacto em tracker 1-eixo/terraplanagem)' : ''}`);
+      }
+      if (wi.kmlLoaded) lines.push(`- **Polígono / KML:** ${wi.kmlName || 'carregado'}${wi.kmlFeatures !== null ? ` (${wi.kmlFeatures} feições/vértices)` : ''}`);
+      return lines.join('\n');
+    }
+    return didactic
+      ? [
+          '**Perfil Vertical de Vento (IEC 61400-1), Declividade e KML:**',
+          '- O vento aumenta com a altura (50 m → 120 m) seguindo a lei de potência com fator de rugosidade α (padrão 0,143).',
+          '- A norma **IEC 61400-1** classifica turbinas em Classes I (vento forte), II (médio), III (baixo) e S (especial).',
+          '- Clique no mapa e desenhe/importe um polígono (ou KML) para avaliar declividade (>15% gera alerta para trackers).'
+        ].join('\n')
+      : [
+          '**Perfil Vertical IEC 61400-1, Declividade e KML:**',
+          '- **Shear vertical:** v(z) = v_ref · (z/z_ref)^α (α limitado 0,05–0,45; fallback 0,143). Classes IEC: I (v_ave<=10 m/s), II (<=8,5 m/s), III (<=7,5 m/s), S.',
+          '- **Declividade / KML:** triagem de elevação no polígono/KML sinaliza alerta acima de 15% (restrição típica de trackers 1-eixo e drenagem/terraplanagem).',
+          '- Selecione um ponto ou desenhe/importe o polígono no **Mapa** para leitura automática.'
+        ].join('\n');
+  }
+
+  function buildWeibullAepResponse(state) {
+    const wb = extractWeibullAepContext(state);
+    const didactic = isDidacticTone();
+    if (wb) {
+      const lines = [
+        didactic
+          ? '**Weibull e Produção Anual de Energia (AEP)** (resumo didático):'
+          : '**Distribuição de Weibull e AEP Eólico:**'
+      ];
+      const pParts = [];
+      if (wb.k !== null) pParts.push(`k (forma) = ${wb.k}`);
+      if (wb.c !== null) pParts.push(`c (escala) = ${wb.c} m/s`);
+      if (wb.meanSpeedMs !== null) pParts.push(`v̄ = ${wb.meanSpeedMs} m/s`);
+      if (pParts.length) lines.push(`- **Parâmetros de vento:** ${pParts.join(' · ')}`);
+      if (wb.aepMwhYear !== null) lines.push(`- **AEP estimada:** ${wb.aepMwhYear} MWh/ano`);
+      else if (wb.aepKwhYear !== null) lines.push(`- **AEP estimada:** ${Math.round(wb.aepKwhYear).toLocaleString('pt-BR')} kWh/ano`);
+      else if (wb.aepText) lines.push(`- **AEP estimada:** ${wb.aepText}`);
+      if (wb.capacityFactorPct !== null) lines.push(`- **Fator de capacidade (CF):** ${wb.capacityFactorPct}%`);
+      if (wb.equivalentHours !== null) lines.push(`- **Horas equivalentes:** ${Math.round(wb.equivalentHours)} h/ano`);
+      lines.push(
+        didactic
+          ? '- **Como interpretar:** k alto indica vento mais constante; CF% acima de 30–40% é excelente em parques eólicos comerciais (em microeólica costuma ficar entre 15% e 25%).'
+          : '- **Validação técnica:** aplique fator de perdas globais (disponibilidade, esteira, elétrica e curva de potência — tipicamente 10–15%) sobre a AEP bruta e confira k≈2 (Rayleigh) vs medição local.'
+      );
+      return lines.join('\n');
+    }
+    return didactic
+      ? [
+          '**Distribuição de Weibull e AEP (Energia Anual):**',
+          '- A curva de Weibull usa dois números: **k** (regularidade do vento) e **c** (força típica em m/s).',
+          '- Cruzando essa curva com a turbina escolhida, estimamos a **AEP** (energia gerada por ano), o **CF%** (aproveitamento) e as **horas equivalentes**.',
+          '- Abra a calculadora Weibull na página **Geradores Eólicos** para ver os números do seu cenário.'
+        ].join('\n')
+      : [
+          '**Weibull AEP (Energia Eólica):**',
+          '- **Parâmetros:** k (fator de forma; k=2 equivale a Rayleigh) e c (escala, m/s; v̄ ≈ c·Γ(1 + 1/k)).',
+          '- **Métricas:** AEP = ∫ P(v)·f(v)·8760 dv; CF% = AEP / (P_nom × 8760); horas equivalentes = AEP / P_nom.',
+          '- Preencha a calculadora Weibull em **Geradores Eólicos** para interpretação numérica.'
+        ].join('\n');
+  }
+
   function redactSecretsFromText(text) {
     return String(text || '')
-      .replace(/AIza[0-9A-Za-z_-]{16,}/g, '[REDACTED]')
-      .replace(/\b(sk-[0-9A-Za-z_-]{16,}|ghp_[0-9A-Za-z]{20,}|Bearer\s+[0-9A-Za-z._-]{16,})\b/gi, '[REDACTED]');
+      .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED]')
+      .replace(/\b(xai-[0-9A-Za-z_-]{16,}|sk_(?:live|test)_[0-9A-Za-z_-]{16,}|sk-[0-9A-Za-z_-]{16,}|ghp_[0-9A-Za-z]{20,}|Bearer\s+[0-9A-Za-z._-]{16,})\b/gi, '[REDACTED]');
   }
 
   function safeVal(val, suffix = '') {
@@ -2887,6 +3714,10 @@
     const ev = extractEvWallboxContext(st);
     const sb = extractStringBoxContext(st);
     const betz = extractWindBetzContext(st);
+    const grupoA = extractGrupoAAclContext(st);
+    const sharedGen = extractSharedGenContext(st);
+    const windIec = extractWindIecSlopeKmlContext(st);
+    const weibull = extractWeibullAepContext(st);
 
     const hasCoords = Number.isFinite(st && st.lat) && Number.isFinite(st && st.lon);
     const locationLabel = hasCoords
@@ -2928,6 +3759,18 @@
     }
     if (fin) {
       checklist.push({ id: 'documentacao-credito', category: 'Financeiro', item: 'Validar CET anual, carência, seguros embutidos e compatibilidade da parcela (Price/SAC) com a economia mensal estimada.', done: false });
+    }
+    if (grupoA) {
+      checklist.push({ id: 'grupo-a-acl', category: 'Grupo A / Mercado Livre (ACL)', item: 'Auditar contrato de demanda (kW), modalidade tarifária (Azul/Verde), multas de ultrapassagem, adequação SMF/CCEE e prazo de denúncia para migração ACL (Portaria MME 50/2022).', done: false });
+    }
+    if (sharedGen) {
+      checklist.push({ id: 'geracao-compartilhada-14300', category: 'Geração Compartilhada (Lei 14.300)', item: 'Conferir instrumento jurídico (consórcio/cooperativa/condomínio), cadastro de todas as UCs beneficiárias na distribuidora, tabela de rateio (%) e custo de disponibilidade (30/50/100 kWh).', done: false });
+    }
+    if (windIec) {
+      checklist.push({ id: 'vento-iec-terreno-kml', category: 'Vento IEC / Terreno / KML', item: 'Validar rugosidade/cisalhamento (α), classe IEC 61400-1, declividade do terreno (alerta >15% para tracker 1-eixo e terraplanagem), acessos de obra e limites do polígono KML.', done: false });
+    }
+    if (weibull) {
+      checklist.push({ id: 'weibull-aep', category: 'Eólica / Weibull AEP', item: 'Confrontar parâmetros Weibull (k, c) com medição anemométrica ou reanalise calibrada, curva de potência do fabricante e perdas de disponibilidade/esteira para validar AEP e CF%.', done: false });
     }
 
     // Objeto JSON estritamente via allowlist (nunca inclui sessionStorage, chaves ou tokens)
@@ -3025,6 +3868,47 @@
           cp: betz.cp,
           powerKw: betz.powerKw,
           annualKwh: betz.annualKwh
+        } : null,
+        grupoAAcl: grupoA ? {
+          modality: grupoA.modality ? safeVal(grupoA.modality) : null,
+          subgroup: grupoA.subgroup ? safeVal(grupoA.subgroup) : null,
+          contractedDemandKw: grupoA.contractedDemandKw,
+          tusdPonta: grupoA.tusdPonta,
+          tusdForaPonta: grupoA.tusdForaPonta,
+          aclDiscountPct: grupoA.aclDiscountPct,
+          annualSavingsBrl: grupoA.annualSavingsBrl !== null ? Math.round(grupoA.annualSavingsBrl) : null,
+          annualSavingsText: grupoA.annualSavingsText ? safeVal(grupoA.annualSavingsText) : null,
+          migrationEligible: grupoA.migrationEligible
+        } : null,
+        geracaoCompartilhada: sharedGen ? {
+          modality: sharedGen.modality ? safeVal(sharedGen.modality) : null,
+          ucCount: sharedGen.ucCount,
+          generationMonthlyKwh: sharedGen.generationMonthlyKwh,
+          fioBYear: sharedGen.fioBYear,
+          rateioMode: sharedGen.rateioMode ? safeVal(sharedGen.rateioMode) : null,
+          monthlySavingsText: sharedGen.monthlySavingsText ? safeVal(sharedGen.monthlySavingsText) : null,
+          annualSavingsText: sharedGen.annualSavingsText ? safeVal(sharedGen.annualSavingsText) : null,
+          paybackText: sharedGen.paybackText ? safeVal(sharedGen.paybackText) : null
+        } : null,
+        ventoIecTerreno: windIec ? {
+          shearAlpha: windIec.shearAlpha !== null ? Number(windIec.shearAlpha.toFixed(3)) : null,
+          hubHeightM: windIec.hubHeightM,
+          speedAtHubMs: windIec.speedAtHubMs !== null ? Number(windIec.speedAtHubMs.toFixed(2)) : null,
+          iecClass: windIec.iecClass ? safeVal(windIec.iecClass) : (windIec.iecLabel ? safeVal(windIec.iecLabel) : null),
+          slopePct: windIec.slopePct,
+          highSlopeAlert: windIec.highSlopeAlert,
+          kmlLoaded: windIec.kmlLoaded,
+          kmlName: windIec.kmlName ? safeVal(windIec.kmlName) : null
+        } : null,
+        weibullAep: weibull ? {
+          k: weibull.k,
+          c: weibull.c,
+          meanSpeedMs: weibull.meanSpeedMs,
+          aepMwhYear: weibull.aepMwhYear,
+          aepKwhYear: weibull.aepKwhYear,
+          aepText: weibull.aepText ? safeVal(weibull.aepText) : null,
+          capacityFactorPct: weibull.capacityFactorPct,
+          equivalentHours: weibull.equivalentHours !== null ? Math.round(weibull.equivalentHours) : null
         } : null
       },
       preInspectionChecklist: checklist
@@ -3104,6 +3988,46 @@
       if (betz.powerKw !== null) wParts.push('Potência ' + betz.powerKw + ' kW');
       if (betz.annualKwh !== null) wParts.push(Math.round(betz.annualKwh).toLocaleString('pt-BR') + ' kWh/ano');
       mdLines.push(`- **Eólica Betz:** ${wParts.length ? wParts.join(' · ') : safeVal(betz.resultsSummary)}`);
+    }
+    if (grupoA) {
+      const gaParts = [];
+      if (grupoA.modality) gaParts.push('Modalidade ' + safeVal(grupoA.modality));
+      if (grupoA.contractedDemandKw !== null) gaParts.push('Demanda ' + grupoA.contractedDemandKw + ' kW');
+      if (grupoA.aclDiscountPct !== null) gaParts.push('Desconto ACL ' + grupoA.aclDiscountPct + '%');
+      if (grupoA.annualSavingsBrl !== null) gaParts.push('Economia R$ ' + Math.round(grupoA.annualSavingsBrl).toLocaleString('pt-BR') + '/ano');
+      else if (grupoA.annualSavingsText) gaParts.push('Economia ' + safeVal(grupoA.annualSavingsText));
+      mdLines.push(`- **Grupo A / Mercado Livre (ACL):** ${gaParts.length ? gaParts.join(' · ') : safeVal(grupoA.rawSummary)}`);
+    }
+    if (sharedGen) {
+      const sgParts = [];
+      if (sharedGen.modality) sgParts.push(safeVal(sharedGen.modality));
+      if (sharedGen.ucCount !== null) sgParts.push(sharedGen.ucCount + ' UCs');
+      if (sharedGen.generationMonthlyKwh !== null) sgParts.push(Math.round(sharedGen.generationMonthlyKwh).toLocaleString('pt-BR') + ' kWh/mês');
+      if (sharedGen.fioBYear !== null) sgParts.push('Fio B ' + sharedGen.fioBYear);
+      if (sharedGen.monthlySavingsText) sgParts.push('Economia ' + safeVal(sharedGen.monthlySavingsText) + '/mês');
+      if (sharedGen.paybackText) sgParts.push('Payback ' + safeVal(sharedGen.paybackText));
+      mdLines.push(`- **Geração Compartilhada (Lei 14.300):** ${sgParts.length ? sgParts.join(' · ') : safeVal(sharedGen.statusText)}`);
+    }
+    if (windIec) {
+      const wiParts = [];
+      if (windIec.shearAlpha !== null) wiParts.push('α=' + windIec.shearAlpha.toFixed(3));
+      if (windIec.hubHeightM !== null && windIec.speedAtHubMs !== null) wiParts.push(windIec.speedAtHubMs.toFixed(2) + ' m/s @ ' + windIec.hubHeightM + ' m');
+      if (windIec.iecLabel) wiParts.push('IEC ' + safeVal(windIec.iecLabel));
+      else if (windIec.iecClass) wiParts.push('IEC ' + safeVal(windIec.iecClass));
+      if (windIec.slopePct !== null) wiParts.push('Declividade ' + windIec.slopePct.toFixed(1) + '%' + (windIec.highSlopeAlert ? ' (alerta >15%)' : ''));
+      if (windIec.kmlLoaded) wiParts.push('KML ' + safeVal(windIec.kmlName || 'ativo'));
+      mdLines.push(`- **Perfil Vertical IEC / Terreno / KML:** ${wiParts.join(' · ')}`);
+    }
+    if (weibull) {
+      const wbParts = [];
+      if (weibull.k !== null) wbParts.push('k=' + weibull.k);
+      if (weibull.c !== null) wbParts.push('c=' + weibull.c + ' m/s');
+      if (weibull.aepMwhYear !== null) wbParts.push('AEP ' + weibull.aepMwhYear + ' MWh/ano');
+      else if (weibull.aepKwhYear !== null) wbParts.push('AEP ' + Math.round(weibull.aepKwhYear).toLocaleString('pt-BR') + ' kWh/ano');
+      else if (weibull.aepText) wbParts.push('AEP ' + safeVal(weibull.aepText));
+      if (weibull.capacityFactorPct !== null) wbParts.push('CF ' + weibull.capacityFactorPct + '%');
+      if (weibull.equivalentHours !== null) wbParts.push(Math.round(weibull.equivalentHours) + ' h eq/ano');
+      mdLines.push(`- **Weibull AEP (Eólica):** ${wbParts.length ? wbParts.join(' · ') : safeVal(weibull.rawSummary)}`);
     }
 
     mdLines.push('', '## 3. Checklist de Pré-Vistoria Técnica');
@@ -3233,6 +4157,14 @@
       (/\b(fusivel|dps|protecao|protecoes)\b/.test(q) && /\b(string|nbr|5410|voc|isc|solar|disjuntor)\b/.test(q));
     const asksWindBetz = /\b(betz|area\s+varrida|limite\s+de\s+betz)\b/.test(q) ||
       (/\bcp\b/.test(q) && /\b(eolic|vento|rotor|turbina|aerogerador|potencia)\b/.test(q));
+    const asksGrupoAAcl = /\b(grupo\s*a|grupoa|mercado\s+livre|acl|portaria\s+mme\s*50|tusd\s+ponta|demanda\s+contratada|ccee)\b/.test(q) ||
+      (/\b(azul|verde)\b/.test(q) && /\b(demanda|tarifa|tusd|empresarial|ponta)\b/.test(q));
+    const asksSharedGen = /\b(geracao\s+compartilhada|compartilhada|consorcio|cooperativa|autoconsumo\s+remoto|rateio)\b/.test(q) ||
+      (/\b(ucs|condominio)\b/.test(q) && /\b(creditos|solar|14\.?300|ren\s*1000|disponibilidade)\b/.test(q));
+    const asksWindIecSlopeKml = /\b(iec\s*61400|61400|shear|cisalhamento|perfil\s+vertical|declividade|slope|kml)\b/.test(q) ||
+      (/\balpha\b/.test(q) && /\b(vento|eolic|altura|torre|hub)\b/.test(q));
+    const asksWeibullAep = /\b(weibull|aep|rayleigh|horas\s+equivalentes)\b/.test(q) ||
+      (/\b(fator\s+de\s+forma|fator\s+de\s+escala|fator\s+de\s+capacidade|cf)\b/.test(q) && /\b(eolic|vento|turbina|aerogerador)\b/.test(q));
 
     const asksPinCompare = /\b(pin\s*a|pin\s*b|comparar\s+pins|a\s*vs\.?\s*b|dois\s+pontos)\b/.test(q);
     const asksBessTarifaBranca = /\b(bess|tarifa\s*branca|arbitragem|fora[\s-]*ponta|posto\s+ponta|grupo\s*b)\b/.test(q) ||
@@ -3260,6 +4192,18 @@
     }
     if (asksWindBetz) {
       return buildWindBetzResponse(state);
+    }
+    if (asksGrupoAAcl) {
+      return buildGrupoAAclResponse(state);
+    }
+    if (asksSharedGen) {
+      return buildSharedGenResponse(state);
+    }
+    if (asksWindIecSlopeKml) {
+      return buildWindIecSlopeKmlResponse(state);
+    }
+    if (asksWeibullAep) {
+      return buildWeibullAepResponse(state);
     }
     if (asksPinCompare) {
       return buildPinComparisonResponse(state);
@@ -4005,6 +4949,9 @@
     const hasEv = Boolean(extractEvWallboxContext(st));
     const hasSb = Boolean(extractStringBoxContext(st));
     const hasBetz = Boolean(extractWindBetzContext(st));
+    const hasGrupoA = Boolean(extractGrupoAAclContext(st));
+    const hasSharedGen = Boolean(extractSharedGenContext(st));
+    const hasWeibull = Boolean(extractWeibullAepContext(st));
 
     if (page === 'simulador') {
       const simChips = [
@@ -4017,7 +4964,12 @@
           prompt: 'Como melhorar TIR e VPL?'
         }
       ];
-      if (hasFin) {
+      if (hasGrupoA) {
+        simChips.push({
+          label: 'Analisar Grupo A / Mercado Livre (ACL)',
+          prompt: 'Analisar Modo Empresarial Grupo A, demanda contratada e migração ACL'
+        });
+      } else if (hasFin) {
         simChips.push({
           label: 'Comparar financiamento Price vs SAC',
           prompt: 'Comparar financiamento Price vs SAC e impacto no fluxo líquido'
@@ -4042,6 +4994,18 @@
         libChips.push({
           label: 'Revisar String-Box (NBR 16690)',
           prompt: 'Revisar dimensionamento de String-Box e proteções NBR 16690'
+        });
+      }
+      if (hasSharedGen) {
+        libChips.push({
+          label: 'Explicar Geração Compartilhada (14.300)',
+          prompt: 'Explicar rateio de Geração Compartilhada Lei 14.300 e Fio B por UC'
+        });
+      }
+      if (hasWeibull) {
+        libChips.push({
+          label: 'Explicar Weibull e AEP eólico',
+          prompt: 'Explicar distribuição de Weibull, AEP e fator de capacidade eólico'
         });
       }
       if (hasBetz) {
@@ -4247,8 +5211,9 @@
     let objectUrl = '';
     try {
       const { markdown, dateStr } = buildConversationMarkdown(getState());
+      const safeMarkdown = redactSecretsFromText(markdown);
       const filename = `renewhub-chat-${dateStr}.md`;
-      const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+      const blob = new Blob([safeMarkdown], { type: 'text/markdown;charset=utf-8' });
       if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function' || typeof document === 'undefined') {
         return false;
       }
@@ -4901,7 +5866,11 @@
       extractFinancingContext,
       extractEvWallboxContext,
       extractStringBoxContext,
-      extractWindBetzContext
+      extractWindBetzContext,
+      extractGrupoAAclContext,
+      extractSharedGenContext,
+      extractWindIecSlopeKmlContext,
+      extractWeibullAepContext
     });
   }
 
