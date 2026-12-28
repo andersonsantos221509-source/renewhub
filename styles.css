@@ -7108,6 +7108,300 @@ details#sim-losses-details {
   }
 }
 
+/* --- Rodada 8: Microgrid Híbrido FV + BESS + Diesel & Site Suitability / OSM Protected Legend --- */
+#sim-microgrid-details {
+  min-width: 0;
+  max-width: 100%;
+}
+
+#sim-microgrid-details input,
+#sim-microgrid-details select,
+#sim-microgrid-details .sim-bess-kpi-value,
+#sim-microgrid-details .sim-bess-kpi-sub,
+#sim-microgrid-details .sim-table th,
+#sim-microgrid-details .sim-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+#sim-microgrid-details .sim-mg-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+#sim-microgrid-details .sim-mg-preset-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  transition: border-color var(--t-fast), background var(--t-fast), color var(--t-fast);
+}
+
+#sim-microgrid-details .sim-mg-preset-btn:hover,
+#sim-microgrid-details .sim-mg-preset-btn.active {
+  border-color: var(--cyan-hover);
+  background: rgba(6, 182, 212, 0.16);
+  color: #ffffff;
+}
+
+#sim-microgrid-details .sim-fin-status-badge {
+  border: 1px solid var(--border-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+#sim-microgrid-details .sim-fin-status-badge.ok {
+  border: 1.5px solid rgba(52, 211, 153, 0.72);
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+}
+
+#sim-microgrid-details .sim-fin-status-badge.ok::before {
+  content: "✓ ";
+  font-weight: 700;
+}
+
+#sim-microgrid-details .sim-fin-status-badge.warn {
+  border: 1.5px dashed rgba(251, 191, 36, 0.75);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
+#sim-microgrid-details .sim-fin-status-badge.warn::before {
+  content: "⚠ ";
+  font-weight: 700;
+}
+
+#sim-microgrid-details .sim-bess-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 0.65rem;
+}
+
+#sim-microgrid-details .sim-bess-kpi {
+  min-width: 0;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+#sim-microgrid-details .sim-bess-alert {
+  border-left: 3px solid var(--cyan);
+}
+
+#sim-microgrid-details .sim-bess-alert.warn {
+  border-left: 3px dashed #fbbf24;
+  background: rgba(245, 158, 11, 0.12);
+  color: #fef3c7;
+}
+
+#sim-microgrid-details .sim-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 8px;
+}
+
+#sim-microgrid-details input:focus-visible,
+#sim-microgrid-details select:focus-visible,
+#sim-microgrid-details button:focus-visible,
+#sim-microgrid-details summary:focus-visible,
+#sim-microgrid-details .sim-table-wrap:focus-visible {
+  outline: 2px solid var(--cyan-hover);
+  outline-offset: 2px;
+}
+
+/* Site Suitability Score (0–100) + OSM Protected Areas Legend (index.html map) */
+.map-site-score,
+.map-popup-score {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: rgba(15, 23, 42, 0.88);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.map-site-score-head,
+.map-popup-score-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.map-site-score-value,
+.map-popup-score-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border: 1.5px solid var(--cyan);
+  background: rgba(6, 182, 212, 0.16);
+  color: #cffafe;
+}
+
+.map-site-score-value.is-high,
+.map-popup-score-value.is-high {
+  border-style: solid;
+  border-color: rgba(52, 211, 153, 0.78);
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+}
+
+.map-site-score-value.is-high::before,
+.map-popup-score-value.is-high::before {
+  content: "✓";
+}
+
+.map-site-score-value.is-mid,
+.map-popup-score-value.is-mid {
+  border-style: dashed;
+  border-color: rgba(251, 191, 36, 0.78);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
+.map-site-score-value.is-mid::before,
+.map-popup-score-value.is-mid::before {
+  content: "⚠";
+}
+
+.map-site-score-value.is-low,
+.map-popup-score-value.is-low {
+  border-style: dotted;
+  border-color: rgba(248, 113, 113, 0.8);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fecaca;
+}
+
+.map-site-score-value.is-low::before,
+.map-popup-score-value.is-low::before {
+  content: "✕";
+}
+
+.map-site-score-bar {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.map-site-score-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--cyan), var(--green));
+}
+
+.map-osm-legend,
+.map-protected-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: rgba(11, 18, 32, 0.92);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  max-width: 100%;
+}
+
+.map-osm-legend-item,
+.map-protected-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  color: #e2e8f0;
+}
+
+.map-osm-swatch,
+.map-protected-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  border: 2px solid #34d399;
+  background: rgba(16, 185, 129, 0.28);
+}
+
+.map-osm-swatch.is-uc,
+.map-protected-swatch.is-uc {
+  border-style: solid;
+  border-color: #34d399;
+  background: rgba(16, 185, 129, 0.3);
+}
+
+.map-osm-swatch.is-ti,
+.map-protected-swatch.is-ti {
+  border-style: dashed;
+  border-color: #fbbf24;
+  background: rgba(245, 158, 11, 0.28);
+}
+
+.map-osm-swatch.is-app,
+.map-protected-swatch.is-app {
+  border-style: dotted;
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.28);
+}
+
+@media (max-width: 768px) {
+  #sim-microgrid-details input,
+  #sim-microgrid-details select,
+  #sim-microgrid-details button,
+  .map-osm-legend button,
+  .map-protected-legend button {
+    min-height: 44px;
+  }
+
+  #sim-microgrid-details .sim-table-wrap {
+    background:
+      linear-gradient(to right, var(--bg-surface) 24%, rgba(13, 19, 32, 0)) left center / 24px 100% no-repeat local,
+      linear-gradient(to left, var(--bg-surface) 24%, rgba(13, 19, 32, 0)) right center / 24px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgba(6, 182, 212, 0.32), transparent) left center / 12px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgba(6, 182, 212, 0.32), transparent) right center / 12px 100% no-repeat scroll;
+  }
+}
+
+@media (max-width: 480px) {
+  #sim-microgrid-details .sim-fin-toggle-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.45rem;
+  }
+
+  #sim-microgrid-details .sim-mg-presets {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  #sim-microgrid-details .sim-bess-kpis {
+    grid-template-columns: 1fr;
+  }
+
+  .map-site-score-head,
+  .map-popup-score-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .map-osm-legend,
+  .map-protected-legend {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 /* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
 @media (prefers-contrast: more) {
   :root {
@@ -7173,6 +7467,18 @@ details#sim-losses-details {
 
   #sim-losses-details .sim-wf-bar-track {
     border-color: #94a3b8;
+  }
+
+  #sim-microgrid-details,
+  #sim-microgrid-details .sim-bess-kpi,
+  #sim-microgrid-details .sim-table-wrap,
+  .map-site-score,
+  .map-popup-score,
+  .map-osm-legend,
+  .map-protected-legend {
+    border-color: #94a3b8 !important;
+    background: #04070d !important;
+    color: #ffffff !important;
   }
 
   a:focus-visible,
@@ -7956,5 +8262,43 @@ details#sim-losses-details {
   .map-popup-horizon-svg path,
   .map-popup-horizon-svg polygon {
     stroke: #0f172a !important;
+  }
+
+  details#sim-microgrid-details,
+  #sim-microgrid-details .sim-bess-kpi,
+  #sim-microgrid-details .sim-table-wrap,
+  #sim-microgrid-details .sim-table th,
+  #sim-microgrid-details .sim-table td,
+  .map-site-score,
+  .map-popup-score,
+  .map-osm-legend,
+  .map-protected-legend {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  details#sim-microgrid-details {
+    border-left: 3px solid #0284c7 !important;
+  }
+
+  #sim-microgrid-details .sim-fin-status-badge,
+  .map-site-score-value,
+  .map-popup-score-value {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+    border-color: #475569 !important;
+  }
+
+  #sim-microgrid-details .sim-mg-presets,
+  #sim-microgrid-details .sim-fin-toggle-row {
+    display: none !important;
+  }
+
+  .map-osm-legend-item,
+  .map-protected-legend-item {
+    color: #0f172a !important;
   }
 }
