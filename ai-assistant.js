@@ -126,7 +126,9 @@
     'fiob', '14300', 'tir', 'vpl', 'lcoe', 'sensibilidade', 'simultaneidade', 'wacc',
     'derating', 'meteorologico', 'meteorologicos',
     'pina', 'pinb', 'pin', 'pins', 'esg', 'sin', 'escopo', 'escopo2', 'emissao', 'emissoes',
-    'tco2', 'mcti', 'ons', 'perfil', 'perfis', 'horario', 'horaria', 'horarios', 'curva', 'curvas', 'carga', 'ponta'
+    'tco2', 'mcti', 'ons', 'perfil', 'perfis', 'horario', 'horaria', 'horarios', 'curva', 'curvas', 'carga', 'ponta',
+    'bess', 'arbitragem', 'aneel', 'dod', 'soc', 'autonomia', 'intermediaria', 'foraponta',
+    'geodesica', 'geodesico', 'poligono', 'gcr', 'terreno', 'hectare', 'hectares', 'm2', 'vertice', 'vertices'
   ]);
 
   let chatHistory = []; // Memória de janela deslizante (máx 6 mensagens)
@@ -680,12 +682,14 @@
     const hasLocation = Number.isFinite(state?.lat) && Number.isFinite(state?.lon);
     const hasPins = Boolean(extractPinComparison(state));
     const hasSim = Boolean(getSimulatorLiveContext(state));
-    if (!hasLocation && !hasPins && !hasSim) return false;
+    const hasBess = Boolean(extractBessLiveContext(state));
+    const hasArea = Boolean(extractGeodesicAreaContext(state));
+    if (!hasLocation && !hasPins && !hasSim && !hasBess && !hasArea) return false;
     if (isRenewHubQuery(query, ragChunks)) return true;
-    // Referência implícita ao ponto selecionado no mapa, Pin A/B, simulador ou explicação dos números
+    // Referência implícita ao ponto selecionado no mapa, Pin A/B, área geodésica, simulador/BESS ou explicação dos números
     const nq = normalizeText(query);
     if (isExplainNumbersQuery(nq)) return true;
-    return /\b(esse|este|essa|esta|aqui|daqui|ponto|pontos|lugar|local|regiao|cidade|estes|esses|numeros|resultados|calculos|pin|pins|lcoe|sensibilidade)\b/.test(nq);
+    return /\b(esse|este|essa|esta|aqui|daqui|ponto|pontos|lugar|local|regiao|cidade|estes|esses|numeros|resultados|calculos|pin|pins|lcoe|sensibilidade|bess|tarifa|branca|ponta|area|poligono|geodesica|terreno|telhado)\b/.test(nq);
   }
 
   function safeSessionGet(key) {
@@ -1121,6 +1125,291 @@
     }
   }
 
+  function cleanTextSnippet(val, maxLen = 160) {
+    if (val === null || val === undefined) return '';
+    const cleaned = String(val).replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+    if (!cleaned || cleaned === '—' || cleaned === '-' || cleaned === 'N/D') return '';
+    return cleaned.length > maxLen ? (cleaned.slice(0, maxLen - 1).trimEnd() + '…') : cleaned;
+  }
+
+  function extractBessLiveContext(state) {
+    const readText = (id) => {
+      if (typeof document === 'undefined') return '';
+      const el = document.getElementById(id);
+      return el && typeof el.textContent === 'string' ? cleanTextSnippet(el.textContent, 140) : '';
+    };
+    const readVal = (id) => {
+      if (typeof document === 'undefined') return '';
+      const el = document.getElementById(id);
+      return el && typeof el.value === 'string' ? cleanTextSnippet(el.value, 60) : '';
+    };
+
+    const data = {
+      usableKwh: '',
+      dodDetail: '',
+      backupHours: '',
+      backupDetail: '',
+      arbitrageBrl: '',
+      arbitrageMonthlyBrl: '',
+      arbitrageSpread: '',
+      payback: '',
+      capexDetail: '',
+      badge: '',
+      alerts: '',
+      profile: '',
+      criticalKw: '',
+      tarifaPonta: '',
+      tarifaInter: '',
+      tarifaFora: '',
+      cyclesPerYear: '',
+      rawSummary: ''
+    };
+
+    let hasMeasuredDomKpi = false;
+
+    if (typeof document !== 'undefined') {
+      const detailsEl = document.getElementById('sim-bess-details');
+      if (detailsEl) {
+        data.usableKwh = readText('res-bess-usable-kwh');
+        data.dodDetail = readText('res-bess-dod-detail');
+        data.backupHours = readText('res-bess-backup-hours');
+        data.backupDetail = readText('res-bess-backup-detail');
+        data.arbitrageBrl = readText('res-bess-arb-brl');
+        data.arbitrageSpread = readText('res-bess-arb-spread');
+        data.payback = readText('res-bess-payback');
+        data.capexDetail = readText('res-bess-capex-detail');
+        data.badge = readText('res-bess-summary-badge');
+        data.alerts = readText('res-bess-alerts');
+
+        const profEl = document.getElementById('sim-bess-profile');
+        if (profEl) {
+          const optText = profEl.options && profEl.selectedIndex >= 0 && profEl.options[profEl.selectedIndex]
+            ? cleanTextSnippet(profEl.options[profEl.selectedIndex].textContent, 60)
+            : '';
+          data.profile = optText || cleanTextSnippet(profEl.value, 40);
+        }
+        data.criticalKw = readVal('sim-critical-kw');
+        data.tarifaPonta = readVal('sim-tb-ponta');
+        data.tarifaInter = readVal('sim-tb-inter');
+        data.tarifaFora = readVal('sim-tb-fora');
+        data.cyclesPerYear = readVal('sim-tb-days');
+
+        hasMeasuredDomKpi = Boolean(
+          data.usableKwh || data.backupHours || data.arbitrageBrl || data.payback
+        );
+
+        const hasStructuredKpiNodes = Boolean(
+          document.getElementById('res-bess-usable-kwh') ||
+          document.getElementById('res-bess-backup-hours') ||
+          document.getElementById('res-bess-arb-brl') ||
+          document.getElementById('res-bess-payback')
+        );
+        if (!hasMeasuredDomKpi && !hasStructuredKpiNodes) {
+          const raw = cleanTextSnippet(detailsEl.textContent, 220);
+          if (raw) {
+            data.rawSummary = raw;
+            hasMeasuredDomKpi = true;
+          }
+        }
+      }
+    }
+
+    let hasStructuredObj = false;
+    try {
+      const ctx = typeof window !== 'undefined' && window.RenewHubContext ? window.RenewHubContext : null;
+      const candidates = [
+        state && (state.bess || state.bessResults || state.tarifaBranca),
+        state && state.simulator && (state.simulator.bess || state.simulator.bessResults || state.simulator.tarifaBranca),
+        ctx && (ctx.bess || ctx.bessResults || ctx.tarifaBranca),
+        ctx && ctx.simulator && (ctx.simulator.bess || ctx.simulator.bessResults || ctx.simulator.tarifaBranca)
+      ].filter((v) => v && typeof v === 'object');
+
+      for (const b of candidates) {
+        const cap = readValidMetric(b.usableKwh ?? b.capacityKwh ?? b.kwh ?? b.energiaEntregavelKwh);
+        if (!data.usableKwh && cap !== null) {
+          data.usableKwh = cap.toFixed(1) + ' kWh';
+          hasStructuredObj = true;
+        }
+        const bHours = readValidMetric(b.backupHours ?? b.autonomyHours ?? b.autonomiaHoras);
+        if (!data.backupHours && bHours !== null) {
+          data.backupHours = bHours.toFixed(1) + ' h';
+          hasStructuredObj = true;
+        }
+        const arbAnnual = readValidMetric(b.arbitrageAnnualBrl ?? b.annualSavingsBrl ?? b.economiaAnual ?? b.arbitragemAnual);
+        if (!data.arbitrageBrl && arbAnnual !== null) {
+          data.arbitrageBrl = 'R$ ' + Math.round(arbAnnual).toLocaleString('pt-BR') + '/ano';
+          hasStructuredObj = true;
+        }
+        const arbMonthly = readValidMetric(b.arbitrageMonthlyBrl ?? b.monthlySavingsBrl ?? b.economiaMensal);
+        if (!data.arbitrageMonthlyBrl && arbMonthly !== null) {
+          data.arbitrageMonthlyBrl = 'R$ ' + Math.round(arbMonthly).toLocaleString('pt-BR') + '/mês';
+          hasStructuredObj = true;
+        }
+        const pb = readValidMetric(b.paybackYears ?? b.payback ?? b.paybackAnos);
+        if (!data.payback && pb !== null) {
+          data.payback = pb.toFixed(1) + ' anos';
+          hasStructuredObj = true;
+        } else if (!data.payback && typeof b.payback === 'string' && cleanTextSnippet(b.payback, 40)) {
+          data.payback = cleanTextSnippet(b.payback, 40);
+          hasStructuredObj = true;
+        }
+        const spread = readValidMetric(b.spreadBrlKwh ?? b.netSpreadBrlKwh ?? b.spread);
+        if (!data.arbitrageSpread && spread !== null) {
+          data.arbitrageSpread = 'R$ ' + spread.toFixed(2) + '/kWh';
+          hasStructuredObj = true;
+        }
+        if (!data.tarifaPonta && readValidMetric(b.tarifaPonta ?? b.pontaBrlKwh) !== null) {
+          data.tarifaPonta = String(readValidMetric(b.tarifaPonta ?? b.pontaBrlKwh));
+        }
+        if (!data.tarifaInter && readValidMetric(b.tarifaInter ?? b.intermediariaBrlKwh) !== null) {
+          data.tarifaInter = String(readValidMetric(b.tarifaInter ?? b.intermediariaBrlKwh));
+        }
+        if (!data.tarifaFora && readValidMetric(b.tarifaFora ?? b.foraPontaBrlKwh) !== null) {
+          data.tarifaFora = String(readValidMetric(b.tarifaFora ?? b.foraPontaBrlKwh));
+        }
+        if (!data.profile && typeof b.profile === 'string') {
+          data.profile = cleanTextSnippet(b.profile, 60);
+        }
+      }
+    } catch {
+      // Ignora campos malformados defensivamente
+    }
+
+    if (!hasMeasuredDomKpi && !hasStructuredObj) return null;
+    return data;
+  }
+
+  function extractGeodesicAreaContext(state) {
+    const result = {
+      totalAreaM2: null,
+      usableAreaM2: null,
+      areaHa: null,
+      estimatedKwp: null,
+      modules: null,
+      gcr: null,
+      profileLabel: '',
+      vertices: null,
+      domTotalText: '',
+      domUsableText: '',
+      domModulesText: '',
+      domKwpText: ''
+    };
+
+    try {
+      const ctx = typeof window !== 'undefined' && window.RenewHubContext ? window.RenewHubContext : null;
+      const nestedSources = [
+        state && (state.mapArea || state.areaEstimate || state.geodesicArea || state.polygonArea || state.roofArea || state.area),
+        ctx && (ctx.mapArea || ctx.areaEstimate || ctx.geodesicArea || ctx.polygonArea || ctx.roofArea || ctx.area)
+      ].filter((v) => v && typeof v === 'object');
+
+      const sources = [
+        ...nestedSources,
+        state && typeof state === 'object' ? state : null,
+        ctx && typeof ctx === 'object' ? ctx : null
+      ].filter(Boolean);
+
+      for (const s of sources) {
+        if (result.totalAreaM2 === null) {
+          const a = readValidMetric(s.totalAreaM2 ?? s.geodesicAreaM2 ?? s.polygonAreaM2 ?? s.areaM2 ?? s.area_m2);
+          if (a !== null && a > 0) result.totalAreaM2 = a;
+        }
+        if (result.usableAreaM2 === null) {
+          const u = readValidMetric(s.usableAreaM2 ?? s.areaUtilM2 ?? s.usefulAreaM2);
+          if (u !== null && u > 0) result.usableAreaM2 = u;
+        }
+        if (result.areaHa === null) {
+          const ha = readValidMetric(s.areaHa ?? s.hectares);
+          if (ha !== null && ha > 0) result.areaHa = ha;
+        }
+        if (result.estimatedKwp === null) {
+          const kwp = readValidMetric(s.estimatedKwp ?? s.installableKwp ?? s.simulatorKwp ?? s.potenciaKwp ?? (nestedSources.includes(s) ? s.kwp : null));
+          if (kwp !== null && kwp > 0) result.estimatedKwp = kwp;
+        }
+        if (result.modules === null) {
+          const mods = readValidMetric(s.modules ?? s.moduleCount ?? s.modulos);
+          if (mods !== null && mods > 0) result.modules = Math.round(mods);
+        }
+        if (result.gcr === null) {
+          const g = readValidMetric(s.gcr ?? (s.profile && typeof s.profile === 'object' ? s.profile.gcr : null));
+          if (g !== null && g > 0 && g <= 1) result.gcr = g;
+        }
+        if (!result.profileLabel) {
+          const lbl = (s.profile && typeof s.profile === 'object' ? s.profile.label : null) ?? s.profileLabel ?? (typeof s.profile === 'string' ? s.profile : null);
+          if (lbl) result.profileLabel = cleanTextSnippet(lbl, 50);
+        }
+        if (result.vertices === null) {
+          const v = readValidMetric(s.vertices ?? s.pointsCount ?? (Array.isArray(s.points) ? s.points.length : null));
+          if (v !== null && v >= 3) result.vertices = Math.round(v);
+        }
+      }
+    } catch {
+      // Ignora campos malformados defensivamente
+    }
+
+    // Fallback DOM defensivo para #map-area-panel (app.js)
+    if (typeof document !== 'undefined') {
+      const panel = document.getElementById('map-area-panel');
+      if (panel && !panel.classList.contains('is-hidden') && !panel.classList.contains('hidden')) {
+        const metrics = panel.querySelectorAll ? panel.querySelectorAll('.map-area-metric') : [];
+        metrics.forEach((row) => {
+          const labelEl = row.querySelector ? row.querySelector('.map-area-metric-label') : null;
+          const valEl = row.querySelector ? row.querySelector('.map-area-metric-value') : null;
+          const lbl = normalizeText(labelEl ? labelEl.textContent : '');
+          const val = cleanTextSnippet(valEl ? valEl.textContent : '', 60);
+          if (!val) return;
+          if (lbl.includes('area total') && !result.domTotalText) result.domTotalText = val;
+          else if (lbl.includes('area util') && !result.domUsableText) result.domUsableText = val;
+          else if (lbl.includes('modulo') && !result.domModulesText) result.domModulesText = val;
+          else if ((lbl.includes('potencia') || lbl.includes('kwp')) && !result.domKwpText) result.domKwpText = val;
+        });
+      }
+    }
+
+    const hasAny = (
+      result.totalAreaM2 !== null ||
+      result.areaHa !== null ||
+      result.estimatedKwp !== null ||
+      Boolean(result.domTotalText) ||
+      Boolean(result.domKwpText)
+    );
+    return hasAny ? result : null;
+  }
+
+  function formatAreaSummaryText(area) {
+    if (!area) return '';
+    const parts = [];
+    if (area.totalAreaM2 !== null) {
+      const haStr = area.areaHa !== null
+        ? (' (' + area.areaHa.toFixed(2) + ' ha)')
+        : (area.totalAreaM2 >= 10000 ? (' (' + (area.totalAreaM2 / 10000).toFixed(2) + ' ha)') : '');
+      parts.push('Área total **' + Math.round(area.totalAreaM2).toLocaleString('pt-BR') + ' m²' + haStr + '**');
+    } else if (area.areaHa !== null) {
+      parts.push('Área total **' + area.areaHa.toFixed(2) + ' ha**');
+    } else if (area.domTotalText) {
+      parts.push('Área total **' + area.domTotalText + '**');
+    }
+
+    if (area.usableAreaM2 !== null) {
+      const gcrStr = area.gcr !== null ? (' (GCR ' + area.gcr.toFixed(2) + ')') : '';
+      parts.push('Área útil **' + Math.round(area.usableAreaM2).toLocaleString('pt-BR') + ' m²**' + gcrStr);
+    } else if (area.domUsableText) {
+      parts.push('Área útil **' + area.domUsableText + '**');
+    }
+
+    if (area.modules !== null) {
+      parts.push('**' + area.modules.toLocaleString('pt-BR') + ' módulos**');
+    } else if (area.domModulesText) {
+      parts.push('Módulos: **' + area.domModulesText + '**');
+    }
+
+    if (area.estimatedKwp !== null) {
+      parts.push('Potência estimada **' + area.estimatedKwp.toFixed(2) + ' kWp**');
+    } else if (area.domKwpText) {
+      parts.push('Potência estimada **' + area.domKwpText + '**');
+    }
+    return parts.join(' · ');
+  }
+
   function buildCompactSnapshot(state) {
     const m = state.metrics || {};
     const rec = computeRecommendations(state);
@@ -1188,6 +1477,36 @@
       if (Object.keys(simCompact).length > 0) snapshot.simulador = simCompact;
     }
 
+    const bess = extractBessLiveContext(state);
+    if (bess) {
+      const bessCompact = {};
+      if (bess.usableKwh) bessCompact.energiaEntregavel = bess.usableKwh;
+      if (bess.backupHours) bessCompact.autonomiaBackup = bess.backupHours;
+      if (bess.arbitrageBrl) bessCompact.arbitragem = bess.arbitrageBrl;
+      if (bess.arbitrageMonthlyBrl) bessCompact.economiaMensal = bess.arbitrageMonthlyBrl;
+      if (bess.payback) bessCompact.paybackBess = bess.payback;
+      if (bess.tarifaPonta) bessCompact.tarifaPonta = bess.tarifaPonta;
+      if (bess.tarifaFora) bessCompact.tarifaForaPonta = bess.tarifaFora;
+      if (bess.profile) bessCompact.perfilCarga = bess.profile;
+      if (bess.rawSummary && Object.keys(bessCompact).length === 0) bessCompact.resumo = bess.rawSummary;
+      if (Object.keys(bessCompact).length > 0) snapshot.bess = bessCompact;
+    }
+
+    const area = extractGeodesicAreaContext(state);
+    if (area) {
+      const areaCompact = {};
+      if (area.totalAreaM2 !== null) areaCompact.areaTotalM2 = Math.round(area.totalAreaM2);
+      else if (area.domTotalText) areaCompact.areaTotal = area.domTotalText;
+      if (area.usableAreaM2 !== null) areaCompact.areaUtilM2 = Math.round(area.usableAreaM2);
+      if (area.areaHa !== null) areaCompact.areaHa = Number(area.areaHa.toFixed(2));
+      if (area.estimatedKwp !== null) areaCompact.kwpEstimado = Number(area.estimatedKwp.toFixed(2));
+      else if (area.domKwpText) areaCompact.kwpEstimado = area.domKwpText;
+      if (area.modules !== null) areaCompact.modulos = area.modules;
+      if (area.gcr !== null) areaCompact.gcr = area.gcr;
+      if (area.profileLabel) areaCompact.perfil = area.profileLabel;
+      if (Object.keys(areaCompact).length > 0) snapshot.areaMapa = areaCompact;
+    }
+
     return snapshot;
   }
 
@@ -1215,7 +1534,9 @@
     const hasPins = Boolean(extractPinComparison(st));
     const sim = getSimulatorLiveContext(st);
     const hasSim = Boolean(sim && (sim.lcoeText || sim.payback || sim.discountedPayback || sim.npv25y || sim.sensitivitySummary || sim.savingsAnnual || sim.totalAnnual));
-    return hasMetrics || hasCalc || hasPins || hasSim;
+    const hasBess = Boolean(extractBessLiveContext(st));
+    const hasArea = Boolean(extractGeodesicAreaContext(st));
+    return hasMetrics || hasCalc || hasPins || hasSim || hasBess || hasArea;
   }
 
   function isExplainNumbersQuery(normalizedQuery) {
@@ -1326,6 +1647,31 @@
       }
       if (sim.sensitivitySummary) {
         bullets.push(`- **Matriz de Sensibilidade:** ${sim.sensitivitySummary}. Mostra o intervalo entre cenário otimista, base e conservador ao variar CAPEX e tarifa (testa a resiliência do retorno).`);
+      }
+    }
+
+    const bess = extractBessLiveContext(state);
+    if (bess) {
+      const bParts = [];
+      if (bess.usableKwh) bParts.push('Energia entregável: **' + bess.usableKwh + '**');
+      if (bess.backupHours) bParts.push('Backup crítico: **' + bess.backupHours + '**');
+      if (bess.arbitrageBrl) bParts.push('Arbitragem: **' + bess.arbitrageBrl + '**');
+      if (bess.arbitrageMonthlyBrl) bParts.push('Economia mensal: **' + bess.arbitrageMonthlyBrl + '**');
+      if (bess.payback) bParts.push('Payback incremental BESS: **' + bess.payback + '**');
+      const detail = bParts.length ? bParts.join(' · ') : bess.rawSummary;
+      if (detail) {
+        bullets.push('- **BESS & Tarifa Branca ANEEL (Grupo B):** ' + detail + '. Na Tarifa Branca, a bateria carrega fora da ponta ou com excedente solar e descarrega nas 3h de Ponta (18h–21h em dias úteis), capturando o spread líquido já descontando DoD e eficiência ida/volta.');
+      }
+    }
+
+    const area = extractGeodesicAreaContext(state);
+    if (area) {
+      const areaTxt = formatAreaSummaryText(area);
+      if (areaTxt) {
+        const ratioNote = (area.usableAreaM2 !== null && area.estimatedKwp !== null && area.estimatedKwp > 0)
+          ? (' Densidade resultante ≈ **' + (area.usableAreaM2 / area.estimatedKwp).toFixed(1) + ' m² úteis/kWp**.')
+          : '';
+        bullets.push('- **Área Geodésica & kWp do Mapa:** ' + areaTxt + '.' + ratioNote + ' O GCR (Ground Coverage Ratio) desconta recuos, corredores e sombreamento entre fileiras para converter área bruta em área útil instalável.');
       }
     }
 
@@ -1667,6 +2013,65 @@
     return bullets.join('\n');
   }
 
+  function buildBessTarifaBrancaResponse(state) {
+    const bess = extractBessLiveContext(state);
+    const lines = [];
+    if (bess) {
+      const kpis = [];
+      if (bess.usableKwh) kpis.push('Energia entregável: **' + bess.usableKwh + '**' + (bess.dodDetail ? (' (' + bess.dodDetail + ')') : ''));
+      if (bess.backupHours) kpis.push('Autonomia de backup: **' + bess.backupHours + '**' + (bess.backupDetail ? (' (' + bess.backupDetail + ')') : ''));
+      if (bess.arbitrageBrl) kpis.push('Arbitragem anual: **' + bess.arbitrageBrl + '**' + (bess.arbitrageSpread ? (' · ' + bess.arbitrageSpread) : ''));
+      if (bess.arbitrageMonthlyBrl) kpis.push('Economia mensal: **' + bess.arbitrageMonthlyBrl + '**');
+      if (bess.payback) kpis.push('Payback incremental BESS: **' + bess.payback + '**' + (bess.capexDetail ? (' (' + bess.capexDetail + ')') : ''));
+
+      lines.push('- **BESS & Tarifa Branca ANEEL (Grupo B — números calculados):**');
+      if (kpis.length) {
+        for (const k of kpis) lines.push('- ' + k + '.');
+      } else if (bess.rawSummary) {
+        lines.push('- Resumo lido do módulo BESS: ' + bess.rawSummary + '.');
+      }
+      if (bess.tarifaPonta || bess.tarifaInter || bess.tarifaFora) {
+        const tParts = [];
+        if (bess.tarifaPonta) tParts.push('Ponta R$ ' + bess.tarifaPonta + '/kWh');
+        if (bess.tarifaInter) tParts.push('Intermediária R$ ' + bess.tarifaInter + '/kWh');
+        if (bess.tarifaFora) tParts.push('Fora-Ponta R$ ' + bess.tarifaFora + '/kWh');
+        lines.push('- **Postos horários configurados:** ' + tParts.join(' · ') + (bess.cyclesPerYear ? (' (' + bess.cyclesPerYear + ' ciclos/ano)') : '') + '.');
+      }
+      lines.push('- **Leitura técnica:** a arbitragem gera ganho líquido quando o spread Ponta vs. Fora-Ponta compensa a eficiência ida/volta (round-trip) e o custo por ciclo da bateria LFP; aplicável apenas ao **Grupo B** (baixa tensão, 3h de Ponta em dias úteis, 18h–21h).');
+      return lines.join('\n');
+    }
+
+    return [
+      '- **BESS & Tarifa Branca ANEEL (Grupo B):** nenhum resultado BESS ativo foi detectado nesta página.',
+      '- **Como funciona:** no Grupo B (baixa tensão), a Tarifa Branca diferencia **Ponta** (3h em dias úteis, geralmente 18h–21h), **Intermediária** (1h antes e 1h depois) e **Fora de Ponta** (demais horas e fins de semana).',
+      '- **Arbitragem + Backup:** o BESS carrega fora da ponta ou com excedente solar e descarrega na Ponta; o ganho líquido depende do **spread tarifário**, **DoD útil** e **eficiência ida/volta** (round-trip), além de prover autonomia para cargas críticas.',
+      '- Abra o bloco **BESS · Arbitragem Tarifa Branca ANEEL** no Simulador e selecione uma bateria + inversor híbrido para analisar seus números exatos.'
+    ].join('\n');
+  }
+
+  function buildGeodesicAreaResponse(state) {
+    const area = extractGeodesicAreaContext(state);
+    if (area) {
+      const summary = formatAreaSummaryText(area);
+      const gcrTxt = area.gcr !== null ? area.gcr.toFixed(2) : 'tipicamente 0,45–0,75 conforme telhado ou solo';
+      const lines = [
+        '- **Área Geodésica & Capacidade Estimada no Mapa:** ' + summary + '.',
+        '- **Relação m²/kWp e GCR:** módulos de ~550 Wp (~2,58 m²) exigem ~4,7 m² de área de módulo por kWp; ao aplicar o **GCR** (' + gcrTxt + '), a densidade bruta sobe para ~6,5–10,5 m²/kWp para acomodar recuos, corredores de manutenção e evitar sombreamento entre fileiras.'
+      ];
+      if (area.profileLabel) {
+        lines.push('- **Perfil aplicado:** ' + area.profileLabel + (area.vertices ? (' (' + area.vertices + ' vértices)') : '') + '. Os números refletem o cálculo geodésico determinístico do polígono desenhado.');
+      }
+      lines.push('- **Próximo passo:** leve o valor em kWp para o **Simulador** para validar Fio B (Lei 14.300), LCOE, VPL e sensibilidade financeira.');
+      return lines.join('\n');
+    }
+
+    return [
+      '- **Área Geodésica & kWp no Mapa:** nenhum polígono desenhado foi detectado no contexto atual.',
+      '- **Como usar:** na Home, ative o **Medidor de Área PV** no mapa e marque pelo menos **3 vértices** sobre o telhado ou terreno.',
+      '- **Critério técnico:** o cálculo geodésico converte área bruta (m² / ha) em área útil via **GCR** (descontando recuos e sombreamento) e estima quantidade de módulos e potência instalável em **kWp** (~6,5–10,5 m² brutos/kWp conforme o perfil).'
+    ].join('\n');
+  }
+
   function generateLocalResponse(query, state, ragChunks) {
     const q = normalizeText(query);
     const m = state.metrics || {};
@@ -1705,6 +2110,11 @@
     }
 
     const asksPinCompare = /\b(pin\s*a|pin\s*b|comparar\s+pins|a\s*vs\.?\s*b|dois\s+pontos)\b/.test(q);
+    const asksBessTarifaBranca = /\b(bess|tarifa\s*branca|arbitragem|fora[\s-]*ponta|posto\s+ponta|grupo\s*b)\b/.test(q) ||
+      (/\bponta\b/.test(q) && /\b(bateria|baterias|tarifa|aneel|horario|intermediari)\b/.test(q));
+    const asksGeodesicArea = /\b(geodesic|poligono|medidor\s+de\s+area|gcr)\b/.test(q) ||
+      /\barea\s+(desenhada|medida|util|total|do\s+mapa|do\s+telhado|do\s+terreno)\b/.test(q) ||
+      (/\b(area|telhado|terreno)\b/.test(q) && /\b(kwp|m2|m²|hectare|hectares|modulo|modulos|potencia|mapa|poligono|sombreamento)\b/.test(q));
     const asksEsgSin = /\b(esg|sin|escopo\s*2|tco2|mcti)\b/.test(q) || (/\bfator\b/.test(q) && /\bemiss/.test(q));
     const asksProfiles24h = (/\b(perfil|perfis|curva|curvas)\b/.test(q) && /\b(24h|horari|carga|geracao|solar|eolic)\b/.test(q)) || (/\b24h\b/.test(q) && /\b(perfil|perfis|curva|carga)\b/.test(q));
     const asksSimFinance = /\b(fio\s*b|fiob|14\.?300|sensibilidade|tir|vpl|lcoe|simultaneidade|wacc)\b/.test(q);
@@ -1713,6 +2123,12 @@
 
     if (asksPinCompare) {
       return buildPinComparisonResponse(state);
+    }
+    if (asksBessTarifaBranca) {
+      return buildBessTarifaBrancaResponse(state);
+    }
+    if (asksGeodesicArea) {
+      return buildGeodesicAreaResponse(state);
     }
     if (asksEsgSin) {
       return buildEsgSinResponse(ragChunks, state);
@@ -2080,6 +2496,30 @@
       '.ai-clear-btn:hover,.ai-clear-btn:focus-visible,.ai-export-md-btn:hover,.ai-export-md-btn:focus-visible{border-color:#06b6d4;outline:none;}' +
       '.ai-export-md-btn[data-exported="true"]{border-color:#10b981;color:#10b981;}' +
       '.ai-context-chip{cursor:pointer;}' +
+      '.rh-ai-fab-auto{position:fixed;right:1.25rem;bottom:1.25rem;z-index:1200;display:inline-flex;align-items:center;gap:0.4rem;padding:0.62rem 1rem;border-radius:999px;border:1px solid rgba(6,182,212,0.45);background:#0f172a;color:#e2e8f0;font-size:0.86rem;font-weight:600;cursor:pointer;box-shadow:0 10px 28px rgba(2,6,23,0.45);transition:transform 0.15s,border-color 0.15s;}' +
+      '.rh-ai-fab-auto:hover,.rh-ai-fab-auto:focus-visible{transform:translateY(-1px);border-color:#22d3ee;outline:2px solid #22d3ee;outline-offset:2px;}' +
+      '.rh-ai-drawer{position:fixed;right:1.25rem;bottom:4.6rem;z-index:1201;width:min(420px,calc(100vw - 1.5rem));max-height:min(78vh,640px);display:flex;flex-direction:column;border-radius:14px;border:1px solid rgba(148,163,184,0.28);background:#0b1120;color:#e2e8f0;box-shadow:0 18px 48px rgba(2,6,23,0.65);overflow:hidden;}' +
+      '.rh-ai-drawer.hidden,.rh-ai-drawer.is-hidden{display:none;}' +
+      '.rh-ai-drawer-panel{display:flex;flex-direction:column;height:100%;max-height:min(78vh,640px);padding:0.85rem;gap:0.6rem;background:transparent;color:inherit;}' +
+      '.rh-ai-drawer .ai-card-header{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;padding-bottom:0.45rem;border-bottom:1px solid rgba(148,163,184,0.2);}' +
+      '.rh-ai-drawer .ai-title-wrap{display:inline-flex;align-items:center;gap:0.45rem;min-width:0;}' +
+      '.rh-ai-drawer .ai-title{margin:0;font-size:0.95rem;font-weight:700;color:#f8fafc;}' +
+      '.rh-ai-drawer .ai-mode-badge{font-size:0.72rem;padding:0.12rem 0.45rem;border-radius:999px;background:rgba(6,182,212,0.14);color:#67e8f9;border:1px solid rgba(6,182,212,0.3);}' +
+      '.rh-ai-drawer .ai-header-actions{display:inline-flex;align-items:center;gap:0.35rem;flex-wrap:wrap;}' +
+      '.rh-ai-drawer .ai-close-btn{padding:0.18rem 0.52rem;font-size:1rem;line-height:1;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:transparent;color:#cbd5e1;cursor:pointer;}' +
+      '.rh-ai-drawer .ai-close-btn:hover,.rh-ai-drawer .ai-close-btn:focus-visible{border-color:#22d3ee;color:#f8fafc;outline:none;}' +
+      '.rh-ai-drawer .ai-quick-prompts{display:flex;flex-wrap:wrap;gap:0.38rem;}' +
+      '.rh-ai-drawer .ai-chip{padding:0.28rem 0.58rem;font-size:0.76rem;border-radius:999px;border:1px solid rgba(148,163,184,0.32);background:rgba(30,41,59,0.7);color:#e2e8f0;cursor:pointer;text-align:left;}' +
+      '.rh-ai-drawer .ai-chip:hover,.rh-ai-drawer .ai-chip:focus-visible{border-color:#06b6d4;outline:none;}' +
+      '.rh-ai-drawer .ai-messages{flex:1 1 auto;min-height:180px;max-height:360px;overflow-y:auto;display:flex;flex-direction:column;gap:0.55rem;padding:0.35rem 0.15rem;}' +
+      '.rh-ai-drawer .ai-msg{padding:0.58rem 0.72rem;border-radius:10px;font-size:0.84rem;line-height:1.45;background:rgba(30,41,59,0.75);border:1px solid rgba(148,163,184,0.18);color:#e2e8f0;}' +
+      '.rh-ai-drawer .ai-msg-user{align-self:flex-end;background:rgba(6,182,212,0.18);border-color:rgba(6,182,212,0.35);max-width:88%;}' +
+      '.rh-ai-drawer .ai-msg-list{margin:0.2rem 0 0.2rem 1.1rem;padding:0;}' +
+      '.rh-ai-drawer .ai-msg-p{margin:0.15rem 0;}' +
+      '.rh-ai-drawer .ai-chat-form{display:flex;gap:0.45rem;padding-top:0.4rem;border-top:1px solid rgba(148,163,184,0.2);}' +
+      '.rh-ai-drawer .ai-chat-form input{flex:1 1 auto;min-width:0;padding:0.48rem 0.65rem;border-radius:8px;border:1px solid rgba(148,163,184,0.35);background:#0f172a;color:#f8fafc;font-size:0.84rem;}' +
+      '.rh-ai-drawer .ai-chat-form input:focus-visible{border-color:#22d3ee;outline:none;}' +
+      '.rh-ai-drawer .ai-chat-form button[type="submit"]{padding:0.48rem 0.85rem;border-radius:8px;border:1px solid rgba(16,185,129,0.5);background:#0f766e;color:#f8fafc;font-size:0.84rem;font-weight:600;cursor:pointer;}' +
       '@media (prefers-reduced-motion: reduce){.rh-typing-avatar,.ai-typing-mascot,.rh-mascot-eyes,.rh-mascot-spark,.rh-typing-dots span,.ai-typing-dot{animation:none;}.rh-typing-dots span,.ai-typing-dot{opacity:0.85;}}';
     document.head.appendChild(style);
   }
@@ -2470,6 +2910,12 @@
         prompt: 'Comparar Pin A vs Pin B'
       });
     }
+    if (extractGeodesicAreaContext(st)) {
+      homeChips.push({
+        label: 'Explicar área e kWp do mapa',
+        prompt: 'Explicar área geodésica e kWp estimado do polígono no mapa'
+      });
+    }
     homeChips.push(
       {
         label: 'Dimensionar sistema para este local',
@@ -2648,7 +3094,10 @@
       return false;
     } finally {
       if (objectUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-        try { URL.revokeObjectURL(objectUrl); } catch {}
+        const urlToRevoke = objectUrl;
+        setTimeout(() => {
+          try { URL.revokeObjectURL(urlToRevoke); } catch (_) {}
+        }, 1000);
       }
     }
   }
@@ -2772,8 +3221,118 @@
     }
   }
 
+  function ensureAssistantDom() {
+    if (typeof document === 'undefined' || !document.body) return;
+    const hasChatRoot = Boolean(document.getElementById('ai-assistant'));
+    const hasMessages = Boolean(document.getElementById('ai-messages'));
+
+    if (!hasChatRoot && !hasMessages) {
+      let drawer = document.getElementById('ai-drawer');
+      if (!drawer) {
+        drawer = document.createElement('aside');
+        drawer.id = 'ai-drawer';
+        drawer.className = 'rh-ai-drawer hidden';
+        drawer.setAttribute('role', 'dialog');
+        drawer.setAttribute('aria-label', 'Consultor técnico RenewHub');
+        drawer.setAttribute('aria-hidden', 'true');
+        if (drawer.dataset) drawer.dataset.rhAutoInjected = 'true';
+
+        const section = document.createElement('section');
+        section.id = 'ai-assistant';
+        section.className = 'ai-card ai-chat-panel rh-ai-drawer-panel';
+        section.setAttribute('aria-label', 'Consultor técnico RenewHub');
+
+        const header = document.createElement('div');
+        header.className = 'ai-card-header';
+
+        const titleWrap = document.createElement('div');
+        titleWrap.className = 'ai-title-wrap';
+        const title = document.createElement('h3');
+        title.className = 'ai-title';
+        title.textContent = 'Consultor Técnico';
+        const modeBadge = document.createElement('span');
+        modeBadge.id = 'ai-mode-badge';
+        modeBadge.className = 'ai-mode-badge';
+        modeBadge.textContent = 'Modo local';
+        titleWrap.appendChild(title);
+        titleWrap.appendChild(modeBadge);
+
+        const headerActions = document.createElement('div');
+        headerActions.className = 'ai-header-actions';
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.id = 'ai-close-btn';
+        closeBtn.className = 'ai-close-btn';
+        closeBtn.title = 'Fechar consultor técnico (Esc)';
+        closeBtn.setAttribute('aria-label', 'Fechar consultor técnico');
+        closeBtn.textContent = '×';
+        headerActions.appendChild(closeBtn);
+
+        header.appendChild(titleWrap);
+        header.appendChild(headerActions);
+
+        const quickPrompts = document.createElement('div');
+        quickPrompts.className = 'ai-quick-prompts';
+        quickPrompts.setAttribute('role', 'group');
+        quickPrompts.setAttribute('aria-label', 'Perguntas rápidas');
+
+        const messages = document.createElement('div');
+        messages.id = 'ai-messages';
+        messages.className = 'ai-messages';
+        messages.setAttribute('role', 'log');
+        messages.setAttribute('aria-live', 'polite');
+        messages.setAttribute('aria-relevant', 'additions text');
+
+        const form = document.createElement('form');
+        form.id = 'ai-chat-form';
+        form.className = 'ai-chat-form';
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.id = 'ai-chat-input';
+        input.setAttribute('aria-label', 'Mensagem para o consultor técnico');
+        input.placeholder = 'Dúvidas sobre energia, simulador, biblioteca ou qualquer tema...';
+        input.autocomplete = 'off';
+
+        const sendBtn = document.createElement('button');
+        sendBtn.type = 'submit';
+        sendBtn.id = 'ai-send-btn';
+        sendBtn.textContent = 'Enviar';
+
+        form.appendChild(input);
+        form.appendChild(sendBtn);
+
+        section.appendChild(header);
+        section.appendChild(quickPrompts);
+        section.appendChild(messages);
+        section.appendChild(form);
+        drawer.appendChild(section);
+        document.body.appendChild(drawer);
+      }
+    }
+
+    if (!document.getElementById('ai-fab')) {
+      const fab = document.createElement('button');
+      fab.type = 'button';
+      fab.id = 'ai-fab';
+      fab.className = 'ai-fab rh-ai-fab-auto';
+      fab.title = 'Abrir consultor técnico (Alt+I)';
+      fab.setAttribute('aria-label', 'Abrir consultor técnico (Alt+I)');
+      fab.setAttribute('aria-expanded', 'false');
+      fab.setAttribute('aria-keyshortcuts', 'Alt+I');
+      const targetDrawer = document.getElementById('ai-drawer') || document.getElementById('results-panel') || document.getElementById('ai-assistant');
+      if (targetDrawer && targetDrawer.id) fab.setAttribute('aria-controls', targetDrawer.id);
+      if (fab.dataset) fab.dataset.rhAutoInjected = 'true';
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = 'Consultor';
+      fab.appendChild(labelSpan);
+      document.body.appendChild(fab);
+    }
+  }
+
   function initAssistant() {
     injectMascotStyles();
+    ensureAssistantDom();
     mountMascotBadges();
     const initialLoader = document.getElementById('rh-logo-loader');
     if (initialLoader && initialLoader.getAttribute('data-auto-dismiss') === 'true') {
@@ -2794,9 +3353,10 @@
     }
     if (getDevSessionKey()) setModeBadge('Gemini (dev)', true);
 
-    const form = document.getElementById('ai-chat-form');
-    const input = document.getElementById('ai-chat-input');
-    if (form && input) {
+    const form = document.getElementById('ai-chat-form') || document.getElementById('ai-form');
+    const input = document.getElementById('ai-chat-input') || document.getElementById('ai-input');
+    if (form && input && !(form.dataset && form.dataset.rhSubmitBound)) {
+      if (form.dataset) form.dataset.rhSubmitBound = 'true';
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         handleUserPrompt(input.value);
@@ -2854,29 +3414,220 @@
       });
     }
 
-    const fab = document.getElementById('ai-fab');
-    if (fab) {
+    setupDrawerAccessibility();
+
+    if (!window.__rhAiEventsBound) {
+      window.__rhAiEventsBound = true;
+      window.addEventListener('renewhub:data-updated', (e) => handleLocationUpdate(e.detail || getState()));
+      window.addEventListener('renewhub:compare-updated', (e) => {
+        const st = e.detail || getState();
+        updateExplainButtonState(st);
+        renderContextualChips(st);
+      });
+      window.addEventListener('renewhub:area-updated', (e) => {
+        const st = e.detail || getState();
+        updateExplainButtonState(st);
+        renderContextualChips(st);
+      });
+      window.addEventListener('renewhub:calc-updated', (e) => {
+        const st = e.detail || getState();
+        renderRecommendations(st);
+        updateExplainButtonState(st);
+        saveLocationToSession(st);
+      });
+    }
+  }
+
+  function getDrawerElements() {
+    if (typeof document === 'undefined') {
+      return { fab: null, drawer: null, chatEl: null, messagesEl: null, inputEl: null };
+    }
+    const fab = document.getElementById('ai-fab') ||
+      (document.querySelector ? document.querySelector('[data-ai-fab], .ai-fab') : null);
+    const explicitDrawer = document.getElementById('ai-drawer') ||
+      document.getElementById('results-panel') ||
+      document.getElementById('ai-panel') ||
+      (document.querySelector ? document.querySelector('[data-ai-drawer]') : null);
+    const chatEl = document.getElementById('ai-assistant');
+    const drawer = explicitDrawer || (fab && chatEl ? chatEl : null);
+    const messagesEl = document.getElementById('ai-messages');
+    const inputEl = document.getElementById('ai-chat-input') || document.getElementById('ai-input');
+    return { fab, drawer, chatEl: chatEl || drawer, messagesEl, inputEl };
+  }
+
+  function isDrawerOpen(drawer) {
+    if (!drawer) return false;
+    if (drawer.classList && (drawer.classList.contains('hidden') || drawer.classList.contains('is-hidden'))) return false;
+    if (drawer.hidden === true) return false;
+    if (typeof drawer.getAttribute === 'function' && drawer.getAttribute('aria-hidden') === 'true') return false;
+    return true;
+  }
+
+  function isElementHiddenInContainer(el, container) {
+    let cur = el;
+    while (cur && cur !== container) {
+      if (cur.hidden === true) return true;
+      if (cur.classList && (cur.classList.contains('hidden') || cur.classList.contains('is-hidden'))) return true;
+      if (typeof cur.getAttribute === 'function' && cur.getAttribute('aria-hidden') === 'true') return true;
+      cur = cur.parentNode;
+    }
+    return false;
+  }
+
+  function getFocusableElements(container) {
+    if (!container || typeof container.querySelectorAll !== 'function') return [];
+    const selector = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+    const nodes = Array.from(container.querySelectorAll(selector));
+    return nodes.filter((el) => !el.disabled && !isElementHiddenInContainer(el, container));
+  }
+
+  function syncDrawerAriaState() {
+    const { fab, drawer, messagesEl } = getDrawerElements();
+    if (messagesEl) {
+      messagesEl.setAttribute('aria-live', 'polite');
+      messagesEl.setAttribute('aria-relevant', 'additions text');
+      if (!messagesEl.getAttribute('role')) messagesEl.setAttribute('role', 'log');
+    }
+    if (drawer) {
+      if (!drawer.getAttribute('role')) drawer.setAttribute('role', 'dialog');
+      if (!drawer.getAttribute('aria-label') && !drawer.getAttribute('aria-labelledby')) {
+        drawer.setAttribute('aria-label', 'Consultor técnico RenewHub');
+      }
+      const open = isDrawerOpen(drawer);
+      drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
+      if (fab) {
+        if (drawer.id) fab.setAttribute('aria-controls', drawer.id);
+        fab.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (!fab.getAttribute('aria-label')) fab.setAttribute('aria-label', 'Abrir consultor técnico (Alt+I)');
+        fab.setAttribute('aria-keyshortcuts', 'Alt+I');
+      }
+    } else if (fab) {
+      fab.setAttribute('aria-expanded', 'false');
+      if (!fab.getAttribute('aria-label')) fab.setAttribute('aria-label', 'Abrir consultor técnico (Alt+I)');
+      fab.setAttribute('aria-keyshortcuts', 'Alt+I');
+    }
+  }
+
+  function focusDrawerControl(drawer, inputEl) {
+    if (inputEl && !inputEl.disabled && !isElementHiddenInContainer(inputEl, drawer) && typeof inputEl.focus === 'function') {
+      inputEl.focus();
+      return;
+    }
+    const focusables = getFocusableElements(drawer);
+    if (focusables.length > 0 && typeof focusables[0].focus === 'function') {
+      focusables[0].focus();
+      return;
+    }
+    if (drawer && typeof drawer.focus === 'function') {
+      if (drawer.getAttribute && !drawer.getAttribute('tabindex')) drawer.setAttribute('tabindex', '-1');
+      drawer.focus();
+    }
+  }
+
+  function openAiDrawer(options = {}) {
+    const { fab, drawer, chatEl, inputEl } = getDrawerElements();
+    if (!drawer) return false;
+    if (drawer.classList) {
+      drawer.classList.remove('hidden');
+      drawer.classList.remove('is-hidden');
+    }
+    drawer.hidden = false;
+    drawer.setAttribute('aria-hidden', 'false');
+    if (fab) fab.setAttribute('aria-expanded', 'true');
+    if (options.scroll !== false && chatEl && typeof chatEl.scrollIntoView === 'function') {
+      chatEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    focusDrawerControl(drawer, inputEl);
+    return true;
+  }
+
+  function closeAiDrawer(options = {}) {
+    const { fab, drawer } = getDrawerElements();
+    if (!drawer) return false;
+    if (options.restoreFocus !== false && fab && typeof fab.focus === 'function') {
+      fab.focus();
+    }
+    if (drawer.classList) {
+      drawer.classList.add('hidden');
+      drawer.classList.remove('open');
+      drawer.classList.remove('is-open');
+    }
+    drawer.setAttribute('aria-hidden', 'true');
+    if (fab) fab.setAttribute('aria-expanded', 'false');
+    return true;
+  }
+
+  function toggleAiDrawer() {
+    const { drawer } = getDrawerElements();
+    if (!drawer) return false;
+    return isDrawerOpen(drawer)
+      ? closeAiDrawer({ restoreFocus: true })
+      : openAiDrawer({ scroll: true });
+  }
+
+  function setupDrawerAccessibility() {
+    syncDrawerAriaState();
+    const { fab, drawer } = getDrawerElements();
+
+    if (fab && !(fab.dataset && fab.dataset.rhA11yBound)) {
+      if (fab.dataset) fab.dataset.rhA11yBound = 'true';
       fab.addEventListener('click', () => {
-        const panel = document.getElementById('results-panel');
-        if (panel) panel.classList.remove('hidden');
-        const chatEl = document.getElementById('ai-assistant');
-        if (chatEl) chatEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        if (input) setTimeout(() => input.focus(), 250);
+        toggleAiDrawer();
       });
     }
 
-    window.addEventListener('renewhub:data-updated', (e) => handleLocationUpdate(e.detail || getState()));
-    window.addEventListener('renewhub:compare-updated', (e) => {
-      const st = e.detail || getState();
-      updateExplainButtonState(st);
-      renderContextualChips(st);
-    });
-    window.addEventListener('renewhub:calc-updated', (e) => {
-      const st = e.detail || getState();
-      renderRecommendations(st);
-      updateExplainButtonState(st);
-      saveLocationToSession(st);
-    });
+    if (drawer && typeof drawer.querySelectorAll === 'function') {
+      drawer.querySelectorAll('#ai-close-btn, #close-panel-btn, [data-ai-close], .ai-close-btn').forEach((closeBtn) => {
+        if (closeBtn.dataset && closeBtn.dataset.rhA11yCloseBound) return;
+        if (closeBtn.dataset) closeBtn.dataset.rhA11yCloseBound = 'true';
+        closeBtn.addEventListener('click', () => closeAiDrawer({ restoreFocus: true }));
+      });
+    }
+
+    if (typeof document !== 'undefined' && !window.__rhAiKeydownBound) {
+      window.__rhAiKeydownBound = true;
+      document.addEventListener('keydown', (e) => {
+        if (!e) return;
+        const { drawer: liveDrawer } = getDrawerElements();
+        if (!liveDrawer) return;
+
+        // Atalho Alt+I (ignora AltGr = Ctrl+Alt e Meta+Alt)
+        const isAltI = Boolean(
+          e.altKey && !e.ctrlKey && !e.metaKey &&
+          (e.key === 'i' || e.key === 'I' || e.code === 'KeyI')
+        );
+        if (isAltI) {
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+          toggleAiDrawer();
+          return;
+        }
+
+        // Escape fecha o drawer aberto e restaura o foco ao FAB
+        if (e.key === 'Escape' && isDrawerOpen(liveDrawer)) {
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+          closeAiDrawer({ restoreFocus: true });
+          return;
+        }
+
+        // Navegação limpa de foco por Tab/Shift+Tab dentro do drawer aberto
+        if (e.key === 'Tab' && isDrawerOpen(liveDrawer)) {
+          const active = document.activeElement;
+          const inside = active && typeof liveDrawer.contains === 'function' && liveDrawer.contains(active);
+          if (!inside) return;
+          const focusables = getFocusableElements(liveDrawer);
+          if (focusables.length === 0) return;
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey && active === first) {
+            if (typeof e.preventDefault === 'function') e.preventDefault();
+            if (typeof last.focus === 'function') last.focus();
+          } else if (!e.shiftKey && active === last) {
+            if (typeof e.preventDefault === 'function') e.preventDefault();
+            if (typeof first.focus === 'function') first.focus();
+          }
+        }
+      });
+    }
   }
 
   document.addEventListener('DOMContentLoaded', initAssistant);
