@@ -34,6 +34,8 @@ const POWER_GRID_DEBOUNCE_MS = 550;
 const POWER_GRID_LAYER_LABEL = 'Rede Elétrica (Subestações e Linhas)';
 const NASA_MONTH_KEYS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const MONTHLY_LABELS_PT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+const SEASONALITY_MONTH_CODES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+const SEASONALITY_SHORT_LABELS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const WGS84_RADIUS_M = 6378137;
 const EARTH_MEAN_RADIUS_M = 6371008.8;
 const OPEN_METEO_ELEVATION_ENDPOINT = 'https://api.open-meteo.com/v1/elevation';
@@ -143,6 +145,7 @@ let currentMetrics = {
   climatologyGhi: null,
   monthlyGhi: null,
   monthlyWind: null,
+  seasonality: null,
   clearnessIndex: null,
   tempAnnual: null,
   windDir50m: null,
@@ -1508,6 +1511,7 @@ async function fetchLocationData(lat, lon) {
     climatologyGhi: null,
     monthlyGhi: null,
     monthlyWind: null,
+    seasonality: null,
     clearnessIndex: null,
     tempAnnual: null,
     windDir50m: null,
@@ -1563,6 +1567,7 @@ async function fetchLocationData(lat, lon) {
       gti24h: null,
       wind80m: null,
       windProfile: null,
+      seasonality: null,
       hourly: null
     };
   }
@@ -1583,6 +1588,8 @@ async function fetchLocationData(lat, lon) {
   applySolarPotential();
   const computedWindProfile = buildCurrentWindProfile();
   currentMetrics.windProfile = computedWindProfile && computedWindProfile.available ? computedWindProfile : null;
+  const computedSeasonality = computeSeasonalComplementarity(currentMetrics.monthlyGhi, currentMetrics.monthlyWind);
+  currentMetrics.seasonality = computedSeasonality && computedSeasonality.available ? computedSeasonality : null;
   saveLocationToStorage();
 
   if (loading) loading.classList.add('hidden');
@@ -1678,6 +1685,8 @@ function applyClimatologyMetrics(lat, lon, parsed) {
   currentMetrics.windDir50mCardinal = parsed.windDir50mCardinal;
   currentMetrics.monthlyGhi = parsed.monthlyGhi ? parsed.monthlyGhi.slice() : null;
   currentMetrics.monthlyWind = parsed.monthlyWind ? parsed.monthlyWind.slice() : null;
+  const computedSeasonality = computeSeasonalComplementarity(currentMetrics.monthlyGhi, currentMetrics.monthlyWind);
+  currentMetrics.seasonality = computedSeasonality && computedSeasonality.available ? computedSeasonality : null;
 
   window.dispatchEvent(new CustomEvent('renewhub:climatology', {
     detail: {
@@ -1693,6 +1702,7 @@ function applyClimatologyMetrics(lat, lon, parsed) {
       windDir50mCardinal: currentMetrics.windDir50mCardinal,
       monthlyGhi: currentMetrics.monthlyGhi,
       monthlyWind: currentMetrics.monthlyWind,
+      seasonality: currentMetrics.seasonality,
       monthlyLabels: MONTHLY_LABELS_PT.slice()
     }
   }));
@@ -1756,6 +1766,8 @@ async function fetchClimatologyData(lat, lon, requestId, signal) {
     currentMetrics.windDir50mCardinal = null;
     currentMetrics.monthlyGhi = null;
     currentMetrics.monthlyWind = null;
+    currentMetrics.seasonality = null;
+    if (window.renewHubLatestData) window.renewHubLatestData.seasonality = null;
     console.error('Erro NASA POWER Climatology:', err);
   }
 }
@@ -2392,13 +2404,13 @@ function computeAirDensityRho(elevation, tempC) {
 }
 
 function classifyIecWindClass(vHub) {
-  if (typeof vHub !== 'number' || !Number.isFinite(vHub) || vHub < 0) {
-    return { code: null, label: null };
+  if (typeof vHub !== 'number' || !Number.isFinite(vHub) || vHub <= 0) {
+    return { code: null, label: 'Indisponível' };
   }
-  if (vHub >= 10.0) return { code: 'I', label: 'Classe I (Vento Alto)' };
-  if (vHub >= 8.5) return { code: 'II', label: 'Classe II (Vento Médio)' };
-  if (vHub >= 7.5) return { code: 'III', label: 'Classe III (Vento Moderado)' };
-  return { code: 'below-III', label: 'Abaixo da Classe III (Baixo Vento)' };
+  if (vHub <= 7.5) return { code: 'III', label: 'Classe III (Baixo Vento)' };
+  if (vHub <= 8.5) return { code: 'II', label: 'Classe II (Vento Médio)' };
+  if (vHub <= 10.0) return { code: 'I', label: 'Classe I (Vento Alto)' };
+  return { code: 'S', label: 'Classe S (Especial > 10 m/s)' };
 }
 
 function computeVerticalWindProfile({ ws10m, ws50m, ws80m, elevation, tempC, hubHeightM } = {}) {
@@ -2564,11 +2576,281 @@ function updatePopupWindProfileHubHeight(hubHeightM, triggerEl) {
   const nextProfile = buildCurrentWindProfile(hubHeightM);
   currentMetrics.windProfile = nextProfile && nextProfile.available ? nextProfile : null;
 
-  const block = triggerEl && triggerEl.closest ? triggerEl.closest('[data-wind-profile-block]') : null;
-  if (block && currentMetrics.windProfile) {
-    block.outerHTML = renderWindProfilePopupHtml(currentMetrics.windProfile);
+  const isInsidePopup = Boolean(
+    triggerEl && triggerEl.closest && triggerEl.closest('.leaflet-popup-content, .map-popup, [data-wind-profile-block]')
+  );
+  const popupContainer = triggerEl && triggerEl.closest
+    ? (triggerEl.closest('.leaflet-popup-content') || triggerEl.closest('.map-popup'))
+    : null;
+
+  if (marker && typeof marker.setPopupContent === 'function') {
+    updateMarkerPopup();
+  } else {
+    const block = triggerEl && triggerEl.closest ? triggerEl.closest('[data-wind-profile-block]') : null;
+    if (block && currentMetrics.windProfile) {
+      block.outerHTML = renderWindProfilePopupHtml(currentMetrics.windProfile);
+    }
   }
+
+  if (isInsidePopup) {
+    const popupEl = (marker && typeof marker.getPopup === 'function' && marker.getPopup()?.getElement?.())
+      || popupContainer
+      || document;
+    const selector = `[data-wind-profile-block] [data-wind-hub-height="${hubHeightM}"]`;
+    const nextBtn = popupEl && typeof popupEl.querySelector === 'function'
+      ? popupEl.querySelector(selector)
+      : null;
+    if (nextBtn && typeof nextBtn.focus === 'function') {
+      try {
+        nextBtn.focus({ preventScroll: true });
+      } catch {
+        nextBtn.focus();
+      }
+    }
+  }
+
   emitRenewHubUpdate('renewhub:data-updated');
+}
+
+function isValidMonthlySeries(series) {
+  if (!Array.isArray(series) || series.length !== 12) return false;
+  for (let i = 0; i < 12; i++) {
+    const v = series[i];
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v === -999) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function computeSeriesSeasonalityStats(series) {
+  if (!isValidMonthlySeries(series)) return null;
+  let peakIndex = 0;
+  let troughIndex = 0;
+  let peakValue = series[0];
+  let troughValue = series[0];
+  for (let i = 1; i < 12; i++) {
+    if (series[i] > peakValue) {
+      peakValue = series[i];
+      peakIndex = i;
+    }
+    if (series[i] < troughValue) {
+      troughValue = series[i];
+      troughIndex = i;
+    }
+  }
+  let seasonalRatio = null;
+  if (troughValue > 0) {
+    const rawRatio = peakValue / troughValue;
+    if (Number.isFinite(rawRatio)) {
+      seasonalRatio = parseFloat(rawRatio.toFixed(2));
+    }
+  }
+  return {
+    peakIndex,
+    peakMonth: SEASONALITY_MONTH_CODES[peakIndex],
+    peakValue: parseFloat(peakValue.toFixed(2)),
+    troughIndex,
+    troughMonth: SEASONALITY_MONTH_CODES[troughIndex],
+    troughValue: parseFloat(troughValue.toFixed(2)),
+    seasonalRatio
+  };
+}
+
+function classifyHybridComplementarity(pearsonR) {
+  if (typeof pearsonR !== 'number' || !Number.isFinite(pearsonR)) {
+    return {
+      key: 'unavailable',
+      label: 'Indisponível',
+      description: 'Climatologia mensal insuficiente ou série sem variação.'
+    };
+  }
+  if (pearsonR <= -0.35) {
+    return {
+      key: 'high',
+      label: 'Alta complementaridade híbrida',
+      description: 'Picos solar e eólico se compensam ao longo do ano.'
+    };
+  }
+  if (pearsonR < 0.35) {
+    return {
+      key: 'moderate',
+      label: 'Complementaridade moderada',
+      description: 'Perfis solar e eólico com variação parcialmente independente.'
+    };
+  }
+  return {
+    key: 'coincident',
+    label: 'Sazonalidade coincidente',
+    description: 'Picos solar e eólico ocorrem no mesmo período do ano.'
+  };
+}
+
+function computeSeasonalComplementarity(monthlyGhi, monthlyWind) {
+  const solar = computeSeriesSeasonalityStats(monthlyGhi);
+  const wind = computeSeriesSeasonalityStats(monthlyWind);
+  let pearsonR = null;
+
+  if (solar && wind) {
+    let sumX = 0;
+    let sumY = 0;
+    for (let i = 0; i < 12; i++) {
+      sumX += monthlyGhi[i];
+      sumY += monthlyWind[i];
+    }
+    const meanX = sumX / 12;
+    const meanY = sumY / 12;
+    let cov = 0;
+    let varX = 0;
+    let varY = 0;
+    for (let i = 0; i < 12; i++) {
+      const dx = monthlyGhi[i] - meanX;
+      const dy = monthlyWind[i] - meanY;
+      cov += dx * dy;
+      varX += dx * dx;
+      varY += dy * dy;
+    }
+    const denom = Math.sqrt(varX * varY);
+    if (Number.isFinite(denom) && denom > 0) {
+      const rawR = cov / denom;
+      if (Number.isFinite(rawR)) {
+        const clamped = Math.max(-1, Math.min(1, rawR));
+        const rounded = parseFloat(clamped.toFixed(3));
+        pearsonR = Object.is(rounded, -0) ? 0 : rounded;
+      }
+    }
+  }
+
+  const cls = classifyHybridComplementarity(pearsonR);
+  return {
+    available: Boolean(solar || wind),
+    solar,
+    wind,
+    pearsonR,
+    classification: cls.label,
+    classificationKey: cls.key,
+    classificationDescription: cls.description,
+    months: SEASONALITY_MONTH_CODES.slice()
+  };
+}
+
+function buildSeasonalitySvg(monthlyGhi, monthlyWind, labels) {
+  const hasGhi = isValidMonthlySeries(monthlyGhi);
+  const hasWind = isValidMonthlySeries(monthlyWind);
+  if (!hasGhi && !hasWind) return '';
+
+  const shortLabels = (Array.isArray(labels) && labels.length === 12)
+    ? labels.map((lbl, idx) => {
+        const s = String(lbl ?? '').trim();
+        if (!s) return SEASONALITY_SHORT_LABELS[idx];
+        return s.length <= 2 ? s.toUpperCase() : s.charAt(0).toUpperCase();
+      })
+    : SEASONALITY_SHORT_LABELS;
+
+  const width = 240;
+  const height = 68;
+  const padLeft = 6;
+  const padRight = 6;
+  const padTop = 6;
+  const padBottom = 14;
+  const plotW = width - padLeft - padRight;
+  const plotH = height - padTop - padBottom;
+  const baseY = padTop + plotH;
+  const slotW = plotW / 12;
+  const barW = 10;
+
+  let barsSvg = '';
+  if (hasGhi) {
+    const maxGhi = Math.max(...monthlyGhi);
+    for (let i = 0; i < 12; i++) {
+      const cx = padLeft + i * slotW + slotW / 2;
+      const x = cx - barW / 2;
+      const val = monthlyGhi[i];
+      const barH = (maxGhi > 0 && Number.isFinite(maxGhi))
+        ? Math.max(1.5, (val / maxGhi) * (plotH - 4))
+        : 1.5;
+      const y = baseY - barH;
+      barsSvg += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${barH.toFixed(1)}" rx="1.5" fill="#00d4ff" fill-opacity="0.72"/>`;
+    }
+  }
+
+  let windSvg = '';
+  if (hasWind) {
+    const minW = Math.min(...monthlyWind);
+    const maxW = Math.max(...monthlyWind);
+    const spanW = maxW - minW;
+    const pts = [];
+    let dotsSvg = '';
+    for (let i = 0; i < 12; i++) {
+      const cx = padLeft + i * slotW + slotW / 2;
+      let y;
+      if (maxW <= 0) {
+        y = baseY - 2;
+      } else if (spanW <= 0) {
+        y = padTop + plotH * 0.45;
+      } else {
+        const norm = (monthlyWind[i] - minW) / spanW;
+        y = baseY - 4 - norm * (plotH - 8);
+      }
+      pts.push(`${cx.toFixed(1)},${y.toFixed(1)}`);
+      dotsSvg += `<circle cx="${cx.toFixed(1)}" cy="${y.toFixed(1)}" r="2.1" fill="#34d399" stroke="#0f172a" stroke-width="0.8"/>`;
+    }
+    windSvg = `<polyline points="${pts.join(' ')}" fill="none" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>${dotsSvg}`;
+  }
+
+  let labelsSvg = '';
+  for (let i = 0; i < 12; i++) {
+    const cx = padLeft + i * slotW + slotW / 2;
+    labelsSvg += `<text x="${cx.toFixed(1)}" y="65" text-anchor="middle" font-size="8" font-weight="600" fill="#94a3b8">${escapeHtml(shortLabels[i])}</text>`;
+  }
+
+  const parts = [];
+  if (hasGhi) parts.push('irradiância solar GHI em barras');
+  if (hasWind) parts.push('vento a 50 m em linha');
+  const ariaLabel = `Sazonalidade mensal de 12 meses: ${parts.join(' e ')}`;
+
+  return `<svg class="map-popup-season-svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escapeHtml(ariaLabel)}"><line x1="${padLeft}" y1="${baseY}" x2="${padLeft + plotW}" y2="${baseY}" stroke="rgba(148,163,184,0.28)" stroke-width="0.8"/>${barsSvg}${windSvg}${labelsSvg}</svg>`;
+}
+
+function renderSeasonalityPopupHtml(seasonality, monthlyGhi, monthlyWind) {
+  const data = seasonality || computeSeasonalComplementarity(monthlyGhi, monthlyWind);
+  if (!data || !data.available) {
+    return `
+      <div class="map-popup-season" data-seasonality-block>
+        <div class="map-popup-season-header">
+          <div class="map-popup-season-title">Sazonalidade &amp; Sinergia Híbrida (12m)</div>
+        </div>
+        <div class="map-popup-season-empty">Climatologia mensal (12m) indisponível para este ponto.</div>
+      </div>
+    `;
+  }
+
+  const svgHtml = buildSeasonalitySvg(monthlyGhi, monthlyWind);
+  const rText = data.pearsonR !== null
+    ? `r = ${data.pearsonR.toFixed(2).replace('.', ',')}`
+    : 'r = N/D';
+  const badgeClass = data.classificationKey === 'high'
+    ? 'is-high'
+    : (data.classificationKey === 'moderate' ? 'is-mid' : (data.classificationKey === 'coincident' ? 'is-coincident' : 'is-na'));
+
+  const solarRow = data.solar
+    ? `<div class="map-popup-row"><span>Solar (GHI) pico / vale</span><b>${escapeHtml(data.solar.peakMonth)} ${data.solar.peakValue.toFixed(2).replace('.', ',')} / ${escapeHtml(data.solar.troughMonth)} ${data.solar.troughValue.toFixed(2).replace('.', ',')}${data.solar.seasonalRatio !== null ? ` (${data.solar.seasonalRatio.toFixed(2).replace('.', ',')}×)` : ''}</b></div>`
+    : '';
+  const windRow = data.wind
+    ? `<div class="map-popup-row"><span>Eólica (50m) pico / vale</span><b>${escapeHtml(data.wind.peakMonth)} ${data.wind.peakValue.toFixed(2).replace('.', ',')} / ${escapeHtml(data.wind.troughMonth)} ${data.wind.troughValue.toFixed(2).replace('.', ',')}${data.wind.seasonalRatio !== null ? ` (${data.wind.seasonalRatio.toFixed(2).replace('.', ',')}×)` : ''}</b></div>`
+    : '';
+
+  return `
+    <div class="map-popup-season" data-seasonality-block>
+      <div class="map-popup-season-header">
+        <div class="map-popup-season-title">Sazonalidade &amp; Sinergia Híbrida (12m)</div>
+        <span class="map-popup-season-badge ${badgeClass}" title="${escapeHtml(data.classificationDescription || '')}">${escapeHtml(rText)} · ${escapeHtml(data.classification)}</span>
+      </div>
+      ${svgHtml ? `<div class="map-popup-season-chart">${svgHtml}<div class="map-popup-season-legend"><span><i class="is-ghi"></i>GHI (kWh/m²)</span><span><i class="is-wind"></i>Vento 50 m (m/s)</span></div></div>` : ''}
+      ${solarRow}
+      ${windRow}
+    </div>
+  `;
 }
 
 function updateMarkerPopup() {
@@ -2659,6 +2941,11 @@ function updateMarkerPopup() {
     currentMetrics.windProfile = windProfile;
   }
   const windProfileHtml = renderWindProfilePopupHtml(currentMetrics.windProfile);
+  const seasonality = currentMetrics.seasonality || computeSeasonalComplementarity(currentMetrics.monthlyGhi, currentMetrics.monthlyWind);
+  if (seasonality && seasonality.available) {
+    currentMetrics.seasonality = seasonality;
+  }
+  const seasonalityHtml = renderSeasonalityPopupHtml(currentMetrics.seasonality, currentMetrics.monthlyGhi, currentMetrics.monthlyWind);
 
   const html = `<div class="map-popup">
     <div class="map-popup-header">
@@ -2668,6 +2955,7 @@ function updateMarkerPopup() {
     ${coordsLine ? `<div class="map-popup-coords">${coordsLine}</div>` : ''}
     <div class="map-popup-grid">${rows.join('')}</div>
     ${windProfileHtml}
+    ${seasonalityHtml}
     ${astroHtml}
     <div class="map-popup-actions">
       <button type="button" class="map-popup-copy-link-btn" data-copy-point-link aria-label="Copiar link deste ponto no mapa">Copiar link</button>
@@ -3564,6 +3852,101 @@ function injectMapCoreStyles() {
       outline: 2px solid #00d4ff;
       outline-offset: 2px;
     }
+    .map-popup-season {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px dashed rgba(148, 163, 184, 0.25);
+      display: grid;
+      gap: 4px;
+    }
+    .map-popup-season-header {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 2px;
+    }
+    .map-popup-season-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #67e8f9;
+      letter-spacing: 0.02em;
+    }
+    .map-popup-season-badge {
+      display: inline-flex;
+      align-items: center;
+      width: fit-content;
+      max-width: 100%;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1.3;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(15, 23, 42, 0.85);
+      color: #cbd5e1;
+    }
+    .map-popup-season-badge.is-high {
+      border-color: rgba(52, 211, 153, 0.55);
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+    }
+    .map-popup-season-badge.is-mid {
+      border-color: rgba(0, 212, 255, 0.5);
+      background: rgba(0, 212, 255, 0.14);
+      color: #67e8f9;
+    }
+    .map-popup-season-badge.is-coincident {
+      border-color: rgba(251, 191, 36, 0.5);
+      background: rgba(245, 158, 11, 0.14);
+      color: #fde68a;
+    }
+    .map-popup-season-badge.is-na {
+      border-color: rgba(148, 163, 184, 0.3);
+      color: #94a3b8;
+    }
+    .map-popup-season-chart {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 8px;
+      padding: 5px 6px 4px;
+    }
+    .map-popup-season-svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .map-popup-season-legend {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 3px;
+      font-size: 9.5px;
+      color: #94a3b8;
+    }
+    .map-popup-season-legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .map-popup-season-legend i {
+      display: inline-block;
+      width: 8px;
+      height: 6px;
+      border-radius: 2px;
+    }
+    .map-popup-season-legend i.is-ghi {
+      background: #00d4ff;
+      opacity: 0.8;
+    }
+    .map-popup-season-legend i.is-wind {
+      background: #34d399;
+      height: 2px;
+      border-radius: 999px;
+    }
+    .map-popup-season-empty {
+      font-size: 11px;
+      color: #94a3b8;
+    }
     @media (max-width: 640px) {
       .map-area-panel {
         left: 8px;
@@ -3593,6 +3976,13 @@ function injectMapCoreStyles() {
         text-align: center;
         padding: 4px 4px;
         font-size: 10px;
+      }
+      .map-popup-season-badge {
+        font-size: 9.5px;
+        padding: 2px 6px;
+      }
+      .map-popup-season-legend {
+        font-size: 9px;
       }
     }
   `;
@@ -5182,6 +5572,7 @@ function getRenewHubState() {
     windProfile: currentMetrics.windProfile,
     monthlyGhi: currentMetrics.monthlyGhi,
     monthlyWind: currentMetrics.monthlyWind,
+    seasonality: currentMetrics.seasonality,
     monthlyLabels: MONTHLY_LABELS_PT.slice(),
     astronomy: currentMetrics.astronomy,
     metrics: { ...currentMetrics },
@@ -5199,6 +5590,7 @@ function emitRenewHubUpdate(eventName) {
     gti24h: currentMetrics.forecastGti24h,
     wind80m: window.renewHubWindData || null,
     windProfile: currentMetrics.windProfile,
+    seasonality: currentMetrics.seasonality,
     hourly: latestOpenMeteoHourly
   };
   window.dispatchEvent(new CustomEvent(eventName, { detail: state }));
@@ -5234,6 +5626,11 @@ window.RenewHubContext = Object.defineProperties(window.RenewHubContext || {}, {
     enumerable: true,
     configurable: true,
     get() { return currentMetrics.monthlyWind; }
+  },
+  seasonality: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.seasonality; }
   },
   monthlyLabels: {
     enumerable: true,
