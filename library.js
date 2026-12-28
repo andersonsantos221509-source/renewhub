@@ -7007,6 +7007,476 @@
     render();
   }
 
+
+  const BIOGAS_SUBSTRATES = {
+    suinos: {
+      label: "Suínos (terminação)",
+      unit: "cabeças",
+      defaultQty: 1000,
+      coeffNm3PerUnitDay: 0.24,
+      ch4Pct: 60
+    },
+    bovinos_leite: {
+      label: "Bovinos de Leite",
+      unit: "cabeças",
+      defaultQty: 200,
+      coeffNm3PerUnitDay: 1.50,
+      ch4Pct: 60
+    },
+    bovinos_corte: {
+      label: "Bovinos de Corte (confinamento)",
+      unit: "cabeças",
+      defaultQty: 300,
+      coeffNm3PerUnitDay: 0.90,
+      ch4Pct: 60
+    },
+    aves: {
+      label: "Aves (postura/corte)",
+      unit: "cabeças",
+      defaultQty: 20000,
+      coeffNm3PerUnitDay: 0.014,
+      ch4Pct: 60
+    },
+    organicos: {
+      label: "Resíduos Orgânicos Agroindustriais",
+      unit: "t/dia",
+      defaultQty: 10,
+      coeffNm3PerUnitDay: 50,
+      ch4Pct: 60
+    },
+    vinhaca: {
+      label: "Vinhaça (sucroenergético)",
+      unit: "m³/dia",
+      defaultQty: 100,
+      coeffNm3PerUnitDay: 12,
+      ch4Pct: 60
+    }
+  };
+
+  /**
+   * Calculadora determinística de Biogás & Cogeração Agroindustrial (CIBiogás / Embrapa / IPCC).
+   * Separa estritamente emissões evitadas da rede elétrica (SIN) do abatimento de metano (CH4 GWP100 = 28).
+   */
+  function calculateBiogasCogeneration(input) {
+    const src = input && typeof input === "object" ? input : {};
+    const parseNum = (raw, fallback) => {
+      if (raw === undefined) return fallback;
+      if (raw === null || raw === "") return NaN;
+      return Number(raw);
+    };
+
+    const substrateKey =
+      src.substrate === undefined || src.substrate === "" ? "suinos" : String(src.substrate);
+    const sub = BIOGAS_SUBSTRATES[substrateKey];
+    if (!sub) {
+      return { ok: false, error: "Substrato inválido. Selecione uma das 6 opções agroindustriais." };
+    }
+
+    const quantity = parseNum(src.quantity, sub.defaultQty);
+    const coeffNm3PerUnitDay = parseNum(src.coeffNm3PerUnitDay, sub.coeffNm3PerUnitDay);
+    const ch4Pct = parseNum(src.ch4Pct, sub.ch4Pct);
+    const elecEffPct = parseNum(src.elecEffPct, 33);
+    const thermalEffPct = parseNum(src.thermalEffPct, 45);
+    const opHoursDay = parseNum(src.opHoursDay, 20);
+    const tariffBrlKwh = parseNum(src.tariffBrlKwh, 0.75);
+    const thermalValueBrlKwh = parseNum(src.thermalValueBrlKwh, 0.18);
+    const capexBrlPerKw = parseNum(src.capexBrlPerKw, 18000);
+    const opexPctYear = parseNum(src.opexPctYear, 4);
+
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      return { ok: false, error: "Quantidade do rebanho/resíduo deve ser um número finito maior que 0." };
+    }
+    if (!Number.isFinite(coeffNm3PerUnitDay) || coeffNm3PerUnitDay <= 0) {
+      return { ok: false, error: "Coeficiente de produção de biogás (Nm³/unid·dia) deve ser maior que 0." };
+    }
+    if (!Number.isFinite(ch4Pct) || ch4Pct < 35 || ch4Pct > 80) {
+      return { ok: false, error: "Teor de metano (CH₄) deve estar entre 35% e 80%." };
+    }
+    if (!Number.isFinite(elecEffPct) || elecEffPct < 20 || elecEffPct > 45) {
+      return { ok: false, error: "Eficiência elétrica do motogerador deve estar entre 20% e 45%." };
+    }
+    if (!Number.isFinite(thermalEffPct) || thermalEffPct < 0 || thermalEffPct > 55) {
+      return { ok: false, error: "Eficiência de recuperação térmica deve estar entre 0% e 55%." };
+    }
+    if (elecEffPct + thermalEffPct > 90) {
+      return { ok: false, error: "Eficiência global de cogeração (elétrica + térmica) não pode exceder 90%." };
+    }
+    if (!Number.isFinite(opHoursDay) || opHoursDay < 1 || opHoursDay > 24) {
+      return { ok: false, error: "Horas de operação diária do motogerador devem estar entre 1 e 24 h/dia." };
+    }
+    if (!Number.isFinite(tariffBrlKwh) || tariffBrlKwh <= 0) {
+      return { ok: false, error: "Tarifa elétrica evitada (R$/kWh) deve ser maior que 0." };
+    }
+    if (!Number.isFinite(thermalValueBrlKwh) || thermalValueBrlKwh < 0) {
+      return { ok: false, error: "Valor do calor recuperado (R$/kWh_t) deve ser maior ou igual a 0." };
+    }
+    if (!Number.isFinite(capexBrlPerKw) || capexBrlPerKw <= 0) {
+      return { ok: false, error: "CAPEX específico (R$/kW) deve ser maior que 0." };
+    }
+    if (!Number.isFinite(opexPctYear) || opexPctYear < 0 || opexPctYear > 25) {
+      return { ok: false, error: "OPEX anual (% do CAPEX) deve estar entre 0% e 25%." };
+    }
+
+    const pciKwhNm3 = (ch4Pct / 100) * 10.0;
+    const biogasNm3Day = quantity * coeffNm3PerUnitDay;
+    const biogasNm3Year = biogasNm3Day * 365;
+    const primaryEnergyKwhDay = biogasNm3Day * pciKwhNm3;
+
+    const elecKwhDay = primaryEnergyKwhDay * (elecEffPct / 100);
+    const elecKwhMonth = elecKwhDay * 30;
+    const elecKwhYear = elecKwhDay * 365;
+    const powerKw = elecKwhDay / opHoursDay;
+
+    const heatKwhDay = primaryEnergyKwhDay * (thermalEffPct / 100);
+    const heatKwhMonth = heatKwhDay * 30;
+    const heatKwhYear = heatKwhDay * 365;
+
+    const elecSavingsYearBrl = elecKwhYear * tariffBrlKwh;
+    const heatSavingsYearBrl = heatKwhYear * thermalValueBrlKwh;
+    const grossSavingsYearBrl = elecSavingsYearBrl + heatSavingsYearBrl;
+
+    const capexBrl = powerKw * capexBrlPerKw;
+    const opexYearBrl = capexBrl * (opexPctYear / 100);
+    const netSavingsYearBrl = grossSavingsYearBrl - opexYearBrl;
+    const paybackYears = netSavingsYearBrl > 0 ? capexBrl / netSavingsYearBrl : null;
+
+    // Emissões estritamente separadas (SIN vs. abatimento CH4 GWP100 = 28)
+    const gridFactorTco2Mwh = resolveBrazilCo2AvoidedFactor();
+    const gridAvoidedTco2Year = (elecKwhYear / 1000) * gridFactorTco2Mwh;
+
+    const CH4_DENSITY_KG_NM3 = 0.717;
+    const CH4_GWP100 = 28;
+    const ch4CapturedKgYear = biogasNm3Year * (ch4Pct / 100) * CH4_DENSITY_KG_NM3;
+    const methaneAbatementTco2eYear = (ch4CapturedKgYear * CH4_GWP100) / 1000;
+
+    const baselineNote =
+      "Abatimento de CH₄ (GWP100 = 28) é contabilizado separadamente das emissões evitadas da rede elétrica (SIN) e aplica-se apenas quando substitui linha de base anaeróbia aberta sem queima (ex.: lagoa aberta); não somar sem verificação de linha de base.";
+
+    const numericCheck = [
+      pciKwhNm3,
+      biogasNm3Day,
+      biogasNm3Year,
+      primaryEnergyKwhDay,
+      elecKwhDay,
+      elecKwhMonth,
+      elecKwhYear,
+      powerKw,
+      heatKwhDay,
+      heatKwhMonth,
+      heatKwhYear,
+      elecSavingsYearBrl,
+      heatSavingsYearBrl,
+      grossSavingsYearBrl,
+      capexBrl,
+      opexYearBrl,
+      netSavingsYearBrl,
+      gridFactorTco2Mwh,
+      gridAvoidedTco2Year,
+      ch4CapturedKgYear,
+      methaneAbatementTco2eYear
+    ];
+    if (numericCheck.some((v) => !Number.isFinite(v)) || (paybackYears !== null && !Number.isFinite(paybackYears))) {
+      return { ok: false, error: "Erro numérico nos parâmetros informados." };
+    }
+
+    const alerts = [];
+    if (paybackYears === null) {
+      alerts.push("OPEX anual igual ou superior à economia bruta: sem retorno financeiro nestas premissas.");
+    } else if (paybackYears > 10) {
+      alerts.push("Payback acima de 10 anos: avalie aproveitamento térmico (CHP) ou financiamento agro (ABC+/FNO/FCO).");
+    }
+    if (powerKw < 15) {
+      alerts.push("Potência elétrica abaixo de 15 kW: considere biodigestor com uso térmico direto ou microgerador dedicado.");
+    }
+
+    return {
+      ok: true,
+      substrate: substrateKey,
+      substrateLabel: sub.label,
+      unit: sub.unit,
+      inputs: {
+        quantity,
+        coeffNm3PerUnitDay,
+        ch4Pct,
+        elecEffPct,
+        thermalEffPct,
+        totalChpEffPct: elecEffPct + thermalEffPct,
+        opHoursDay,
+        tariffBrlKwh,
+        thermalValueBrlKwh,
+        capexBrlPerKw,
+        opexPctYear
+      },
+      pciKwhNm3,
+      biogasNm3Day,
+      biogasNm3Year,
+      primaryEnergyKwhDay,
+      elecKwhDay,
+      elecKwhMonth,
+      elecKwhYear,
+      powerKw,
+      heatKwhDay,
+      heatKwhMonth,
+      heatKwhYear,
+      elecSavingsYearBrl,
+      heatSavingsYearBrl,
+      grossSavingsYearBrl,
+      capexBrl,
+      opexYearBrl,
+      netSavingsYearBrl,
+      paybackYears,
+      gridFactorTco2Mwh,
+      gridAvoidedTco2Year,
+      ch4DensityKgNm3: CH4_DENSITY_KG_NM3,
+      ch4Gwp100: CH4_GWP100,
+      ch4CapturedKgYear,
+      methaneAbatementTco2eYear,
+      baselineNote,
+      alerts
+    };
+  }
+
+  function initBiogasCogenerationCalculator() {
+    const root = document.querySelector("[data-biogas-calc]");
+    if (!root) return;
+
+    const form = root.querySelector("#biogas-form");
+    const subSelect = root.querySelector("#biogas-substrate");
+    const qtyInput = root.querySelector("#biogas-qty");
+    const unitLabelEl = root.querySelector("[data-biogas-unit]");
+    const coeffInput = root.querySelector("#biogas-coeff");
+    const ch4Input = root.querySelector("#biogas-ch4");
+    const elecEffInput = root.querySelector("#biogas-elec-eff");
+    const thermEffInput = root.querySelector("#biogas-therm-eff");
+    const opHoursInput = root.querySelector("#biogas-op-hours");
+    const tariffInput = root.querySelector("#biogas-tariff");
+    const thermValInput = root.querySelector("#biogas-therm-val");
+    const capexInput = root.querySelector("#biogas-capex");
+    const opexInput = root.querySelector("#biogas-opex");
+
+    const statusEl = root.querySelector("[data-biogas-status]");
+    const alertEl = root.querySelector("[data-biogas-alert]");
+    const kpiBiogas = root.querySelector("[data-biogas-kpi-nm3]");
+    const kpiBiogasSub = root.querySelector("[data-biogas-kpi-nm3-sub]");
+    const kpiElec = root.querySelector("[data-biogas-kpi-elec]");
+    const kpiElecSub = root.querySelector("[data-biogas-kpi-elec-sub]");
+    const kpiEcon = root.querySelector("[data-biogas-kpi-econ]");
+    const kpiEconSub = root.querySelector("[data-biogas-kpi-econ-sub]");
+    const kpiCo2 = root.querySelector("[data-biogas-kpi-co2]");
+    const kpiCo2Sub = root.querySelector("[data-biogas-kpi-co2-sub]");
+    const tbodyEl = root.querySelector("[data-biogas-tbody]");
+    const noteEl = root.querySelector("[data-biogas-note]");
+
+    if (!form) return;
+
+    function setAlert(msg, isError) {
+      if (!alertEl) return;
+      if (!msg) {
+        alertEl.textContent = "";
+        alertEl.classList.add("hidden");
+      } else {
+        alertEl.textContent = msg;
+        alertEl.classList.remove("hidden");
+        alertEl.classList.toggle("calc-warn-danger", Boolean(isError));
+      }
+    }
+
+    function applySubstrateDefaults(key, overrideQty) {
+      const sub = BIOGAS_SUBSTRATES[key];
+      if (!sub) return;
+      if (subSelect) subSelect.value = key;
+      if (qtyInput) qtyInput.value = String(overrideQty !== undefined ? overrideQty : sub.defaultQty);
+      if (coeffInput) coeffInput.value = String(sub.coeffNm3PerUnitDay);
+      if (ch4Input) ch4Input.value = String(sub.ch4Pct);
+      if (unitLabelEl) unitLabelEl.textContent = sub.unit;
+    }
+
+    function render() {
+      const subKey = subSelect ? subSelect.value : "suinos";
+      const subMeta = BIOGAS_SUBSTRATES[subKey];
+      if (unitLabelEl && subMeta) unitLabelEl.textContent = subMeta.unit;
+
+      const res = calculateBiogasCogeneration({
+        substrate: subKey,
+        quantity: qtyInput ? qtyInput.value : 1000,
+        coeffNm3PerUnitDay: coeffInput ? coeffInput.value : 0.24,
+        ch4Pct: ch4Input ? ch4Input.value : 60,
+        elecEffPct: elecEffInput ? elecEffInput.value : 33,
+        thermalEffPct: thermEffInput ? thermEffInput.value : 45,
+        opHoursDay: opHoursInput ? opHoursInput.value : 20,
+        tariffBrlKwh: tariffInput ? tariffInput.value : 0.75,
+        thermalValueBrlKwh: thermValInput ? thermValInput.value : 0.18,
+        capexBrlPerKw: capexInput ? capexInput.value : 18000,
+        opexPctYear: opexInput ? opexInput.value : 4
+      });
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Parâmetro inválido";
+          statusEl.className = "calc-status-badge calc-status-err";
+        }
+        setAlert(res.error, true);
+        if (kpiBiogas) kpiBiogas.textContent = "—";
+        if (kpiBiogasSub) kpiBiogasSub.textContent = "";
+        if (kpiElec) kpiElec.textContent = "—";
+        if (kpiElecSub) kpiElecSub.textContent = "";
+        if (kpiEcon) kpiEcon.textContent = "—";
+        if (kpiEconSub) kpiEconSub.textContent = "";
+        if (kpiCo2) kpiCo2.textContent = "—";
+        if (kpiCo2Sub) kpiCo2Sub.textContent = "";
+        if (tbodyEl) {
+          tbodyEl.textContent = "";
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = "Corrija os campos";
+          const td = document.createElement("td");
+          td.setAttribute("colspan", "2");
+          td.textContent = res.error;
+          tr.appendChild(th);
+          tr.appendChild(td);
+          tbodyEl.appendChild(tr);
+        }
+        if (noteEl) noteEl.textContent = "";
+        return;
+      }
+
+      if (statusEl) {
+        const viable = res.paybackYears !== null && res.paybackYears <= 6;
+        statusEl.textContent =
+          res.paybackYears === null
+            ? "Sem retorno financeiro"
+            : viable
+              ? "Cogeração Atrativa (Payback <= 6 anos)"
+              : "Cogeração Viável (Payback " + fmtNumBr(res.paybackYears, 1) + " anos)";
+        statusEl.className =
+          "calc-status-badge " +
+          (res.paybackYears === null ? "calc-status-err" : viable ? "calc-status-ok" : "calc-status-warn");
+      }
+
+      setAlert(res.alerts.length ? res.alerts.join(" ") : "", res.paybackYears === null);
+
+      if (kpiBiogas) kpiBiogas.textContent = fmtNumBr(res.biogasNm3Day, 1) + " Nm³/dia";
+      if (kpiBiogasSub) {
+        kpiBiogasSub.textContent =
+          fmtNumBr(res.biogasNm3Year, 0) + " Nm³/ano · PCI " + fmtNumBr(res.pciKwhNm3, 2) + " kWh/Nm³";
+      }
+
+      if (kpiElec) kpiElec.textContent = fmtNumBr(res.elecKwhMonth, 0) + " kWh/mês";
+      if (kpiElecSub) {
+        kpiElecSub.textContent =
+          "Potência " + fmtNumBr(res.powerKw, 1) + " kW · " + fmtNumBr(res.elecKwhYear / 1000, 1) + " MWh/ano";
+      }
+
+      const paybackText =
+        res.paybackYears === null
+          ? "Sem retorno (OPEX ≥ economia)"
+          : "Payback " + fmtNumBr(res.paybackYears, 1) + " anos";
+
+      if (kpiEcon) kpiEcon.textContent = fmtBrl(res.netSavingsYearBrl) + "/ano";
+      if (kpiEconSub) kpiEconSub.textContent = paybackText;
+
+      if (kpiCo2) kpiCo2.textContent = "SIN: " + fmtNumBr(res.gridAvoidedTco2Year, 1) + " tCO₂/ano";
+      if (kpiCo2Sub) {
+        kpiCo2Sub.textContent =
+          "Abatimento CH₄ (GWP100=28): " + fmtNumBr(res.methaneAbatementTco2eYear, 1) + " tCO₂e/ano (separado)";
+      }
+
+      if (tbodyEl) {
+        tbodyEl.textContent = "";
+        const rows = [
+          {
+            label: "Substrato & Produção de Biogás",
+            value: fmtNumBr(res.biogasNm3Day, 1) + " Nm³/dia (" + fmtNumBr(res.biogasNm3Year, 0) + " Nm³/ano)",
+            ref: res.substrateLabel + " · " + fmtNumBr(res.inputs.quantity, 0) + " " + res.unit
+          },
+          {
+            label: "PCI do Biogás & Energia Primária",
+            value: fmtNumBr(res.pciKwhNm3, 2) + " kWh/Nm³ · " + fmtNumBr(res.primaryEnergyKwhDay, 1) + " kWh/dia",
+            ref: fmtNumBr(res.inputs.ch4Pct, 1) + "% CH₄ (10,0 kWh/Nm³ puro)"
+          },
+          {
+            label: "Geração Elétrica & Motogerador",
+            value: fmtNumBr(res.elecKwhMonth, 0) + " kWh/mês · " + fmtNumBr(res.powerKw, 1) + " kW",
+            ref: "η_e " + fmtNumBr(res.inputs.elecEffPct, 1) + "% · " + fmtNumBr(res.inputs.opHoursDay, 1) + " h/dia"
+          },
+          {
+            label: "Calor Recuperável (Cogeração CHP)",
+            value: fmtNumBr(res.heatKwhMonth, 0) + " kWh_t/mês (" + fmtNumBr(res.heatKwhYear / 1000, 1) + " MWh_t/ano)",
+            ref: "η_t " + fmtNumBr(res.inputs.thermalEffPct, 1) + "% · η_total " + fmtNumBr(res.inputs.totalChpEffPct, 1) + "%"
+          },
+          {
+            label: "Economia Bruta Anual (Elétrica + Térmica)",
+            value: fmtBrl(res.grossSavingsYearBrl) + "/ano",
+            ref: "Elétrica " + fmtBrl(res.elecSavingsYearBrl) + " + Térmica " + fmtBrl(res.heatSavingsYearBrl)
+          },
+          {
+            label: "CAPEX Estimado & OPEX Anual",
+            value: fmtBrl(res.capexBrl) + " · OPEX " + fmtBrl(res.opexYearBrl) + "/ano",
+            ref: fmtBrl(res.inputs.capexBrlPerKw) + "/kW · OPEX " + fmtNumBr(res.inputs.opexPctYear, 1) + "%/ano"
+          },
+          {
+            label: "Economia Líquida & Payback Simples",
+            value: fmtBrl(res.netSavingsYearBrl) + "/ano · " + paybackText,
+            ref: "Receita/economia evitada menos OPEX"
+          },
+          {
+            label: "Emissões Evitadas — Rede Elétrica (SIN)",
+            value: fmtNumBr(res.gridAvoidedTco2Year, 2) + " tCO₂/ano",
+            ref: "Fator SIN " + fmtNumBr(res.gridFactorTco2Mwh, 4) + " tCO₂/MWh (MCTI/benchmarks.js)"
+          },
+          {
+            label: "Abatimento de Metano — CH₄ (Separado)",
+            value: fmtNumBr(res.methaneAbatementTco2eYear, 1) + " tCO₂e/ano",
+            ref: fmtNumBr(res.ch4CapturedKgYear, 0) + " kg CH₄/ano × GWP100 = 28 (linha de base aberta)"
+          }
+        ];
+
+        rows.forEach((row) => {
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = row.label;
+          const tdVal = document.createElement("td");
+          tdVal.className = "num";
+          tdVal.textContent = row.value;
+          const tdRef = document.createElement("td");
+          tdRef.textContent = row.ref;
+          tr.appendChild(th);
+          tr.appendChild(tdVal);
+          tr.appendChild(tdRef);
+          tbodyEl.appendChild(tr);
+        });
+      }
+
+      if (noteEl) {
+        noteEl.textContent = res.baselineNote;
+      }
+    }
+
+    if (subSelect) {
+      subSelect.addEventListener("change", () => {
+        applySubstrateDefaults(subSelect.value);
+        render();
+      });
+    }
+
+    root.querySelectorAll("[data-biogas-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const parts = String(btn.getAttribute("data-biogas-preset") || "").split(",");
+        if (parts.length >= 2) {
+          applySubstrateDefaults(parts[0], parts[1]);
+          render();
+        }
+      });
+    });
+
+    form.addEventListener("input", render);
+    form.addEventListener("change", render);
+
+    render();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -7029,7 +7499,8 @@
       calculateOffGridBatteryTco,
       buildKitBomExport,
       calculateInverterClippingFdi,
-      calculateGreenHydrogenLcoh
+      calculateGreenHydrogenLcoh,
+      calculateBiogasCogeneration
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -7054,7 +7525,8 @@
       calculateOffGridBatteryTco,
       buildKitBomExport,
       calculateInverterClippingFdi,
-      calculateGreenHydrogenLcoh
+      calculateGreenHydrogenLcoh,
+      calculateBiogasCogeneration
     };
   }
 
@@ -7081,6 +7553,7 @@
       initConduitAndGroundingCalculator();
       initKitBomBuilder(catalog);
       initGreenHydrogenCalculator();
+      initBiogasCogenerationCalculator();
       initEsgMctiTable();
       initComparator(catalog);
     });
