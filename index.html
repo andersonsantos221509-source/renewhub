@@ -157,6 +157,38 @@
             </div>
           </div>
 
+          <section id="wind-rose-card" class="wind-rose-card hidden" aria-label="Rosa dos ventos a 80 m">
+            <div class="wind-rose-header">
+              <div>
+                <h3>Rosa dos Ventos · 80 m</h3>
+                <p class="wind-rose-sub">Direção e velocidade horária · Open-Meteo</p>
+              </div>
+              <span id="wind-rose-badge" class="wind-rose-badge">80 m</span>
+            </div>
+            <div class="wind-rose-body">
+              <div class="wind-rose-svg-wrap" id="wind-rose-svg-wrap" role="img" aria-label="Rosa dos ventos em 8 setores cardeais"></div>
+              <dl class="wind-rose-stats">
+                <div class="wind-rose-stat">
+                  <dt>Predominante</dt>
+                  <dd id="wind-rose-predominant" class="mono">—</dd>
+                </div>
+                <div class="wind-rose-stat">
+                  <dt>Média (80 m)</dt>
+                  <dd id="wind-rose-mean-speed" class="mono">—</dd>
+                </div>
+                <div class="wind-rose-stat">
+                  <dt>Pico horário</dt>
+                  <dd id="wind-rose-max-speed" class="mono">—</dd>
+                </div>
+                <div class="wind-rose-stat">
+                  <dt>Amostras</dt>
+                  <dd id="wind-rose-samples" class="mono">—</dd>
+                </div>
+              </dl>
+            </div>
+            <div id="wind-rose-legend" class="wind-rose-legend" aria-label="Frequência por setor cardeal"></div>
+          </section>
+
           <div id="loading" class="hidden" role="status" aria-live="polite">
             <span class="rh-logo-spinner" aria-hidden="true">
               <svg viewBox="0 0 48 48" width="32" height="32" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -624,6 +656,189 @@
         var open = nav.classList.toggle("is-open");
         toggle.setAttribute("aria-expanded", String(open));
       });
+    })();
+  </script>
+  <script>
+    (function () {
+      var SECTORS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+      var card = document.getElementById("wind-rose-card");
+      var svgWrap = document.getElementById("wind-rose-svg-wrap");
+      var predEl = document.getElementById("wind-rose-predominant");
+      var meanEl = document.getElementById("wind-rose-mean-speed");
+      var maxEl = document.getElementById("wind-rose-max-speed");
+      var samplesEl = document.getElementById("wind-rose-samples");
+      var badgeEl = document.getElementById("wind-rose-badge");
+      var legendEl = document.getElementById("wind-rose-legend");
+      if (!card || !svgWrap) return;
+
+      function extractWindArrays(source) {
+        if (!source || typeof source !== "object") return null;
+        var candidates = [
+          source,
+          source.hourly,
+          source.next24h,
+          source.wind80m && source.wind80m.hourly,
+          source.wind80m && source.wind80m.next24h
+        ];
+        for (var i = 0; i < candidates.length; i++) {
+          var c = candidates[i];
+          if (c && Array.isArray(c.wind_direction_80m) && Array.isArray(c.wind_speed_80m)) {
+            if (c.wind_direction_80m.length > 0 && c.wind_speed_80m.length > 0) {
+              return { dirs: c.wind_direction_80m, speeds: c.wind_speed_80m };
+            }
+          }
+        }
+        return null;
+      }
+
+      function resolveWindData(detail) {
+        return (
+          extractWindArrays(detail) ||
+          extractWindArrays(window.RenewHubContext) ||
+          extractWindArrays(window.renewHubLatestData) ||
+          extractWindArrays(window.renewHubWindData)
+        );
+      }
+
+      function polarToXY(cx, cy, r, deg) {
+        var rad = ((deg - 90) * Math.PI) / 180;
+        return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+      }
+
+      function sectorPath(cx, cy, r, startDeg, endDeg) {
+        if (r <= 1) return "";
+        var p1 = polarToXY(cx, cy, r, startDeg);
+        var p2 = polarToXY(cx, cy, r, endDeg);
+        return (
+          "M " + cx.toFixed(1) + " " + cy.toFixed(1) +
+          " L " + p1[0].toFixed(1) + " " + p1[1].toFixed(1) +
+          " A " + r.toFixed(1) + " " + r.toFixed(1) + " 0 0 1 " + p2[0].toFixed(1) + " " + p2[1].toFixed(1) +
+          " Z"
+        );
+      }
+
+      function renderWindRose(detail) {
+        var data = resolveWindData(detail);
+        if (!data) {
+          card.classList.add("hidden");
+          svgWrap.innerHTML = "";
+          return false;
+        }
+        var n = Math.min(data.dirs.length, data.speeds.length);
+        var counts = [0, 0, 0, 0, 0, 0, 0, 0];
+        var speedSums = [0, 0, 0, 0, 0, 0, 0, 0];
+        var valid = 0;
+        var totalSpeed = 0;
+        var maxSpeed = 0;
+
+        for (var i = 0; i < n; i++) {
+          var d = Number(data.dirs[i]);
+          var s = Number(data.speeds[i]);
+          if (!Number.isFinite(d) || !Number.isFinite(s) || s < 0) continue;
+          var norm = ((d % 360) + 360) % 360;
+          var idx = Math.floor(((norm + 22.5) % 360) / 45);
+          counts[idx] += 1;
+          speedSums[idx] += s;
+          totalSpeed += s;
+          if (s > maxSpeed) maxSpeed = s;
+          valid += 1;
+        }
+
+        if (valid === 0) {
+          card.classList.add("hidden");
+          svgWrap.innerHTML = "";
+          return false;
+        }
+
+        var maxCount = Math.max.apply(null, counts);
+        var predIdx = counts.indexOf(maxCount);
+        var predPct = Math.round((maxCount / valid) * 100);
+        var meanSpeed = totalSpeed / valid;
+
+        var cx = 110, cy = 110, maxR = 76;
+        var rings = [0.33, 0.66, 1].map(function (f) {
+          return '<circle cx="' + cx + '" cy="' + cy + '" r="' + (maxR * f).toFixed(1) + '" class="wind-rose-ring"/>';
+        }).join("");
+
+        var axes = [0, 45, 90, 135].map(function (deg) {
+          var a = polarToXY(cx, cy, maxR, deg);
+          var b = polarToXY(cx, cy, maxR, deg + 180);
+          return '<line x1="' + a[0].toFixed(1) + '" y1="' + a[1].toFixed(1) + '" x2="' + b[0].toFixed(1) + '" y2="' + b[1].toFixed(1) + '" class="wind-rose-axis"/>';
+        }).join("");
+
+        var wedges = SECTORS.map(function (label, idx) {
+          var freq = counts[idx] / maxCount;
+          var r = counts[idx] > 0 ? Math.max(12, freq * maxR) : 0;
+          var centerDeg = idx * 45;
+          var path = sectorPath(cx, cy, r, centerDeg - 19, centerDeg + 19);
+          var pct = Math.round((counts[idx] / valid) * 100);
+          var avgS = counts[idx] > 0 ? (speedSums[idx] / counts[idx]).toFixed(1) : "0.0";
+          var isPred = idx === predIdx;
+          if (!path) return "";
+          return '<path d="' + path + '" class="wind-rose-sector' + (isPred ? " is-predominant" : "") + '" style="--sector-i:' + idx + '" data-sector="' + label + '"><title>' + label + ": " + pct + "% (" + avgS + " m/s)</title></path>";
+        }).join("");
+
+        var labels = SECTORS.map(function (label, idx) {
+          var pt = polarToXY(cx, cy, maxR + 16, idx * 45);
+          var isPred = idx === predIdx;
+          return '<text x="' + pt[0].toFixed(1) + '" y="' + (pt[1] + 3.5).toFixed(1) + '" text-anchor="middle" class="wind-rose-label' + (isPred ? " is-predominant" : "") + '">' + label + "</text>";
+        }).join("");
+
+        svgWrap.innerHTML =
+          '<svg class="wind-rose-svg" viewBox="0 0 220 220" width="180" height="180" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+          rings + axes + wedges +
+          '<circle cx="' + cx + '" cy="' + cy + '" r="3.5" class="wind-rose-hub"/>' +
+          labels +
+          "</svg>";
+
+        svgWrap.setAttribute(
+          "aria-label",
+          "Rosa dos ventos a 80 m: direção predominante " + SECTORS[predIdx] + " (" + predPct + "%), média " + meanSpeed.toFixed(1) + " m/s"
+        );
+
+        if (predEl) predEl.textContent = SECTORS[predIdx] + " (" + predPct + "%)";
+        if (meanEl) meanEl.textContent = meanSpeed.toFixed(1).replace(".", ",") + " m/s";
+        if (maxEl) maxEl.textContent = maxSpeed.toFixed(1).replace(".", ",") + " m/s";
+        if (samplesEl) samplesEl.textContent = valid + " h";
+        if (badgeEl) badgeEl.textContent = SECTORS[predIdx] + " · " + meanSpeed.toFixed(1).replace(".", ",") + " m/s";
+
+        if (legendEl) {
+          legendEl.innerHTML = SECTORS.map(function (label, idx) {
+            var pct = Math.round((counts[idx] / valid) * 100);
+            var isPred = idx === predIdx;
+            return '<span class="wind-rose-chip' + (isPred ? " is-predominant" : "") + '"><strong>' + label + "</strong> " + pct + "%</span>";
+          }).join("");
+        }
+
+        card.classList.remove("hidden");
+        return true;
+      }
+
+      window.renderRenewHubWindRose = renderWindRose;
+
+      window.addEventListener("renewhub:wind80m", function (ev) {
+        renderWindRose(ev && ev.detail ? ev.detail : null);
+      });
+      window.addEventListener("renewhub:location", function () {
+        renderWindRose(null);
+      });
+      window.addEventListener("renewhub:climatology", function () {
+        renderWindRose(null);
+      });
+
+      var resultsPanel = document.getElementById("results-panel");
+      if (resultsPanel && typeof MutationObserver !== "undefined") {
+        var obs = new MutationObserver(function () {
+          renderWindRose(null);
+        });
+        obs.observe(resultsPanel, { attributes: true, attributeFilter: ["class"] });
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", function () { renderWindRose(null); });
+      } else {
+        renderWindRose(null);
+      }
     })();
   </script>
 </body>
