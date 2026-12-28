@@ -75,7 +75,7 @@
       id: 'panels-tech',
       title: 'Biblioteca Técnica: Placas Solares',
       tags: ['placa', 'placas', 'painel', 'paineis', 'modulo', 'modulos', 'perc', 'topcon', 'bifacial', 'albedo', 'eficiencia', 'termico', 'biblioteca', 'catalogo', 'material', 'materiais'],
-      content: 'PERC (~20-21,5% efic., coef. térmico ~-0,35%/°C): custo-benefício residencial. TOPCon (~22-23%, ~-0,29%/°C): menor degradação e melhor resposta ao calor, ideal para projetos corporativos. Bifacial: +5% a +15% de ganho traseiro em solo claro/elevado (alto albedo).'
+      content: 'PERC (~20-21,5% efic., -0,35%/°C): custo-benefício residencial. TOPCon (~22-23%, -0,29%/°C): menor degradação e melhor resposta ao calor para empresas. Bifacial: +5% a +15% de ganho traseiro em solo claro/elevado (alto albedo).'
     },
     {
       id: 'wind-turbines',
@@ -93,19 +93,19 @@
       id: 'inverters-batteries',
       title: 'Biblioteca Técnica: Inversores e Baterias',
       tags: ['inversor', 'inversores', 'microinversor', 'microinversores', 'hibrido', 'overload', 'fdi', 'bateria', 'baterias', 'lfp', 'lifepo4', 'litio', 'chumbo', 'acido', 'backup', 'offgrid', 'ciclos', 'descarga', 'biblioteca', 'material', 'materiais'],
-      content: 'Inversor string: menor custo em telhados sem sombra; microinversor: otimização por módulo com sombreamento; híbrido: integra backup/baterias. FDI/overload típico: 1,1-1,3. Baterias LFP (LiFePO4): 80-90% DoD e 4.000-6.000 ciclos, superando chumbo-ácido (50% DoD, ~500-1.000 ciclos).'
+      content: 'Inversor string: menor custo sem sombra; microinversor: otimização por módulo; híbrido: backup/baterias. FDI/overload: 1,1-1,3. Baterias LFP (LiFePO4): 80-90% DoD e 4.000-6.000 ciclos, superando chumbo-ácido (50% DoD, ~500-1.000 ciclos).'
     },
     {
       id: 'simulador-financeiro',
       title: 'Simulador: Payback, Fio B (Lei 14.300) e Sensibilidade',
       tags: ['fiob', '14300', 'tir', 'vpl', 'lcoe', 'sensibilidade', 'simultaneidade', 'wacc', 'payback', 'simulador', 'tarifa', 'capex'],
-      content: 'Na Lei 14.300, o Fio B incide progressivamente sobre a energia injetada e compensada na rede; maior simultaneidade (autoconsumo instantâneo) reduz esse custo. A análise de sensibilidade (Tarifa × CAPEX × Geração) mostra o impacto em Payback, VPL, TIR e LCOE ao longo de 25 anos com degradação linear.'
+      content: 'Na Lei 14.300, o Fio B incide progressivamente sobre energia injetada e compensada; maior simultaneidade reduz esse custo. A matriz de sensibilidade (Tarifa × CAPEX × Geração) avalia Payback, VPL, TIR e LCOE em 25 anos com degradação linear.'
     },
     {
       id: 'eficiencia-derating',
       title: 'Biblioteca Técnica: Eficiência e Derating',
       tags: ['derating', 'eficiencia', 'termico', 'temperatura', 'perdas', 'pr', 'coeficiente', 'perc', 'topcon', 'bifacial', 'inversor', 'biblioteca'],
-      content: 'Eficiência STC típica: PERC 20-21,5% (-0,35%/°C), TOPCon N-Type 22-23,2% (-0,29%/°C), HJT/HPBC 22,5-24% (-0,26%/°C). Derating total (PR ~80-85%) combina temperatura da célula (>25°C), derating térmico do inversor (>45-50°C), sujeira (2-4%), mismatch (1-2%), queda em cabos (<=2% CC) e clipping (FDI 1,1-1,3).'
+      content: 'Eficiência STC: PERC 20-21,5% (-0,35%/°C), TOPCon 22-23,2% (-0,29%/°C), HJT/HPBC 22,5-24% (-0,26%/°C). Derating total (PR ~80-85%) soma calor na célula (>25°C), inversor (>45°C), sujeira (2-4%), mismatch (1-2%), cabos (<=2% CC) e clipping (FDI 1,1-1,3).'
     },
     {
       id: 'financiamento-price-sac',
@@ -154,6 +154,24 @@
       title: 'Distribuição de Weibull e AEP Eólico',
       tags: ['weibull', 'aep', 'fator', 'forma', 'escala', 'capacidade', 'cf', 'horas', 'equivalentes', 'eolico', 'eolica', 'turbina', 'aerogerador', 'rayleigh'],
       content: 'Weibull modela o regime de ventos por k (forma; k≈2 = Rayleigh) e c (escala, m/s). A integração com a curva de potência estima a AEP (MWh/ano), fator de capacidade (CF% = AEP/(P_nom×8760)) e horas equivalentes anuais da turbina.'
+    },
+    {
+      id: 'hibrido-lv-hv-lfp',
+      title: 'Inversor Híbrido LV (48V) vs HV (150-500V) e Bateria LFP',
+      tags: ['hibrido', 'lv', 'hv', '48v', '150v', '500v', 'lfp', 'lifepo4', 'bms', 'can', 'rs485', 'eps', 'backup', 'bateria', 'inversor', 'compatibilidade'],
+      content: 'Híbridos LV (48V) usam baterias LFP 48V com maior corrente (~94-96% efic.); HV (150-500V) reduzem perdas em cabos e atingem ~96-98% em portes maiores. Exigem tensão compatível, comunicação BMS (CAN/RS485) e dimensionamento da saída EPS de backup.'
+    },
+    {
+      id: 'tir-vpl-payback',
+      title: 'TIR, VPL e Payback Descontado (Simulador)',
+      tags: ['tir', 'vpl', 'payback', 'descontado', 'selic', 'cdi', 'wacc', 'fiob', 'tarifa', 'viabilidade', 'retorno', 'investimento', 'simulador'],
+      content: 'VPL > 0 e TIR acima da TMA (ex.: Selic/CDI) indicam viabilidade econômica. Payback descontado traz fluxos futuros a valor presente pela TMA; a sensibilidade mostra como reajuste tarifário e Fio B (Lei 14.300) alteram o retorno em 25 anos.'
+    },
+    {
+      id: 'kml-geojson-poligono',
+      title: 'KML / GeoJSON de Polígono no Mapa',
+      tags: ['kml', 'geojson', 'poligono', 'mapa', 'area', 'declividade', 'slope', 'kwp', 'importar', 'exportar', 'terreno', 'telhado', 'geodesica'],
+      content: 'O mapa permite importar e exportar polígonos em KML e GeoJSON para delimitar telhados ou terrenos, calculando área útil geodésica, perímetro, declividade (slope) e estimativa de potência instalável (kWp) considerando GCR e sombreamento.'
     }
   ];
 
@@ -188,7 +206,9 @@
     'grupoa', 'acl', 'demanda', 'azul', 'verde', 'tusd', 'ccee', 'empresarial', 'portaria',
     'compartilhada', 'consorcio', 'cooperativa', 'condominio', 'rateio', 'uc', 'ucs', 'ren1000', 'disponibilidade',
     'iec', '61400', 'shear', 'alpha', 'cisalhamento', 'hub', 'declividade', 'slope', 'elevacao', 'kml', 'geojson',
-    'weibull', 'aep', 'rayleigh', 'cf', 'equivalentes'
+    'weibull', 'aep', 'rayleigh', 'cf', 'equivalentes',
+    'lv', 'hv', '48v', 'bms', 'eps', 'selic', 'cdi', 'descontado',
+    'orcamento', 'auditar', 'auditoria', 'fornecedor', 'proposta', 'wp'
   ]);
 
   let chatHistory = []; // Memória de janela deslizante (máx 6 mensagens)
@@ -4105,6 +4125,283 @@
     return bullets.join('\n');
   }
 
+
+  const DEFAULT_SOLAR_PRICE_RANGES_BRL_WP = {
+    residential: { maxKwp: 12, tierLabel: 'Residencial (até 12 kWp)', minBrlPerWp: 2.60, maxBrlPerWp: 4.20 },
+    commercial: { maxKwp: 75, tierLabel: 'Comercial (12–75 kWp)', minBrlPerWp: 2.20, maxBrlPerWp: 3.60 },
+    minigeneration: { maxKwp: Infinity, tierLabel: 'Minigeração (> 75 kWp)', minBrlPerWp: 1.90, maxBrlPerWp: 3.20 }
+  };
+
+  function parsePositiveAuditNumber(val) {
+    if (typeof val === 'number') return Number.isFinite(val) ? val : NaN;
+    if (typeof val !== 'string') return NaN;
+    let cleaned = val.trim();
+    if (!cleaned) return NaN;
+    cleaned = cleaned.replace(/R\$/gi, '').replace(/\s+/g, '');
+    if (cleaned.includes(',') && cleaned.includes('.')) {
+      if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
+        cleaned = cleaned.replace(/\./g, '').replace(',', '.');
+      } else {
+        cleaned = cleaned.replace(/,/g, '');
+      }
+    } else if (cleaned.includes(',')) {
+      cleaned = cleaned.replace(',', '.');
+    }
+    cleaned = cleaned.replace(/[^0-9.+-]/g, '');
+    if (!cleaned) return NaN;
+    const n = Number(cleaned);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  function getSolarPriceBenchmarkRange(kwp) {
+    const tierKey = kwp <= 12 ? 'residential' : (kwp <= 75 ? 'commercial' : 'minigeneration');
+    const fallback = DEFAULT_SOLAR_PRICE_RANGES_BRL_WP[tierKey];
+    const benchmarks = typeof window !== 'undefined' ? window.RenewHubBenchmarks : null;
+
+    let minBrlPerWp = fallback.minBrlPerWp;
+    let maxBrlPerWp = fallback.maxBrlPerWp;
+    let tierLabel = fallback.tierLabel;
+    let source = 'Faixa de referência de mercado (fallback interno RenewHub)';
+    let atbUsdKw = null;
+
+    if (benchmarks && typeof benchmarks === 'object') {
+      if (typeof benchmarks.getSolarPriceRangeBrlPerWp === 'function') {
+        try {
+          const custom = benchmarks.getSolarPriceRangeBrlPerWp(kwp);
+          if (custom && Number.isFinite(custom.min) && Number.isFinite(custom.max) && custom.min > 0 && custom.max >= custom.min) {
+            minBrlPerWp = custom.min;
+            maxBrlPerWp = custom.max;
+            if (custom.label) tierLabel = String(custom.label);
+            source = 'RenewHubBenchmarks (faixa de referência de mercado)';
+          }
+        } catch {}
+      } else if (benchmarks.solarPriceRangesBrlPerWp && typeof benchmarks.solarPriceRangesBrlPerWp === 'object') {
+        const entry = benchmarks.solarPriceRangesBrlPerWp[tierKey];
+        if (entry && Number.isFinite(entry.min) && Number.isFinite(entry.max) && entry.min > 0 && entry.max >= entry.min) {
+          minBrlPerWp = entry.min;
+          maxBrlPerWp = entry.max;
+          if (entry.label) tierLabel = String(entry.label);
+          source = 'RenewHubBenchmarks (faixa de referência de mercado)';
+        }
+      }
+
+      if (Array.isArray(benchmarks.atb)) {
+        const atbId = tierKey === 'residential' ? 'atb-res-pv' : (tierKey === 'commercial' ? 'atb-comm-pv' : 'atb-util-pv');
+        const atbRow = benchmarks.atb.find((row) => row && row.id === atbId);
+        if (atbRow && Number.isFinite(atbRow.capexUsdKw)) {
+          atbUsdKw = atbRow.capexUsdKw;
+          if (source.includes('fallback interno')) {
+            source = `Faixa de referência de mercado Brasil (NREL ATB 2024 ref. global: US$ ${atbRow.capexUsdKw}/kW)`;
+          }
+        }
+      }
+    }
+
+    return {
+      tierKey,
+      tierLabel,
+      minBrlPerWp,
+      maxBrlPerWp,
+      source,
+      isReference: true,
+      atbUsdKw
+    };
+  }
+
+  function resolveAuditHsp(rawHsp) {
+    const hasExplicit = rawHsp !== undefined && rawHsp !== null && String(rawHsp).trim() !== '';
+    if (hasExplicit) {
+      const parsed = parsePositiveAuditNumber(rawHsp);
+      if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 10) {
+        return { ok: false, error: 'HSP inválido: informe um valor numérico > 0 (ex.: 4,8 kWh/m²/dia).' };
+      }
+      return { ok: true, hsp: parsed, source: 'informado pelo usuário' };
+    }
+
+    try {
+      const st = getState();
+      const liveGhi = readValidMetric(st && st.metrics ? st.metrics.ghi : null);
+      const { climatologyGhi } = getOptionalMetrics(st || {});
+      const chosen = liveGhi || climatologyGhi;
+      if (Number.isFinite(chosen) && chosen > 0 && chosen <= 10) {
+        return { ok: true, hsp: chosen, source: 'GHI vivo do mapa (NASA POWER)' };
+      }
+    } catch {}
+
+    return { ok: true, hsp: 4.8, source: 'referência Brasil (4,8 kWh/m²/dia)' };
+  }
+
+  function buildSupplierQuestions(didactic) {
+    if (didactic) {
+      return [
+        'Qual é a marca, modelo exato e tempo de garantia (produto e geração em 25 anos) das placas e do inversor, com selo INMETRO?',
+        'Qual irradiação solar (HSP) e taxa de perdas (PR) foram usadas para calcular essa geração mensal prometida?',
+        'O orçamento já inclui caixa de proteções (String-Box com DPS/disjuntores conforme NBR 16690/5410) e toda a homologação na distribuidora?',
+        'Estão inclusos estrutura para o meu telhado, cabos solares UV (NBR 16612), mão de obra, ART do engenheiro e eventual ajuste no padrão de entrada?',
+        'A previsão de economia já desconta a cobrança do Fio B (Lei 14.300) sobre a energia injetada e a taxa mínima da conta de luz?'
+      ];
+    }
+    return [
+      'Marca/modelo exato, datasheets, certificação INMETRO e garantias (produto + degradação linear 25 anos) dos módulos e do inversor?',
+      'Base de irradiação (HSP/plano inclinado), fator de perdas/PR real assumido e simulação de sombreamento que sustentam a geração mensal prometida?',
+      'Conformidade integral com NBR 16690 e NBR 5410 (String-Box CC/CA, DPS Classe II, fusíveis gPV/seccionadora, aterramento) e homologação completa na concessionária?',
+      'Escopo fechado de estrutura de fixação, cabos NBR 16612 (queda <= 2% CC), instalação, ART/TRT e eventuais adequações de padrão de entrada?',
+      'Memória de retorno considerando transição do Fio B (Lei 14.300 / REN 1000), taxa de simultaneidade estimada e custo de disponibilidade?'
+    ];
+  }
+
+  function auditSolarQuote(rawInput, options = {}) {
+    const input = rawInput && typeof rawInput === 'object' ? rawInput : {};
+    const kwp = parsePositiveAuditNumber(input.kwp);
+    const totalBrl = parsePositiveAuditNumber(input.totalBrl);
+    const promisedKwhMonth = parsePositiveAuditNumber(input.promisedKwhMonth);
+    const hspRes = resolveAuditHsp(input.hsp);
+    const cityClean = typeof input.city === 'string' ? cleanTextSnippet(input.city, 80) : '';
+    const tone = options.tone ? normalizeTone(options.tone) : getTone();
+    const didactic = tone === 'didatico';
+
+    const errors = [];
+    if (!Number.isFinite(kwp) || kwp <= 0) {
+      errors.push('Potência (kWp) deve ser um número maior que zero.');
+    }
+    if (!Number.isFinite(totalBrl) || totalBrl <= 0) {
+      errors.push('Valor total (R$) deve ser um número maior que zero.');
+    }
+    if (!Number.isFinite(promisedKwhMonth) || promisedKwhMonth <= 0) {
+      errors.push('Geração prometida (kWh/mês) deve ser um número maior que zero.');
+    }
+    if (!hspRes.ok) {
+      errors.push(hspRes.error);
+    }
+
+    if (errors.length > 0) {
+      const errMsg = errors.join(' ');
+      return {
+        ok: false,
+        tone,
+        error: errMsg,
+        errors,
+        markdown: `- **Erro de validação no Auditor de Orçamento:** ${errMsg}`
+      };
+    }
+
+    const hsp = hspRes.hsp;
+    const brlPerWp = totalBrl / (kwp * 1000);
+    const prRatio = promisedKwhMonth / (kwp * hsp * 30);
+    const prPct = prRatio * 100;
+    const expectedMinKwh = kwp * hsp * 30 * 0.75;
+    const expectedMaxKwh = kwp * hsp * 30 * 0.85;
+    const benchmark = getSolarPriceBenchmarkRange(kwp);
+
+    const alerts = [];
+    if (prPct > 88) {
+      alerts.push({
+        code: 'PR_UNREALISTIC',
+        severity: 'high',
+        message: didactic
+          ? `Geração prometida muito otimista (PR implícito de ${prPct.toFixed(1)}% > 88%): na prática, calor, sujeira, cabos e inversor deixam o rendimento real entre 75% e 85% (faixa realista: ${Math.round(expectedMinKwh)}–${Math.round(expectedMaxKwh)} kWh/mês).`
+          : `PR implícito irreal/otimista (${prPct.toFixed(1)}% > 88%): perdas térmicas, sujeira, cabeamento e eficiência do inversor normalmente limitam o PR real a ~75–85% (${Math.round(expectedMinKwh)}–${Math.round(expectedMaxKwh)} kWh/mês esperados).`
+      });
+    } else if (prPct < 65) {
+      alerts.push({
+        code: 'PR_LOW',
+        severity: 'medium',
+        message: didactic
+          ? `Geração prometida abaixo do esperado (PR implícito de ${prPct.toFixed(1)}% < 65%): verifique se há sombra forte no telhado, orientação desfavorável ou cálculo conservador demais.`
+          : `PR implícito baixo (${prPct.toFixed(1)}% < 65%): sugere geração subestimada, sombreamento severo não declarado ou azimute/inclinação desfavoráveis.`
+      });
+    }
+
+    if (brlPerWp < benchmark.minBrlPerWp) {
+      alerts.push({
+        code: 'PRICE_BELOW_REF',
+        severity: 'medium',
+        message: didactic
+          ? `Preço (R$ ${brlPerWp.toFixed(2)}/Wp) abaixo da faixa de referência de mercado (R$ ${benchmark.minBrlPerWp.toFixed(2)}–${benchmark.maxBrlPerWp.toFixed(2)}/Wp): confirme se inclui placas/inversor Tier-1, garantias, estrutura, proteções e homologação.`
+          : `CAPEX unitário (R$ ${brlPerWp.toFixed(2)}/Wp) abaixo da faixa de referência de mercado (R$ ${benchmark.minBrlPerWp.toFixed(2)}–${benchmark.maxBrlPerWp.toFixed(2)}/Wp): audite marca/tier de módulos e inversor, garantias, proteções NBR 16690, estrutura e homologação.`
+      });
+    } else if (brlPerWp > benchmark.maxBrlPerWp) {
+      alerts.push({
+        code: 'PRICE_ABOVE_REF',
+        severity: 'medium',
+        message: didactic
+          ? `Preço (R$ ${brlPerWp.toFixed(2)}/Wp) acima da faixa de referência de mercado (R$ ${benchmark.minBrlPerWp.toFixed(2)}–${benchmark.maxBrlPerWp.toFixed(2)}/Wp): verifique se há itens extras (baterias, microinversores, reforço no telhado ou padrão de entrada) ou margem elevada.`
+          : `CAPEX unitário (R$ ${brlPerWp.toFixed(2)}/Wp) acima da faixa de referência de mercado (R$ ${benchmark.minBrlPerWp.toFixed(2)}–${benchmark.maxBrlPerWp.toFixed(2)}/Wp): valide se há escopo adicional (BESS, MLPE/microinversores, reforço estrutural, adequação de padrão) ou sobrepreço.`
+      });
+    }
+
+    const status = alerts.some((a) => a.severity === 'high')
+      ? 'alert'
+      : (alerts.length > 0 ? 'attention' : 'coherent');
+
+    const questions = buildSupplierQuestions(didactic);
+    const cityLabel = cityClean ? ` · Local: ${cityClean}` : '';
+    const lines = [
+      didactic
+        ? `**Auditoria de Orçamento Solar (Modo Didático)**${cityLabel}`
+        : `**Auditoria Determinística de Orçamento Solar (Modo Técnico)**${cityLabel}`,
+      `- **Resumo da proposta:** ${kwp.toFixed(2)} kWp · R$ ${totalBrl.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · Geração prometida: ${Math.round(promisedKwhMonth)} kWh/mês (HSP ${hsp.toFixed(2)} kWh/m²/dia — ${hspRes.source}).`,
+      `- **Custo por Watt-pico:** **R$ ${brlPerWp.toFixed(2)}/Wp** vs. **faixa de referência de mercado** para ${benchmark.tierLabel}: **R$ ${benchmark.minBrlPerWp.toFixed(2)}–${benchmark.maxBrlPerWp.toFixed(2)}/Wp** (${benchmark.source}).`,
+      `- **PR implícito (Performance Ratio):** **${prPct.toFixed(1)}%** (faixa típica saudável: 75%–85% → ${Math.round(expectedMinKwh)}–${Math.round(expectedMaxKwh)} kWh/mês).`
+    ];
+
+    if (alerts.length === 0) {
+      lines.push(
+        didactic
+          ? '- **Parecer:** Orçamento **coerente** — tanto o preço por Wp quanto a geração prometida estão dentro das faixas de referência esperadas.'
+          : '- **Parecer:** Proposta **tecnicamente e comercialmente coerente** — CAPEX unitário (R$/Wp) e PR implícito dentro das faixas de referência.'
+      );
+    } else {
+      lines.push(didactic ? '**Pontos de atenção identificados:**' : '**Alertas objetivos identificados:**');
+      alerts.forEach((a) => lines.push(`- **Alerta:** ${a.message}`));
+    }
+
+    lines.push(didactic ? '**5 perguntas para fazer ao fornecedor antes de fechar:**' : '**Checklist — 5 perguntas técnicas ao fornecedor:**');
+    questions.forEach((qText, idx) => lines.push(`- ${idx + 1}. ${qText}`));
+
+    return {
+      ok: true,
+      tone,
+      inputs: {
+        kwp,
+        totalBrl,
+        promisedKwhMonth,
+        hsp,
+        hspSource: hspRes.source,
+        city: cityClean || null
+      },
+      metrics: {
+        brlPerWp: Number(brlPerWp.toFixed(4)),
+        prPct: Number(prPct.toFixed(2)),
+        expectedKwhRange: {
+          min: Math.round(expectedMinKwh),
+          max: Math.round(expectedMaxKwh)
+        },
+        tierLabel: benchmark.tierLabel
+      },
+      benchmark,
+      status,
+      alerts,
+      questions,
+      markdown: lines.join('\n')
+    };
+  }
+
+  function parseQuoteAuditQuery(query) {
+    const raw = String(query || '');
+    const kwpMatch = raw.match(/(\d+(?:[.,]\d+)?)\s*kwp\b/i);
+    const brlMatch = raw.match(/(?:r\$\s*([\d.,]+)|([\d.,]+)\s*(?:reais|brl)\b)/i);
+    const kwhMatch = raw.match(/(\d+(?:[.,]\d+)?)\s*kwh(?:\s*\/?\s*m[eê]s)?\b/i);
+    const hspMatch = raw.match(/\bhsp\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i);
+    if (!kwpMatch && !brlMatch && !kwhMatch) return null;
+    return {
+      kwp: kwpMatch ? kwpMatch[1] : undefined,
+      totalBrl: brlMatch ? (brlMatch[1] || brlMatch[2]) : undefined,
+      promisedKwhMonth: kwhMatch ? kwhMatch[1] : undefined,
+      hsp: hspMatch ? hspMatch[1] : undefined
+    };
+  }
+
   function generateLocalResponse(query, state, ragChunks) {
     const q = normalizeText(query);
     const m = state.metrics || {};
@@ -4146,6 +4443,19 @@
         '- Esta instância está operando em **modo local estático** (sem backend `/api/ai-chat` ou chave Gemini ativa nesta sessão).',
         '- Para respostas completas com **Gemini** sobre qualquer tema geral ou técnico, configure `GEMINI_API_KEY` no servidor ou clique em **API** acima para testes locais (`sessionStorage`).',
         '- Enquanto isso, o motor local responde instantaneamente sobre dados de satélite (NASA POWER / Open-Meteo), dimensionamento solar/eólico e a Biblioteca Técnica.'
+      ].join('\n');
+    }
+
+    const asksQuoteAudit = /\b(auditar|auditoria)\b/.test(q) && /\b(orcamento|proposta|solar|kwp|fornecedor|preco|wp)\b/.test(q) ||
+      (/\b(orcamento|proposta)\b/.test(q) && /\bkwp\b/.test(q) && /\bkwh\b/.test(q));
+    if (asksQuoteAudit) {
+      const parsedQuote = parseQuoteAuditQuery(query);
+      if (parsedQuote && parsedQuote.kwp && parsedQuote.totalBrl && parsedQuote.promisedKwhMonth) {
+        return auditSolarQuote(parsedQuote).markdown;
+      }
+      return [
+        '- Para auditar um orçamento solar localmente, clique no botão **Auditar orçamento** no topo do chat ou informe **kWp**, **valor total (R$)** e **geração prometida (kWh/mês)**.',
+        '- Exemplo: `auditar orçamento 6 kWp R$ 22000 850 kWh/mês` (opcional: `HSP 5.1`).'
       ].join('\n');
     }
 
@@ -4580,7 +4890,18 @@
       '.ai-copy-btn{margin-left:auto;padding:0.16rem 0.5rem;font-size:0.72rem;line-height:1.25;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:transparent;color:inherit;cursor:pointer;opacity:0.82;transition:opacity 0.15s,border-color 0.15s,color 0.15s;}' +
       '.ai-copy-btn:hover,.ai-copy-btn:focus-visible{opacity:1;border-color:#06b6d4;outline:none;}' +
       '.ai-copy-btn[data-copied="true"]{opacity:1;border-color:#10b981;color:#10b981;}' +
-      '.ai-clear-btn,.ai-export-md-btn,.ai-memorial-btn,.ai-tone-toggle{padding:0.22rem 0.54rem;font-size:0.76rem;line-height:1.25;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:transparent;color:inherit;cursor:pointer;transition:border-color 0.15s,color 0.15s,background 0.15s;}' +
+      '.ai-clear-btn,.ai-export-md-btn,.ai-memorial-btn,.ai-tone-toggle,.ai-audit-btn{padding:0.22rem 0.54rem;font-size:0.76rem;line-height:1.25;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:transparent;color:inherit;cursor:pointer;transition:border-color 0.15s,color 0.15s,background 0.15s;}' +
+      '.ai-audit-btn:hover,.ai-audit-btn:focus-visible,.ai-audit-btn[aria-expanded="true"]{border-color:#06b6d4;color:#22d3ee;outline:none;}' +
+      '.ai-quote-auditor{margin:0.35rem 0;padding:0.65rem;border-radius:10px;border:1px solid rgba(6,182,212,0.35);background:rgba(15,23,42,0.92);color:#e2e8f0;display:flex;flex-direction:column;gap:0.45rem;}' +
+      '.ai-quote-auditor.hidden{display:none;}' +
+      '.ai-quote-auditor-head{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;font-size:0.8rem;font-weight:600;color:#67e8f9;}' +
+      '.ai-quote-auditor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.42rem;}' +
+      '.ai-quote-auditor-field{display:flex;flex-direction:column;gap:0.16rem;font-size:0.72rem;color:#cbd5e1;}' +
+      '.ai-quote-auditor-field input{padding:0.34rem 0.48rem;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:#0b1120;color:#f8fafc;font-size:0.78rem;min-width:0;}' +
+      '.ai-quote-auditor-field input:focus-visible{border-color:#22d3ee;outline:none;}' +
+      '.ai-quote-auditor-actions{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;}' +
+      '.ai-audit-submit{padding:0.34rem 0.72rem;border-radius:6px;border:1px solid rgba(16,185,129,0.55);background:#0f766e;color:#f8fafc;font-size:0.78rem;font-weight:600;cursor:pointer;}' +
+      '.ai-audit-error{font-size:0.74rem;color:#fca5a5;min-height:1em;}' +
       '.ai-clear-btn:hover,.ai-clear-btn:focus-visible,.ai-export-md-btn:hover,.ai-export-md-btn:focus-visible,.ai-memorial-btn:hover,.ai-memorial-btn:focus-visible,.ai-tone-toggle:hover,.ai-tone-toggle:focus-visible{border-color:#06b6d4;outline:none;}' +
       '.ai-export-md-btn[data-exported="true"],.ai-memorial-btn[data-exported="true"]{border-color:#10b981;color:#10b981;}' +
       '.ai-tone-toggle[aria-pressed="true"]{border-color:#06b6d4;color:#22d3ee;background:rgba(6,182,212,0.12);}' +
@@ -5367,6 +5688,199 @@
     return memBtn;
   }
 
+
+  function parseHspOrCityField(rawVal) {
+    const text = String(rawVal || '').trim();
+    if (!text) return { hsp: undefined, city: '' };
+    const pureNum = text.match(/^\d+(?:[.,]\d+)?$/);
+    if (pureNum) return { hsp: text, city: '' };
+    const hspTagged = text.match(/\b(?:hsp\s*[:=]?\s*)?(\d+(?:[.,]\d+)?)\s*(?:kwh\/m[²2](?:\/dia)?)?$/i);
+    if (hspTagged && hspTagged[1]) {
+      const cityPart = text.slice(0, hspTagged.index).replace(/[\s,\-–·:]+$/, '').trim();
+      return { hsp: hspTagged[1], city: cityPart };
+    }
+    return { hsp: undefined, city: text };
+  }
+
+  function mountQuoteAuditor() {
+    if (typeof document === 'undefined') return null;
+    const chatRoot = document.getElementById('ai-assistant');
+    const messagesBox = document.getElementById('ai-messages');
+    if (!chatRoot && !messagesBox) return null;
+
+    let toggleBtn = document.getElementById('ai-audit-toggle-btn');
+    if (!toggleBtn) {
+      const memBtn = document.getElementById('ai-memorial-btn');
+      const exportBtn = document.getElementById('ai-export-md-btn');
+      const headerActions =
+        (memBtn && memBtn.parentNode) ||
+        (exportBtn && exportBtn.parentNode) ||
+        (chatRoot && chatRoot.querySelector('.ai-header-actions')) ||
+        document.querySelector('.ai-header-actions') ||
+        (chatRoot && chatRoot.querySelector('.ai-card-header')) ||
+        document.querySelector('.ai-quick-prompts');
+
+      toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.id = 'ai-audit-toggle-btn';
+      toggleBtn.className = 'ai-btn-ghost ai-audit-btn';
+      toggleBtn.title = 'Auditar orçamento solar (R$/Wp, PR implícito e checklist)';
+      toggleBtn.setAttribute('aria-label', 'Auditar orçamento solar');
+      toggleBtn.setAttribute('aria-expanded', 'false');
+      toggleBtn.setAttribute('aria-controls', 'ai-quote-auditor');
+      toggleBtn.textContent = 'Auditar orçamento';
+
+      if (memBtn && memBtn.parentNode) {
+        memBtn.parentNode.insertBefore(toggleBtn, memBtn.nextSibling);
+      } else if (headerActions) {
+        headerActions.appendChild(toggleBtn);
+      } else if (messagesBox && messagesBox.parentNode) {
+        messagesBox.parentNode.insertBefore(toggleBtn, messagesBox);
+      }
+    }
+
+    let panel = document.getElementById('ai-quote-auditor');
+    if (!panel) {
+      panel = document.createElement('form');
+      panel.id = 'ai-quote-auditor';
+      panel.className = 'ai-quote-auditor hidden';
+      panel.setAttribute('aria-label', 'Auditor determinístico de orçamento solar');
+      panel.setAttribute('aria-hidden', 'true');
+      panel.noValidate = true;
+
+      const head = document.createElement('div');
+      head.className = 'ai-quote-auditor-head';
+      const headTitle = document.createElement('span');
+      headTitle.textContent = 'Auditor de Orçamento Solar (100% local)';
+      head.appendChild(headTitle);
+
+      const grid = document.createElement('div');
+      grid.className = 'ai-quote-auditor-grid';
+
+      function makeField(id, labelText, placeholder, inputMode) {
+        const wrap = document.createElement('label');
+        wrap.className = 'ai-quote-auditor-field';
+        wrap.setAttribute('for', id);
+        const span = document.createElement('span');
+        span.textContent = labelText;
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.id = id;
+        inp.placeholder = placeholder;
+        inp.autocomplete = 'off';
+        if (inputMode) inp.setAttribute('inputmode', inputMode);
+        wrap.appendChild(span);
+        wrap.appendChild(inp);
+        return { wrap, inp };
+      }
+
+      const fKwp = makeField('ai-audit-kwp', 'Potência (kWp)', 'Ex.: 5.5', 'decimal');
+      const fTotal = makeField('ai-audit-total', 'Valor total (R$)', 'Ex.: 19500', 'decimal');
+      const fKwh = makeField('ai-audit-kwh', 'Geração (kWh/mês)', 'Ex.: 720', 'decimal');
+      const fHspCity = makeField('ai-audit-hsp-city', 'HSP ou Cidade (opcional)', 'Ex.: 5.1 ou Campinas', 'text');
+
+      grid.appendChild(fKwp.wrap);
+      grid.appendChild(fTotal.wrap);
+      grid.appendChild(fKwh.wrap);
+      grid.appendChild(fHspCity.wrap);
+
+      const errEl = document.createElement('div');
+      errEl.id = 'ai-audit-error';
+      errEl.className = 'ai-audit-error';
+      errEl.setAttribute('role', 'alert');
+      errEl.setAttribute('aria-live', 'assertive');
+
+      const actions = document.createElement('div');
+      actions.className = 'ai-quote-auditor-actions';
+      const submitBtn = document.createElement('button');
+      submitBtn.type = 'submit';
+      submitBtn.id = 'ai-audit-submit-btn';
+      submitBtn.className = 'ai-audit-submit';
+      submitBtn.textContent = 'Auditar';
+
+      const noteEl = document.createElement('span');
+      noteEl.style.fontSize = '0.7rem';
+      noteEl.style.opacity = '0.8';
+      noteEl.textContent = 'Faixas R$/Wp são referência de mercado';
+
+      actions.appendChild(submitBtn);
+      actions.appendChild(noteEl);
+
+      panel.appendChild(head);
+      panel.appendChild(grid);
+      panel.appendChild(errEl);
+      panel.appendChild(actions);
+
+      if (messagesBox && messagesBox.parentNode) {
+        messagesBox.parentNode.insertBefore(panel, messagesBox);
+      } else if (chatRoot) {
+        chatRoot.appendChild(panel);
+      }
+    }
+
+    if (!toggleBtn.dataset.rhBound) {
+      toggleBtn.dataset.rhBound = 'true';
+      toggleBtn.addEventListener('click', () => {
+        const isHidden = panel.classList.toggle('hidden');
+        panel.setAttribute('aria-hidden', isHidden ? 'true' : 'false');
+        toggleBtn.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
+        if (!isHidden) {
+          const hspInput = document.getElementById('ai-audit-hsp-city');
+          if (hspInput && !hspInput.value.trim()) {
+            try {
+              const st = getState();
+              const liveGhi = readValidMetric(st && st.metrics ? st.metrics.ghi : null);
+              if (Number.isFinite(liveGhi) && liveGhi > 0) {
+                hspInput.value = liveGhi.toFixed(2);
+              }
+            } catch {}
+          }
+          const kwpInput = document.getElementById('ai-audit-kwp');
+          if (kwpInput && typeof kwpInput.focus === 'function') kwpInput.focus();
+        }
+      });
+    }
+
+    if (!panel.dataset.rhBound) {
+      panel.dataset.rhBound = 'true';
+      panel.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const kwpVal = (document.getElementById('ai-audit-kwp') || {}).value || '';
+        const totalVal = (document.getElementById('ai-audit-total') || {}).value || '';
+        const kwhVal = (document.getElementById('ai-audit-kwh') || {}).value || '';
+        const hspCityVal = (document.getElementById('ai-audit-hsp-city') || {}).value || '';
+        const errBox = document.getElementById('ai-audit-error');
+        const parsedExtra = parseHspOrCityField(hspCityVal);
+
+        const result = auditSolarQuote({
+          kwp: kwpVal,
+          totalBrl: totalVal,
+          promisedKwhMonth: kwhVal,
+          hsp: parsedExtra.hsp,
+          city: parsedExtra.city
+        });
+
+        if (!result.ok) {
+          if (errBox) errBox.textContent = result.error;
+          return;
+        }
+
+        if (errBox) errBox.textContent = '';
+        panel.classList.add('hidden');
+        panel.setAttribute('aria-hidden', 'true');
+        toggleBtn.setAttribute('aria-expanded', 'false');
+
+        const userSummary = `Auditar orçamento: ${result.inputs.kwp.toFixed(2)} kWp · R$ ${result.inputs.totalBrl.toFixed(2)} · ${Math.round(result.inputs.promisedKwhMonth)} kWh/mês${result.inputs.city ? ` (${result.inputs.city})` : ''}`;
+        appendMessage('user', userSummary);
+        pushHistory('user', userSummary);
+        appendMessage('bot', result.markdown, 'Auditor determinístico (local)');
+        pushHistory('model', result.markdown);
+      });
+    }
+
+    return { toggleBtn, panel };
+  }
+
   function mountExplainButton() {
     if (document.getElementById('ai-explain-numbers-btn')) {
       updateExplainButtonState(getState());
@@ -5572,6 +6086,7 @@
     mountClearButton();
     mountExportMdButton();
     mountMemorialButton();
+    mountQuoteAuditor();
     if (restoredLocationState) {
       renderRecommendations(getState());
       updateExplainButtonState(getState());
@@ -5870,7 +6385,9 @@
       extractGrupoAAclContext,
       extractSharedGenContext,
       extractWindIecSlopeKmlContext,
-      extractWeibullAepContext
+      extractWeibullAepContext,
+      auditSolarQuote,
+      parseQuoteAuditQuery
     });
   }
 
