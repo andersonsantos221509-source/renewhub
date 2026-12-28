@@ -2709,10 +2709,39 @@ body.has-compare-bar {
     page-break-inside: avoid;
   }
 
-  #bom-builder-result [data-bom-status] {
+  #bom-builder-result [data-bom-status],
+  #pf-prodist-result [data-pf-status],
+  #apv-result [data-apv-status] {
     background: #f1f5f9 !important;
     color: #0f172a !important;
     border: 1px solid #475569 !important;
+  }
+
+  #pf-prodist-result,
+  #pf-prodist-result .calc-kpi,
+  #pf-prodist-result .compare-table-wrap,
+  #pf-prodist-result .compare-table th,
+  #pf-prodist-result .compare-table td,
+  #pf-prodist-result [data-pf-error],
+  #pf-prodist-result [data-pf-harmonic-alert],
+  #apv-result,
+  #apv-result .calc-kpi,
+  #apv-result .compare-table-wrap,
+  #apv-result .compare-table th,
+  #apv-result .compare-table td,
+  #apv-result [data-apv-alert] {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #pf-prodist-result [data-pf-note],
+  #apv-result [data-apv-note] {
+    color: #334155 !important;
   }
 }
 
@@ -5232,6 +5261,123 @@ body.has-compare-bar {
   }
 }
 
+/* === Rodada 12: Fator de Potência PRODIST (estruturas-protecoes.html) & Agrivoltaico APV/LER (biblioteca.html) === */
+#fator-potencia-prodist-details,
+#agrivoltaico-apv-details {
+  border-left: 3px solid var(--cyan, #06b6d4);
+}
+
+#pf-prodist-result .calc-kpi strong,
+#apv-result .calc-kpi strong,
+#pf-prodist-result .compare-table td.num,
+#pf-prodist-result .compare-table th.num,
+#apv-result .compare-table td.num,
+#apv-result .compare-table th.num {
+  font-variant-numeric: tabular-nums;
+}
+
+#pf-prodist-result .compare-table td.num,
+#pf-prodist-result .compare-table th.num,
+#apv-result .compare-table td.num,
+#apv-result .compare-table th.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.calc-status-err {
+  background: rgba(244, 63, 94, 0.16);
+  border: 1px solid rgba(251, 113, 133, 0.65);
+  color: #fecdd3;
+}
+
+.calc-warn-danger {
+  border-color: rgba(251, 113, 133, 0.65);
+  border-left: 3px solid #fb7185;
+  background: rgba(244, 63, 94, 0.14);
+  color: #ffe4e6;
+}
+
+.calc-warn-danger::before {
+  content: "✕ ";
+  font-weight: 700;
+}
+
+#pf-prodist-result [data-pf-status],
+#apv-result [data-apv-status] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+#pf-prodist-result [data-pf-status].calc-status-ok::before,
+#apv-result [data-apv-status].calc-status-ok::before {
+  content: "✓";
+  font-weight: 700;
+}
+
+#pf-prodist-result [data-pf-status].calc-status-warn::before,
+#apv-result [data-apv-status].calc-status-warn::before {
+  content: "⚠";
+  font-weight: 700;
+}
+
+#pf-prodist-result [data-pf-status].calc-status-err::before,
+#apv-result [data-apv-status].calc-status-err::before {
+  content: "✕";
+  font-weight: 700;
+}
+
+#pf-prodist-result [data-pf-harmonic-alert],
+#pf-prodist-result [data-pf-error],
+#apv-result [data-apv-alert] {
+  border-left: 3px solid #f59e0b;
+}
+
+#pf-prodist-result [data-pf-note],
+#apv-result [data-apv-note] {
+  color: #cbd5e1;
+}
+
+@media (max-width: 768px) {
+  #pf-prodist-result .compare-table-wrap,
+  #apv-result .compare-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background-image:
+      linear-gradient(to right, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to left, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to right, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0)),
+      linear-gradient(to left, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0));
+    background-position: left center, right center, left center, right center;
+    background-repeat: no-repeat;
+    background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%;
+    background-attachment: local, local, scroll, scroll;
+  }
+
+  #pf-prodist-form input,
+  #pf-prodist-form select,
+  #fator-potencia-prodist [data-pf-preset],
+  #apv-form input,
+  #apv-form select,
+  #agrivoltaico-apv [data-apv-preset] {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  #pf-prodist-result .calc-kpi-grid-4,
+  #apv-result .calc-kpi-grid-4 {
+    grid-template-columns: 1fr;
+  }
+
+  #pf-prodist-result .calc-status-row,
+  #apv-result .calc-status-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+}
+
 /* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
 @media (prefers-contrast: more) {
   :root {
@@ -5308,6 +5454,14 @@ body.has-compare-bar {
   #micro-hidro-form,
   #micro-hidro-result,
   #micro-hidro-cgh [data-micro-hidro-preset],
+  #pf-prodist-form,
+  #pf-prodist-result,
+  #fator-potencia-prodist [data-pf-preset],
+  #apv-form,
+  #apv-result,
+  #agrivoltaico-apv [data-apv-preset],
+  .calc-warn-danger,
+  .calc-status-err,
   #kit-bar {
     border-color: #94a3b8 !important;
   }
