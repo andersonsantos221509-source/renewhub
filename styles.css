@@ -1,0 +1,223 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: #0a0e17;
+  color: #e0e6ed;
+  min-height: 100vh;
+}
+
+header {
+  background: linear-gradient(135deg, #0f2027 0%, #203a43 50%, #2c5364 100%);
+  padding: 1.5rem 2rem;
+  border-bottom: 1px solid #1e3a4a;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.bolt {
+  font-size: 2rem;
+}
+
+header h1 {
+  font-size: 1.8rem;
+  font-weight: 700;
+  background: linear-gradient(90deg, #00d4ff, #00ff88);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.tagline {
+  font-size: 0.95rem;
+  color: #a0b0c0;
+  max-width: 500px;
+}
+
+.search-section {
+  padding: 1.5rem 2rem;
+  background: #111827;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  border-bottom: 1px solid #1f2937;
+}
+
+.search-box {
+  display: flex;
+  gap: 0.75rem;
+  max-width: 600px;
+}
+
+#location-input {
+  flex: 1;
+  padding: 0.85rem 1.2rem;
+  border-radius: 12px;
+  border: 1px solid #374151;
+  background: #1f2937;
+  color: #e0e6ed;
+  font-size: 1rem;
+}
+
+#location-input:focus {
+  outline: none;
+  border-color: #00d4ff;
+  box-shadow: 0 0 0 3px rgba(0, 212, 255, 0.2);
+}
+
+button {
+  background: linear-gradient(135deg, #00d4ff, #00a8cc);
+  color: #0a0e17;
+  border: none;
+  padding: 0.85rem 1.5rem;
+  border-radius: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.1s, box-shadow 0.2s;
+}
+
+button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 15px rgba(0, 212, 255, 0.3);
+}
+
+.coords {
+  font-size: 0.9rem;
+  color: #9ca3af;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  height: calc(100vh - 220px);
+  min-height: 500px;
+}
+
+#map {
+  height: 100%;
+  background: #0f172a;
+}
+
+#results-panel {
+  background: #111827;
+  padding: 1.5rem;
+  overflow-y: auto;
+  border-left: 1px solid #1f2937;
+}
+
+#results-panel.hidden {
+  display: none;
+}
+
+#results-panel h2 {
+  margin-bottom: 1.25rem;
+  color: #00ff88;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.metric-card {
+  background: #1f2937;
+  padding: 1rem;
+  border-radius: 12px;
+  text-align: center;
+  border: 1px solid #374151;
+}
+
+.metric-card.solar { border-top: 3px solid #fbbf24; }
+.metric-card.wind { border-top: 3px solid #60a5fa; }
+.metric-card.potential { border-top: 3px solid #34d399; }
+
+.metric-card h3 {
+  font-size: 0.85rem;
+  color: #9ca3af;
+  margin-bottom: 0.5rem;
+}
+
+.metric-card .value {
+  font-size: 1.8rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.metric-card .unit {
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+
+.calculator {
+  background: #1f2937;
+  padding: 1.25rem;
+  border-radius: 12px;
+  margin-bottom: 1.5rem;
+}
+
+.calculator label {
+  display: block;
+  margin: 0.75rem 0 0.4rem;
+  font-size: 0.9rem;
+  color: #d1d5db;
+}
+
+.calculator input {
+  width: 100%;
+  padding: 0.6rem;
+  border-radius: 8px;
+  border: 1px solid #374151;
+  background: #111827;
+  color: #e0e6ed;
+}
+
+#calc-results {
+  margin-top: 1rem;
+  padding: 1rem;
+  background: #0f172a;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+#irradiance-chart {
+  max-height: 250px;
+  margin-top: 1rem;
+}
+
+footer {
+  background: #0f172a;
+  padding: 1rem 2rem;
+  text-align: center;
+  font-size: 0.85rem;
+  color: #6b7280;
+  border-top: 1px solid #1f2937;
+}
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  #map {
+    height: 400px;
+  }
+  header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
