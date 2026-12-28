@@ -202,6 +202,36 @@
       title: 'Eletroduto e Condutor PE (ABNT NBR 5410)',
       tags: ['eletroduto', 'eletrodutos', 'ocupacao', '40%', '5410', 'pe', 'aterramento', 'protecao', 'condutor', 'diametro', 'nominal', 'cabo', 'cabos', 'fios'],
       content: 'Pela ABNT NBR 5410, a taxa máxima de ocupação de eletrodutos é 40% para >=3 condutores (53% para 1; 31% para 2), definindo o diâmetro nominal. O condutor de proteção PE acompanha a fase até 16 mm², 16 mm² (25-35 mm²) ou S/2 (>35 mm²).'
+    },
+    {
+      id: 'microgrid-hibrido-diesel',
+      title: 'Microgrid Híbrido FV + BESS + Diesel',
+      tags: ['microgrid', 'hibrido', 'bess', 'diesel', 'gerador', 'despacho', 'lcoe', 'autonomia', 'combustivel', 'litros', 'backup', 'agro', 'remoto', 'simulador'],
+      content: 'Microgrids híbridos combinam FV + BESS + gerador diesel para cargas críticas e rurais. O despacho prioriza solar e bateria, reduzindo litros de diesel/mês, emissões de CO₂ (2,68 kg/L) e LCOE frente à operação 100% diesel.'
+    },
+    {
+      id: 'pr-waterfall-orientacao-tracker',
+      title: 'PR Waterfall e Norte vs. Leste-Oeste vs. Tracker',
+      tags: ['waterfall', 'cascata', 'pr', 'perdas', 'temperatura', 'sujeira', 'sombreamento', 'cabeamento', 'mismatch', 'norte', 'leste', 'oeste', 'tracker', 'eixo', 'arranjo', 'simulador'],
+      content: 'A cascata de perdas (PR Waterfall) decompõe temperatura, sombreamento, sujeira, cabeamento, inversor e mismatch até o PR líquido. Compara Norte ótimo, Leste-Oeste (menor CAPEX de cobertura) e Tracker 1-eixo (+10% a +25% em yield anual).'
+    },
+    {
+      id: 'score-viabilidade-osm-protegidas',
+      title: 'Score de Viabilidade 0–100 e Áreas Protegidas (OSM)',
+      tags: ['score', 'viabilidade', '0-100', 'areas', 'protegidas', 'osm', 'overpass', 'conservacao', 'uc', 'ambiental', 'licenciamento', 'mapa', 'sobreposicao'],
+      content: 'O Score de Viabilidade (0–100) combina GHI solar, vento e fatores locais no mapa. A camada OSM verifica sobreposição ou proximidade com Áreas Protegidas e Unidades de Conservação para triagem ambiental e licenciamento prévio.'
+    },
+    {
+      id: 'tco-10anos-lfp-chumbo',
+      title: 'TCO 10 Anos: Baterias LFP vs. Chumbo-Ácido',
+      tags: ['tco', '10', 'anos', 'lfp', 'lifepo4', 'chumbo', 'acido', 'opzv', 'vrla', 'lcos', 'ciclos', 'dod', 'reposicao', 'baterias', 'offgrid'],
+      content: 'O TCO de 10 anos compara LFP (>6.000 ciclos, DoD 80–95%, sem reposição na década) contra Chumbo-Ácido/VRLA (DoD 50%, 2–3 trocas em 10 anos) e OPzV. Mesmo com CAPEX inicial maior, LFP reduz o custo por kWh entregue (LCOS).'
+    },
+    {
+      id: 'bom-1-clique-biblioteca',
+      title: 'BOM 1-Clique e Lista Consolidada de Materiais',
+      tags: ['bom', '1-clique', 'lista', 'materiais', 'kit', 'modulos', 'inversor', 'baterias', 'cabeamento', 'stringbox', 'estrutura', 'exportar', 'biblioteca', 'catalogo'],
+      content: 'A BOM 1-Clique consolida automaticamente módulos, inversor, baterias, cabeamento, string-box e estrutura com quantidades e subtotais estimados a partir do kit selecionado, pronta para exportação e cotação técnica.'
     }
   ];
 
@@ -231,6 +261,7 @@
     'financiamento', 'price', 'sac', 'parcela', 'parcelas', 'juros', 'cet', 'amortizacao', 'carencia',
     'ev', 'wallbox', 'veiculo', 'eletrico', 'recarga', 'carregador', 'gasolina',
     'stringbox', '16690', '5410', 'protecao', 'protecoes', 'dps', 'gpv', 'fusivel', 'voc', 'isc', 'seccionadora', 'disjuntor',
+    'microgrid', 'waterfall', 'tracker', 'tco', 'lcos', 'opzv', 'vrla', 'bom', 'osm', 'viabilidade', 'conservacao',
     'betz', 'rotor', 'varrida', 'diametro', 'cp', 'densidade',
     'memorial', 'checklist', 'vistoria', 'previstoria', 'sirene',
     'grupoa', 'acl', 'demanda', 'azul', 'verde', 'tusd', 'ccee', 'empresarial', 'portaria',
@@ -896,12 +927,22 @@
     const hasSharedGen = Boolean(extractSharedGenContext(state));
     const hasWindIec = Boolean(extractWindIecSlopeKmlContext(state));
     const hasWeibull = Boolean(extractWeibullAepContext(state));
-    if (!hasLocation && !hasPins && !hasSim && !hasBess && !hasArea && !hasFinancing && !hasEv && !hasStringBox && !hasBetz && !hasGrupoA && !hasSharedGen && !hasWindIec && !hasWeibull) return false;
+    const hasP90 = Boolean(extractP90DscrContext(state));
+    const hasHorizonRuler = Boolean(extractHorizonRulerContext(state));
+    const hasPumping = Boolean(extractSolarPumpingContext(state));
+    const hasThermal = Boolean(extractSolarThermalContext(state));
+    const hasConduit = Boolean(extractConduitPeContext(state));
+    const hasMicrogrid = Boolean(extractHybridMicrogridContext(state));
+    const hasWaterfall = Boolean(extractPrWaterfallOrientationContext(state));
+    const hasViabilityOsm = Boolean(extractSiteViabilityOsmContext(state));
+    const hasBatteryTco = Boolean(extractBatteryTcoContext(state));
+    const hasBom = Boolean(extractBomOneClickContext(state));
+    if (!hasLocation && !hasPins && !hasSim && !hasBess && !hasArea && !hasFinancing && !hasEv && !hasStringBox && !hasBetz && !hasGrupoA && !hasSharedGen && !hasWindIec && !hasWeibull && !hasP90 && !hasHorizonRuler && !hasPumping && !hasThermal && !hasConduit && !hasMicrogrid && !hasWaterfall && !hasViabilityOsm && !hasBatteryTco && !hasBom) return false;
     if (isRenewHubQuery(query, ragChunks)) return true;
     // Referência implícita ao ponto selecionado no mapa, Pin A/B, área geodésica, simulador/BESS, calculadoras ou explicação dos números
     const nq = normalizeText(query);
     if (isExplainNumbersQuery(nq)) return true;
-    return /\b(esse|este|essa|esta|aqui|daqui|ponto|pontos|lugar|local|regiao|cidade|estes|esses|numeros|resultados|calculos|pin|pins|lcoe|sensibilidade|bess|tarifa|branca|ponta|area|poligono|geodesica|terreno|telhado|financiamento|price|sac|parcela|wallbox|ev|stringbox|16690|dps|fusivel|betz|memorial|checklist|vistoria|grupoa|acl|demanda|tusd|compartilhada|consorcio|cooperativa|rateio|iec|61400|shear|declividade|slope|kml|weibull|aep)\b/.test(nq);
+    return /\b(esse|este|essa|esta|aqui|daqui|ponto|pontos|lugar|local|regiao|cidade|estes|esses|numeros|resultados|calculos|pin|pins|lcoe|sensibilidade|bess|tarifa|branca|ponta|area|poligono|geodesica|terreno|telhado|financiamento|price|sac|parcela|wallbox|ev|stringbox|16690|dps|fusivel|betz|memorial|checklist|vistoria|grupoa|acl|demanda|tusd|compartilhada|consorcio|cooperativa|rateio|iec|61400|shear|declividade|slope|kml|weibull|aep|microgrid|waterfall|tracker|viabilidade|osm|tco|lcos|chumbo|opzv|bom|kit)\b/.test(nq);
   }
 
   function safeSessionGet(key) {
@@ -2876,6 +2917,319 @@
     return hasAny ? out : null;
   }
 
+  function extractHybridMicrogridContext(state) {
+    const out = {
+      enabled: null,
+      loadKwhDay: null,
+      autonomyDays: null,
+      bessRequiredText: null,
+      dieselDisplacementPct: null,
+      savedDieselLitersYear: null,
+      savedDieselLitersMonth: null,
+      annualSavingsText: null,
+      lcoeHybridText: null,
+      lcoeDieselText: null,
+      co2AvoidedText: null,
+      summaryBadge: null
+    };
+    const ctx = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+    const src = (state && (state.hybridMicrogrid || state.microgrid)) ||
+      (ctx && (ctx.hybridMicrogrid || ctx.microgrid)) || null;
+
+    if (src && typeof src === 'object') {
+      const n = (v) => readValidNumericInput(v);
+      const s = (v) => (typeof v === 'string' && isMeaningfulDisplayText(v) ? v.trim() : null);
+      if (typeof src.enabled === 'boolean') out.enabled = src.enabled;
+      out.loadKwhDay = n(src.loadKwhDay ?? src.dailyLoadKwh ?? src.loadKwh);
+      out.autonomyDays = n(src.autonomyDays);
+      out.bessRequiredText = s(src.bessRequiredText) ?? (n(src.requiredUsableKwh) !== null ? n(src.requiredUsableKwh).toFixed(1) + ' kWh úteis' : null);
+      out.dieselDisplacementPct = n(src.dieselDisplacementPct ?? src.displacementPct);
+      out.savedDieselLitersYear = n(src.savedDieselLitersYear);
+      out.savedDieselLitersMonth = n(src.savedDieselLitersMonth) ?? (out.savedDieselLitersYear !== null ? Number((out.savedDieselLitersYear / 12).toFixed(1)) : null);
+      out.annualSavingsText = s(src.annualSavingsText) ?? (n(src.annualDieselSavingsBrl) !== null ? 'R$ ' + Math.round(n(src.annualDieselSavingsBrl)).toLocaleString('pt-BR') + '/ano' : null);
+      out.lcoeHybridText = s(src.lcoeHybridText) ?? (n(src.lcoeHybridBrlPerMwh) !== null ? 'R$ ' + Math.round(n(src.lcoeHybridBrlPerMwh)) + '/MWh' : null);
+      out.lcoeDieselText = s(src.lcoeDieselText) ?? (n(src.lcoeDiesel100BrlPerMwh) !== null ? 'R$ ' + Math.round(n(src.lcoeDiesel100BrlPerMwh)) + '/MWh' : null);
+      out.co2AvoidedText = s(src.co2AvoidedText) ?? (n(src.co2AvoidedTonsYear) !== null ? n(src.co2AvoidedTonsYear).toFixed(1) + ' tCO₂/ano' : null);
+      out.summaryBadge = s(src.summaryBadge);
+    }
+
+    if (typeof document !== 'undefined') {
+      const root = document.getElementById('sim-microgrid-details');
+      if (root) {
+        const readText = (id) => {
+          const el = document.getElementById(id);
+          const txt = el && el.textContent ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+          return isMeaningfulDisplayText(txt) ? txt : null;
+        };
+        const enabledEl = document.getElementById('sim-mg-enabled');
+        const isChecked = enabledEl && typeof enabledEl.checked === 'boolean' ? enabledEl.checked : null;
+        if (out.enabled === null && isChecked !== null) out.enabled = isChecked;
+        const resultsEl = document.getElementById('res-mg-results');
+        const resultsVisible = !resultsEl || !resultsEl.classList || !resultsEl.classList.contains('hidden');
+        if (out.enabled !== false && resultsVisible) {
+          const loadEl = document.getElementById('sim-mg-load-kwh');
+          const autEl = document.getElementById('sim-mg-autonomy-days');
+          if (out.loadKwhDay === null && loadEl) out.loadKwhDay = readValidNumericInput(loadEl.value);
+          if (out.autonomyDays === null && autEl) out.autonomyDays = readValidNumericInput(autEl.value);
+          if (!out.bessRequiredText) out.bessRequiredText = readText('res-mg-bess-req');
+          if (out.dieselDisplacementPct === null) {
+            const dispTxt = readText('res-mg-disp-pct');
+            if (dispTxt) {
+              const m = dispTxt.match(/(\d+(?:[.,]\d+)?)/);
+              if (m) out.dieselDisplacementPct = readValidNumericInput(m[1]);
+            }
+          }
+          if (out.savedDieselLitersYear === null) {
+            const litTxt = readText('res-mg-disp-liters');
+            if (litTxt) {
+              const m = litTxt.match(/([\d.,]+)\s*L/i);
+              if (m) out.savedDieselLitersYear = readValidNumericInput(m[1]);
+              if (out.savedDieselLitersYear !== null && out.savedDieselLitersMonth === null) {
+                out.savedDieselLitersMonth = Number((out.savedDieselLitersYear / 12).toFixed(1));
+              }
+            }
+          }
+          if (!out.annualSavingsText) out.annualSavingsText = readText('res-mg-annual-savings');
+          if (!out.lcoeHybridText) out.lcoeHybridText = readText('res-mg-tbl-lcoe-hybrid');
+          if (!out.lcoeDieselText) out.lcoeDieselText = readText('res-mg-tbl-lcoe-diesel');
+          if (!out.co2AvoidedText) out.co2AvoidedText = readText('res-mg-co2-avoided');
+          if (!out.summaryBadge) out.summaryBadge = readText('res-mg-summary-badge');
+        }
+      }
+    }
+
+    if (out.enabled === false) return null;
+    const hasAny = out.bessRequiredText !== null || out.dieselDisplacementPct !== null ||
+      out.savedDieselLitersYear !== null || out.savedDieselLitersMonth !== null ||
+      out.annualSavingsText !== null || out.lcoeHybridText !== null || out.co2AvoidedText !== null;
+    return hasAny ? out : null;
+  }
+
+  function extractPrWaterfallOrientationContext(state) {
+    const out = {
+      netPrPct: null,
+      specificYield: null,
+      tempLossText: null,
+      shadingLossText: null,
+      soilingLossText: null,
+      cablesLossText: null,
+      inverterLossText: null,
+      mismatchLossText: null,
+      bestOrientation: null,
+      optimalKwhText: null,
+      eastWestGainText: null,
+      trackerGainText: null,
+      summaryBadge: null
+    };
+    const ctx = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+    const src = (state && (state.lossWaterfall || state.prWaterfall || state.orientationComparison)) ||
+      (ctx && (ctx.lossWaterfall || ctx.prWaterfall || ctx.orientationComparison)) || null;
+
+    if (src && typeof src === 'object') {
+      const n = (v) => readValidNumericInput(v);
+      const s = (v) => (typeof v === 'string' && isMeaningfulDisplayText(v) ? v.trim() : null);
+      out.netPrPct = n(src.netPrPct ?? src.prPct ?? src.netPr);
+      out.specificYield = n(src.specificYieldKwhPerKwp ?? src.specificYield);
+      out.tempLossText = s(src.tempLossText) ?? (n(src.tempLossPct) !== null ? n(src.tempLossPct).toFixed(1) + '%' : null);
+      out.shadingLossText = s(src.shadingLossText) ?? (n(src.shadingLossPct) !== null ? n(src.shadingLossPct).toFixed(1) + '%' : null);
+      out.soilingLossText = s(src.soilingLossText) ?? (n(src.soilingLossPct) !== null ? n(src.soilingLossPct).toFixed(1) + '%' : null);
+      out.cablesLossText = s(src.cablesLossText) ?? (n(src.cablesLossPct) !== null ? n(src.cablesLossPct).toFixed(1) + '%' : null);
+      out.inverterLossText = s(src.inverterLossText) ?? (n(src.inverterLossPct) !== null ? n(src.inverterLossPct).toFixed(1) + '%' : null);
+      out.mismatchLossText = s(src.mismatchLossText) ?? (n(src.mismatchLossPct) !== null ? n(src.mismatchLossPct).toFixed(1) + '%' : null);
+      out.bestOrientation = s(src.bestOrientation ?? src.bestBadge);
+      out.optimalKwhText = s(src.optimalKwhText) ?? (n(src.optimalKwh) !== null ? Math.round(n(src.optimalKwh)) + ' kWh/ano' : null);
+      out.eastWestGainText = s(src.eastWestGainText) ?? (n(src.eastWestGainPct) !== null ? (n(src.eastWestGainPct) >= 0 ? '+' : '') + n(src.eastWestGainPct).toFixed(1) + '%' : null);
+      out.trackerGainText = s(src.trackerGainText) ?? (n(src.trackerGainPct) !== null ? (n(src.trackerGainPct) >= 0 ? '+' : '') + n(src.trackerGainPct).toFixed(1) + '%' : null);
+      out.summaryBadge = s(src.summaryBadge);
+    }
+
+    if (typeof document !== 'undefined') {
+      const root = document.getElementById('sim-losses-details');
+      if (root) {
+        const readText = (id) => {
+          const el = document.getElementById(id);
+          const txt = el && el.textContent ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+          return isMeaningfulDisplayText(txt) ? txt : null;
+        };
+        if (!out.tempLossText) out.tempLossText = readText('res-wf-tbl-temp-loss');
+        if (!out.shadingLossText) out.shadingLossText = readText('res-wf-tbl-shading-loss');
+        if (!out.soilingLossText) out.soilingLossText = readText('res-wf-tbl-soiling-loss');
+        if (!out.cablesLossText) out.cablesLossText = readText('res-wf-tbl-cables-loss');
+        if (!out.inverterLossText) out.inverterLossText = readText('res-wf-tbl-inverter-loss');
+        if (out.netPrPct === null) {
+          const prTxt = readText('res-orient-opt-pr') || readText('res-wf-tbl-net-loss');
+          if (prTxt) {
+            const m = prTxt.match(/(\d+(?:[.,]\d+)?)\s*%/);
+            if (m) out.netPrPct = readValidNumericInput(m[1]);
+          }
+        }
+        if (!out.bestOrientation) out.bestOrientation = readText('res-orient-best-badge');
+        if (!out.optimalKwhText) out.optimalKwhText = readText('res-orient-opt-kwh');
+        if (!out.eastWestGainText) out.eastWestGainText = readText('res-orient-ew-gain');
+        if (!out.trackerGainText) out.trackerGainText = readText('res-orient-trk-gain');
+        if (!out.summaryBadge) out.summaryBadge = readText('res-losses-summary-badge');
+      }
+    }
+
+    const hasAny = out.netPrPct !== null || out.specificYield !== null || out.tempLossText !== null ||
+      out.soilingLossText !== null || out.bestOrientation !== null || out.trackerGainText !== null || out.eastWestGainText !== null;
+    return hasAny ? out : null;
+  }
+
+  function extractSiteViabilityOsmContext(state) {
+    const out = {
+      score: null,
+      classification: null,
+      overlapsProtected: null,
+      protectedCount: null,
+      nearestProtectedName: null,
+      nearestProtectedKm: null,
+      osmStatusText: null
+    };
+    const ctx = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+    const src = (state && (state.siteViability || state.protectedAreas || state.osmProtected)) ||
+      (ctx && (ctx.siteViability || ctx.protectedAreas || ctx.osmProtected)) || null;
+
+    if (src && typeof src === 'object') {
+      const n = (v) => readValidNumericInput(v);
+      const s = (v) => (typeof v === 'string' && isMeaningfulDisplayText(v) ? v.trim() : null);
+      const sc = n(src.score ?? src.viabilityScore);
+      if (sc !== null && sc >= 0 && sc <= 100) out.score = sc;
+      out.classification = s(src.classification ?? src.label ?? src.rating);
+      if (typeof src.overlapsProtected === 'boolean') out.overlapsProtected = src.overlapsProtected;
+      else if (typeof src.overlap === 'boolean') out.overlapsProtected = src.overlap;
+      out.protectedCount = n(src.protectedCount ?? src.count ?? (Array.isArray(src.areas) ? src.areas.length : null));
+      out.nearestProtectedName = s(src.nearestProtectedName ?? src.nearestName ?? (Array.isArray(src.areas) && src.areas[0] ? src.areas[0].name : null));
+      out.nearestProtectedKm = n(src.nearestProtectedKm ?? src.distanceKm);
+      out.osmStatusText = s(src.osmStatusText ?? src.statusText ?? src.alertText);
+    }
+
+    if (typeof document !== 'undefined') {
+      const readText = (id) => {
+        const el = document.getElementById(id);
+        const txt = el && el.textContent ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+        return isMeaningfulDisplayText(txt) ? txt : null;
+      };
+      const osmStatus = readText('osm-protected-status') || readText('protected-areas-status') || readText('osm-protected-alert');
+      if (!out.osmStatusText && osmStatus) out.osmStatusText = osmStatus;
+      if (out.score === null && (out.osmStatusText || document.getElementById('site-score-value'))) {
+        const scTxt = readText('site-score-value') || readText('score-value');
+        if (scTxt) {
+          const m = scTxt.match(/(\d+(?:[.,]\d+)?)/);
+          const sc = m ? readValidNumericInput(m[1]) : null;
+          if (sc !== null && sc >= 0 && sc <= 100) out.score = sc;
+        }
+      }
+    }
+
+    const hasAny = out.score !== null || out.overlapsProtected !== null || out.protectedCount !== null ||
+      out.nearestProtectedName !== null || out.osmStatusText !== null;
+    return hasAny ? out : null;
+  }
+
+  function extractBatteryTcoContext(state) {
+    const out = {
+      dailyKwh: null,
+      autonomyDays: null,
+      lfpTco10yText: null,
+      leadTco10yText: null,
+      savings10yText: null,
+      lfpLcosText: null,
+      leadLcosText: null,
+      leadReplacements: null,
+      summaryText: null
+    };
+    const ctx = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+    const src = (state && (state.batteryTco || state.tco10y)) ||
+      (ctx && (ctx.batteryTco || ctx.tco10y)) || null;
+
+    if (src && typeof src === 'object') {
+      const n = (v) => readValidNumericInput(v);
+      const s = (v) => (typeof v === 'string' && isMeaningfulDisplayText(v) ? v.trim() : null);
+      out.dailyKwh = n(src.dailyKwh ?? src.consumptionKwhDay);
+      out.autonomyDays = n(src.autonomyDays);
+      out.lfpTco10yText = s(src.lfpTco10yText) ?? (n(src.lfpTco10yBrl) !== null ? 'R$ ' + Math.round(n(src.lfpTco10yBrl)).toLocaleString('pt-BR') : null);
+      out.leadTco10yText = s(src.leadTco10yText) ?? (n(src.leadTco10yBrl) !== null ? 'R$ ' + Math.round(n(src.leadTco10yBrl)).toLocaleString('pt-BR') : null);
+      out.savings10yText = s(src.savings10yText) ?? (n(src.savings10yBrl) !== null ? 'R$ ' + Math.round(n(src.savings10yBrl)).toLocaleString('pt-BR') : null);
+      out.lfpLcosText = s(src.lfpLcosText) ?? (n(src.lfpLcosBrlKwh) !== null ? 'R$ ' + n(src.lfpLcosBrlKwh).toFixed(2) + '/kWh' : null);
+      out.leadLcosText = s(src.leadLcosText) ?? (n(src.leadLcosBrlKwh) !== null ? 'R$ ' + n(src.leadLcosBrlKwh).toFixed(2) + '/kWh' : null);
+      out.leadReplacements = n(src.leadReplacements ?? src.leadBanks10y);
+      out.summaryText = s(src.summaryText);
+    }
+
+    if (typeof document !== 'undefined') {
+      const root = document.getElementById('tco-baterias-10-anos');
+      const resEl = document.getElementById('battery-tco-result');
+      if (root && resEl) {
+        const txt = resEl.textContent ? resEl.textContent.replace(/\s+/g, ' ').trim() : '';
+        if (isMeaningfulDisplayText(txt) && /R\$|LFP|Chumbo|TCO|LCOS/i.test(txt)) {
+          if (!out.summaryText) out.summaryText = txt.slice(0, 220);
+          const dailyEl = document.getElementById('btco-daily');
+          const autEl = document.getElementById('btco-autonomy');
+          if (out.dailyKwh === null && dailyEl) out.dailyKwh = readValidNumericInput(dailyEl.value);
+          if (out.autonomyDays === null && autEl) out.autonomyDays = readValidNumericInput(autEl.value);
+        }
+      }
+    }
+
+    const hasAny = out.lfpTco10yText !== null || out.leadTco10yText !== null ||
+      out.savings10yText !== null || out.lfpLcosText !== null || out.leadLcosText !== null || out.summaryText !== null;
+    return hasAny ? out : null;
+  }
+
+  function extractBomOneClickContext(state) {
+    const out = {
+      itemCount: null,
+      totalCostText: null,
+      categories: [],
+      summaryText: null
+    };
+    const ctx = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+    const src = (state && (state.bom || state.bomOneClick)) ||
+      (ctx && (ctx.bom || ctx.bomOneClick)) || null;
+
+    if (src && typeof src === 'object') {
+      const n = (v) => readValidNumericInput(v);
+      const s = (v) => (typeof v === 'string' && isMeaningfulDisplayText(v) ? v.trim() : null);
+      if (Array.isArray(src.items)) {
+        out.itemCount = src.items.length;
+        out.categories = src.items.slice(0, 8).map((it) => {
+          if (typeof it === 'string') return it.trim();
+          if (it && typeof it === 'object') {
+            const name = s(it.name) || s(it.component) || s(it.category);
+            const qty = n(it.qty ?? it.quantity);
+            return name ? (qty !== null ? qty + 'x ' + name : name) : null;
+          }
+          return null;
+        }).filter(Boolean);
+      }
+      if (out.itemCount === null) out.itemCount = n(src.itemCount ?? src.count);
+      out.totalCostText = s(src.totalCostText) ?? (n(src.totalCostBrl) !== null ? 'R$ ' + Math.round(n(src.totalCostBrl)).toLocaleString('pt-BR') : null);
+      out.summaryText = s(src.summaryText);
+    }
+
+    if (typeof document !== 'undefined') {
+      const kitBar = document.getElementById('kit-bar');
+      if (kitBar && (!kitBar.classList || !kitBar.classList.contains('hidden'))) {
+        const chips = typeof kitBar.querySelectorAll === 'function' ? kitBar.querySelectorAll('.kit-chip') : [];
+        if (chips.length > 0 && out.categories.length === 0) {
+          out.categories = Array.from(chips).slice(0, 8).map((c) => (c.textContent || '').replace(/\s+/g, ' ').trim()).filter(isMeaningfulDisplayText);
+          if (out.itemCount === null && out.categories.length > 0) out.itemCount = out.categories.length;
+        }
+      }
+      const bomCountEl = document.getElementById('bom-count');
+      if (out.itemCount === null && bomCountEl) {
+        const txt = (bomCountEl.textContent || '').trim();
+        const m = txt.match(/(\d+)/);
+        if (m) out.itemCount = readValidNumericInput(m[1]);
+      }
+    }
+
+    const hasAny = (out.itemCount !== null && out.itemCount > 0) || out.totalCostText !== null ||
+      out.categories.length > 0 || out.summaryText !== null;
+    return hasAny ? out : null;
+  }
+
   function buildCompactSnapshot(state) {
     const m = state.metrics || {};
     const rec = computeRecommendations(state);
@@ -3145,6 +3499,61 @@
       if (Object.keys(cd).length > 0) snapshot.eletrodutoPe = cd;
     }
 
+    const microgrid = extractHybridMicrogridContext(state);
+    if (microgrid) {
+      const mg = {};
+      if (microgrid.bessRequiredText) mg.bessNecessario = microgrid.bessRequiredText;
+      if (microgrid.dieselDisplacementPct !== null) mg.reducaoDieselPct = microgrid.dieselDisplacementPct;
+      if (microgrid.savedDieselLitersMonth !== null) mg.dieselEconomizadoLMes = microgrid.savedDieselLitersMonth;
+      if (microgrid.annualSavingsText) mg.economiaAnual = microgrid.annualSavingsText;
+      if (microgrid.lcoeHybridText) mg.lcoeHibrido = microgrid.lcoeHybridText;
+      if (microgrid.lcoeDieselText) mg.lcoeDiesel = microgrid.lcoeDieselText;
+      if (Object.keys(mg).length > 0) snapshot.microgridHibrido = mg;
+    }
+
+    const waterfall = extractPrWaterfallOrientationContext(state);
+    if (waterfall) {
+      const wf = {};
+      if (waterfall.netPrPct !== null) wf.prLiquidoPct = waterfall.netPrPct;
+      if (waterfall.specificYield !== null) wf.yieldKwhKwp = waterfall.specificYield;
+      if (waterfall.bestOrientation) wf.melhorArranjo = waterfall.bestOrientation;
+      if (waterfall.eastWestGainText) wf.lesteOeste = waterfall.eastWestGainText;
+      if (waterfall.trackerGainText) wf.tracker1Eixo = waterfall.trackerGainText;
+      if (Object.keys(wf).length > 0) snapshot.prWaterfallArranjo = wf;
+    }
+
+    const viabilityOsm = extractSiteViabilityOsmContext(state);
+    if (viabilityOsm) {
+      const vo = {};
+      if (viabilityOsm.score !== null) vo.scoreViabilidade = viabilityOsm.score;
+      if (viabilityOsm.classification) vo.classificacao = viabilityOsm.classification;
+      if (viabilityOsm.overlapsProtected !== null) vo.sobrepoeAreaProtegida = viabilityOsm.overlapsProtected;
+      if (viabilityOsm.nearestProtectedName) vo.areaMaisProxima = viabilityOsm.nearestProtectedName;
+      if (viabilityOsm.nearestProtectedKm !== null) vo.distanciaKm = viabilityOsm.nearestProtectedKm;
+      if (viabilityOsm.osmStatusText) vo.statusOsm = viabilityOsm.osmStatusText;
+      if (Object.keys(vo).length > 0) snapshot.viabilidadeOsm = vo;
+    }
+
+    const batTco = extractBatteryTcoContext(state);
+    if (batTco) {
+      const bt = {};
+      if (batTco.lfpTco10yText) bt.tcoLfp10a = batTco.lfpTco10yText;
+      if (batTco.leadTco10yText) bt.tcoChumbo10a = batTco.leadTco10yText;
+      if (batTco.savings10yText) bt.economia10a = batTco.savings10yText;
+      if (batTco.lfpLcosText) bt.lcosLfp = batTco.lfpLcosText;
+      if (batTco.leadLcosText) bt.lcosChumbo = batTco.leadLcosText;
+      if (Object.keys(bt).length > 0) snapshot.tcoBaterias10a = bt;
+    }
+
+    const bom = extractBomOneClickContext(state);
+    if (bom) {
+      const bm = {};
+      if (bom.itemCount !== null) bm.itens = bom.itemCount;
+      if (bom.totalCostText) bm.custoTotal = bom.totalCostText;
+      if (bom.categories.length > 0) bm.componentes = bom.categories.slice(0, 6);
+      if (Object.keys(bm).length > 0) snapshot.bomOneClick = bm;
+    }
+
     snapshot.fatorCo2KgKwh = getDynamicCo2Factor('avoided');
     return snapshot;
   }
@@ -3188,7 +3597,12 @@
     const hasPumping = Boolean(extractSolarPumpingContext(st));
     const hasThermal = Boolean(extractSolarThermalContext(st));
     const hasConduit = Boolean(extractConduitPeContext(st));
-    return hasMetrics || hasCalc || hasPins || hasSim || hasBess || hasArea || hasFinancing || hasEv || hasStringBox || hasBetz || hasGrupoA || hasSharedGen || hasWindIec || hasWeibull || hasP90 || hasHorizonRuler || hasPumping || hasThermal || hasConduit;
+    const hasMicrogrid = Boolean(extractHybridMicrogridContext(st));
+    const hasWaterfall = Boolean(extractPrWaterfallOrientationContext(st));
+    const hasViabilityOsm = Boolean(extractSiteViabilityOsmContext(st));
+    const hasBatteryTco = Boolean(extractBatteryTcoContext(st));
+    const hasBom = Boolean(extractBomOneClickContext(st));
+    return hasMetrics || hasCalc || hasPins || hasSim || hasBess || hasArea || hasFinancing || hasEv || hasStringBox || hasBetz || hasGrupoA || hasSharedGen || hasWindIec || hasWeibull || hasP90 || hasHorizonRuler || hasPumping || hasThermal || hasConduit || hasMicrogrid || hasWaterfall || hasViabilityOsm || hasBatteryTco || hasBom;
   }
 
   function isExplainNumbersQuery(normalizedQuery) {
@@ -3577,6 +3991,85 @@
         bullets.push(didactic
           ? ('- **Eletroduto & Aterramento PE (NBR 5410):** ' + cdParts.join(' · ') + '. Manter o eletroduto com no máximo 40% ocupado evita aquecimento e facilita passar os cabos; o fio terra (PE) garante proteção contra choques.')
           : ('- **Eletroduto / Condutor PE (ABNT NBR 5410):** ' + cdParts.join(' · ') + ' — limite de ocupação de 40% para >=3 condutores e seção mínima do PE conforme Tabela 58 da NBR 5410.')
+        );
+      }
+    }
+
+    const microgrid = extractHybridMicrogridContext(state);
+    if (microgrid) {
+      const mgParts = [];
+      if (microgrid.dieselDisplacementPct !== null) mgParts.push('Deslocamento de diesel **-' + microgrid.dieselDisplacementPct.toFixed(1) + '%**');
+      if (microgrid.savedDieselLitersMonth !== null) mgParts.push('Economia **' + microgrid.savedDieselLitersMonth.toFixed(1) + ' L/mês**');
+      if (microgrid.bessRequiredText) mgParts.push('BESS **' + microgrid.bessRequiredText + '**');
+      if (microgrid.lcoeHybridText) mgParts.push('LCOE híbrido **' + microgrid.lcoeHybridText + '**' + (microgrid.lcoeDieselText ? ' vs. ' + microgrid.lcoeDieselText + ' (diesel)' : ''));
+      if (microgrid.annualSavingsText) mgParts.push('Economia **' + microgrid.annualSavingsText + '**');
+      if (mgParts.length) {
+        bullets.push(didactic
+          ? ('- **Microgrid Híbrido (Solar + Bateria + Diesel):** ' + mgParts.join(' · ') + '. O sistema prioriza o sol e a bateria, ligando o gerador diesel só quando realmente necessário.')
+          : ('- **Microgrid Híbrido FV+BESS+Diesel:** ' + mgParts.join(' · ') + ' — despacho otimizado reduz consumo específico de diesel, O&M do gerador e LCOE global.')
+        );
+      }
+    }
+
+    const waterfall = extractPrWaterfallOrientationContext(state);
+    if (waterfall) {
+      const wfParts = [];
+      if (waterfall.netPrPct !== null) wfParts.push('PR líquido **' + waterfall.netPrPct.toFixed(1) + '%**');
+      if (waterfall.tempLossText) wfParts.push('Temperatura **' + waterfall.tempLossText + '**');
+      if (waterfall.soilingLossText) wfParts.push('Sujeira **' + waterfall.soilingLossText + '**');
+      if (waterfall.bestOrientation) wfParts.push('Melhor arranjo **' + waterfall.bestOrientation + '**');
+      if (waterfall.eastWestGainText) wfParts.push('Leste-Oeste **' + waterfall.eastWestGainText + '**');
+      if (waterfall.trackerGainText) wfParts.push('Tracker 1-eixo **' + waterfall.trackerGainText + '**');
+      if (wfParts.length) {
+        bullets.push(didactic
+          ? ('- **Cascata de Perdas (PR) & Posição das Placas:** ' + wfParts.join(' · ') + '. Mostra onde a energia se perde (calor, poeira, cabos) e compara apontar as placas para o Norte, Leste-Oeste ou com seguidor solar (Tracker).')
+          : ('- **PR Waterfall & Comparativo de Arranjo:** ' + wfParts.join(' · ') + ' — decomposição de perdas de engenharia e trade-off CAPEX vs. yield entre Norte ótimo, Leste-Oeste e Tracker 1-eixo.')
+        );
+      }
+    }
+
+    const viabilityOsm = extractSiteViabilityOsmContext(state);
+    if (viabilityOsm) {
+      const voParts = [];
+      if (viabilityOsm.score !== null) voParts.push('Score **' + Math.round(viabilityOsm.score) + '/100**' + (viabilityOsm.classification ? ' (' + viabilityOsm.classification + ')' : ''));
+      if (viabilityOsm.overlapsProtected === true) voParts.push('**Sobreposição com Área Protegida (OSM)**');
+      else if (viabilityOsm.overlapsProtected === false) voParts.push('Sem sobreposição direta em UC (OSM)');
+      if (viabilityOsm.nearestProtectedName) voParts.push('UC mais próxima: **' + viabilityOsm.nearestProtectedName + '**' + (viabilityOsm.nearestProtectedKm !== null ? ' (' + viabilityOsm.nearestProtectedKm.toFixed(1) + ' km)' : ''));
+      if (viabilityOsm.osmStatusText && !voParts.length) voParts.push(viabilityOsm.osmStatusText);
+      if (voParts.length) {
+        bullets.push(didactic
+          ? ('- **Nota de Viabilidade & Alerta Ambiental (OSM):** ' + voParts.join(' · ') + '. Ajuda a saber se o terreno tem bom potencial e se fica perto ou dentro de área de preservação.')
+          : ('- **Score de Viabilidade 0–100 & Áreas Protegidas (OSM):** ' + voParts.join(' · ') + ' — triagem prévia para licenciamento ambiental e zona de amortecimento.')
+        );
+      }
+    }
+
+    const batTco = extractBatteryTcoContext(state);
+    if (batTco) {
+      const btParts = [];
+      if (batTco.lfpTco10yText) btParts.push('LFP 10 anos **' + batTco.lfpTco10yText + '**');
+      if (batTco.leadTco10yText) btParts.push('Chumbo-Ácido 10 anos **' + batTco.leadTco10yText + '**');
+      if (batTco.savings10yText) btParts.push('Economia LFP **' + batTco.savings10yText + '**');
+      if (batTco.lfpLcosText) btParts.push('LCOS LFP **' + batTco.lfpLcosText + '**');
+      if (batTco.leadLcosText) btParts.push('LCOS Chumbo **' + batTco.leadLcosText + '**');
+      if (btParts.length) {
+        bullets.push(didactic
+          ? ('- **Custo em 10 Anos (LFP vs. Chumbo-Ácido):** ' + btParts.join(' · ') + '. A bateria LFP dura muito mais ciclos e evita trocar o banco várias vezes na década.')
+          : ('- **TCO 10 Anos (LFP vs. Chumbo-Ácido / OPzV):** ' + btParts.join(' · ') + ' — considera DoD útil (80–95% vs. 50%), vida cíclica (>6.000 ciclos) e reposições periódicas.')
+        );
+      }
+    }
+
+    const bom = extractBomOneClickContext(state);
+    if (bom) {
+      const bmParts = [];
+      if (bom.itemCount !== null) bmParts.push('**' + Math.round(bom.itemCount) + ' itens/categorias**');
+      if (bom.totalCostText) bmParts.push('Total estimado **' + bom.totalCostText + '**');
+      if (bom.categories.length) bmParts.push('Itens: ' + bom.categories.slice(0, 4).join(', '));
+      if (bmParts.length) {
+        bullets.push(didactic
+          ? ('- **Lista de Materiais (BOM 1-Clique):** ' + bmParts.join(' · ') + '. Reúne tudo que o sistema precisa (placas, inversor, cabos e proteções) pronto para cotação.')
+          : ('- **BOM 1-Clique (Lista de Materiais):** ' + bmParts.join(' · ') + ' — valide compatibilidade elétrica (Voc/MPPT, tensão LV/HV e proteções NBR 16690) antes da compra.')
         );
       }
     }
@@ -4399,6 +4892,439 @@
     return lines.join('\n');
   }
 
+  function buildHybridMicrogridResponse(state) {
+    const didactic = isDidacticTone();
+    const mg = extractHybridMicrogridContext(state);
+    const lines = [];
+    if (mg) {
+      const parts = [];
+      if (mg.dieselDisplacementPct !== null) parts.push('Diesel **-' + mg.dieselDisplacementPct.toFixed(1) + '%**');
+      if (mg.savedDieselLitersMonth !== null) parts.push('**' + mg.savedDieselLitersMonth.toFixed(1) + ' L/mês** poupados');
+      if (mg.bessRequiredText) parts.push('BESS **' + mg.bessRequiredText + '**');
+      if (mg.lcoeHybridText) parts.push('LCOE **' + mg.lcoeHybridText + '**' + (mg.lcoeDieselText ? ' vs. ' + mg.lcoeDieselText : ''));
+      if (mg.annualSavingsText) parts.push('Economia **' + mg.annualSavingsText + '**');
+      lines.push('- **Microgrid Híbrido ativo no Simulador:** ' + parts.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **Como funciona (FV + Bateria + Diesel):** durante o dia o sol alimenta a carga e carrega a bateria; à noite a bateria assume e o gerador diesel só liga como reserva em dias nublados longos.');
+      lines.push('- **Vantagem prática:** corta drasticamente o gasto mensal com diesel, reduz ruído/manutenção do gerador e evita emissões (2,68 kg CO₂ por litro de diesel).');
+    } else {
+      lines.push('- **Despacho FV + BESS + Diesel:** prioriza autoconsumo FV e ciclamento BESS (LFP) com partida automática do grupo gerador (ATS/AGS) em SoC mínimo, evitando operação em carga leve (<30% da nominal).');
+      lines.push('- **Indicadores-chave:** deslocamento de diesel (L/mês e L/ano), autonomia BESS (kWh úteis), LCOE híbrido vs. 100% diesel (R$/MWh) e CO₂ evitado (2,68 kg/L).');
+    }
+    return lines.join('\n');
+  }
+
+  function buildPrWaterfallOrientationResponse(state) {
+    const didactic = isDidacticTone();
+    const wf = extractPrWaterfallOrientationContext(state);
+    const lines = [];
+    if (wf) {
+      const parts = [];
+      if (wf.netPrPct !== null) parts.push('PR líquido **' + wf.netPrPct.toFixed(1) + '%**');
+      if (wf.tempLossText) parts.push('Temp. **' + wf.tempLossText + '**');
+      if (wf.soilingLossText) parts.push('Sujeira **' + wf.soilingLossText + '**');
+      if (wf.bestOrientation) parts.push('Melhor arranjo **' + wf.bestOrientation + '**');
+      if (wf.eastWestGainText) parts.push('Leste-Oeste **' + wf.eastWestGainText + '**');
+      if (wf.trackerGainText) parts.push('Tracker 1-eixo **' + wf.trackerGainText + '**');
+      lines.push('- **Análise PR Waterfall & Arranjo ativa:** ' + parts.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **Cascata de Perdas (PR Waterfall):** mostra passo a passo o que reduz a produção ideal das placas — calor, sujeira, sombras, cabos e conversão do inversor — até chegar à eficiência real (PR).');
+      lines.push('- **Norte vs. Leste-Oeste vs. Tracker:** Norte gera ótimo equilíbrio em telhados; Leste-Oeste espalha a geração ao longo do dia com menor estrutura; Tracker 1-eixo acompanha o sol e gera 10% a 25% a mais.');
+    } else {
+      lines.push('- **PR Waterfall:** decompõe perdas térmicas (γ·ΔT), sombreamento, sujeira/soiling, ôhmicas CC/CA, eficiência do inversor e mismatch até o Performance Ratio líquido (tipicamente 75%–84%).');
+      lines.push('- **Comparativo de Arranjo:** Norte ótimo (referência), Leste-Oeste (10°–12°, maior densidade de ocupação e menor CAPEX estrutural) e Tracker 1-eixo (+10% a +25% em kWh/kWp·ano, exigindo validação de CAPEX incremental e LCOE).');
+    }
+    return lines.join('\n');
+  }
+
+  function buildSiteViabilityOsmResponse(state) {
+    const didactic = isDidacticTone();
+    const vo = extractSiteViabilityOsmContext(state);
+    const lines = [];
+    if (vo) {
+      const parts = [];
+      if (vo.score !== null) parts.push('Score **' + Math.round(vo.score) + '/100**' + (vo.classification ? ' (' + vo.classification + ')' : ''));
+      if (vo.overlapsProtected === true) parts.push('**Alerta: sobreposição com Área Protegida (OSM)**');
+      else if (vo.overlapsProtected === false) parts.push('Sem sobreposição direta com UC (OSM)');
+      if (vo.nearestProtectedName) parts.push('UC próxima: **' + vo.nearestProtectedName + '**' + (vo.nearestProtectedKm !== null ? ' (' + vo.nearestProtectedKm.toFixed(1) + ' km)' : ''));
+      if (vo.osmStatusText && !parts.length) parts.push(vo.osmStatusText);
+      lines.push('- **Triagem do local no Mapa:** ' + parts.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **Score de Viabilidade (0–100):** resume numa nota simples o potencial solar e eólico do ponto escolhido no mapa.');
+      lines.push('- **Áreas Protegidas (OSM):** avisa se o local está dentro ou muito perto de parques e unidades de conservação, onde pode haver restrição ambiental ou licença especial.');
+    } else {
+      lines.push('- **Score de Viabilidade 0–100:** índice composto pelos recursos solar (GHI) e eólico (WS50M) do local, útil para ranqueamento preliminar de terrenos.');
+      lines.push('- **Áreas Protegidas (OSM/Overpass):** triagem geoespacial de sobreposição/proximidade com Unidades de Conservação; confirme sempre em bases oficiais (ICMBio/CNUC, CAR e órgão estadual) antes da implantação.');
+    }
+    return lines.join('\n');
+  }
+
+  function buildBatteryTcoResponse(state) {
+    const didactic = isDidacticTone();
+    const bt = extractBatteryTcoContext(state);
+    const lines = [];
+    if (bt) {
+      const parts = [];
+      if (bt.lfpTco10yText) parts.push('LFP 10 anos **' + bt.lfpTco10yText + '**');
+      if (bt.leadTco10yText) parts.push('Chumbo-Ácido 10 anos **' + bt.leadTco10yText + '**');
+      if (bt.savings10yText) parts.push('Economia LFP **' + bt.savings10yText + '**');
+      if (bt.lfpLcosText) parts.push('LCOS LFP **' + bt.lfpLcosText + '**');
+      if (bt.leadLcosText) parts.push('LCOS Chumbo **' + bt.leadLcosText + '**');
+      lines.push('- **Comparador TCO 10 Anos ativo:** ' + parts.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **Por que comparar 10 anos (TCO)?** Baterias de chumbo-ácido custam menos na compra, mas só usam metade da carga (DoD 50%) e precisam ser trocadas 2 a 3 vezes em 10 anos.');
+      lines.push('- **LFP (LiFePO4):** permite usar 80%–95% da capacidade, passa de 6.000 ciclos e normalmente entrega o menor custo total na década.');
+    } else {
+      lines.push('- **TCO 10 anos & LCOS (R$/kWh entregue):** LFP (LiFePO4, >6.000 ciclos, DoD 80–95%, eficiência ~95%) evita reposições na década, superando Chumbo-Ácido/VRLA (DoD 50%, 600–1.200 ciclos) e competindo com OPzV em ciclos diários.');
+      lines.push('- **Critério técnico:** avalie temperatura ambiente, taxa C de descarga e protocolo BMS (CAN/RS485) compatível com o inversor.');
+    }
+    return lines.join('\n');
+  }
+
+  function buildBomOneClickResponse(state) {
+    const didactic = isDidacticTone();
+    const bm = extractBomOneClickContext(state);
+    const lines = [];
+    if (bm) {
+      const parts = [];
+      if (bm.itemCount !== null) parts.push('**' + Math.round(bm.itemCount) + ' itens/categorias**');
+      if (bm.totalCostText) parts.push('Subtotal estimado **' + bm.totalCostText + '**');
+      if (bm.categories.length) parts.push('Componentes: ' + bm.categories.slice(0, 5).join(', '));
+      lines.push('- **BOM 1-Clique ativa:** ' + parts.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **BOM 1-Clique:** reúne numa lista única as placas, o inversor, as baterias (se houver), cabos, proteções (string-box) e estrutura para você exportar e pedir orçamento.');
+      lines.push('- **Dica:** você também pode usar **Sugerir Kit** aqui no chat para montar uma combinação compatível do catálogo pelo seu consumo em kWh/mês ou potência em kWp.');
+    } else {
+      lines.push('- **BOM 1-Clique (Bill of Materials):** consolida quantitativos e estimativa de custo de módulos, inversor, banco LFP, cabeamento NBR 16612, string-box NBR 16690 e estrutura de fixação.');
+      lines.push('- **Verificação pré-compra:** valide Voc a frio vs. Vmax do inversor, janela MPPT, compatibilidade LV/HV de baterias e bitola/proteções conforme NBR 5410.');
+    }
+    return lines.join('\n');
+  }
+
+  // ===== Sugestor Determinístico de Kit do Catálogo (Rodada 8) =====
+  const FALLBACK_CATALOG_REFERENCE = {
+    panels: [
+      { id: 'ref-panel-550', brand: 'Referência', name: 'Módulo 550 Wp Mono N-Type TOPCon (Ref.)', subtype: 'topcon', watts: 550, efficiency: 21.3, priceBrl: 720, norm: 'IEC 61215 / INMETRO' },
+      { id: 'ref-panel-610', brand: 'Referência', name: 'Módulo 610 Wp Bifacial N-Type (Ref.)', subtype: 'bifacial', watts: 610, efficiency: 22.1, priceBrl: 820, norm: 'IEC 61215 / INMETRO' }
+    ],
+    inverters: [
+      { id: 'ref-inv-ongrid-5', brand: 'Referência', name: 'Inversor String 5 kW Monofásico 2 MPPT (Ref.)', subtype: 'string', ratedKw: 5, efficiency: 98.2, mppt: 2, voltageV: '220V Mono', priceBrl: 3900 },
+      { id: 'ref-inv-ongrid-10', brand: 'Referência', name: 'Inversor String 10 kW Trifásico 2 MPPT (Ref.)', subtype: 'string', ratedKw: 10, efficiency: 98.4, mppt: 2, voltageV: '380V 3F', priceBrl: 6500 },
+      { id: 'ref-inv-hib-lv-6', brand: 'Referência', name: 'Inversor Híbrido 6 kW LV 48V 2 MPPT (Ref.)', subtype: 'hibrido', ratedKw: 6, efficiency: 97.6, mppt: 2, batteryVoltageClass: 'LV', batteryVoltageMinV: 40, batteryVoltageMaxV: 60, voltageV: '220V Mono / Bat 48V LV', priceBrl: 8900 },
+      { id: 'ref-inv-hib-lv-10', brand: 'Referência', name: 'Inversor Híbrido 10 kW Trifásico LV 48V (Ref.)', subtype: 'hibrido', ratedKw: 10, efficiency: 97.8, mppt: 2, batteryVoltageClass: 'LV', batteryVoltageMinV: 40, batteryVoltageMaxV: 60, voltageV: '380V 3F / Bat 48V LV', priceBrl: 14500 },
+      { id: 'ref-inv-hib-hv-10', brand: 'Referência', name: 'Inversor Híbrido 10 kW Trifásico HV (Ref.)', subtype: 'hibrido', ratedKw: 10, efficiency: 98.4, mppt: 2, batteryVoltageClass: 'HV', batteryVoltageMinV: 150, batteryVoltageMaxV: 600, voltageV: '380V 3F / Bat 150–600V HV', priceBrl: 17900 }
+    ],
+    batteries: [
+      { id: 'ref-bat-lfp-lv-5', brand: 'Referência', name: 'Bateria LFP 5,12 kWh 51,2V LV (Ref.)', subtype: 'lifepo4', capacityKwh: 5.12, voltageV: 51.2, nominalVoltageV: 51.2, batteryVoltageClass: 'LV', dodPct: 90, cycles: 6000, priceBrl: 7900 },
+      { id: 'ref-bat-lfp-hv-10', brand: 'Referência', name: 'Bateria LFP 10,24 kWh 409,6V HV (Ref.)', subtype: 'lifepo4', capacityKwh: 10.24, voltageV: 409.6, nominalVoltageV: 409.6, batteryVoltageClass: 'HV', dodPct: 95, cycles: 6000, priceBrl: 32000 }
+    ]
+  };
+
+  function normalizeKitProfile(rawProfile) {
+    const p = normalizeText(String(rawProfile || 'on-grid'));
+    if (/(hibrid|hybrid|bess|backup)/.test(p) && /(\bhv\b|alta\s*tens|high\s*volt|150|200|300|400)/.test(p)) return 'hibrido-hv';
+    if (/(hibrid|hybrid|bess|backup)/.test(p) && /(\blv\b|baixa\s*tens|low\s*volt|48\s*v|51[.,]?2\s*v)/.test(p)) return 'hibrido-lv';
+    if (/^(hv|hibrido-hv|hibrido_hv)$/.test(p.trim())) return 'hibrido-hv';
+    if (/^(lv|hibrido-lv|hibrido_lv|hibrido|hybrid)$/.test(p.trim())) return 'hibrido-lv';
+    if (/(on[\s_-]*grid|ongrid|rede|string)/.test(p)) return 'on-grid';
+    return 'on-grid';
+  }
+
+  function classifyVoltageClass(item) {
+    if (!item || typeof item !== 'object') return 'UNKNOWN';
+    const explicit = String(item.batteryVoltageClass || item.voltageClass || '').trim().toUpperCase();
+    if (explicit === 'LV' || explicit === 'HV') return explicit;
+    const numV = readValidNumericInput(item.nominalVoltageV ?? item.batteryVoltageMinV ?? (typeof item.voltageV === 'number' ? item.voltageV : null));
+    if (numV !== null) {
+      if (numV >= 100) return 'HV';
+      if (numV >= 24 && numV <= 72) return 'LV';
+    }
+    const text = [item.name, item.specs, typeof item.voltageV === 'string' ? item.voltageV : ''].filter(Boolean).join(' ');
+    if (/\bHV\b|alta\s+tens|150[–-]600|150[–-]455|200[–-]950|[234]\d\d\s*V/i.test(text)) return 'HV';
+    if (/\bLV\b|48\s*V|51[.,]2\s*V/i.test(text)) return 'LV';
+    return 'UNKNOWN';
+  }
+
+  function sanitizeCatalogText(val) {
+    return String(val == null ? '' : val).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+  }
+
+  function recommendCatalogKit(input) {
+    const raw = input && typeof input === 'object' ? input : {};
+    const kwhIn = readValidNumericInput(raw.kwhMonth ?? raw.kwh);
+    const kwpIn = readValidNumericInput(raw.kwp ?? raw.powerKwp);
+    const profile = normalizeKitProfile(raw.profile);
+    const didactic = raw.tone ? normalizeText(String(raw.tone)) === 'didatico' : isDidacticTone();
+
+    const hasValidKwh = kwhIn !== null && kwhIn > 0 && kwhIn <= 1000000;
+    const hasValidKwp = kwpIn !== null && kwpIn > 0 && kwpIn <= 50000;
+    if (!hasValidKwh && !hasValidKwp) {
+      const msg = 'Informe um consumo mensal válido em **kWh/mês** (> 0) ou potência alvo em **kWp** (> 0) para sugerir um kit do catálogo.';
+      return { ok: false, error: msg, markdown: '- ' + msg };
+    }
+
+    const st = getState();
+    const opt = getOptionalMetrics(st);
+    const localGhi = opt.climatologyGhi !== null ? opt.climatologyGhi : readValidMetric(st && st.metrics ? st.metrics.ghi : null);
+    const hspIn = readValidNumericInput(raw.hsp);
+    const hsp = (hspIn !== null && hspIn >= 2.0 && hspIn <= 8.5)
+      ? hspIn
+      : (localGhi !== null && localGhi >= 2.0 && localGhi <= 8.5 ? localGhi : 4.8);
+    const prIn = readValidNumericInput(raw.pr);
+    const pr = (prIn !== null && prIn >= 0.55 && prIn <= 0.92) ? prIn : 0.78;
+
+    const targetKwp = hasValidKwp ? kwpIn : (kwhIn / (hsp * 30 * pr));
+    const estimatedKwhMonth = hasValidKwh ? kwhIn : (targetKwp * hsp * 30 * pr);
+
+    const extCat = raw.catalog && typeof raw.catalog === 'object'
+      ? raw.catalog
+      : (typeof window !== 'undefined' && window.RenewHubCatalog && typeof window.RenewHubCatalog === 'object' ? window.RenewHubCatalog : null);
+    const hasLiveCat = Boolean(extCat && ((Array.isArray(extCat.panels) && extCat.panels.length > 0) || (Array.isArray(extCat.inverters) && extCat.inverters.length > 0)));
+    const catalogSource = hasLiveCat ? 'catalog' : 'fallback';
+
+    const panelsPool = (extCat && Array.isArray(extCat.panels) && extCat.panels.length > 0 ? extCat.panels : FALLBACK_CATALOG_REFERENCE.panels)
+      .filter((p) => p && readValidNumericInput(p.watts) !== null && readValidNumericInput(p.watts) > 0);
+    const invertersPool = (extCat && Array.isArray(extCat.inverters) && extCat.inverters.length > 0 ? extCat.inverters : FALLBACK_CATALOG_REFERENCE.inverters)
+      .filter((inv) => inv && readValidNumericInput(inv.ratedKw ?? inv.powerKw ?? inv.kw) !== null && readValidNumericInput(inv.ratedKw ?? inv.powerKw ?? inv.kw) > 0);
+    const batteriesPool = (extCat && Array.isArray(extCat.batteries) ? extCat.batteries : (hasLiveCat ? [] : FALLBACK_CATALOG_REFERENCE.batteries))
+      .filter((b) => b && readValidNumericInput(b.capacityKwh) !== null && readValidNumericInput(b.capacityKwh) > 0);
+
+    // 1. Selecionar 1 Módulo FV
+    const preferredMinW = targetKwp <= 6 ? 450 : 540;
+    const preferredMaxW = targetKwp <= 6 ? 590 : 710;
+    const rankedPanels = panelsPool.slice().sort((a, b) => {
+      const wa = readValidNumericInput(a.watts) || 550;
+      const wb = readValidNumericInput(b.watts) || 550;
+      const inRangeA = wa >= preferredMinW && wa <= preferredMaxW ? 0 : 1;
+      const inRangeB = wb >= preferredMinW && wb <= preferredMaxW ? 0 : 1;
+      if (inRangeA !== inRangeB) return inRangeA - inRangeB;
+      const effA = readValidNumericInput(a.efficiency) || 20;
+      const effB = readValidNumericInput(b.efficiency) || 20;
+      if (effB !== effA) return effB - effA;
+      return wb - wa;
+    });
+    const selectedPanel = rankedPanels[0] || FALLBACK_CATALOG_REFERENCE.panels[0];
+    const panelWatts = readValidNumericInput(selectedPanel.watts) || 550;
+    const panelQty = Math.max(1, Math.ceil((targetKwp * 1000) / panelWatts));
+    const actualKwp = Number(((panelQty * panelWatts) / 1000).toFixed(2));
+    const actualKwhMonth = Math.round(actualKwp * hsp * 30 * pr);
+
+    // 2. Selecionar 1 Inversor compatível com o perfil
+    const isHybrid = profile === 'hibrido-lv' || profile === 'hibrido-hv';
+    const requiredVoltageClass = profile === 'hibrido-lv' ? 'LV' : (profile === 'hibrido-hv' ? 'HV' : null);
+
+    const eligibleInverters = invertersPool.filter((inv) => {
+      const sub = String(inv.subtype || '').toLowerCase();
+      const nameStr = String(inv.name || '').toLowerCase();
+      if (!isHybrid) {
+        return sub === 'string' || sub === 'micro' || (!sub.includes('hibrid') && !sub.includes('offgrid') && !nameStr.includes('híbrid') && !nameStr.includes('hibrid'));
+      }
+      const isInvHybrid = sub === 'hibrido' || /h[ií]brid/i.test(nameStr);
+      return isInvHybrid && classifyVoltageClass(inv) === requiredVoltageClass;
+    });
+
+    let selectedInverter = null;
+    let inverterQty = 1;
+    let dcAcRatio = null;
+    if (eligibleInverters.length > 0) {
+      const scored = eligibleInverters.map((inv) => {
+        const rKw = readValidNumericInput(inv.ratedKw ?? inv.powerKw ?? inv.kw) || 5;
+        const qty = actualKwp > rKw * 1.35 ? Math.max(1, Math.ceil(actualKwp / (rKw * 1.2))) : 1;
+        const totalAcKw = rKw * qty;
+        const ratio = actualKwp / totalAcKw;
+        let penalty = Math.abs(ratio - 1.15);
+        if (ratio > 1.35) penalty += 2 + (ratio - 1.35) * 4;
+        if (ratio < 0.8) penalty += 1 + (0.8 - ratio) * 2;
+        if (qty > 1) penalty += 0.35 * (qty - 1);
+        return { inv, rKw, qty, ratio, penalty };
+      }).sort((a, b) => a.penalty - b.penalty);
+      selectedInverter = scored[0].inv;
+      inverterQty = scored[0].qty;
+      dcAcRatio = Number(scored[0].ratio.toFixed(2));
+    }
+
+    // 3. Selecionar 1 Bateria LFP compatível (BLOQUEIO ESTRITO LV <-> HV)
+    let selectedBattery = null;
+    let batteryQty = 0;
+    let batteryUsableKwh = null;
+    let voltageCompatibility = {
+      ok: true,
+      blocked: false,
+      inverterClass: requiredVoltageClass,
+      batteryClass: null,
+      status: isHybrid ? 'PENDING' : 'ON_GRID_SEM_BATERIA',
+      message: isHybrid ? '' : 'Perfil On-Grid dispensa banco de baterias.'
+    };
+
+    if (isHybrid) {
+      const invClass = selectedInverter ? classifyVoltageClass(selectedInverter) : requiredVoltageClass;
+      const lfpBatteries = batteriesPool.filter((b) => {
+        const sub = String(b.subtype || '').toLowerCase();
+        const txt = String(b.name || '') + ' ' + String(b.specs || '');
+        const isLfp = sub === 'lifepo4' || /\b(lfp|lifepo4)\b/i.test(txt);
+        const isChumbo = sub === 'chumbo' || /chumbo|vrla|opzv|agm/i.test(txt);
+        const isUtilityBess = sub === 'bess' || (readValidNumericInput(b.capacityKwh) || 0) >= 100;
+        const isAcCoupledOnly = /ac-coupled/i.test(txt);
+        return isLfp && !isChumbo && !isUtilityBess && !isAcCoupledOnly;
+      });
+
+      const compatibleBatteries = lfpBatteries.filter((b) => {
+        const bClass = classifyVoltageClass(b);
+        if (bClass !== requiredVoltageClass || bClass !== invClass) return false;
+        const invMin = readValidNumericInput(selectedInverter && selectedInverter.batteryVoltageMinV);
+        const invMax = readValidNumericInput(selectedInverter && selectedInverter.batteryVoltageMaxV);
+        const batNom = readValidNumericInput(b.nominalVoltageV ?? (typeof b.voltageV === 'number' ? b.voltageV : null));
+        if (invMin !== null && invMax !== null && batNom !== null) {
+          if (batNom < invMin * 0.85 || batNom > invMax * 1.15) return false;
+        }
+        return true;
+      });
+
+      if (compatibleBatteries.length > 0 && selectedInverter) {
+        const targetUsableKwh = Math.max(4, (estimatedKwhMonth / 30) * 0.4);
+        const rankedBats = compatibleBatteries.slice().sort((a, b) => {
+          const capA = (readValidNumericInput(a.capacityKwh) || 5) * ((readValidNumericInput(a.dodPct) || 90) / 100);
+          const capB = (readValidNumericInput(b.capacityKwh) || 5) * ((readValidNumericInput(b.dodPct) || 90) / 100);
+          return Math.abs(capA - targetUsableKwh) - Math.abs(capB - targetUsableKwh);
+        });
+        selectedBattery = rankedBats[0];
+        const capKwh = readValidNumericInput(selectedBattery.capacityKwh) || 5;
+        const dodPct = readValidNumericInput(selectedBattery.dodPct) || 90;
+        const usablePerUnit = capKwh * (dodPct / 100);
+        batteryQty = Math.max(1, Math.min(8, Math.ceil(targetUsableKwh / Math.max(0.5, usablePerUnit))));
+        batteryUsableKwh = Number((batteryQty * usablePerUnit).toFixed(2));
+        voltageCompatibility = {
+          ok: true,
+          blocked: false,
+          inverterClass: requiredVoltageClass,
+          batteryClass: classifyVoltageClass(selectedBattery),
+          status: requiredVoltageClass === 'LV' ? 'COMPATIVEL_LV' : 'COMPATIVEL_HV',
+          message: requiredVoltageClass === 'LV'
+            ? 'Compatibilidade LV validada: inversor híbrido 48V pareado com bateria LFP LV (48V/51,2V).'
+            : 'Compatibilidade HV validada: inversor híbrido alta tensão pareado com bateria LFP HV (>150V).'
+        };
+      } else {
+        const oppositeClass = requiredVoltageClass === 'LV' ? 'HV' : 'LV';
+        const hasOppositeOnly = lfpBatteries.some((b) => classifyVoltageClass(b) === oppositeClass);
+        voltageCompatibility = {
+          ok: false,
+          blocked: true,
+          inverterClass: selectedInverter ? invClass : requiredVoltageClass,
+          batteryClass: null,
+          status: 'BLOQUEIO_LV_HV',
+          message: hasOppositeOnly
+            ? 'BLOQUEIO DE SEGURANÇA LV↔HV: o catálogo disponível possui apenas baterias LFP ' + oppositeClass + ', incompatíveis com perfil Híbrido ' + requiredVoltageClass + '. Nenhuma bateria incompatível foi pareada.'
+            : 'BLOQUEIO DE SEGURANÇA LV↔HV: nenhuma bateria LFP ' + requiredVoltageClass + ' compatível foi encontrada no catálogo atual para este perfil.'
+        };
+      }
+    }
+
+    const profileLabel = profile === 'on-grid'
+      ? 'On-Grid'
+      : (profile === 'hibrido-lv' ? 'Híbrido LV (48V)' : 'Híbrido HV (>150V)');
+    const panelName = sanitizeCatalogText(selectedPanel.name || selectedPanel.id);
+    const invName = selectedInverter ? sanitizeCatalogText(selectedInverter.name || selectedInverter.id) : null;
+    const invKw = selectedInverter ? (readValidNumericInput(selectedInverter.ratedKw ?? selectedInverter.powerKw ?? selectedInverter.kw) || 0) : null;
+    const batName = selectedBattery ? sanitizeCatalogText(selectedBattery.name || selectedBattery.id) : null;
+    const batKwh = selectedBattery ? (readValidNumericInput(selectedBattery.capacityKwh) || 0) : null;
+    const batV = selectedBattery ? (readValidNumericInput(selectedBattery.nominalVoltageV ?? selectedBattery.voltageV) || null) : null;
+
+    const md = [];
+    md.push('**Kit Sugerido do Catálogo — ' + profileLabel + '**' + (catalogSource === 'fallback' ? ' *(referência embutida — RenewHubCatalog indisponível)*' : ''));
+    md.push('- **Meta:** ' + targetKwp.toFixed(2) + ' kWp (~' + Math.round(estimatedKwhMonth) + ' kWh/mês · HSP ' + hsp.toFixed(2) + ' · PR ' + Math.round(pr * 100) + '%)');
+    md.push('- **Módulo FV:** ' + panelQty + '× **' + panelName + '** (' + panelWatts + ' Wp) → **' + actualKwp.toFixed(2) + ' kWp reais** (~' + actualKwhMonth + ' kWh/mês)');
+    if (selectedInverter) {
+      md.push('- **Inversor:** ' + inverterQty + '× **' + invName + '** (' + (invKw * inverterQty).toFixed(1) + ' kW CA · relação DC/AC **' + dcAcRatio.toFixed(2) + '**)');
+    } else {
+      md.push('- **Inversor:** nenhum inversor **' + profileLabel + '** compatível encontrado no catálogo atual.');
+    }
+    if (isHybrid) {
+      if (selectedBattery && voltageCompatibility.ok) {
+        md.push('- **Bateria LFP:** ' + batteryQty + '× **' + batName + '** (' + (batKwh * batteryQty).toFixed(2) + ' kWh nominais · **' + batteryUsableKwh.toFixed(2) + ' kWh úteis**' + (batV !== null ? ' @ ' + batV + 'V ' + voltageCompatibility.batteryClass : '') + ')');
+        md.push('- **Verificação LV↔HV:** ✅ ' + voltageCompatibility.message);
+      } else {
+        md.push('- **Bateria LFP:** ⚠️ ' + voltageCompatibility.message);
+      }
+    }
+    if (didactic) {
+      md.push('- **Resumo simples:** escolhemos placas na quantidade exata para atender seu consumo e um inversor na faixa segura de potência' + (isHybrid ? ', respeitando a regra de segurança que impede misturar baterias 48V (LV) com inversores de alta tensão (HV).' : '.'));
+    } else {
+      md.push('- **Critério de engenharia:** overload DC/AC alvo 1,0–1,35, validação de classe de tensão BMS (bloqueio estrito LV 48V ↔ HV >150V); confirme Voc a frio, janela MPPT e proteções NBR 16690/5410 na visita técnica.');
+    }
+
+    return {
+      ok: true,
+      catalogSource,
+      profile,
+      profileLabel,
+      tone: didactic ? 'didatico' : 'tecnico',
+      inputs: {
+        kwhMonth: hasValidKwh ? kwhIn : null,
+        kwp: hasValidKwp ? kwpIn : null,
+        hsp,
+        pr,
+        targetKwp: Number(targetKwp.toFixed(2)),
+        estimatedKwhMonth: Math.round(estimatedKwhMonth)
+      },
+      panel: {
+        id: selectedPanel.id || null,
+        name: panelName,
+        watts: panelWatts,
+        qty: panelQty,
+        actualKwp,
+        estimatedKwhMonth: actualKwhMonth
+      },
+      inverter: selectedInverter ? {
+        id: selectedInverter.id || null,
+        name: invName,
+        ratedKw: invKw,
+        qty: inverterQty,
+        totalAcKw: Number((invKw * inverterQty).toFixed(2)),
+        dcAcRatio,
+        voltageClass: classifyVoltageClass(selectedInverter)
+      } : null,
+      battery: selectedBattery ? {
+        id: selectedBattery.id || null,
+        name: batName,
+        capacityKwh: batKwh,
+        qty: batteryQty,
+        totalNominalKwh: Number((batKwh * batteryQty).toFixed(2)),
+        usableKwh: batteryUsableKwh,
+        nominalVoltageV: batV,
+        voltageClass: classifyVoltageClass(selectedBattery)
+      } : null,
+      voltageCompatibility,
+      markdown: md.join('\n')
+    };
+  }
+
+  function parseKitSuggestionQuery(query) {
+    const raw = String(query || '').trim();
+    if (!raw) return null;
+    const q = normalizeText(raw);
+    const wantsKit = (/\b(sugerir|sugira|recomendar|recomende|montar|monte)\b/.test(q) && /\b(kit|catalogo)\b/.test(q)) ||
+      /\bkit\s+(do\s+)?catalogo\b/.test(q);
+    if (!wantsKit) return null;
+
+    const kwhMatch = raw.match(/(\d+(?:[.,]\d+)?)\s*kwh(?:\s*\/\s*m[eê]s)?/i);
+    const kwpMatch = raw.match(/(\d+(?:[.,]\d+)?)\s*kwp\b/i);
+    const kwhMonth = kwhMatch ? readValidNumericInput(kwhMatch[1]) : null;
+    const kwp = kwpMatch ? readValidNumericInput(kwpMatch[1]) : null;
+
+    let profile = 'on-grid';
+    if (/\bhibrid/.test(q) && /\bhv\b/.test(q)) profile = 'hibrido-hv';
+    else if (/\bhibrid/.test(q) && /\b(lv|48v)\b/.test(q)) profile = 'hibrido-lv';
+    else if (/\bhibrid/.test(q)) profile = 'hibrido-lv';
+    else if (/\bon[\s-]*grid\b|\bongrid\b/.test(q)) profile = 'on-grid';
+
+    return { kwhMonth, kwp, profile };
+  }
+
   function redactSecretsFromText(text) {
     return String(text || '')
       .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED]')
@@ -4445,6 +5371,11 @@
     const pump = extractSolarPumpingContext(st);
     const thermal = extractSolarThermalContext(st);
     const conduit = extractConduitPeContext(st);
+    const microgrid = extractHybridMicrogridContext(st);
+    const waterfall = extractPrWaterfallOrientationContext(st);
+    const viabilityOsm = extractSiteViabilityOsmContext(st);
+    const batTco = extractBatteryTcoContext(st);
+    const bom = extractBomOneClickContext(st);
 
     const hasCoords = Number.isFinite(st && st.lat) && Number.isFinite(st && st.lon);
     const locationLabel = hasCoords
@@ -4513,6 +5444,21 @@
     }
     if (conduit) {
       checklist.push({ id: 'conduit-pe', category: 'Eletroduto / PE (NBR 5410)', item: 'Confirmar taxa de ocupação <= 40% (>=3 condutores), diâmetro nominal do eletroduto e continuidade do condutor PE ao BEP (ABNT NBR 5410).', done: false });
+    }
+    if (microgrid) {
+      checklist.push({ id: 'hybrid-microgrid', category: 'Microgrid FV+BESS+Diesel', item: 'Validar quadro de transferência automática (ATS/AGS), partida remota do gerador diesel em SoC mínimo e ventilação do banco BESS.', done: false });
+    }
+    if (waterfall) {
+      checklist.push({ id: 'pr-waterfall-orient', category: 'PR Waterfall & Arranjo', item: 'Confirmar orientação real (Norte / Leste-Oeste / Tracker 1-eixo), inclinação, espaçamento entre fileiras e plano de limpeza para controle de soiling.', done: false });
+    }
+    if (viabilityOsm) {
+      checklist.push({ id: 'viability-osm', category: 'Viabilidade & Ambiental (OSM)', item: 'Validar enquadramento ambiental oficial (ICMBio/CNUC, CAR e órgão estadual) quanto a Áreas Protegidas e zonas de amortecimento.', done: false });
+    }
+    if (batTco) {
+      checklist.push({ id: 'battery-tco-10y', category: 'TCO Baterias 10 Anos', item: 'Conferir compatibilidade BMS (CAN/RS485), janela de tensão LV/HV, garantia cíclica LFP e climatização do recinto de baterias.', done: false });
+    }
+    if (bom) {
+      checklist.push({ id: 'bom-one-click', category: 'BOM 1-Clique / Suprimentos', item: 'Conferir quantitativos da BOM, compatibilidade elétrica Voc/MPPT e certificações INMETRO/IEC de módulos, inversor e proteções.', done: false });
     }
 
     // Objeto JSON estritamente via allowlist (nunca inclui sessionStorage, chaves ou tokens)
@@ -4694,6 +5640,41 @@
           peSectionMm2: conduit.peSectionMm2,
           peSectionText: conduit.peSectionText ? safeVal(conduit.peSectionText) : null,
           phaseSectionMm2: conduit.phaseSectionMm2
+        } : null,
+        hybridMicrogrid: microgrid ? {
+          bessRequiredText: microgrid.bessRequiredText ? safeVal(microgrid.bessRequiredText) : null,
+          dieselDisplacementPct: microgrid.dieselDisplacementPct,
+          savedDieselLitersMonth: microgrid.savedDieselLitersMonth,
+          annualSavingsText: microgrid.annualSavingsText ? safeVal(microgrid.annualSavingsText) : null,
+          lcoeHybridText: microgrid.lcoeHybridText ? safeVal(microgrid.lcoeHybridText) : null,
+          lcoeDieselText: microgrid.lcoeDieselText ? safeVal(microgrid.lcoeDieselText) : null
+        } : null,
+        prWaterfallOrientation: waterfall ? {
+          netPrPct: waterfall.netPrPct,
+          specificYield: waterfall.specificYield,
+          bestOrientation: waterfall.bestOrientation ? safeVal(waterfall.bestOrientation) : null,
+          eastWestGainText: waterfall.eastWestGainText ? safeVal(waterfall.eastWestGainText) : null,
+          trackerGainText: waterfall.trackerGainText ? safeVal(waterfall.trackerGainText) : null
+        } : null,
+        siteViabilityOsm: viabilityOsm ? {
+          score: viabilityOsm.score,
+          classification: viabilityOsm.classification ? safeVal(viabilityOsm.classification) : null,
+          overlapsProtected: viabilityOsm.overlapsProtected,
+          nearestProtectedName: viabilityOsm.nearestProtectedName ? safeVal(viabilityOsm.nearestProtectedName) : null,
+          nearestProtectedKm: viabilityOsm.nearestProtectedKm,
+          osmStatusText: viabilityOsm.osmStatusText ? safeVal(viabilityOsm.osmStatusText) : null
+        } : null,
+        batteryTco10y: batTco ? {
+          lfpTco10yText: batTco.lfpTco10yText ? safeVal(batTco.lfpTco10yText) : null,
+          leadTco10yText: batTco.leadTco10yText ? safeVal(batTco.leadTco10yText) : null,
+          savings10yText: batTco.savings10yText ? safeVal(batTco.savings10yText) : null,
+          lfpLcosText: batTco.lfpLcosText ? safeVal(batTco.lfpLcosText) : null,
+          leadLcosText: batTco.leadLcosText ? safeVal(batTco.leadLcosText) : null
+        } : null,
+        bomOneClick: bom ? {
+          itemCount: bom.itemCount,
+          totalCostText: bom.totalCostText ? safeVal(bom.totalCostText) : null,
+          categories: bom.categories.slice(0, 8)
         } : null
       },
       preInspectionChecklist: checklist
@@ -4858,6 +5839,44 @@
       if (conduit.occupancyPct !== null) cdParts.push('Ocupação ' + conduit.occupancyPct.toFixed(1) + '%');
       if (conduit.peSectionText) cdParts.push('PE ' + safeVal(conduit.peSectionText));
       if (cdParts.length) mdLines.push(`- **Eletroduto / Condutor PE (NBR 5410):** ${cdParts.join(' · ')}`);
+    }
+    if (microgrid) {
+      const mgParts = [];
+      if (microgrid.dieselDisplacementPct !== null) mgParts.push('Deslocamento diesel -' + microgrid.dieselDisplacementPct.toFixed(1) + '%');
+      if (microgrid.savedDieselLitersMonth !== null) mgParts.push(microgrid.savedDieselLitersMonth.toFixed(1) + ' L/mês poupados');
+      if (microgrid.bessRequiredText) mgParts.push('BESS ' + safeVal(microgrid.bessRequiredText));
+      if (microgrid.lcoeHybridText) mgParts.push('LCOE híbrido ' + safeVal(microgrid.lcoeHybridText));
+      if (mgParts.length) mdLines.push('- **Microgrid Híbrido FV+BESS+Diesel:** ' + mgParts.join(' · '));
+    }
+    if (waterfall) {
+      const wfParts = [];
+      if (waterfall.netPrPct !== null) wfParts.push('PR líquido ' + waterfall.netPrPct.toFixed(1) + '%');
+      if (waterfall.bestOrientation) wfParts.push('Melhor arranjo: ' + safeVal(waterfall.bestOrientation));
+      if (waterfall.eastWestGainText) wfParts.push('Leste-Oeste ' + safeVal(waterfall.eastWestGainText));
+      if (waterfall.trackerGainText) wfParts.push('Tracker 1-eixo ' + safeVal(waterfall.trackerGainText));
+      if (wfParts.length) mdLines.push('- **PR Waterfall & Arranjo:** ' + wfParts.join(' · '));
+    }
+    if (viabilityOsm) {
+      const voParts = [];
+      if (viabilityOsm.score !== null) voParts.push('Score ' + Math.round(viabilityOsm.score) + '/100');
+      if (viabilityOsm.overlapsProtected === true) voParts.push('Sobreposição com Área Protegida (OSM)');
+      else if (viabilityOsm.overlapsProtected === false) voParts.push('Sem sobreposição direta em UC (OSM)');
+      if (viabilityOsm.nearestProtectedName) voParts.push('UC próxima: ' + safeVal(viabilityOsm.nearestProtectedName));
+      if (voParts.length) mdLines.push('- **Viabilidade & Áreas Protegidas (OSM):** ' + voParts.join(' · '));
+    }
+    if (batTco) {
+      const btParts = [];
+      if (batTco.lfpTco10yText) btParts.push('LFP 10a ' + safeVal(batTco.lfpTco10yText));
+      if (batTco.leadTco10yText) btParts.push('Chumbo 10a ' + safeVal(batTco.leadTco10yText));
+      if (batTco.savings10yText) btParts.push('Economia ' + safeVal(batTco.savings10yText));
+      if (btParts.length) mdLines.push('- **TCO 10 Anos (LFP vs. Chumbo):** ' + btParts.join(' · '));
+    }
+    if (bom) {
+      const bmParts = [];
+      if (bom.itemCount !== null) bmParts.push(Math.round(bom.itemCount) + ' itens');
+      if (bom.totalCostText) bmParts.push('Total ' + safeVal(bom.totalCostText));
+      if (bom.categories.length) bmParts.push(bom.categories.slice(0, 4).join(', '));
+      if (bmParts.length) mdLines.push('- **BOM 1-Clique:** ' + bmParts.join(' · '));
     }
 
     mdLines.push('', '## 3. Checklist de Pré-Vistoria Técnica');
@@ -5369,6 +6388,17 @@
       ].join('\n');
     }
 
+    const parsedKit = parseKitSuggestionQuery(query);
+    if (parsedKit) {
+      if (parsedKit.kwhMonth || parsedKit.kwp) {
+        return recommendCatalogKit(parsedKit).markdown;
+      }
+      return [
+        '- Para sugerir um kit compatível do catálogo, clique em **Sugerir Kit** no topo do chat ou informe **kWh/mês** (ou **kWp**) e o perfil (**on-grid**, **híbrido LV** ou **híbrido HV**).',
+        '- Exemplo: `sugerir kit 600 kWh híbrido LV` ou `sugerir kit 5 kWp on-grid`.'
+      ].join('\n');
+    }
+
     const asksQuoteAudit = /\b(auditar|auditoria)\b/.test(q) && /\b(orcamento|proposta|solar|kwp|fornecedor|preco|wp)\b/.test(q) ||
       (/\b(orcamento|proposta)\b/.test(q) && /\bkwp\b/.test(q) && /\bkwh\b/.test(q));
     if (asksQuoteAudit) {
@@ -5410,6 +6440,16 @@
       (/\b(agua\s+quente|coletor|coletores)\b/.test(q) && /\b(solar|termic|boiler|glp|chuveiro|fracao)\b/.test(q));
     const asksConduitPe = /\b(eletroduto|eletrodutos|condutor\s+pe|condutor\s+de\s+protecao|tabela\s*58)\b/.test(q) ||
       (/\b5410\b/.test(q) && /\b(ocupacao|40%|eletroduto|pe|aterramento|diametro)\b/.test(q));
+    const asksHybridMicrogrid = /\bmicrogrid\b/.test(q) ||
+      (/\bdiesel\b/.test(q) && /\b(bess|hibrid|gerador|lcoe|fv)\b/.test(q) && !/\b(bomba|bombeamento|poco|irrigacao)\b/.test(q));
+    const asksPrWaterfall = /\b(waterfall|cascata\s+de\s+perdas|leste[\s-]*oeste|tracker)\b/.test(q) ||
+      (/\bpr\b/.test(q) && /\b(perdas|temperatura|sujeira|mismatch|arranjo|norte)\b/.test(q));
+    const asksViabilityOsm = (/\b(areas?\s+protegidas?|unidades?\s+de\s+conservacao|overpass|osm)\b/.test(q)) ||
+      (/\bscore\b/.test(q) && /\b(viabilidade|0[\s–-]*100|osm|ambiental|protegid)\b/.test(q));
+    const asksBatteryTco = /\b(tco|lcos|opzv|vrla)\b/.test(q) ||
+      (/\bchumbo\b/.test(q) && /\b(lfp|lifepo4|10\s*anos|bateria|baterias|compar|custo)\b/.test(q));
+    const asksBomOneClick = (/\bbom\b/.test(q) && /\b(1[\s-]*clique|lista|materiais|kit|biblioteca|exportar|componentes)\b/.test(q)) ||
+      /\blista\s+de\s+materiais\b/.test(q);
 
     const asksPinCompare = /\b(pin\s*a|pin\s*b|comparar\s+pins|a\s*vs\.?\s*b|dois\s+pontos)\b/.test(q);
     const asksBessTarifaBranca = /\b(bess|tarifa\s*branca|arbitragem|fora[\s-]*ponta|posto\s+ponta|grupo\s*b)\b/.test(q) ||
@@ -5464,6 +6504,21 @@
     }
     if (asksConduitPe) {
       return buildConduitPeResponse(state);
+    }
+    if (asksHybridMicrogrid) {
+      return buildHybridMicrogridResponse(state);
+    }
+    if (asksPrWaterfall) {
+      return buildPrWaterfallOrientationResponse(state);
+    }
+    if (asksViabilityOsm) {
+      return buildSiteViabilityOsmResponse(state);
+    }
+    if (asksBatteryTco) {
+      return buildBatteryTcoResponse(state);
+    }
+    if (asksBomOneClick) {
+      return buildBomOneClickResponse(state);
     }
     if (asksPinCompare) {
       return buildPinComparisonResponse(state);
@@ -5858,6 +6913,14 @@
       '.ai-offline-badge.hidden{display:none;}' +
       '.ai-audit-submit{padding:0.34rem 0.72rem;border-radius:6px;border:1px solid rgba(16,185,129,0.55);background:#0f766e;color:#f8fafc;font-size:0.78rem;font-weight:600;cursor:pointer;}' +
       '.ai-audit-error{font-size:0.74rem;color:#fca5a5;min-height:1em;}' +
+      '.ai-kit-suggester{margin:0.35rem 0;padding:0.65rem;border-radius:10px;border:1px solid rgba(16,185,129,0.35);background:rgba(15,23,42,0.92);color:#e2e8f0;display:flex;flex-direction:column;gap:0.45rem;}' +
+      '.ai-kit-suggester.hidden{display:none;}' +
+      '.ai-kit-suggester-head{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;font-size:0.8rem;font-weight:600;color:#6ee7b7;}' +
+      '.ai-kit-suggester-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.42rem;}' +
+      '.ai-kit-suggester-field{display:flex;flex-direction:column;gap:0.16rem;font-size:0.72rem;color:#cbd5e1;}' +
+      '.ai-kit-suggester-field input,.ai-kit-suggester-field select{padding:0.34rem 0.48rem;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:#0b1120;color:#f8fafc;font-size:0.78rem;min-width:0;}' +
+      '.ai-kit-suggester-field input:focus-visible,.ai-kit-suggester-field select:focus-visible{border-color:#10b981;outline:none;}' +
+      '.ai-kit-suggester-actions{display:flex;align-items:center;justify-content:space-between;gap:0.42rem;flex-wrap:wrap;}' +
       '.ai-clear-btn:hover,.ai-clear-btn:focus-visible,.ai-export-md-btn:hover,.ai-export-md-btn:focus-visible,.ai-memorial-btn:hover,.ai-memorial-btn:focus-visible,.ai-tone-toggle:hover,.ai-tone-toggle:focus-visible{border-color:#06b6d4;outline:none;}' +
       '.ai-export-md-btn[data-exported="true"],.ai-memorial-btn[data-exported="true"]{border-color:#10b981;color:#10b981;}' +
       '.ai-tone-toggle[aria-pressed="true"]{border-color:#06b6d4;color:#22d3ee;background:rgba(6,182,212,0.12);}' +
@@ -7059,6 +8122,193 @@
 
   let offlineBadgeListenersBound = false;
 
+  function mountKitSuggester() {
+    if (typeof document === 'undefined') return;
+    const chatRoot = document.getElementById('ai-assistant') || document.getElementById('ai-drawer') || document.getElementById('ai-assistant-panel') || document.querySelector('.ai-card');
+    const messagesBox = document.getElementById('ai-messages') || document.getElementById('ai-chat-messages');
+    if (!chatRoot && !messagesBox) return null;
+
+    let toggleBtn = document.getElementById('ai-kit-toggle-btn');
+    if (!toggleBtn) {
+      const auditBtn = document.getElementById('ai-audit-toggle-btn');
+      const memBtn = document.getElementById('ai-memorial-btn');
+      const headerActions =
+        (auditBtn && auditBtn.parentNode) ||
+        (memBtn && memBtn.parentNode) ||
+        (chatRoot && chatRoot.querySelector('.ai-header-actions')) ||
+        document.querySelector('.ai-header-actions') ||
+        (chatRoot && chatRoot.querySelector('.ai-card-header')) ||
+        document.querySelector('.ai-quick-prompts');
+
+      toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.id = 'ai-kit-toggle-btn';
+      toggleBtn.className = 'ai-btn-ghost ai-kit-btn';
+      toggleBtn.title = 'Sugerir kit compatível do catálogo (módulo + inversor + bateria LFP)';
+      toggleBtn.setAttribute('aria-label', 'Sugerir kit do catálogo');
+      toggleBtn.setAttribute('aria-expanded', 'false');
+      toggleBtn.setAttribute('aria-controls', 'ai-kit-suggester');
+      toggleBtn.textContent = 'Sugerir Kit';
+
+      if (auditBtn && auditBtn.parentNode) {
+        auditBtn.parentNode.insertBefore(toggleBtn, auditBtn.nextSibling);
+      } else if (headerActions) {
+        headerActions.appendChild(toggleBtn);
+      } else if (messagesBox && messagesBox.parentNode) {
+        messagesBox.parentNode.insertBefore(toggleBtn, messagesBox);
+      }
+    }
+
+    let panel = document.getElementById('ai-kit-suggester');
+    if (!panel) {
+      panel = document.createElement('form');
+      panel.id = 'ai-kit-suggester';
+      panel.className = 'ai-kit-suggester hidden';
+      panel.setAttribute('aria-label', 'Sugestor determinístico de kit do catálogo');
+      panel.setAttribute('aria-hidden', 'true');
+      panel.noValidate = true;
+
+      const head = document.createElement('div');
+      head.className = 'ai-kit-suggester-head';
+      const headTitle = document.createElement('span');
+      headTitle.textContent = 'Sugerir Kit do Catálogo (LV↔HV protegido)';
+      head.appendChild(headTitle);
+
+      const grid = document.createElement('div');
+      grid.className = 'ai-kit-suggester-grid';
+
+      function makeInputField(id, labelText, placeholder) {
+        const wrap = document.createElement('label');
+        wrap.className = 'ai-kit-suggester-field';
+        wrap.setAttribute('for', id);
+        const span = document.createElement('span');
+        span.textContent = labelText;
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.id = id;
+        inp.placeholder = placeholder;
+        inp.autocomplete = 'off';
+        inp.setAttribute('inputmode', 'decimal');
+        wrap.appendChild(span);
+        wrap.appendChild(inp);
+        return { wrap, inp };
+      }
+
+      const fKwh = makeInputField('ai-kit-kwh', 'Consumo (kWh/mês)', 'Ex.: 600');
+      const fKwp = makeInputField('ai-kit-kwp', 'ou Potência (kWp)', 'Ex.: 5.5');
+
+      const profWrap = document.createElement('label');
+      profWrap.className = 'ai-kit-suggester-field';
+      profWrap.setAttribute('for', 'ai-kit-profile');
+      const profSpan = document.createElement('span');
+      profSpan.textContent = 'Perfil';
+      const profSel = document.createElement('select');
+      profSel.id = 'ai-kit-profile';
+      const profOptions = [
+        ['on-grid', 'On-Grid'],
+        ['hibrido-lv', 'Híbrido LV (48V)'],
+        ['hibrido-hv', 'Híbrido HV (>150V)']
+      ];
+      for (const [val, lbl] of profOptions) {
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = lbl;
+        profSel.appendChild(opt);
+      }
+      profWrap.appendChild(profSpan);
+      profWrap.appendChild(profSel);
+
+      grid.appendChild(fKwh.wrap);
+      grid.appendChild(fKwp.wrap);
+      grid.appendChild(profWrap);
+
+      const errEl = document.createElement('div');
+      errEl.id = 'ai-kit-error';
+      errEl.className = 'ai-audit-error';
+      errEl.setAttribute('role', 'alert');
+      errEl.setAttribute('aria-live', 'assertive');
+
+      const actions = document.createElement('div');
+      actions.className = 'ai-kit-suggester-actions';
+      const submitBtn = document.createElement('button');
+      submitBtn.type = 'submit';
+      submitBtn.id = 'ai-kit-submit-btn';
+      submitBtn.className = 'ai-audit-submit';
+      submitBtn.textContent = 'Sugerir Kit';
+
+      const noteEl = document.createElement('span');
+      noteEl.style.fontSize = '0.7rem';
+      noteEl.style.opacity = '0.8';
+      noteEl.textContent = '100% local · bloqueio estrito LV↔HV';
+
+      actions.appendChild(submitBtn);
+      actions.appendChild(noteEl);
+
+      panel.appendChild(head);
+      panel.appendChild(grid);
+      panel.appendChild(errEl);
+      panel.appendChild(actions);
+
+      const auditorPanel = document.getElementById('ai-quote-auditor');
+      if (auditorPanel && auditorPanel.parentNode) {
+        auditorPanel.parentNode.insertBefore(panel, auditorPanel.nextSibling);
+      } else if (messagesBox && messagesBox.parentNode) {
+        messagesBox.parentNode.insertBefore(panel, messagesBox);
+      } else if (chatRoot) {
+        chatRoot.appendChild(panel);
+      }
+    }
+
+    if (toggleBtn && !toggleBtn.dataset.rhBound) {
+      toggleBtn.dataset.rhBound = 'true';
+      toggleBtn.addEventListener('click', () => {
+        const isHidden = panel.classList.toggle('hidden');
+        panel.setAttribute('aria-hidden', isHidden ? 'true' : 'false');
+        toggleBtn.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
+        if (!isHidden) {
+          const firstInp = document.getElementById('ai-kit-kwh');
+          if (firstInp && typeof firstInp.focus === 'function') firstInp.focus();
+        }
+      });
+    }
+
+    if (panel && !panel.dataset.rhBound) {
+      panel.dataset.rhBound = 'true';
+      panel.addEventListener('submit', (e) => {
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        const kwhInp = document.getElementById('ai-kit-kwh');
+        const kwpInp = document.getElementById('ai-kit-kwp');
+        const profInp = document.getElementById('ai-kit-profile');
+        const errBox = document.getElementById('ai-kit-error');
+
+        const result = recommendCatalogKit({
+          kwhMonth: kwhInp ? kwhInp.value : '',
+          kwp: kwpInp ? kwpInp.value : '',
+          profile: profInp ? profInp.value : 'on-grid'
+        });
+
+        if (!result.ok) {
+          if (errBox) errBox.textContent = result.error;
+          return;
+        }
+
+        if (errBox) errBox.textContent = '';
+        panel.classList.add('hidden');
+        panel.setAttribute('aria-hidden', 'true');
+        toggleBtn.setAttribute('aria-expanded', 'false');
+
+        const demandTxt = result.inputs.kwhMonth
+          ? (Math.round(result.inputs.kwhMonth) + ' kWh/mês')
+          : (result.inputs.kwp.toFixed(2) + ' kWp');
+        const userSummary = 'Sugerir Kit do Catálogo: ' + demandTxt + ' · ' + result.profileLabel;
+        appendMessage('user', userSummary);
+        pushHistory('user', userSummary);
+        appendMessage('bot', result.markdown, 'Sugestor de Kit (catálogo local)');
+        pushHistory('model', result.markdown);
+      });
+    }
+  }
+
   function updateOfflineBadge() {
     if (typeof document === 'undefined') return null;
     const badge = document.getElementById('ai-offline-badge');
@@ -7126,6 +8376,7 @@
     mountExportMdButton();
     mountMemorialButton();
     mountQuoteAuditor();
+    mountKitSuggester();
     mountOfflineBadge();
     if (restoredLocationState) {
       renderRecommendations(getState());
@@ -7431,6 +8682,13 @@
       extractSolarPumpingContext,
       extractSolarThermalContext,
       extractConduitPeContext,
+      extractHybridMicrogridContext,
+      extractPrWaterfallOrientationContext,
+      extractSiteViabilityOsmContext,
+      extractBatteryTcoContext,
+      extractBomOneClickContext,
+      recommendCatalogKit,
+      parseKitSuggestionQuery,
       auditSolarQuote,
       parseQuoteAuditQuery,
       copyAuditMarkdown,
