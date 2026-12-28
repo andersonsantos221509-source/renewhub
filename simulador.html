@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RenewHub — Simulador por Materiais e Região</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .site-nav {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+
+    .site-nav a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 0.84rem;
+      font-weight: 500;
+      padding: 0.42rem 0.72rem;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      transition: color var(--t-fast), background-color var(--t-fast), border-color var(--t-fast);
+    }
+
+    .site-nav a:hover {
+      color: var(--text-primary);
+      background: var(--bg-hover);
+      border-color: var(--border);
+    }
+
+    .site-nav a.active {
+      color: var(--text-primary);
+      background: var(--bg-elevated);
+      border-color: var(--cyan);
+    }
+
+    .sim-location-bar {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0.9rem 1.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .sim-location-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem 1.25rem;
+    }
+
+    .sim-search-box {
+      display: flex;
+      gap: 0.5rem;
+      flex: 1 1 320px;
+      max-width: 520px;
+    }
+
+    .sim-search-box input {
+      flex: 1;
+      min-width: 0;
+      min-height: 38px;
+      padding: 0.5rem 0.85rem;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text-primary);
+      font-size: 0.88rem;
+    }
+
+    .sim-search-box input:focus-visible,
+    .sim-field select:focus-visible,
+    .sim-field input:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 2px;
+      border-color: var(--cyan);
+    }
+
+    .sim-status {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      padding: 0.28rem 0.6rem;
+      border-radius: 4px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sim-loc-summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 0.65rem;
+    }
+
+    .sim-loc-chip {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.55rem 0.75rem;
+    }
+
+    .sim-loc-chip span {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-bottom: 0.2rem;
+    }
+
+    .sim-loc-chip strong {
+      font-size: 0.9rem;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sim-loc-chip a {
+      color: var(--cyan);
+      text-decoration: none;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+
+    .sim-loc-chip a:hover {
+      text-decoration: underline;
+    }
+
+    .sim-page {
+      padding: 1.25rem 1.75rem 2rem;
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .sim-grid {
+      display: grid;
+      grid-template-columns: minmax(320px, 430px) minmax(0, 1fr);
+      gap: 1.25rem;
+      align-items: start;
+    }
+
+    .sim-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.15rem;
+    }
+
+    .sim-card h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 0.9rem;
+      padding-bottom: 0.55rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sim-group {
+      margin-bottom: 1rem;
+      padding-bottom: 0.9rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sim-group:last-of-type {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .sim-group-title {
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      margin-bottom: 0.55rem;
+    }
+
+    .sim-row {
+      display: grid;
+      grid-template-columns: 1fr 96px;
+      gap: 0.6rem;
+    }
+
+    .sim-field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+    }
+
+    .sim-field label {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .sim-field select,
+    .sim-field input[type="number"] {
+      min-height: 38px;
+      padding: 0.45rem 0.65rem;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text-primary);
+      font-size: 0.86rem;
+      font-variant-numeric: tabular-nums;
+      width: 100%;
+    }
+
+    .sim-spec-note {
+      margin-top: 0.4rem;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sim-warning {
+      margin-top: 0.55rem;
+      padding: 0.55rem 0.7rem;
+      border-radius: 6px;
+      border: 1px solid #b45309;
+      background: rgba(180, 83, 9, 0.14);
+      color: #fcd34d;
+      font-size: 0.78rem;
+      line-height: 1.45;
+    }
+
+    .sim-extras {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .sim-extra-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+      padding: 0.5rem 0.65rem;
+      border-radius: 6px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    .sim-extra-item input {
+      margin-top: 0.2rem;
+      accent-color: var(--cyan);
+    }
+
+    .sim-extra-meta {
+      font-size: 0.82rem;
+      color: var(--text-primary);
+      line-height: 1.35;
+    }
+
+    .sim-extra-meta small {
+      display: block;
+      color: var(--text-muted);
+      font-size: 0.74rem;
+      margin-top: 0.15rem;
+    }
+
+    .sim-actions {
+      display: flex;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+      margin-top: 1rem;
+    }
+
+    .sim-btn-secondary {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+    }
+
+    .sim-btn-secondary:hover {
+      background: var(--bg-hover);
+      border-color: var(--border-hover);
+    }
+
+    .sim-results-col {
+      display: flex;
+      flex-direction: column;
+      gap: 1.1rem;
+    }
+
+    .sim-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.75rem;
+    }
+
+    .sim-kpi {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.9rem 1rem;
+    }
+
+    .sim-kpi.highlight {
+      border-color: var(--cyan);
+    }
+
+    .sim-kpi.eco {
+      border-color: var(--green);
+    }
+
+    .sim-kpi h3 {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-bottom: 0.35rem;
+    }
+
+    .sim-kpi .kpi-main {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+    }
+
+    .sim-kpi .kpi-sub {
+      margin-top: 0.3rem;
+      font-size: 0.77rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.35;
+    }
+
+    .sim-chart-wrap {
+      position: relative;
+      height: 270px;
+      width: 100%;
+    }
+
+    .sim-table-wrap {
+      overflow-x: auto;
+    }
+
+    .sim-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sim-table th,
+    .sim-table td {
+      text-align: left;
+      padding: 0.6rem 0.65rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sim-table th {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .sim-table td:last-child,
+    .sim-table th:last-child {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .sim-table tfoot td {
+      font-weight: 700;
+      color: var(--text-primary);
+      border-top: 1px solid var(--border-strong);
+      border-bottom: none;
+      padding-top: 0.75rem;
+    }
+
+    @media (max-width: 1040px) {
+      .sim-grid {
+        grid-template-columns: 1fr;
+      }
+      .sim-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 640px) {
+      .sim-location-bar,
+      .sim-page {
+        padding-left: 1rem;
+        padding-right: 1rem;
+      }
+      .sim-kpi-grid {
+        grid-template-columns: 1fr;
+      }
+      .sim-row {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">
+      <a href="index.html" class="brand-heading" aria-label="RenewHub — Página inicial">
+        <img src="logo.svg" alt="RenewHub" class="site-logo">
+      </a>
+    </div>
+    <nav class="site-nav" aria-label="Navegação principal">
+      <a href="index.html">Mapa</a>
+      <a href="simulador.html" class="active" aria-current="page">Simulador</a>
+      <a href="biblioteca.html">Biblioteca</a>
+      <a href="placas-solares.html">Placas Solares</a>
+      <a href="geradores-eolicos.html">Eólicos</a>
+      <a href="fios-cabos.html">Fios e Cabos</a>
+      <a href="materiais.html">Materiais</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="sim-location-bar" aria-label="Região da simulação">
+      <div class="sim-location-top">
+        <div class="sim-search-box">
+          <input type="text" id="sim-location-input" aria-label="Buscar município para simulação" placeholder="Buscar cidade (ex.: Petrolina, PE ou Florianópolis, SC)" />
+          <button type="button" id="sim-search-btn">Consultar cidade</button>
+        </div>
+        <span id="sim-location-status" class="sim-status">Carregando dados da região...</span>
+      </div>
+
+      <div class="sim-loc-summary">
+        <div class="sim-loc-chip">
+          <span>Região selecionada</span>
+          <strong id="sim-loc-label">—</strong>
+        </div>
+        <div class="sim-loc-chip">
+          <span>Coordenadas</span>
+          <strong id="sim-loc-coords">—</strong>
+        </div>
+        <div class="sim-loc-chip">
+          <span>Irradiação solar (GHI)</span>
+          <strong id="sim-loc-ghi">—</strong>
+        </div>
+        <div class="sim-loc-chip">
+          <span>Vento de referência</span>
+          <strong id="sim-loc-wind">—</strong>
+        </div>
+        <div class="sim-loc-chip">
+          <span>Seleção no mapa</span>
+          <a href="index.html">Escolher outro ponto no mapa</a>
+        </div>
+      </div>
+    </section>
+
+    <div class="sim-page">
+      <div class="sim-grid">
+        <section class="sim-card" aria-label="Seleção de materiais">
+          <h2>Configuração do sistema</h2>
+
+          <div class="sim-group">
+            <div class="sim-group-title">Módulos fotovoltaicos</div>
+            <div class="sim-row">
+              <div class="sim-field">
+                <label for="sim-panel-select">Modelo da placa</label>
+                <select id="sim-panel-select"></select>
+              </div>
+              <div class="sim-field">
+                <label for="sim-panel-qty">Qtd.</label>
+                <input type="number" id="sim-panel-qty" value="8" min="0" max="500" step="1">
+              </div>
+            </div>
+            <p id="sim-panel-spec" class="sim-spec-note">—</p>
+          </div>
+
+          <div class="sim-group">
+            <div class="sim-group-title">Inversor fotovoltaico</div>
+            <div class="sim-field">
+              <label for="sim-inverter-select">Modelo do inversor</label>
+              <select id="sim-inverter-select"></select>
+            </div>
+            <p id="sim-inverter-spec" class="sim-spec-note">—</p>
+          </div>
+
+          <div class="sim-group">
+            <div class="sim-group-title">Aerogerador (opcional)</div>
+            <div class="sim-row">
+              <div class="sim-field">
+                <label for="sim-turbine-select">Modelo eólico</label>
+                <select id="sim-turbine-select"></select>
+              </div>
+              <div class="sim-field">
+                <label for="sim-turbine-qty">Qtd.</label>
+                <input type="number" id="sim-turbine-qty" value="0" min="0" max="20" step="1">
+              </div>
+            </div>
+            <p id="sim-turbine-spec" class="sim-spec-note">—</p>
+          </div>
+
+          <div class="sim-group">
+            <div class="sim-group-title">Cabeamento e perdas elétricas</div>
+            <div class="sim-row">
+              <div class="sim-field">
+                <label for="sim-cable-select">Bitola / tipo de cabo</label>
+                <select id="sim-cable-select"></select>
+              </div>
+              <div class="sim-field">
+                <label for="sim-cable-meters">Distância (m)</label>
+                <input type="number" id="sim-cable-meters" value="25" min="1" max="500" step="1">
+              </div>
+            </div>
+            <p id="sim-cable-spec" class="sim-spec-note">—</p>
+            <div id="sim-cable-warning" class="sim-warning hidden" role="alert"></div>
+          </div>
+
+          <div class="sim-group">
+            <div class="sim-group-title">Componentes complementares</div>
+            <div id="sim-extras-list" class="sim-extras"></div>
+          </div>
+
+          <div class="sim-group">
+            <div class="sim-group-title">Parâmetro tarifário</div>
+            <div class="sim-field">
+              <label for="sim-tariff">Tarifa de energia (R$/kWh)</label>
+              <input type="number" id="sim-tariff" value="0.85" min="0.10" max="5.00" step="0.01">
+            </div>
+          </div>
+
+          <div class="sim-actions">
+            <button type="button" id="sim-export-btn">Exportar CSV</button>
+            <button type="button" id="sim-reset-btn" class="sim-btn-secondary">Restaurar padrão</button>
+          </div>
+        </section>
+
+        <section class="sim-results-col" aria-label="Resultados da simulação">
+          <div class="sim-kpi-grid">
+            <div class="sim-kpi highlight">
+              <h3>Geração solar estimada</h3>
+              <p class="kpi-main" id="res-solar-annual">—</p>
+              <p class="kpi-sub" id="res-solar-monthly">—</p>
+            </div>
+
+            <div class="sim-kpi">
+              <h3>Geração eólica estimada</h3>
+              <p class="kpi-main" id="res-wind-annual">—</p>
+              <p class="kpi-sub" id="res-wind-monthly">—</p>
+            </div>
+
+            <div class="sim-kpi highlight">
+              <h3>Geração total combinada</h3>
+              <p class="kpi-main" id="res-total-annual">—</p>
+              <p class="kpi-sub" id="res-total-monthly">—</p>
+            </div>
+
+            <div class="sim-kpi">
+              <h3>Queda de tensão nos cabos</h3>
+              <p class="kpi-main" id="res-cable-drop">—</p>
+              <p class="kpi-sub" id="res-cable-loss-kwh">—</p>
+            </div>
+
+            <div class="sim-kpi eco">
+              <h3>Economia e payback</h3>
+              <p class="kpi-main" id="res-savings-annual">—</p>
+              <p class="kpi-sub" id="res-payback">—</p>
+            </div>
+
+            <div class="sim-kpi eco">
+              <h3>CO₂ evitado</h3>
+              <p class="kpi-main" id="res-co2-kg">—</p>
+              <p class="kpi-sub" id="res-co2-tons">—</p>
+            </div>
+          </div>
+
+          <div class="sim-card">
+            <h2>Estimativa de geração mensal (solar + eólica)</h2>
+            <div class="sim-chart-wrap">
+              <canvas id="sim-monthly-chart"></canvas>
+            </div>
+          </div>
+
+          <div class="sim-card">
+            <h2>Orçamento estimado de materiais</h2>
+            <div class="sim-table-wrap">
+              <table class="sim-table">
+                <thead>
+                  <tr>
+                    <th>Componente</th>
+                    <th>Detalhamento</th>
+                    <th>Subtotal (R$)</th>
+                  </tr>
+                </thead>
+                <tbody id="sim-cost-tbody"></tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="2">Total estimado de materiais (sem mão de obra / homologação)</td>
+                    <td id="sim-cost-total">—</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <p>Fontes: NASA POWER (climatologia anual por satélite) e catálogo de referência RenewHub. Valores de equipamentos e geração são estimativas preliminares para dimensionamento.</p>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="data/catalog.js"></script>
+  <script src="simulador.js"></script>
+</body>
+</html>

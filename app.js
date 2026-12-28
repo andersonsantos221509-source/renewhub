@@ -209,11 +209,28 @@ async function fetchLocationData(lat, lon) {
   if (requestId !== activeRequestId) return;
 
   applySolarPotential();
+  saveLocationToStorage();
 
   if (loading) loading.classList.add('hidden');
   updateMarkerPopup();
   calculateEconomy();
   emitRenewHubUpdate('renewhub:data-updated');
+}
+
+function saveLocationToStorage() {
+  if (currentLat === null || currentLon === null) return;
+  try {
+    localStorage.setItem('renewhub_location', JSON.stringify({
+      lat: currentLat,
+      lon: currentLon,
+      label: currentLocationLabel || `${currentLat.toFixed(4)}, ${currentLon.toFixed(4)}`,
+      ghi: currentMetrics.ghi,
+      climatologyGhi: currentMetrics.climatologyGhi,
+      wind: currentMetrics.wind,
+      ws50m: currentMetrics.ws50m,
+      solarPotential: currentMetrics.solarPotential
+    }));
+  } catch (_) {}
 }
 
 function parseNasaClimatologyValue(value, max = Infinity) {
