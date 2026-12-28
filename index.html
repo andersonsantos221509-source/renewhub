@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RenewHub — Triagem Solar e Eólica</title>
+  <title>RenewHub — Triagem de Potencial Solar e Eólico</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="styles.css">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -16,17 +16,17 @@
         <img src="logo.svg" alt="RenewHub" class="site-logo">
       </h1>
     </div>
-    <p class="tagline">Triagem solar e eólica · NASA POWER (30d) + Open-Meteo (24h)</p>
+    <p class="tagline">Levantamento preliminar de recurso solar e eólico por coordenada · NASA POWER (30 dias) e Open-Meteo (24 h)</p>
   </header>
 
   <main>
     <section class="search-section">
       <div class="search-box">
-        <input type="text" id="location-input" placeholder="Cidade, endereço ou lat, lon (ex.: Petrolina, PE)" />
-        <button id="search-btn">Analisar</button>
+        <input type="text" id="location-input" placeholder="Ex.: Petrolina, PE ou Campinas, SP — ou clique no mapa" />
+        <button id="search-btn">Consultar</button>
       </div>
       <div class="coords">
-        <span id="current-coords">Clique no mapa ou busque um endereço</span>
+        <span id="current-coords">Clique no mapa ou busque um município para consultar as coordenadas</span>
       </div>
     </section>
 
@@ -34,60 +34,62 @@
       <div id="map"></div>
 
       <aside id="results-panel" class="hidden">
-        <h2>Leitura do ponto</h2>
+        <h2>Levantamento do ponto</h2>
         <div class="metrics">
           <div class="metric-card solar">
             <h3>Irradiação solar (GHI)</h3>
             <p class="value" id="ghi-value">—</p>
-            <p class="unit">kWh/m²/dia · média 30d NASA</p>
-          </div>
-          <div class="metric-card potential">
-            <h3>Potencial fotovoltaico</h3>
-            <p class="value" id="solar-potential">—</p>
-            <p class="unit">kWh/kWp/ano</p>
-          </div>
-          <div class="metric-card score">
-            <h3>Índice de adequação</h3>
-            <p class="value" id="score-value">—</p>
-            <p class="unit">/ 100 · solar + vento</p>
+            <p class="unit">kWh/m²/dia · média 30 dias (NASA POWER)</p>
           </div>
           <div class="metric-card wind">
-            <h3>Velocidade do vento</h3>
+            <h3>Vento a 10 m</h3>
             <p class="value" id="wind-value">—</p>
-            <p class="unit">m/s · média 10m</p>
+            <p class="unit">m/s · média 30 dias (NASA POWER)</p>
+          </div>
+          <div class="metric-card potential">
+            <h3>Produtividade solar</h3>
+            <p class="value" id="solar-potential">—</p>
+            <p class="unit">kWh/kWp/ano · PR 85%</p>
+          </div>
+          <div class="metric-card score">
+            <h3>Índice do ponto</h3>
+            <p class="value" id="score-value">—</p>
+            <p class="unit">de 100 · solar (70%) e vento (30%)</p>
           </div>
           <div class="metric-card forecast">
-            <h3>Previsão GHI (24h)</h3>
+            <div class="forecast-meta">
+              <h3>Radiação prevista (24 h)</h3>
+              <p class="unit">kWh/m² · acumulado Open-Meteo</p>
+            </div>
             <p class="value" id="forecast-ghi">—</p>
-            <p class="unit">kWh/m² · próximas 24h</p>
           </div>
         </div>
 
-        <div id="loading" class="hidden">Consultando NASA POWER e Open-Meteo...</div>
+        <div id="loading" class="hidden">Consultando séries NASA POWER e previsão Open-Meteo...</div>
 
         <section id="ai-recommendations" class="ai-card hidden" aria-live="polite">
           <div class="ai-card-header">
-            <h3>Diagnóstico técnico</h3>
+            <h3>Leitura técnica do ponto</h3>
             <div class="ai-badges" id="ai-rating-badges"></div>
           </div>
           <div class="ai-sizing-row">
-            <label for="ai-monthly-consumption">Consumo ref. (kWh/mês)
+            <label for="ai-monthly-consumption">Consumo mensal de ref. (kWh):
               <input type="number" id="ai-monthly-consumption" value="350" min="50" max="50000" step="50">
             </label>
-            <button type="button" id="ai-apply-size-btn" class="ai-btn-secondary">Aplicar kWp</button>
+            <button type="button" id="ai-apply-size-btn" class="ai-btn-secondary">Usar na calculadora</button>
           </div>
           <div id="ai-recs-body" class="ai-recs-body"></div>
         </section>
 
         <div class="calculator">
-          <h3>Dimensionamento estimado</h3>
-          <div class="calc-fields">
-            <label>Potência do sistema (kWp) <input type="number" id="system-size" value="5" min="1" max="1000" step="0.5"></label>
-            <label>Tarifa média (R$/kWh) <input type="number" id="tariff" value="0.85" min="0.1" step="0.01"></label>
-            <label>Custo instalado (R$/kWp) <input type="number" id="cost-per-kwp" value="4500" min="2000" max="10000" step="100"></label>
+          <h3>Simulação financeira fotovoltaica</h3>
+          <div class="calc-inputs">
+            <label>Potência (kWp) <input type="number" id="system-size" value="5" min="1" max="1000" step="0.5"></label>
+            <label>Tarifa (R$/kWh) <input type="number" id="tariff" value="0.85" min="0.1" step="0.01"></label>
+            <label>CAPEX (R$/kWp) <input type="number" id="cost-per-kwp" value="4500" min="2000" max="10000" step="100"></label>
           </div>
           <div class="calc-actions">
-            <button id="calc-btn">Calcular retorno</button>
+            <button id="calc-btn">Atualizar cálculo</button>
             <button id="export-btn">Exportar CSV</button>
           </div>
           <div id="calc-results"></div>
@@ -95,44 +97,44 @@
 
         <canvas id="irradiance-chart"></canvas>
 
-        <section id="ai-assistant" class="ai-card ai-chat-panel" aria-label="Assistente técnico RenewHub">
+        <section id="ai-assistant" class="ai-card ai-chat-panel" aria-label="Consultor técnico RenewHub">
           <div class="ai-card-header">
             <div class="ai-title-wrap">
-              <h3>Assistente técnico</h3>
-              <span id="ai-mode-badge" class="ai-mode-badge">Modo Local</span>
+              <h3>Consultor técnico</h3>
+              <span id="ai-mode-badge" class="ai-mode-badge">Modo local</span>
             </div>
             <div class="ai-header-actions">
               <button type="button" id="ai-clear-btn" class="ai-btn-ghost" title="Limpar conversa">Limpar</button>
-              <button type="button" id="ai-settings-toggle" class="ai-btn-ghost" title="Configurar API (opcional)">API</button>
+              <button type="button" id="ai-settings-toggle" class="ai-btn-ghost" title="Configurar chave de API (opcional)">API</button>
             </div>
           </div>
 
           <div id="ai-settings-panel" class="ai-settings-panel hidden">
             <p class="ai-settings-note">
-              Em produção (Vercel/Node), configure <code>GEMINI_API_KEY</code> no servidor (<code>/api/ai-chat</code>).
-              Para testes estáticos locais, informe uma chave temporária (apenas <code>sessionStorage</code>):
+              Em produção, defina <code>GEMINI_API_KEY</code> no servidor (<code>/api/ai-chat</code>).
+              Para testes locais sem backend, informe uma chave temporária (armazenada apenas em <code>sessionStorage</code>):
             </p>
             <div class="ai-settings-row">
-              <input type="password" id="ai-api-key-input" placeholder="Gemini API Key (opcional/dev)" autocomplete="off">
+              <input type="password" id="ai-api-key-input" placeholder="Gemini API Key (opcional)" autocomplete="off">
               <button type="button" id="ai-save-key-btn" class="ai-btn-secondary">Usar</button>
               <button type="button" id="ai-remove-key-btn" class="ai-btn-ghost">Remover</button>
             </div>
             <p class="ai-settings-link">
-              Chave gratuita: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> · Sem chave, opera em modo local.
+              Chave gratuita em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> · Sem chave, o modo local segue ativo.
             </p>
           </div>
 
           <div class="ai-quick-prompts" role="group" aria-label="Perguntas rápidas">
             <button type="button" class="ai-chip" data-prompt="Analise o potencial solar deste local">Potencial solar</button>
             <button type="button" class="ai-chip" data-prompt="Avalie o potencial eólico e híbrido aqui">Vento e híbrido</button>
-            <button type="button" class="ai-chip" data-prompt="Qual tamanho de sistema solar você sugere?">Dimensionar kWp</button>
-            <button type="button" class="ai-chip" data-prompt="Quais otimizações técnicas você recomenda para este local?">Otimizações</button>
+            <button type="button" class="ai-chip" data-prompt="Qual tamanho de sistema solar você sugere?">Dimensionamento</button>
+            <button type="button" class="ai-chip" data-prompt="Quais otimizações técnicas você recomenda para este local?">Otimização</button>
           </div>
 
           <div id="ai-messages" class="ai-messages" aria-live="polite"></div>
 
           <form id="ai-chat-form" class="ai-chat-form">
-            <input type="text" id="ai-chat-input" placeholder="Pergunte sobre GHI, vento, kWp ou payback..." autocomplete="off">
+            <input type="text" id="ai-chat-input" placeholder="Dúvidas sobre irradiação, vento, kWp ou payback..." autocomplete="off">
             <button type="submit" id="ai-send-btn">Enviar</button>
           </form>
         </section>
@@ -140,10 +142,10 @@
     </div>
   </main>
 
-  <button type="button" id="ai-fab" class="ai-fab" title="Abrir Assistente RenewHub">Assistente</button>
+  <button type="button" id="ai-fab" class="ai-fab" title="Abrir consultor técnico">Consultor</button>
 
   <footer>
-    <p>Fontes: NASA POWER (série 30 dias) e Open-Meteo (previsão 24h). Uso técnico e triagem preliminar.</p>
+    <p>Fontes: NASA POWER (série diária por satélite) e Open-Meteo (radiação horária). Estimativas preliminares para triagem técnica — não substituem medição solarimétrica em campo.</p>
   </footer>
 
   <script src="app.js"></script>

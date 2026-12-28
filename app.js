@@ -72,7 +72,7 @@ function setLocation(lat, lon, label = '') {
 
   if (marker) map.removeLayer(marker);
   marker = L.marker([lat, lon]).addTo(map)
-    .bindPopup('Analisando potencial...').openPopup();
+    .bindPopup('Consultando ponto...').openPopup();
 
   map.setView([lat, lon], 10);
   fetchLocationData(lat, lon);
@@ -90,11 +90,11 @@ async function searchLocation() {
       const { lat, lon, display_name } = data[0];
       setLocation(parseFloat(lat), parseFloat(lon), display_name || query);
     } else {
-      alert('Local não encontrado. Tente outro nome ou clique no mapa.');
+      alert('Município ou endereço não encontrado. Tente outro termo ou clique diretamente no mapa.');
     }
   } catch (err) {
     console.error('Erro na busca de local:', err);
-    alert('Erro ao buscar local. Clique no mapa para selecionar.');
+    alert('Falha na geocodificação. Clique diretamente no mapa para selecionar o ponto.');
   }
 }
 
@@ -166,7 +166,7 @@ async function fetchPowerData(lat, lon, requestId) {
     document.getElementById('wind-value').textContent = '—';
     document.getElementById('solar-potential').textContent = '—';
     document.getElementById('score-value').textContent = '—';
-    alert('Não foi possível buscar dados da NASA POWER. Verifique a conexão ou tente outro local.');
+    alert('Não foi possível consultar a NASA POWER agora. Verifique a conexão ou tente outra coordenada.');
   }
 }
 
@@ -313,27 +313,27 @@ function processPowerData(data) {
 
   const ctx = document.getElementById('irradiance-chart').getContext('2d');
   const gradient = ctx.createLinearGradient(0, 0, 0, 240);
-  gradient.addColorStop(0, 'rgba(0, 212, 255, 0.32)');
-  gradient.addColorStop(1, 'rgba(0, 212, 255, 0.01)');
+  gradient.addColorStop(0, 'rgba(0, 212, 255, 0.15)');
+  gradient.addColorStop(1, 'rgba(0, 212, 255, 0.0)');
 
   chart = new Chart(ctx, {
     type: 'line',
     data: {
       labels,
       datasets: [{
-        label: 'GHI diário (kWh/m²)',
+        label: 'GHI diário (kWh/m²) — últimos 15 dias',
         data: chartData,
         borderColor: '#00d4ff',
         backgroundColor: gradient,
-        pointBackgroundColor: '#00ff88',
-        pointBorderColor: '#00d4ff',
-        pointHoverBackgroundColor: '#00ff88',
+        pointBackgroundColor: '#00d4ff',
+        pointBorderColor: '#070b14',
+        pointHoverBackgroundColor: '#34d399',
         pointHoverBorderColor: '#eef4fb',
         pointRadius: 3,
         pointHoverRadius: 5,
         borderWidth: 2,
         fill: true,
-        tension: 0.32
+        tension: 0.2
       }]
     },
     options: {
@@ -371,7 +371,7 @@ function updateMarkerPopup() {
   const forecastStr = currentMetrics.forecastGhi24h !== null ? `${currentMetrics.forecastGhi24h.toFixed(2)} kWh/m²` : 'N/D';
   const scoreStr = currentMetrics.score !== null ? `${currentMetrics.score}/100` : '—';
   marker.setPopupContent(
-    `<strong>RenewHub</strong><br>GHI 30d: ${ghiStr}<br>Prev. 24h: ${forecastStr}<br>Score: ${scoreStr}`
+    `<strong>Ponto analisado</strong><br>GHI 30 d: ${ghiStr}<br>Prev. 24 h: ${forecastStr}<br>Índice: ${scoreStr}`
   );
 }
 
@@ -422,12 +422,12 @@ function calculateEconomy() {
   if (!resultsEl) return;
 
   resultsEl.innerHTML = `
-    <div class="calc-row"><strong>Produção anual estimada:</strong> <span>${fmtInt(annualProduction)} kWh/ano</span></div>
-    <div class="calc-row"><strong>Economia anual:</strong> <span>R$ ${fmtInt(annualSavings)}</span></div>
-    <div class="calc-row"><strong>Custo estimado do sistema:</strong> <span>R$ ${fmtInt(estimatedCost)} (${fmtInt(costPerKwp)}/kWp)</span></div>
-    <div class="calc-row"><strong>Payback aproximado:</strong> <span>${payback !== null ? fmtDec(payback, 1) + ' anos' : '—'}</span></div>
-    <div class="calc-row calc-eco"><strong>Economia de CO₂ (~0,45 kg/kWh):</strong> <span>${fmtInt(co2SavingsKg)} kg/ano (${fmtDec(co2SavingsTons, 2)} t/ano)</span></div>
-    <div class="calc-row"><strong>Fator de capacidade (Capacity Factor):</strong> <span>${fmtDec(capacityFactor, 1)}%</span></div>
+    <div class="calc-row"><strong>Geração anual estimada</strong> <span>${fmtInt(annualProduction)} kWh/ano</span></div>
+    <div class="calc-row"><strong>Economia anual estimada</strong> <span>R$ ${fmtInt(annualSavings)}</span></div>
+    <div class="calc-row"><strong>Investimento estimado</strong> <span>R$ ${fmtInt(estimatedCost)} (R$ ${fmtInt(costPerKwp)}/kWp)</span></div>
+    <div class="calc-row"><strong>Payback simples</strong> <span>${payback !== null ? fmtDec(payback, 1) + ' anos' : '—'}</span></div>
+    <div class="calc-row calc-eco"><strong>CO₂ evitado (~0,45 kg/kWh)</strong> <span>${fmtInt(co2SavingsKg)} kg/ano (${fmtDec(co2SavingsTons, 2)} t/ano)</span></div>
+    <div class="calc-row"><strong>Fator de capacidade</strong> <span>${fmtDec(capacityFactor, 1)}%</span></div>
   `;
   emitRenewHubUpdate('renewhub:calc-updated');
 }
