@@ -9879,6 +9879,366 @@
     render();
   }
 
+
+  function calculateStringBoxProtection(input) {
+    const src = input && typeof input === "object" ? input : {};
+    const parseStrict = (raw, def) => {
+      if (raw === undefined) return def;
+      if (raw === null || (typeof raw === "string" && raw.trim() === "")) return NaN;
+      return Number(raw);
+    };
+
+    const vocStc = parseStrict(src.vocStc, 49.8);
+    const betaVocPctC = parseStrict(src.betaVocPctC, -0.25);
+    const tMinC = parseStrict(src.tMinC, 5);
+    const modulesPerString = parseStrict(src.modulesPerString, 14);
+    const iscStc = parseStrict(src.iscStc, 13.9);
+    const parallelStrings = parseStrict(src.parallelStrings, 3);
+    const hasSpda =
+      src.hasSpda === true ||
+      src.hasSpda === "true" ||
+      src.hasSpda === "1" ||
+      src.hasSpda === 1;
+
+    if (!Number.isFinite(vocStc) || vocStc <= 0 || vocStc > 150) {
+      return { ok: false, error: "Informe Voc STC válido (> 0 e ≤ 150 V)." };
+    }
+    if (!Number.isFinite(betaVocPctC) || betaVocPctC < -0.6 || betaVocPctC > -0.1) {
+      return { ok: false, error: "Coeficiente β_Voc deve estar entre -0,60 e -0,10 %/°C." };
+    }
+    if (!Number.isFinite(tMinC) || tMinC < -20 || tMinC > 40) {
+      return { ok: false, error: "Temperatura mínima local (T_min) deve estar entre -20 e 40 °C." };
+    }
+    if (!Number.isFinite(modulesPerString) || !Number.isInteger(modulesPerString) || modulesPerString < 1 || modulesPerString > 50) {
+      return { ok: false, error: "Nº de módulos por string deve ser inteiro entre 1 e 50." };
+    }
+    if (!Number.isFinite(iscStc) || iscStc <= 0 || iscStc > 30) {
+      return { ok: false, error: "Informe Isc STC válido (> 0 e ≤ 30 A)." };
+    }
+    if (!Number.isFinite(parallelStrings) || !Number.isInteger(parallelStrings) || parallelStrings < 1 || parallelStrings > 32) {
+      return { ok: false, error: "Nº de strings em paralelo/MPPT deve ser inteiro entre 1 e 32." };
+    }
+
+    const vocColdModuleV = vocStc * (1 + (betaVocPctC / 100) * (tMinC - 25));
+    const vocMaxStringV = vocColdModuleV * modulesPerString;
+    const vocStcStringV = vocStc * modulesPerString;
+    const coldDeltaPct = ((vocColdModuleV / vocStc) - 1) * 100;
+
+    let voltageClassVdc = null;
+    let exceeds1500V = false;
+    if (vocMaxStringV <= 600) {
+      voltageClassVdc = 600;
+    } else if (vocMaxStringV <= 1000) {
+      voltageClassVdc = 1000;
+    } else if (vocMaxStringV <= 1500) {
+      voltageClassVdc = 1500;
+    } else {
+      voltageClassVdc = null;
+      exceeds1500V = true;
+    }
+
+    const fuseRequired = parallelStrings >= 3;
+    const fuseMinA = 1.5 * iscStc;
+    const fuseMaxA = 2.4 * iscStc;
+    const STANDARD_GPV = [10, 12, 15, 16, 20, 25, 30, 32, 40, 50, 63];
+    const suggestedFuseA = fuseRequired
+      ? (STANDARD_GPV.find((r) => r >= fuseMinA && r <= fuseMaxA) ||
+         STANDARD_GPV.find((r) => r >= fuseMinA) ||
+         Math.ceil(fuseMinA))
+      : null;
+
+    const fuseNote = !fuseRequired
+      ? "Dispensável pela NBR 16690 para ≤ 2 strings em paralelo (corrente reversa ≤ 1× Isc, suportada pelos módulos). Verifique ainda a ficha técnica do inversor."
+      : "Obrigatório fusível gPV nos polos positivo e negativo de cada string (" +
+        suggestedFuseA + " A / " + (voltageClassVdc || 1500) +
+        " Vcc, faixa 1,5× a 2,4× Isc = " + fuseMinA.toFixed(1) + "–" + fuseMaxA.toFixed(1) +
+        " A). Verificar I_mod_max_fuse na folha de dados do módulo.";
+
+    const dpsMinUcpvV = 1.1 * vocMaxStringV;
+    const STANDARD_DPS = [600, 1000, 1040, 1200, 1500];
+    const suggestedDpsUcpvV = STANDARD_DPS.find((v) => v >= dpsMinUcpvV) || null;
+    const dpsClass = hasSpda
+      ? "Classe I + II (com SPDA externo / proteção direta)"
+      : "Classe II (sem SPDA externo / surtos induzidos)";
+    const dpsClassShort = hasSpda ? "Classe I + II" : "Classe II";
+
+    const iscTotalA = iscStc * parallelStrings;
+    const isolatorMinCurrentA = 1.25 * iscTotalA;
+    const STANDARD_ISO = [16, 20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 630];
+    const suggestedIsolatorA =
+      STANDARD_ISO.find((a) => a >= isolatorMinCurrentA) || Math.ceil(isolatorMinCurrentA);
+
+    const voltageAlert = exceeds1500V
+      ? "ALERTA CRÍTICO: Voc_max a frio (" + vocMaxStringV.toFixed(1) + " Vcc) excede o limite máximo de 1.500 Vcc da ABNT NBR 16690 / IEC 62548. Reduza o nº de módulos por string imediatamente."
+      : suggestedDpsUcpvV === null
+        ? "Atenção: Ucpv mínima do DPS CC (" + dpsMinUcpvV.toFixed(1) + " Vcc) excede 1.500 Vcc padrão. Reduza 1–2 módulos na string para manter margem de DPS ≤ 1.500 Vcc."
+        : "Tensão máxima a frio (" + vocMaxStringV.toFixed(1) + " Vcc) enquadrada na classe " + voltageClassVdc + " Vcc (ABNT NBR 16690 / IEC 62548).";
+
+    return {
+      ok: true,
+      vocStc,
+      betaVocPctC,
+      tMinC,
+      modulesPerString,
+      iscStc,
+      parallelStrings,
+      hasSpda,
+      vocColdModuleV,
+      vocStcStringV,
+      vocMaxStringV,
+      coldDeltaPct,
+      voltageClassVdc,
+      exceeds1500V,
+      voltageAlert,
+      fuseRequired,
+      fuseMinA,
+      fuseMaxA,
+      suggestedFuseA,
+      fuseNote,
+      dpsMinUcpvV,
+      suggestedDpsUcpvV,
+      dpsClass,
+      dpsClassShort,
+      iscTotalA,
+      isolatorMinCurrentA,
+      suggestedIsolatorA
+    };
+  }
+
+  function initStringBoxProtectionCalculator() {
+    const root = document.querySelector("[data-stringbox-calc]");
+    if (!root) return;
+
+    const form = root.querySelector("#sb-form");
+    const vocInput = root.querySelector("#sb-voc");
+    const betaInput = root.querySelector("#sb-beta");
+    const tminInput = root.querySelector("#sb-tmin");
+    const modInput = root.querySelector("#sb-modules");
+    const iscInput = root.querySelector("#sb-isc");
+    const strInput = root.querySelector("#sb-strings");
+    const spdaSelect = root.querySelector("#sb-spda");
+
+    const statusEl = root.querySelector("[data-sb-status]");
+    const errorEl = root.querySelector("[data-sb-error]");
+    const kpiVoc = root.querySelector("[data-sb-kpi-voc]");
+    const kpiVocSub = root.querySelector("[data-sb-kpi-voc-sub]");
+    const kpiFuse = root.querySelector("[data-sb-kpi-fuse]");
+    const kpiFuseSub = root.querySelector("[data-sb-kpi-fuse-sub]");
+    const kpiDps = root.querySelector("[data-sb-kpi-dps]");
+    const kpiDpsSub = root.querySelector("[data-sb-kpi-dps-sub]");
+    const kpiIso = root.querySelector("[data-sb-kpi-iso]");
+    const kpiIsoSub = root.querySelector("[data-sb-kpi-iso-sub]");
+    const tbodyEl = root.querySelector("[data-sb-tbody]");
+    const fuseAlertEl = root.querySelector("[data-sb-fuse-alert]");
+    const noteEl = root.querySelector("[data-sb-note]");
+
+    if (!form) return;
+
+    function setError(msg) {
+      if (!errorEl) return;
+      if (!msg) {
+        errorEl.textContent = "";
+        errorEl.classList.add("hidden");
+        errorEl.classList.remove("calc-warn-danger");
+      } else {
+        errorEl.textContent = msg;
+        errorEl.classList.remove("hidden");
+        errorEl.classList.add("calc-warn-danger");
+      }
+    }
+
+    function appendRow(label, value, ref) {
+      if (!tbodyEl) return;
+      const tr = document.createElement("tr");
+      const th = document.createElement("th");
+      th.setAttribute("scope", "row");
+      th.textContent = label;
+      const tdVal = document.createElement("td");
+      tdVal.className = "num";
+      tdVal.textContent = value;
+      const tdRef = document.createElement("td");
+      tdRef.textContent = ref;
+      tr.appendChild(th);
+      tr.appendChild(tdVal);
+      tr.appendChild(tdRef);
+      tbodyEl.appendChild(tr);
+    }
+
+    function render() {
+      const res = calculateStringBoxProtection({
+        vocStc: vocInput ? vocInput.value : 49.8,
+        betaVocPctC: betaInput ? betaInput.value : -0.25,
+        tMinC: tminInput ? tminInput.value : 5,
+        modulesPerString: modInput ? modInput.value : 14,
+        iscStc: iscInput ? iscInput.value : 13.9,
+        parallelStrings: strInput ? strInput.value : 3,
+        hasSpda: spdaSelect ? spdaSelect.value === "true" : false
+      });
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Parâmetro inválido";
+          statusEl.className = "calc-status-badge calc-status-err";
+        }
+        setError(res.error);
+        if (kpiVoc) kpiVoc.textContent = "—";
+        if (kpiVocSub) kpiVocSub.textContent = "";
+        if (kpiFuse) kpiFuse.textContent = "—";
+        if (kpiFuseSub) kpiFuseSub.textContent = "";
+        if (kpiDps) kpiDps.textContent = "—";
+        if (kpiDpsSub) kpiDpsSub.textContent = "";
+        if (kpiIso) kpiIso.textContent = "—";
+        if (kpiIsoSub) kpiIsoSub.textContent = "";
+        if (tbodyEl) {
+          tbodyEl.textContent = "";
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = "Corrija os campos";
+          const td = document.createElement("td");
+          td.setAttribute("colspan", "2");
+          td.textContent = res.error;
+          tr.appendChild(th);
+          tr.appendChild(td);
+          tbodyEl.appendChild(tr);
+        }
+        if (fuseAlertEl) {
+          fuseAlertEl.textContent = "";
+          fuseAlertEl.classList.add("hidden");
+        }
+        if (noteEl) noteEl.textContent = "";
+        return;
+      }
+
+      setError("");
+
+      if (statusEl) {
+        if (res.exceeds1500V) {
+          statusEl.textContent = "Excede 1.500 Vcc — Reduza módulos/string";
+          statusEl.className = "calc-status-badge calc-status-err";
+        } else if (res.suggestedDpsUcpvV === null) {
+          statusEl.textContent = "Ucpv DPS > 1.500 Vcc — Ajuste string";
+          statusEl.className = "calc-status-badge calc-status-warn";
+        } else {
+          statusEl.textContent =
+            "String-Box " + res.voltageClassVdc + " Vcc — Conforme NBR 16690";
+          statusEl.className = "calc-status-badge calc-status-ok";
+        }
+      }
+
+      if (kpiVoc) {
+        kpiVoc.textContent =
+          fmtNumBr(res.vocMaxStringV, 1) + " V · " +
+          (res.voltageClassVdc ? res.voltageClassVdc + " Vcc" : "> 1500 Vcc");
+      }
+      if (kpiVocSub) {
+        kpiVocSub.textContent =
+          "Módulo a " + fmtNumBr(res.tMinC, 0) + " °C: " + fmtNumBr(res.vocColdModuleV, 2) +
+          " V (" + (res.coldDeltaPct >= 0 ? "+" : "") + fmtNumBr(res.coldDeltaPct, 2) + "% vs STC)";
+      }
+
+      if (kpiFuse) {
+        kpiFuse.textContent = res.fuseRequired
+          ? res.suggestedFuseA + " A gPV"
+          : "Dispensável (≤ 2 str.)";
+      }
+      if (kpiFuseSub) {
+        kpiFuseSub.textContent =
+          "Faixa 1,5–2,4× Isc: " + fmtNumBr(res.fuseMinA, 2) + "–" + fmtNumBr(res.fuseMaxA, 2) +
+          " A (" + res.parallelStrings + " string" + (res.parallelStrings > 1 ? "s" : "") + "/MPPT)";
+      }
+
+      if (kpiDps) {
+        kpiDps.textContent = res.suggestedDpsUcpvV
+          ? res.suggestedDpsUcpvV + " Vcc (" + res.dpsClassShort + ")"
+          : "> 1.500 Vcc (" + res.dpsClassShort + ")";
+      }
+      if (kpiDpsSub) {
+        kpiDpsSub.textContent =
+          "Ucpv mín. (1,1× Voc_max): " + fmtNumBr(res.dpsMinUcpvV, 1) + " Vcc";
+      }
+
+      if (kpiIso) {
+        kpiIso.textContent =
+          res.suggestedIsolatorA + " A / " + (res.voltageClassVdc || 1500) + " Vcc";
+      }
+      if (kpiIsoSub) {
+        kpiIsoSub.textContent =
+          "Mín. (1,25× Isc_total): " + fmtNumBr(res.isolatorMinCurrentA, 2) +
+          " A (Isc_total = " + fmtNumBr(res.iscTotalA, 1) + " A)";
+      }
+
+      if (tbodyEl) {
+        tbodyEl.textContent = "";
+        appendRow(
+          "Voc do módulo a frio (" + fmtNumBr(res.tMinC, 0) + " °C)",
+          fmtNumBr(res.vocColdModuleV, 2) + " V",
+          "Voc_STC × [1 + β_Voc × (T_min - 25)]"
+        );
+        appendRow(
+          "Voc_max da string (" + res.modulesPerString + " mód.)",
+          fmtNumBr(res.vocMaxStringV, 2) + " Vcc",
+          "STC: " + fmtNumBr(res.vocStcStringV, 1) + " V · Classe: " + (res.voltageClassVdc ? res.voltageClassVdc + " Vcc" : "Excede 1.500 Vcc")
+        );
+        appendRow(
+          "Fusível gPV (IEC 60269-6)",
+          res.fuseRequired ? res.suggestedFuseA + " A gPV (" + (res.voltageClassVdc || 1500) + " Vcc)" : "Dispensável (≤ 2 strings)",
+          "Faixa 1,5×–2,4× Isc: " + fmtNumBr(res.fuseMinA, 2) + " a " + fmtNumBr(res.fuseMaxA, 2) + " A (polos + e -)"
+        );
+        appendRow(
+          "DPS CC — Tensão Ucpv mínima",
+          fmtNumBr(res.dpsMinUcpvV, 1) + " Vcc → " + (res.suggestedDpsUcpvV ? res.suggestedDpsUcpvV + " Vcc" : "> 1.500 Vcc"),
+          "≥ 1,1× Voc_max · " + res.dpsClass
+        );
+        appendRow(
+          "Seccionadora CC (IEC 60947-3 DC-PV2)",
+          "≥ " + fmtNumBr(res.isolatorMinCurrentA, 2) + " A → " + res.suggestedIsolatorA + " A",
+          "1,25× Isc_total (" + fmtNumBr(res.iscTotalA, 1) + " A) · Classe " + (res.voltageClassVdc || 1500) + " Vcc"
+        );
+      }
+
+      if (fuseAlertEl) {
+        fuseAlertEl.textContent = (res.exceeds1500V ? res.voltageAlert + " " : "") + res.fuseNote;
+        fuseAlertEl.classList.remove("hidden");
+        if (res.exceeds1500V) {
+          fuseAlertEl.classList.add("calc-warn-danger");
+        } else {
+          fuseAlertEl.classList.remove("calc-warn-danger");
+        }
+      }
+
+      if (noteEl) {
+        noteEl.textContent =
+          "Referência: ABNT NBR 16690, IEC 62548, IEC 60269-6 (fusível gPV), IEC 61643-31 (DPS CC) e IEC 60947-3 (DC-PV2). " +
+          res.voltageAlert;
+      }
+    }
+
+    form.addEventListener("input", render);
+    form.addEventListener("change", render);
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      render();
+    });
+
+    root.querySelectorAll("[data-sb-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const parts = String(btn.getAttribute("data-sb-preset") || "").split(",");
+        if (parts.length < 7) return;
+        if (vocInput) vocInput.value = parts[0];
+        if (betaInput) betaInput.value = parts[1];
+        if (tminInput) tminInput.value = parts[2];
+        if (modInput) modInput.value = parts[3];
+        if (iscInput) iscInput.value = parts[4];
+        if (strInput) strInput.value = parts[5];
+        if (spdaSelect) spdaSelect.value = parts[6];
+        render();
+      });
+    });
+
+    render();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -9908,7 +10268,8 @@
       calculatePowerFactorCorrection,
       calculateAgrivoltaicsLer,
       calculateMvTransformerSizing,
-      calculateSolarColdStorage
+      calculateSolarColdStorage,
+      calculateStringBoxProtection
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -9940,7 +10301,8 @@
       calculatePowerFactorCorrection,
       calculateAgrivoltaicsLer,
       calculateMvTransformerSizing,
-      calculateSolarColdStorage
+      calculateSolarColdStorage,
+      calculateStringBoxProtection
     };
   }
 
@@ -9974,6 +10336,7 @@
       initMvTransformerSizingCalculator();
       initAgrivoltaicsLerCalculator();
       initSolarColdStorageCalculator();
+      initStringBoxProtectionCalculator();
       initEsgMctiTable();
       initComparator(catalog);
     });

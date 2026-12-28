@@ -419,6 +419,113 @@
         </details>
       </section>
 
+      <section class="section" id="string-box-cc-nbr16690" aria-labelledby="string-box-cc-title">
+        <details id="string-box-cc-nbr16690-details" class="calc-collapsible" style="border:1px solid rgba(148,163,184,0.22);border-radius:14px;padding:1rem 1.15rem;background:rgba(15,23,42,0.45);">
+          <summary id="string-box-cc-title" style="cursor:pointer;font-size:1.18rem;font-weight:700;list-style-position:outside;">
+            Calculadora de String-Box CC — Fusíveis gPV, DPS Classe I/II &amp; Seccionadora (ABNT NBR 16690 / IEC 62548)
+          </summary>
+          <p class="section-sub" style="margin-top:0.5rem;">Dimensione Voc máxima a frio, classe de tensão CC (600 / 1.000 / 1.500 Vcc), fusível gPV (1,5× a 2,4× Isc, dispensável para ≤ 2 strings), Ucpv mínima do DPS CC (≥ 1,1× Voc_max) e seccionadora CC (≥ 1,25× Isc_total).</p>
+
+          <div class="cable-calc-grid calc-grid" data-stringbox-calc style="margin-top:0.9rem;">
+            <form class="cable-calc-form" id="sb-form" novalidate>
+              <div class="calc-field calc-field-full">
+                <span style="font-size:0.82rem;font-weight:600;display:block;margin-bottom:0.35rem;">Presets de arranjos FV</span>
+                <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-sb-preset="49.8,-0.25,5,12,13.9,1,false">Residencial 1000 Vcc (12 mód., 1 string)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-sb-preset="49.8,-0.25,5,14,13.9,3,false">Comercial 1000 Vcc (14 mód., 3 strings)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-sb-preset="49.8,-0.25,10,26,13.9,4,true">Usina 1500 Vcc (26 mód., 4 strings + SPDA)</button>
+                </div>
+              </div>
+
+              <div class="calc-field">
+                <label for="sb-voc">Voc STC do módulo (V)</label>
+                <input type="number" id="sb-voc" name="vocStc" value="49.8" min="1" max="150" step="0.1" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="sb-beta">Coeficiente β_Voc (%/°C)</label>
+                <input type="number" id="sb-beta" name="betaVocPctC" value="-0.25" min="-0.6" max="-0.1" step="0.01" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="sb-tmin">T_min local (°C)</label>
+                <input type="number" id="sb-tmin" name="tMinC" value="5" min="-20" max="40" step="1" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="sb-modules">Módulos por string</label>
+                <input type="number" id="sb-modules" name="modulesPerString" value="14" min="1" max="50" step="1" inputmode="numeric">
+              </div>
+
+              <div class="calc-field">
+                <label for="sb-isc">Isc STC do módulo (A)</label>
+                <input type="number" id="sb-isc" name="iscStc" value="13.9" min="0.1" max="30" step="0.1" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="sb-strings">Strings em paralelo / MPPT</label>
+                <input type="number" id="sb-strings" name="parallelStrings" value="3" min="1" max="32" step="1" inputmode="numeric">
+              </div>
+
+              <div class="calc-field calc-field-full">
+                <label for="sb-spda">Possui SPDA externo? (Classe I+II)</label>
+                <select id="sb-spda" name="hasSpda">
+                  <option value="false" selected>Não — DPS CC Classe II (surtos induzidos)</option>
+                  <option value="true">Sim — DPS CC Classe I + II (com SPDA / proteção direta)</option>
+                </select>
+              </div>
+            </form>
+
+            <div class="cable-calc-result" id="sb-result" aria-live="polite">
+              <div class="calc-status-row">
+                <span class="calc-status-badge calc-status-ok" data-sb-status>Calculando String-Box CC...</span>
+                <span class="calc-norm-tag">ABNT NBR 16690 · IEC 62548</span>
+              </div>
+
+              <p class="calc-warn-note hidden" role="alert" data-sb-error></p>
+
+              <div class="calc-kpi-grid calc-kpi-grid-4">
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>Voc_max a Frio &amp; Classe Vcc</span>
+                  <strong data-sb-kpi-voc>—</strong>
+                  <small data-sb-kpi-voc-sub></small>
+                </div>
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>Fusível gPV (1,5–2,4× Isc)</span>
+                  <strong data-sb-kpi-fuse>—</strong>
+                  <small data-sb-kpi-fuse-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>DPS CC (Ucpv mín.)</span>
+                  <strong data-sb-kpi-dps>—</strong>
+                  <small data-sb-kpi-dps-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>Seccionadora CC (≥ 1,25× Isc_total)</span>
+                  <strong data-sb-kpi-iso>—</strong>
+                  <small data-sb-kpi-iso-sub></small>
+                </div>
+              </div>
+
+              <div class="compare-table-wrap" style="margin-top:0.85rem;">
+                <table class="spec-table compare-table calc-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Componente / Critério NBR 16690</th>
+                      <th scope="col" class="num">Dimensionamento</th>
+                      <th scope="col">Fórmula / Referência Normativa</th>
+                    </tr>
+                  </thead>
+                  <tbody data-sb-tbody>
+                    <tr><th scope="row">Carregando...</th><td colspan="2">—</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <p class="calc-warn-note" role="note" data-sb-fuse-alert style="margin-top:0.85rem;"></p>
+              <p class="calc-formula-note" data-sb-note></p>
+            </div>
+          </div>
+        </details>
+      </section>
+
       <section class="section">
         <div class="guide-grid">
           <div class="guide-card">
