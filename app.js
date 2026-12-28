@@ -12,6 +12,13 @@ const BRAZIL_FALLBACK = {
   zoom: 8
 };
 const MAP_LAYER_STORAGE_KEY = 'renewhub_map_layer';
+const OVERPASS_ENDPOINT = 'https://overpass.kumi.systems/api/interpreter';
+const POWER_GRID_MIN_ZOOM = 11;
+const POWER_GRID_TIMEOUT_MS = 10000;
+const POWER_GRID_DEBOUNCE_MS = 550;
+const POWER_GRID_LAYER_LABEL = 'Rede Elétrica (Subestações e Linhas)';
+const NASA_MONTH_KEYS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const MONTHLY_LABELS_PT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
 const RENEWABLE_HUBS = [
   { name: 'Petrolina / Juazeiro (PE-BA)', label: 'Petrolina, PE-BA, Brasil', type: 'Solar FV • Semiárido', kind: 'solar', lat: -9.3891, lon: -40.5030, zoom: 9 },
@@ -29,6 +36,12 @@ const RENEWABLE_HUBS = [
 let map;
 let marker;
 let hubsLayer = null;
+let powerGridLayer = null;
+let powerGridActive = false;
+let powerGridNoticeEl = null;
+let powerGridDebounceTimer = null;
+let powerGridAbortController = null;
+let powerGridLastBboxKey = '';
 let coordsBadgeEl = null;
 let baseLayers = {};
 let activeLayerName = 'Escuro';
@@ -45,6 +58,8 @@ let currentMetrics = {
   ghiMax: null,
   validGhiDays: 0,
   climatologyGhi: null,
+  monthlyGhi: null,
+  monthlyWind: null,
   wind: null,
   ws50m: null,
   solarPotential: null,
@@ -182,10 +197,45 @@ function initMap() {
   hubsLayer = createRenewableHubsLayer();
   hubsLayer.addTo(map);
 
-  L.control.layers(baseLayers, { 'Polos Renováveis': hubsLayer }, {
-    position: 'topright',
-    collapsed: true
-  }).addTo(map);
+  powerGridLayer = L.layerGroup();
+
+  L.control.layers(
+    baseLayers,
+    {
+      'Polos Renováveis': hubsLayer,
+      [POWER_GRID_LAYER_LABEL]: powerGridLayer
+    },
+    {
+      position: 'topright',
+      collapsed: true
+    }
+  ).addTo(map);
+
+  const PowerGridNoticeControl = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd() {
+      const container = L.DomUtil.create('div', 'leaflet-control map-powergrid-notice');
+      container.setAttribute('role', 'status');
+      container.setAttribute('aria-live', 'polite');
+      container.style.cssText = [
+        'display:none',
+        'background:rgba(10,18,30,0.9)',
+        'color:#e2e8f0',
+        'border:1px solid rgba(245,158,11,0.45)',
+        'border-radius:6px',
+        'padding:6px 10px',
+        'font-size:12px',
+        'line-height:1.35',
+        'max-width:310px',
+        'box-shadow:0 4px 12px rgba(0,0,0,0.35)',
+        'backdrop-filter:blur(6px)'
+      ].join(';');
+      L.DomEvent.disableClickPropagation(container);
+      powerGridNoticeEl = container;
+      return container;
+    }
+  });
+  new PowerGridNoticeControl().addTo(map);
 
   L.control.zoom({ position: 'bottomright' }).addTo(map);
 
@@ -240,6 +290,30 @@ function initMap() {
     try {
       localStorage.setItem(MAP_LAYER_STORAGE_KEY, e.name);
     } catch (_) {}
+  });
+
+  map.on('overlayadd', (e) => {
+    if (e.layer === powerGridLayer) {
+      powerGridActive = true;
+      powerGridLastBboxKey = '';
+      schedulePowerGridFetch(true);
+    }
+  });
+
+  map.on('overlayremove', (e) => {
+    if (e.layer === powerGridLayer) {
+      powerGridActive = false;
+      cancelPowerGridWork();
+      if (powerGridLayer) powerGridLayer.clearLayers();
+      powerGridLastBboxKey = '';
+      hidePowerGridNotice();
+    }
+  });
+
+  map.on('moveend zoomend', () => {
+    if (powerGridActive) {
+      schedulePowerGridFetch(false);
+    }
   });
 
   map.on('mousemove', (e) => {
@@ -333,6 +407,239 @@ function createRenewableHubsLayer() {
     hubMarker.addTo(group);
   });
   return group;
+}
+
+function showPowerGridNotice(message, tone = 'info') {
+  if (!powerGridNoticeEl) return;
+  const borderColors = {
+    info: 'rgba(245,158,11,0.5)',
+    warn: 'rgba(251,146,60,0.75)',
+    error: 'rgba(248,113,113,0.75)',
+    ok: 'rgba(52,211,153,0.6)'
+  };
+  powerGridNoticeEl.style.borderColor = borderColors[tone] || borderColors.info;
+  powerGridNoticeEl.textContent = message;
+  powerGridNoticeEl.style.display = 'block';
+}
+
+function hidePowerGridNotice() {
+  if (!powerGridNoticeEl) return;
+  powerGridNoticeEl.style.display = 'none';
+  powerGridNoticeEl.textContent = '';
+}
+
+function cancelPowerGridWork() {
+  if (powerGridDebounceTimer) {
+    clearTimeout(powerGridDebounceTimer);
+    powerGridDebounceTimer = null;
+  }
+  if (powerGridAbortController) {
+    try {
+      powerGridAbortController.abort();
+    } catch (_) {}
+    powerGridAbortController = null;
+  }
+}
+
+function formatVoltageTag(rawVoltage) {
+  if (!rawVoltage) return '';
+  const parts = String(rawVoltage)
+    .split(/[;,]/)
+    .map((v) => v.trim())
+    .filter(Boolean)
+    .map((v) => {
+      const num = Number(v);
+      if (Number.isFinite(num) && num >= 1000) {
+        const kv = num / 1000;
+        return Number.isInteger(kv) ? `${kv} kV` : `${kv.toFixed(1)} kV`;
+      }
+      return v;
+    });
+  return parts.join(' / ');
+}
+
+function buildPowerFeatureTooltip(kindLabel, tags = {}) {
+  const name = tags.name || tags.ref || kindLabel;
+  const voltage = formatVoltageTag(tags.voltage);
+  const operator = tags.operator || '';
+  const lines = [`<strong>${escapeHtml(name)}</strong>`];
+  if (tags.name || tags.ref) {
+    lines.push(`<span>${escapeHtml(kindLabel)}</span>`);
+  }
+  if (voltage) {
+    lines.push(`<span>Tensão: ${escapeHtml(voltage)}</span>`);
+  }
+  if (operator) {
+    lines.push(`<span>Operador: ${escapeHtml(operator)}</span>`);
+  }
+  return `<div class="hub-tooltip">${lines.join('<br>')}</div>`;
+}
+
+function schedulePowerGridFetch(immediate = false) {
+  if (!powerGridActive || !map || !powerGridLayer) return;
+
+  if (map.getZoom() < POWER_GRID_MIN_ZOOM) {
+    cancelPowerGridWork();
+    powerGridLayer.clearLayers();
+    powerGridLastBboxKey = '';
+    showPowerGridNotice(`Aproxime o mapa (zoom ≥ ${POWER_GRID_MIN_ZOOM}) para carregar a Rede Elétrica`, 'warn');
+    return;
+  }
+
+  if (powerGridDebounceTimer) {
+    clearTimeout(powerGridDebounceTimer);
+    powerGridDebounceTimer = null;
+  }
+
+  const delay = immediate ? 80 : POWER_GRID_DEBOUNCE_MS;
+  powerGridDebounceTimer = setTimeout(() => {
+    powerGridDebounceTimer = null;
+    fetchPowerGridForCurrentView();
+  }, delay);
+}
+
+async function fetchPowerGridForCurrentView() {
+  if (!powerGridActive || !map || !powerGridLayer) return;
+  if (map.getZoom() < POWER_GRID_MIN_ZOOM) {
+    showPowerGridNotice(`Aproxime o mapa (zoom ≥ ${POWER_GRID_MIN_ZOOM}) para carregar a Rede Elétrica`, 'warn');
+    return;
+  }
+
+  const bounds = map.getBounds();
+  const sw = bounds.getSouthWest().wrap();
+  const ne = bounds.getNorthEast().wrap();
+  const south = Math.max(-85, Math.min(85, sw.lat));
+  const north = Math.max(-85, Math.min(85, ne.lat));
+  let west = sw.lng;
+  let east = ne.lng;
+  if (west > east) {
+    // Evita bbox invertida no antimeridiano
+    east = 180;
+  }
+
+  const bboxKey = [south, west, north, east].map((n) => n.toFixed(3)).join(',');
+  if (bboxKey === powerGridLastBboxKey) return;
+
+  cancelPowerGridWork();
+  const controller = new AbortController();
+  powerGridAbortController = controller;
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    try {
+      controller.abort();
+    } catch (_) {}
+  }, POWER_GRID_TIMEOUT_MS);
+
+  showPowerGridNotice('Carregando Rede Elétrica (OSM/Overpass)…', 'info');
+
+  const bbox = `${south.toFixed(5)},${west.toFixed(5)},${north.toFixed(5)},${east.toFixed(5)}`;
+  const query = `[out:json][timeout:10];(way["power"="line"](${bbox});node["power"="substation"](${bbox});way["power"="substation"](${bbox}););out geom qt 250;`;
+
+  try {
+    const res = await fetch(OVERPASS_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+      body: `data=${encodeURIComponent(query)}`,
+      signal: controller.signal
+    });
+
+    clearTimeout(timeoutId);
+
+    if (!powerGridActive || powerGridAbortController !== controller) return;
+
+    if (res.status === 429) {
+      showPowerGridNotice('Overpass API com limite de requisições (HTTP 429). Aguarde e mova o mapa novamente.', 'warn');
+      return;
+    }
+    if (!res.ok) {
+      throw new Error(`Overpass HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    if (!powerGridActive || powerGridAbortController !== controller) return;
+
+    const elements = Array.isArray(data?.elements) ? data.elements : [];
+    powerGridLayer.clearLayers();
+
+    let linesCount = 0;
+    let substationsCount = 0;
+
+    elements.forEach((el) => {
+      const tags = el.tags || {};
+      if (el.type === 'way' && tags.power === 'line' && Array.isArray(el.geometry) && el.geometry.length >= 2) {
+        const latlngs = el.geometry.map((pt) => [pt.lat, pt.lon]);
+        const voltageNum = Number(String(tags.voltage || '').split(/[;,]/)[0]);
+        const isHighVoltage = Number.isFinite(voltageNum) && voltageNum >= 138000;
+        const line = L.polyline(latlngs, {
+          color: isHighVoltage ? '#f97316' : '#f59e0b',
+          weight: isHighVoltage ? 3 : 2,
+          opacity: 0.9
+        });
+        line.bindTooltip(buildPowerFeatureTooltip('Linha de Transmissão', tags), {
+          sticky: true,
+          opacity: 0.96,
+          className: 'renew-hub-tooltip'
+        });
+        line.addTo(powerGridLayer);
+        linesCount++;
+      } else if (tags.power === 'substation') {
+        if (el.type === 'node' && typeof el.lat === 'number' && typeof el.lon === 'number') {
+          const subMarker = L.circleMarker([el.lat, el.lon], {
+            radius: 6,
+            color: '#ea580c',
+            fillColor: '#fde047',
+            fillOpacity: 0.92,
+            weight: 2
+          });
+          subMarker.bindTooltip(buildPowerFeatureTooltip('Subestação', tags), {
+            direction: 'top',
+            opacity: 0.96,
+            className: 'renew-hub-tooltip'
+          });
+          subMarker.addTo(powerGridLayer);
+          substationsCount++;
+        } else if (el.type === 'way' && Array.isArray(el.geometry) && el.geometry.length >= 3) {
+          const latlngs = el.geometry.map((pt) => [pt.lat, pt.lon]);
+          const poly = L.polygon(latlngs, {
+            color: '#ea580c',
+            fillColor: '#f59e0b',
+            fillOpacity: 0.35,
+            weight: 2
+          });
+          poly.bindTooltip(buildPowerFeatureTooltip('Subestação', tags), {
+            sticky: true,
+            opacity: 0.96,
+            className: 'renew-hub-tooltip'
+          });
+          poly.addTo(powerGridLayer);
+          substationsCount++;
+        }
+      }
+    });
+
+    powerGridLastBboxKey = bboxKey;
+    if (linesCount === 0 && substationsCount === 0) {
+      showPowerGridNotice('Nenhuma subestação ou linha mapeada nesta área (OSM).', 'info');
+    } else {
+      showPowerGridNotice(`Rede Elétrica: ${linesCount} linha(s) • ${substationsCount} subestação(ões)`, 'ok');
+    }
+  } catch (err) {
+    clearTimeout(timeoutId);
+    if (!powerGridActive || powerGridAbortController !== controller) return;
+    if (err && err.name === 'AbortError') {
+      if (timedOut) {
+        showPowerGridNotice('Tempo esgotado na Overpass API. Aproxime mais o mapa e tente novamente.', 'warn');
+      }
+      return;
+    }
+    console.warn('Erro Overpass Rede Elétrica:', err);
+    showPowerGridNotice('Rede Elétrica indisponível no momento (Overpass). Mapa operando normalmente.', 'error');
+  } finally {
+    if (powerGridAbortController === controller) {
+      powerGridAbortController = null;
+    }
+  }
 }
 
 let searchDebounceTimer = null;
@@ -650,6 +957,8 @@ async function fetchLocationData(lat, lon) {
     ghiMax: null,
     validGhiDays: 0,
     climatologyGhi: null,
+    monthlyGhi: null,
+    monthlyWind: null,
     wind: null,
     ws50m: null,
     solarPotential: null,
@@ -712,6 +1021,8 @@ function saveLocationToStorage() {
       climatologyGhi: currentMetrics.climatologyGhi,
       wind: currentMetrics.wind,
       ws50m: currentMetrics.ws50m,
+      monthlyGhi: currentMetrics.monthlyGhi,
+      monthlyWind: currentMetrics.monthlyWind,
       solarPotential: currentMetrics.solarPotential
     }));
   } catch (_) {}
@@ -722,6 +1033,15 @@ function parseNasaClimatologyValue(value, max = Infinity) {
     return value;
   }
   return null;
+}
+
+function extractMonthlyClimatology(paramObj, max = 100) {
+  if (!paramObj || typeof paramObj !== 'object') return null;
+  const values = NASA_MONTH_KEYS.map((key) => {
+    const parsed = parseNasaClimatologyValue(paramObj[key], max);
+    return parsed !== null ? parseFloat(parsed.toFixed(2)) : null;
+  });
+  return values.some((v) => v !== null) ? values : null;
 }
 
 function computeSolarPotential(climatologyGhi, avgGhi30d) {
@@ -770,13 +1090,33 @@ async function fetchClimatologyData(lat, lon, requestId) {
     const annGhi = parseNasaClimatologyValue(props.ALLSKY_SFC_SW_DWN?.ANN, 100);
     const annWs50m = parseNasaClimatologyValue(props.WS50M?.ANN, 100);
 
+    const monthlyGhi = extractMonthlyClimatology(props.ALLSKY_SFC_SW_DWN, 100);
+    const monthlyWind = extractMonthlyClimatology(props.WS50M, 100);
+
     currentMetrics.climatologyGhi = annGhi !== null ? parseFloat(annGhi.toFixed(2)) : null;
     currentMetrics.ws50m = annWs50m !== null ? parseFloat(annWs50m.toFixed(2)) : null;
+    currentMetrics.monthlyGhi = monthlyGhi;
+    currentMetrics.monthlyWind = monthlyWind;
+
+    window.dispatchEvent(new CustomEvent('renewhub:climatology', {
+      detail: {
+        lat,
+        lon,
+        label: currentLocationLabel || `${lat.toFixed(4)}, ${lon.toFixed(4)}`,
+        climatologyGhi: currentMetrics.climatologyGhi,
+        ws50m: currentMetrics.ws50m,
+        monthlyGhi: currentMetrics.monthlyGhi,
+        monthlyWind: currentMetrics.monthlyWind,
+        monthlyLabels: MONTHLY_LABELS_PT.slice()
+      }
+    }));
   } catch (err) {
     if (requestId !== activeRequestId) return;
     currentMetrics.climatologyError = true;
     currentMetrics.climatologyGhi = null;
     currentMetrics.ws50m = null;
+    currentMetrics.monthlyGhi = null;
+    currentMetrics.monthlyWind = null;
     console.error('Erro NASA POWER Climatology:', err);
   }
 }
@@ -1368,6 +1708,9 @@ function getRenewHubState() {
     locationLabel: currentLocationLabel,
     climatologyGhi: currentMetrics.climatologyGhi,
     ws50m: currentMetrics.ws50m,
+    monthlyGhi: currentMetrics.monthlyGhi,
+    monthlyWind: currentMetrics.monthlyWind,
+    monthlyLabels: MONTHLY_LABELS_PT.slice(),
     metrics: { ...currentMetrics },
     calc: currentCalc ? { ...currentCalc } : null
   };
@@ -1387,19 +1730,46 @@ function emitRenewHubUpdate(eventName) {
   window.dispatchEvent(new CustomEvent(eventName, { detail: state }));
 }
 
-window.RenewHubContext = {
-  get climatologyGhi() {
-    return currentMetrics.climatologyGhi;
+window.RenewHubContext = Object.defineProperties(window.RenewHubContext || {}, {
+  climatologyGhi: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.climatologyGhi; }
   },
-  get ws50m() {
-    return currentMetrics.ws50m;
+  ws50m: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.ws50m; }
   },
-  getState: getRenewHubState,
-  applySystemSize(kwp) {
-    const input = document.getElementById('system-size');
-    if (!input || !Number.isFinite(kwp) || kwp <= 0) return false;
-    input.value = String(kwp);
-    calculateEconomy();
-    return true;
+  monthlyGhi: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.monthlyGhi; }
+  },
+  monthlyWind: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.monthlyWind; }
+  },
+  monthlyLabels: {
+    enumerable: true,
+    configurable: true,
+    value: MONTHLY_LABELS_PT.slice()
+  },
+  getState: {
+    enumerable: true,
+    configurable: true,
+    value: getRenewHubState
+  },
+  applySystemSize: {
+    enumerable: true,
+    configurable: true,
+    value(kwp) {
+      const input = document.getElementById('system-size');
+      if (!input || !Number.isFinite(kwp) || kwp <= 0) return false;
+      input.value = String(kwp);
+      calculateEconomy();
+      return true;
+    }
   }
-};
+});
