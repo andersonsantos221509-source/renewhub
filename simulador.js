@@ -1659,7 +1659,8 @@ const SHARE_PARAM_KEYS = [
   'pcl', 'pct', 'put', 'pen', 'pval',
   'irec',
   'subd', 'subh',
-  'exp1', 'expy', 'expd', 'expm'
+  'exp1', 'expy', 'expd', 'expm',
+  'cmw', 'crc', 'cbr', 'crg'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1795,6 +1796,18 @@ function serializeSimulationParams(state) {
   if (state.expm != null && state.expm !== '' && Number.isFinite(Number(state.expm))) {
     params.set('expm', String(Math.max(0, Math.min(50000, Math.round(Number(state.expm))))));
   }
+  if (state.cmw != null && state.cmw !== '' && Number.isFinite(Number(state.cmw))) {
+    params.set('cmw', Math.max(10, Math.min(45, Number(state.cmw))).toFixed(1));
+  }
+  if (state.crc != null && state.crc !== '' && Number.isFinite(Number(state.crc))) {
+    params.set('crc', String(Math.max(0, Math.min(300, Math.round(Number(state.crc))))));
+  }
+  if (state.cbr != null && state.cbr !== '' && Number.isFinite(Number(state.cbr))) {
+    params.set('cbr', String(Math.max(15, Math.min(60, Math.round(Number(state.cbr))))));
+  }
+  if (state.crg != null && state.crg !== '' && Number.isFinite(Number(state.crg))) {
+    params.set('crg', String(Math.max(0, Math.min(40, Math.round(Number(state.crg))))));
+  }
   return params;
 }
 
@@ -1866,6 +1879,10 @@ function parseSimulationParams(search) {
   const rawExpy = numOrNull('expy');
   const rawExpd = numOrNull('expd');
   const rawExpm = numOrNull('expm');
+  const rawCmw = numOrNull('cmw');
+  const rawCrc = numOrNull('crc');
+  const rawCbr = numOrNull('cbr');
+  const rawCrg = numOrNull('crg');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -1942,7 +1959,11 @@ function parseSimulationParams(search) {
     exp1: rawExp1 !== null ? Math.max(20, Math.min(80, Math.round(rawExp1))) : null,
     expy: rawExpy !== null ? Math.max(2, Math.min(10, Math.round(rawExpy))) : null,
     expd: rawExpd !== null ? Math.max(0, Math.min(8, rawExpd)) : null,
-    expm: rawExpm !== null ? Math.max(0, Math.min(50000, Math.round(rawExpm))) : null
+    expm: rawExpm !== null ? Math.max(0, Math.min(50000, Math.round(rawExpm))) : null,
+    cmw: rawCmw !== null ? Math.max(10, Math.min(45, rawCmw)) : null,
+    crc: rawCrc !== null ? Math.max(0, Math.min(300, Math.round(rawCrc))) : null,
+    cbr: rawCbr !== null ? Math.max(15, Math.min(60, Math.round(rawCbr))) : null,
+    crg: rawCrg !== null ? Math.max(0, Math.min(40, Math.round(rawCrg))) : null
   };
 }
 
@@ -2820,6 +2841,211 @@ function computePhasedExpansion(params) {
   };
 }
 
+const CIRCULAR_DEFAULTS = {
+  moduleWeightKg: 25,
+  minModuleWeightKg: 10,
+  maxModuleWeightKg: 45,
+  recycleCostPerModuleBrl: 45,
+  minRecycleCostPerModuleBrl: 0,
+  maxRecycleCostPerModuleBrl: 300,
+  bosReusePct: 35,
+  minBosReusePct: 15,
+  maxBosReusePct: 60,
+  repowerGainPct: 20,
+  minRepowerGainPct: 0,
+  maxRepowerGainPct: 40,
+  fallbackModuleWatts: 550,
+  materials: [
+    { key: 'glass', name: 'Vidro solar', sharePct: 76.0, refPriceBrlPerKg: 0.25 },
+    { key: 'aluminum', name: 'Alumínio (moldura)', sharePct: 10.0, refPriceBrlPerKg: 9.00 },
+    { key: 'silicon', name: 'Silício (células)', sharePct: 3.0, refPriceBrlPerKg: 12.00 },
+    { key: 'copper', name: 'Cobre (barramentos/cabos)', sharePct: 1.0, refPriceBrlPerKg: 42.00 },
+    { key: 'silver', name: 'Prata (contatos)', sharePct: 0.1, refPriceBrlPerKg: 4500.00 }
+  ]
+};
+
+function computeCircularEconomyAndRepowering(params) {
+  const p = (params && typeof params === 'object') ? params : {};
+  const clamp = (val, min, max, fallback, isInt) => {
+    if (val === '' || val === null || val === undefined) return fallback;
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    const clamped = Math.max(min, Math.min(max, n));
+    return isInt ? Math.round(clamped) : clamped;
+  };
+  const safeNonNeg = (val) => {
+    const n = Number(val);
+    return (Number.isFinite(n) && n > 0) ? n : 0;
+  };
+
+  const kwp = safeNonNeg(p.kwp);
+  const rawModuleCount = Number(p.moduleCount);
+  const moduleCount = (Number.isFinite(rawModuleCount) && rawModuleCount > 0)
+    ? Math.round(rawModuleCount)
+    : (kwp > 0 ? Math.max(0, Math.round((kwp * 1000) / CIRCULAR_DEFAULTS.fallbackModuleWatts)) : 0);
+
+  const catalogWeightFallback = (p.catalogModuleWeightKg != null && Number.isFinite(Number(p.catalogModuleWeightKg)) && Number(p.catalogModuleWeightKg) >= CIRCULAR_DEFAULTS.minModuleWeightKg && Number(p.catalogModuleWeightKg) <= CIRCULAR_DEFAULTS.maxModuleWeightKg)
+    ? Number(p.catalogModuleWeightKg)
+    : CIRCULAR_DEFAULTS.moduleWeightKg;
+
+  const moduleWeightKg = clamp(
+    p.moduleWeightKg,
+    CIRCULAR_DEFAULTS.minModuleWeightKg,
+    CIRCULAR_DEFAULTS.maxModuleWeightKg,
+    catalogWeightFallback,
+    false
+  );
+  const recycleCostPerModuleBrl = clamp(
+    p.recycleCostPerModuleBrl,
+    CIRCULAR_DEFAULTS.minRecycleCostPerModuleBrl,
+    CIRCULAR_DEFAULTS.maxRecycleCostPerModuleBrl,
+    CIRCULAR_DEFAULTS.recycleCostPerModuleBrl,
+    false
+  );
+  const bosReusePct = clamp(
+    p.bosReusePct,
+    CIRCULAR_DEFAULTS.minBosReusePct,
+    CIRCULAR_DEFAULTS.maxBosReusePct,
+    CIRCULAR_DEFAULTS.bosReusePct,
+    true
+  );
+  const repowerGainPct = clamp(
+    p.repowerGainPct,
+    CIRCULAR_DEFAULTS.minRepowerGainPct,
+    CIRCULAR_DEFAULTS.maxRepowerGainPct,
+    CIRCULAR_DEFAULTS.repowerGainPct,
+    true
+  );
+
+  const totalCapex = safeNonNeg(p.totalCapex !== undefined ? p.totalCapex : p.capexBrl);
+  const annualKwh = safeNonNeg(p.annualKwh);
+  const year1SavingsBrl = safeNonNeg(p.year1SavingsBrl);
+  const annualDegradationPct = clamp(p.annualDegradationPct, 0, 5, DEFAULT_DEGRADATION_ANNUAL_PCT, false);
+  const tariffEscalationPct = clamp(p.tariffEscalationPct, 0, 20, 0, false);
+  const waccPct = clamp(p.waccPct !== undefined ? p.waccPct : p.wacc, 0, 40, 8.0, false);
+
+  const totalMassKg = moduleCount * moduleWeightKg;
+  const totalMassTonnes = totalMassKg / 1000;
+
+  let recoverableSharePct = 0;
+  let recoverableMassKg = 0;
+  let residualValueBrl = 0;
+
+  const materials = CIRCULAR_DEFAULTS.materials.map((m) => {
+    const massKg = totalMassKg * (m.sharePct / 100);
+    const valBrl = massKg * m.refPriceBrlPerKg;
+    recoverableSharePct += m.sharePct;
+    recoverableMassKg += massKg;
+    residualValueBrl += valBrl;
+    return {
+      key: m.key,
+      name: m.name,
+      sharePct: m.sharePct,
+      refPriceBrlPerKg: m.refPriceBrlPerKg,
+      massKg,
+      residualValueBrl: valBrl
+    };
+  });
+
+  recoverableSharePct = Math.round(recoverableSharePct * 10) / 10;
+  const recoverableMassTonnes = recoverableMassKg / 1000;
+  const nonRecoverableMassKg = Math.max(0, totalMassKg - recoverableMassKg);
+  const recyclingCostBrl = moduleCount * recycleCostPerModuleBrl;
+  const netEndOfLifeBalanceBrl = residualValueBrl - recyclingCostBrl;
+  const netEndOfLifeCostBrl = recyclingCostBrl - residualValueBrl;
+
+  const degRate = annualDegradationPct / 100;
+  const year25DegradationFactor = Math.pow(1 - degRate, 24);
+  const degradedAnnualKwh = annualKwh * year25DegradationFactor;
+  const degradedAnnualSavingsBrl = year1SavingsBrl * year25DegradationFactor;
+
+  const repowerAnnualKwh = annualKwh * (1 + repowerGainPct / 100);
+  const repowerAnnualSavingsBrl = year1SavingsBrl * (1 + repowerGainPct / 100);
+  const deltaAnnualKwh = repowerAnnualKwh - degradedAnnualKwh;
+  const deltaAnnualSavingsBrl = repowerAnnualSavingsBrl - degradedAnnualSavingsBrl;
+
+  const repowerBaseCapexBrl = totalCapex * (1 - bosReusePct / 100);
+  const bosSavingsBrl = totalCapex - repowerBaseCapexBrl;
+  const repowerCapexBrl = Math.max(0, repowerBaseCapexBrl + netEndOfLifeCostBrl);
+
+  const repowerPaybackYears = (repowerCapexBrl > 0 && repowerAnnualSavingsBrl > 0)
+    ? (repowerCapexBrl / repowerAnnualSavingsBrl)
+    : null;
+  const incrementalPaybackYears = (repowerCapexBrl > 0 && deltaAnnualSavingsBrl > 0)
+    ? (repowerCapexBrl / deltaAnnualSavingsBrl)
+    : null;
+
+  let recommendation;
+  if (moduleCount === 0 || totalCapex === 0 || repowerPaybackYears === null) {
+    recommendation = {
+      tier: 'insufficient',
+      headline: 'Defina um sistema FV',
+      detail: 'Selecione módulos fotovoltaicos com geração e CAPEX válidos para estimar a reciclagem PNRS e a viabilidade do Repowering no Ano 25.'
+    };
+  } else if (repowerPaybackYears <= 5) {
+    recommendation = {
+      tier: 'recommended',
+      headline: 'Repowering recomendado (reuso BOS)',
+      detail: 'O Repowering no Ano 25 aproveita ' + bosReusePct + '% de redução no CAPEX (reuso de estrutura, obra civil e conexão) e se paga em ' +
+        fmtDec(repowerPaybackYears, 1) + ' anos, ampliando a geração em +' + fmtInt(Math.round(deltaAnnualKwh)) +
+        ' kWh/ano sobre a usina degradada.'
+    };
+  } else if (repowerPaybackYears <= 10) {
+    recommendation = {
+      tier: 'viable',
+      headline: 'Repowering viável (avaliar tarifa)',
+      detail: 'Com payback simples de ' + fmtDec(repowerPaybackYears, 1) +
+        ' anos (reuso de ' + bosReusePct + '% do BOS), o Repowering no Ano 25 é tecnicamente viável e tende a se valorizar caso a tarifa de energia suba acima da inflação.'
+    };
+  } else {
+    recommendation = {
+      tier: 'keep',
+      headline: 'Avaliar manter usina degradada',
+      detail: 'O payback estimado do Repowering (' + fmtDec(repowerPaybackYears, 1) +
+        ' anos) supera 10 anos sob as premissas atuais. Se os custos de O&M permanecerem baixos, manter a usina operando degradada (' +
+        fmtInt(Math.round(degradedAnnualKwh)) + ' kWh/ano) preserva caixa até nova queda no preço dos módulos.'
+    };
+  }
+
+  return {
+    kwp,
+    moduleCount,
+    moduleWeightKg,
+    recycleCostPerModuleBrl,
+    bosReusePct,
+    repowerGainPct,
+    annualDegradationPct,
+    tariffEscalationPct,
+    waccPct,
+    totalCapex,
+    totalMassKg,
+    totalMassTonnes,
+    recoverableSharePct,
+    recoverableMassKg,
+    recoverableMassTonnes,
+    nonRecoverableMassKg,
+    materials,
+    residualValueBrl,
+    recyclingCostBrl,
+    netEndOfLifeBalanceBrl,
+    netEndOfLifeCostBrl,
+    year25DegradationFactor,
+    degradedAnnualKwh,
+    degradedAnnualSavingsBrl,
+    repowerAnnualKwh,
+    repowerAnnualSavingsBrl,
+    deltaAnnualKwh,
+    deltaAnnualSavingsBrl,
+    repowerBaseCapexBrl,
+    bosSavingsBrl,
+    repowerCapexBrl,
+    repowerPaybackYears,
+    incrementalPaybackYears,
+    recommendation
+  };
+}
+
+
 function buildExecutiveSummary(sim, sel, location, shareUrl) {
   if (!sim || !sel) return '';
   const loc = location || { label: 'Localização personalizada', lat: null, lon: null };
@@ -3031,6 +3257,30 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
     ' (Fase Única) | Delta VPL 25a: ' + (expPlan.npvDeltaBrl >= 0 ? '+' : '') + fmtBrl(expPlan.npvDeltaBrl) +
     ' | Recomendação: ' + expPlan.recommendation.headline
   );
+  const circPlan = sim.circularEconomy || computeCircularEconomyAndRepowering({
+    kwp: Number(sim.solarKwp) || 0,
+    moduleCount: panelQty,
+    totalCapex: Number(sim.totalCostBrl) || 0,
+    year1SavingsBrl: Number(sim.annualSavingsBrl) || 0,
+    annualKwh: Number(sim.solarAnnualKwh || sim.totalAnnualKwh) || 0,
+    annualDegradationPct: sim.degradationAnnualPct != null ? sim.degradationAnnualPct : DEFAULT_DEGRADATION_ANNUAL_PCT,
+    tariffEscalationPct: sim.cashflow25y ? sim.cashflow25y.tariffEscalationPct : 0,
+    waccPct: sim.cashflow25y ? sim.cashflow25y.waccPct : 8.0,
+    moduleWeightKg: sel && sel.circModuleWeightKg != null ? sel.circModuleWeightKg : CIRCULAR_DEFAULTS.moduleWeightKg,
+    recycleCostPerModuleBrl: sel && sel.circRecycleCostBrl != null ? sel.circRecycleCostBrl : CIRCULAR_DEFAULTS.recycleCostPerModuleBrl,
+    bosReusePct: sel && sel.circBosReusePct != null ? sel.circBosReusePct : CIRCULAR_DEFAULTS.bosReusePct,
+    repowerGainPct: sel && sel.circRepowerGainPct != null ? sel.circRepowerGainPct : CIRCULAR_DEFAULTS.repowerGainPct
+  });
+  const circPbText = (circPlan.repowerPaybackYears !== null && Number.isFinite(circPlan.repowerPaybackYears))
+    ? (fmtDec(circPlan.repowerPaybackYears, 1) + ' anos')
+    : '—';
+  lines.push(
+    'Economia Circular FV (PNRS) & Repowering Ano 25: ' + fmtInt(Math.round(circPlan.totalMassKg)) + ' kg (' +
+    fmtDec(circPlan.totalMassTonnes, 2) + ' t) | Recuperável (' + fmtDec(circPlan.recoverableSharePct, 1) + '%): ' +
+    fmtInt(Math.round(circPlan.recoverableMassKg)) + ' kg | Saldo fim de vida: ' +
+    (circPlan.netEndOfLifeBalanceBrl >= 0 ? '+' : '-') + fmtBrl(Math.abs(circPlan.netEndOfLifeBalanceBrl)) +
+    ' | Repowering CAPEX: ' + fmtBrl(circPlan.repowerCapexBrl) + ' (Payback ' + circPbText + ')'
+  );
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
   }
@@ -3147,6 +3397,18 @@ function buildProjectJsonPayload(state, exportedAt) {
   }
   if (s.expm != null && s.expm !== '' && Number.isFinite(Number(s.expm))) {
     params.expm = Math.max(0, Math.min(50000, Math.round(Number(s.expm))));
+  }
+  if (s.cmw != null && s.cmw !== '' && Number.isFinite(Number(s.cmw))) {
+    params.cmw = Number(Math.max(10, Math.min(45, Number(s.cmw))).toFixed(1));
+  }
+  if (s.crc != null && s.crc !== '' && Number.isFinite(Number(s.crc))) {
+    params.crc = Math.max(0, Math.min(300, Math.round(Number(s.crc))));
+  }
+  if (s.cbr != null && s.cbr !== '' && Number.isFinite(Number(s.cbr))) {
+    params.cbr = Math.max(15, Math.min(60, Math.round(Number(s.cbr))));
+  }
+  if (s.crg != null && s.crg !== '' && Number.isFinite(Number(s.crg))) {
+    params.crg = Math.max(0, Math.min(40, Math.round(Number(s.crg))));
   }
   return {
     schema: PROJECT_JSON_SCHEMA,
@@ -3341,7 +3603,11 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     exp1: clampNum('exp1', 20, 80, true),
     expy: clampNum('expy', 2, 10, true),
     expd: clampNum('expd', 0, 8, false),
-    expm: clampNum('expm', 0, 50000, true)
+    expm: clampNum('expm', 0, 50000, true),
+    cmw: clampNum('cmw', 10, 45, false),
+    crc: clampNum('crc', 0, 300, true),
+    cbr: clampNum('cbr', 15, 60, true),
+    crg: clampNum('crg', 0, 40, true)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -4761,6 +5027,21 @@ function runSimulationMath(input) {
       priceDropPct: input.expPriceDropPct !== undefined ? input.expPriceDropPct : EXPANSION_DEFAULTS.priceDropPct,
       mobCostBrl: input.expMobCostBrl !== undefined ? input.expMobCostBrl : EXPANSION_DEFAULTS.mobCostBrl
     }),
+    circularEconomy: computeCircularEconomyAndRepowering({
+      kwp: solarKwp,
+      moduleCount: panelQty,
+      catalogModuleWeightKg: panel && panel.weightKg != null ? panel.weightKg : null,
+      totalCapex: totalCostBrl,
+      year1SavingsBrl: annualSavingsBrl,
+      annualKwh: solarAnnualKwh > 0 ? solarAnnualKwh : totalAnnualKwh,
+      annualDegradationPct: degradationAnnualPct,
+      tariffEscalationPct: cashflow25y.tariffEscalationPct,
+      waccPct: cashflow25y.waccPct,
+      moduleWeightKg: input.circModuleWeightKg !== undefined ? input.circModuleWeightKg : CIRCULAR_DEFAULTS.moduleWeightKg,
+      recycleCostPerModuleBrl: input.circRecycleCostBrl !== undefined ? input.circRecycleCostBrl : CIRCULAR_DEFAULTS.recycleCostPerModuleBrl,
+      bosReusePct: input.circBosReusePct !== undefined ? input.circBosReusePct : CIRCULAR_DEFAULTS.bosReusePct,
+      repowerGainPct: input.circRepowerGainPct !== undefined ? input.circRepowerGainPct : CIRCULAR_DEFAULTS.repowerGainPct
+    }),
     monthlySolar,
     monthlyWind,
     monthlyScee,
@@ -5089,6 +5370,10 @@ function initSimulatorPage() {
   const expPhase2YearInput = document.getElementById('sim-exp-phase2-year');
   const expPriceDropInput = document.getElementById('sim-exp-price-drop');
   const expMobCostInput = document.getElementById('sim-exp-mob-cost');
+  const circModWeightInput = document.getElementById('sim-circ-mod-weight');
+  const circRecycleCostInput = document.getElementById('sim-circ-recycle-cost');
+  const circBosReuseInput = document.getElementById('sim-circ-bos-reuse');
+  const circRepowerGainInput = document.getElementById('sim-circ-repower-gain');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -5425,6 +5710,10 @@ function initSimulatorPage() {
     if (expPhase2YearInput && urlState.expy != null) expPhase2YearInput.value = String(Math.max(2, Math.min(10, Math.round(Number(urlState.expy)))));
     if (expPriceDropInput && urlState.expd != null) expPriceDropInput.value = String(Math.max(0, Math.min(8, Number(urlState.expd))));
     if (expMobCostInput && urlState.expm != null) expMobCostInput.value = String(Math.max(0, Math.min(50000, Math.round(Number(urlState.expm)))));
+    if (circModWeightInput && urlState.cmw != null) circModWeightInput.value = String(Math.max(10, Math.min(45, Number(urlState.cmw))));
+    if (circRecycleCostInput && urlState.crc != null) circRecycleCostInput.value = String(Math.max(0, Math.min(300, Math.round(Number(urlState.crc)))));
+    if (circBosReuseInput && urlState.cbr != null) circBosReuseInput.value = String(Math.max(15, Math.min(60, Math.round(Number(urlState.cbr)))));
+    if (circRepowerGainInput && urlState.crg != null) circRepowerGainInput.value = String(Math.max(0, Math.min(40, Math.round(Number(urlState.crg)))));
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -5492,7 +5781,8 @@ function initSimulatorPage() {
     propClientInput, propCityInput, propUtilityInput, propEngineerInput, propValidityInput,
     esgIrecPriceInput,
     subDiscountInput, subHorizonInput,
-    expPhase1Input, expPhase2YearInput, expPriceDropInput, expMobCostInput
+    expPhase1Input, expPhase2YearInput, expPriceDropInput, expMobCostInput,
+    circModWeightInput, circRecycleCostInput, circBosReuseInput, circRepowerGainInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -5755,7 +6045,11 @@ function initSimulatorPage() {
       exp1: expPhase1Input ? expPhase1Input.value : String(EXPANSION_DEFAULTS.phase1Pct),
       expy: expPhase2YearInput ? expPhase2YearInput.value : String(EXPANSION_DEFAULTS.phase2Year),
       expd: expPriceDropInput ? expPriceDropInput.value : String(EXPANSION_DEFAULTS.priceDropPct),
-      expm: expMobCostInput ? expMobCostInput.value : String(EXPANSION_DEFAULTS.mobCostBrl)
+      expm: expMobCostInput ? expMobCostInput.value : String(EXPANSION_DEFAULTS.mobCostBrl),
+      cmw: circModWeightInput ? circModWeightInput.value : String(CIRCULAR_DEFAULTS.moduleWeightKg),
+      crc: circRecycleCostInput ? circRecycleCostInput.value : String(CIRCULAR_DEFAULTS.recycleCostPerModuleBrl),
+      cbr: circBosReuseInput ? circBosReuseInput.value : String(CIRCULAR_DEFAULTS.bosReusePct),
+      crg: circRepowerGainInput ? circRepowerGainInput.value : String(CIRCULAR_DEFAULTS.repowerGainPct)
     };
   }
 
@@ -5957,6 +6251,10 @@ function initSimulatorPage() {
     if (expPhase2YearInput) expPhase2YearInput.value = String(EXPANSION_DEFAULTS.phase2Year);
     if (expPriceDropInput) expPriceDropInput.value = String(EXPANSION_DEFAULTS.priceDropPct.toFixed(1));
     if (expMobCostInput) expMobCostInput.value = String(EXPANSION_DEFAULTS.mobCostBrl);
+    if (circModWeightInput) circModWeightInput.value = String(CIRCULAR_DEFAULTS.moduleWeightKg);
+    if (circRecycleCostInput) circRecycleCostInput.value = String(CIRCULAR_DEFAULTS.recycleCostPerModuleBrl);
+    if (circBosReuseInput) circBosReuseInput.value = String(CIRCULAR_DEFAULTS.bosReusePct);
+    if (circRepowerGainInput) circRepowerGainInput.value = String(CIRCULAR_DEFAULTS.repowerGainPct);
     applyPreset('residencial-5kwp');
   });
 
@@ -6342,7 +6640,19 @@ function initSimulatorPage() {
         : EXPANSION_DEFAULTS.priceDropPct,
       expMobCostBrl: (expMobCostInput && expMobCostInput.value !== '' && Number.isFinite(Number(expMobCostInput.value)))
         ? Math.max(0, Math.min(50000, Math.round(Number(expMobCostInput.value))))
-        : EXPANSION_DEFAULTS.mobCostBrl
+        : EXPANSION_DEFAULTS.mobCostBrl,
+      circModuleWeightKg: (circModWeightInput && circModWeightInput.value !== '' && Number.isFinite(Number(circModWeightInput.value)))
+        ? Math.max(10, Math.min(45, Number(circModWeightInput.value)))
+        : CIRCULAR_DEFAULTS.moduleWeightKg,
+      circRecycleCostBrl: (circRecycleCostInput && circRecycleCostInput.value !== '' && Number.isFinite(Number(circRecycleCostInput.value)))
+        ? Math.max(0, Math.min(300, Math.round(Number(circRecycleCostInput.value))))
+        : CIRCULAR_DEFAULTS.recycleCostPerModuleBrl,
+      circBosReusePct: (circBosReuseInput && circBosReuseInput.value !== '' && Number.isFinite(Number(circBosReuseInput.value)))
+        ? Math.max(15, Math.min(60, Math.round(Number(circBosReuseInput.value))))
+        : CIRCULAR_DEFAULTS.bosReusePct,
+      circRepowerGainPct: (circRepowerGainInput && circRepowerGainInput.value !== '' && Number.isFinite(Number(circRepowerGainInput.value)))
+        ? Math.max(0, Math.min(40, Math.round(Number(circRepowerGainInput.value))))
+        : CIRCULAR_DEFAULTS.repowerGainPct
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -6535,6 +6845,7 @@ function initSimulatorPage() {
     renderEsgSection(sim);
     renderSubscriptionSection(sim);
     renderExpansionSection(sim);
+    renderCircularSection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -8051,6 +8362,168 @@ function initSimulatorPage() {
     setTxt('res-fin-cmp-fin-irr', finIrrStr);
   }
 
+
+  function renderCircularSection(sim) {
+    const circ = sim && sim.circularEconomy;
+    if (!circ) return;
+
+    const setTxt = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    };
+
+    const fmtSignedBrl = (val) => {
+      const n = Number.isFinite(val) ? val : 0;
+      if (n > 0) return '+' + fmtBrl(n);
+      if (n < 0) return '-' + fmtBrl(Math.abs(n));
+      return fmtBrl(0);
+    };
+
+    const pbText = (circ.repowerPaybackYears !== null && Number.isFinite(circ.repowerPaybackYears))
+      ? (fmtDec(circ.repowerPaybackYears, 1) + ' anos')
+      : '—';
+    const incPbText = (circ.incrementalPaybackYears !== null && Number.isFinite(circ.incrementalPaybackYears))
+      ? (fmtDec(circ.incrementalPaybackYears, 1) + ' anos')
+      : '—';
+
+    setTxt(
+      'res-circ-summary-badge',
+      fmtInt(Math.round(circ.totalMassKg)) + ' kg (' + fmtDec(circ.recoverableSharePct, 1) +
+      '% recuperável) · Repowering ' + pbText
+    );
+
+    setTxt('res-circ-total-mass', fmtInt(Math.round(circ.totalMassKg)) + ' kg (' + fmtDec(circ.totalMassTonnes, 2) + ' t)');
+    setTxt(
+      'res-circ-total-mass-sub',
+      circ.moduleCount + ' módulos × ' + fmtDec(circ.moduleWeightKg, 1) + ' kg/módulo (' + fmtDec(circ.kwp, 2) + ' kWp)'
+    );
+
+    setTxt(
+      'res-circ-recoverable-mass',
+      fmtInt(Math.round(circ.recoverableMassKg)) + ' kg (' + fmtDec(circ.recoverableSharePct, 1) + '%)'
+    );
+    setTxt(
+      'res-circ-recoverable-sub',
+      fmtDec(circ.recoverableMassTonnes, 2) + ' t recuperáveis · ' + fmtInt(Math.round(circ.nonRecoverableMassKg)) + ' kg fração não recuperável'
+    );
+
+    setTxt('res-circ-eol-balance', fmtSignedBrl(circ.netEndOfLifeBalanceBrl));
+    setTxt(
+      'res-circ-eol-sub',
+      'Valor residual ' + fmtBrl(circ.residualValueBrl) + ' − Reciclagem ' + fmtBrl(circ.recyclingCostBrl)
+    );
+
+    setTxt('res-circ-repower-capex', fmtBrl(circ.repowerCapexBrl));
+    setTxt(
+      'res-circ-repower-payback',
+      'Payback simples: ' + pbText + ' · Incremental: ' + incPbText
+    );
+
+    const recNote = document.getElementById('res-circ-rec-note');
+    if (recNote) {
+      while (recNote.firstChild) recNote.removeChild(recNote.firstChild);
+      const strong = document.createElement('strong');
+      strong.textContent = circ.recommendation.headline + ': ';
+      recNote.appendChild(strong);
+      recNote.appendChild(document.createTextNode(circ.recommendation.detail));
+    }
+
+    const matBody = document.getElementById('res-circ-materials-body');
+    if (matBody) {
+      while (matBody.firstChild) matBody.removeChild(matBody.firstChild);
+      const appendMatRow = (label, share, mass, price, value, isTotal) => {
+        const tr = document.createElement('tr');
+        const th = document.createElement('th');
+        th.scope = 'row';
+        th.textContent = label;
+        if (isTotal) th.style.fontWeight = '700';
+        tr.appendChild(th);
+        [share, mass, price, value].forEach((cellVal) => {
+          const td = document.createElement('td');
+          td.textContent = cellVal;
+          if (isTotal) td.style.fontWeight = '700';
+          tr.appendChild(td);
+        });
+        matBody.appendChild(tr);
+      };
+
+      circ.materials.forEach((m) => {
+        appendMatRow(
+          m.name,
+          fmtDec(m.sharePct, 1) + '%',
+          fmtDec(m.massKg, 2) + ' kg',
+          fmtBrl(m.refPriceBrlPerKg) + '/kg',
+          fmtBrl(m.residualValueBrl),
+          false
+        );
+      });
+      appendMatRow(
+        'Total Recuperável',
+        fmtDec(circ.recoverableSharePct, 1) + '%',
+        fmtDec(circ.recoverableMassKg, 2) + ' kg',
+        '—',
+        fmtBrl(circ.residualValueBrl),
+        true
+      );
+    }
+
+    const repBody = document.getElementById('res-circ-repower-body');
+    if (repBody) {
+      while (repBody.firstChild) repBody.removeChild(repBody.firstChild);
+      const repRows = [
+        {
+          label: 'Investimento no Ano 25 (CAPEX líquido c/ fim de vida)',
+          degraded: fmtBrl(0),
+          repower: fmtBrl(circ.repowerCapexBrl),
+          diff: fmtSignedBrl(circ.repowerCapexBrl)
+        },
+        {
+          label: 'Economia de BOS reutilizado (' + circ.bosReusePct + '% estrutura/civil/rede)',
+          degraded: fmtBrl(0),
+          repower: fmtBrl(circ.bosSavingsBrl),
+          diff: fmtSignedBrl(circ.bosSavingsBrl)
+        },
+        {
+          label: 'Geração anual estimada (kWh/ano)',
+          degraded: fmtInt(Math.round(circ.degradedAnnualKwh)) + ' kWh',
+          repower: fmtInt(Math.round(circ.repowerAnnualKwh)) + ' kWh',
+          diff: (circ.deltaAnnualKwh >= 0 ? '+' : '') + fmtInt(Math.round(circ.deltaAnnualKwh)) + ' kWh'
+        },
+        {
+          label: 'Economia anual estimada (R$/ano — moeda real Ano 1)',
+          degraded: fmtBrl(circ.degradedAnnualSavingsBrl),
+          repower: fmtBrl(circ.repowerAnnualSavingsBrl),
+          diff: fmtSignedBrl(circ.deltaAnnualSavingsBrl)
+        },
+        {
+          label: 'Payback simples do Repowering',
+          degraded: '—',
+          repower: pbText,
+          diff: 'Incremental: ' + incPbText
+        }
+      ];
+      repRows.forEach((r) => {
+        const tr = document.createElement('tr');
+        const th = document.createElement('th');
+        th.scope = 'row';
+        th.textContent = r.label;
+        tr.appendChild(th);
+        [r.degraded, r.repower, r.diff].forEach((val) => {
+          const td = document.createElement('td');
+          td.textContent = val;
+          tr.appendChild(td);
+        });
+        repBody.appendChild(tr);
+      });
+    }
+
+    setTxt(
+      'res-circ-footnote',
+      'Referências: PNRS (Lei 12.305/2010 — logística reversa de equipamentos eletroeletrônicos) e IRENA / IEA-PVPS Task 12 (composição média de módulos c-Si: ~76% vidro, ~10% alumínio, ~3% silício, ~1% cobre, ~0,1% prata). Preços de sucata e custo de reciclagem são referências de mercado editáveis; geração degradada usa fator de ' +
+      fmtDec(circ.year25DegradationFactor * 100, 1) + '% no Ano 25 (' + fmtDec(circ.annualDegradationPct, 2) + '%/ano).'
+    );
+  }
+
   function renderMonthlyChart(monthlySolar, monthlyWind) {
     const canvas = document.getElementById('sim-monthly-chart');
     if (!canvas || typeof Chart === 'undefined') return;
@@ -8179,6 +8652,8 @@ if (typeof module !== 'undefined' && module.exports) {
     computeSubscriptionVsOwnPv,
     EXPANSION_DEFAULTS,
     computePhasedExpansion,
+    CIRCULAR_DEFAULTS,
+    computeCircularEconomyAndRepowering,
     slugifyProjectName,
     computeTiltFactor,
     computeIrrPct,

@@ -1433,13 +1433,15 @@
       }
       #sim-esg-details,
       #sim-subscription-details,
-      #sim-expansion-details {
+      #sim-expansion-details,
+      #sim-circular-details {
         break-inside: avoid;
         page-break-inside: avoid;
       }
       .sim-esg-inputs-grid,
       .sim-sub-inputs-grid,
-      .sim-exp-inputs-grid {
+      .sim-exp-inputs-grid,
+      .sim-circ-inputs-grid {
         display: none !important;
       }
     }
@@ -3048,6 +3050,98 @@
               </div>
 
               <p id="res-exp-footnote" class="sim-prop-tier-note"></p>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-circular-details" aria-label="Economia Circular FV (Reciclagem PNRS) e Repowering no Ano 25">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Economia Circular FV (Reciclagem PNRS) &amp; Repowering no Ano 25</span>
+              <span id="res-circ-summary-badge" class="sim-cat-count">—</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div class="sim-bess-scope" role="note">
+                <strong>Fim de vida útil (PNRS Lei 12.305/2010) &amp; Repowering (IRENA / IEA-PVPS Task 12):</strong>
+                calcula a massa total dos módulos FV do projeto, os materiais recuperáveis (~90,1% em massa: vidro, alumínio, silício, cobre e prata),
+                o saldo entre logística reversa/reciclagem e valor residual, e compara <strong>manter a usina degradada</strong> vs.
+                <strong>Repowering no Ano 25</strong> reutilizando estrutura, obra civil e conexão de rede.
+              </div>
+
+              <div class="sim-fin-inputs-grid sim-circ-inputs-grid">
+                <div class="sim-field">
+                  <label for="sim-circ-mod-weight">Peso médio por módulo (kg/módulo)</label>
+                  <input type="number" id="sim-circ-mod-weight" min="10" max="45" step="0.5" value="25" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-circ-recycle-cost">Logística reversa e reciclagem (R$/módulo — ref. PNRS)</label>
+                  <input type="number" id="sim-circ-recycle-cost" min="0" max="300" step="5" value="45" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-circ-bos-reuse">Reuso estrutura/civil/rede no Repowering (% redução CAPEX)</label>
+                  <input type="number" id="sim-circ-bos-reuse" min="15" max="60" step="5" value="35" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-circ-repower-gain">Ganho de geração de módulos novos no Ano 25 (%)</label>
+                  <input type="number" id="sim-circ-repower-gain" min="0" max="40" step="5" value="20" />
+                </div>
+              </div>
+
+              <div class="sim-fin-kpi-grid" aria-label="Indicadores de Economia Circular e Repowering">
+                <div class="sim-metric-box">
+                  <span>Massa Total dos Módulos</span>
+                  <strong id="res-circ-total-mass">—</strong>
+                  <small id="res-circ-total-mass-sub">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Massa Recuperável (90,1%)</span>
+                  <strong id="res-circ-recoverable-mass">—</strong>
+                  <small id="res-circ-recoverable-sub">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Saldo Líquido Fim de Vida</span>
+                  <strong id="res-circ-eol-balance">—</strong>
+                  <small id="res-circ-eol-sub">—</small>
+                </div>
+                <div class="sim-metric-box accent-eco">
+                  <span>Repowering no Ano 25 (CAPEX &amp; Payback)</span>
+                  <strong id="res-circ-repower-capex">—</strong>
+                  <small id="res-circ-repower-payback">—</small>
+                </div>
+              </div>
+
+              <div id="res-circ-rec-note" class="sim-bess-scope" role="status"></div>
+
+              <div class="sim-table-wrap">
+                <table class="sim-table" id="res-circ-materials-table">
+                  <caption>Materiais Recuperáveis dos Módulos FV (referência IRENA / IEA-PVPS Task 12)</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Material</th>
+                      <th scope="col">Fração (%)</th>
+                      <th scope="col">Massa Recuperável (kg)</th>
+                      <th scope="col">Preço Ref. (R$/kg)</th>
+                      <th scope="col">Valor Residual Estimado (R$)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="res-circ-materials-body"></tbody>
+                </table>
+              </div>
+
+              <div class="sim-table-wrap">
+                <table class="sim-table" id="res-circ-repower-table">
+                  <caption>Comparativo Determinístico no Ano 25: Usina Degradada vs. Repowering com Reuso de BOS</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Indicador</th>
+                      <th scope="col">Manter Usina Degradada (Ano 25+)</th>
+                      <th scope="col">Repowering no Ano 25 (Reuso BOS)</th>
+                      <th scope="col">Diferença (Repowering − Degradada)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="res-circ-repower-body"></tbody>
+                </table>
+              </div>
+
+              <p id="res-circ-footnote" class="sim-prop-tier-note"></p>
             </div>
           </details>
 
