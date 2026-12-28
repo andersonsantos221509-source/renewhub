@@ -2616,8 +2616,31 @@ body.has-compare-bar {
   #montador-bom [data-bom-preset],
   #montador-bom [data-bom-export-csv],
   #montador-bom [data-bom-export-md],
-  #montador-bom [data-bom-use-sim] {
+  #montador-bom [data-bom-use-sim],
+  #clipping-overload-fdi #fdi-calc-form,
+  #clipping-overload-fdi [data-fdi-preset],
+  #hidrogenio-verde-lcoh #h2v-lcoh-form,
+  #hidrogenio-verde-lcoh [data-h2v-preset] {
     display: none !important;
+  }
+
+  #fdi-calc-result,
+  #fdi-calc-result .calc-kpi,
+  #fdi-calc-result .compare-table-wrap,
+  #fdi-calc-result .compare-table th,
+  #fdi-calc-result .compare-table td,
+  #h2v-lcoh-result,
+  #h2v-lcoh-result .calc-kpi,
+  #h2v-lcoh-result .compare-table-wrap,
+  #h2v-lcoh-result .compare-table th,
+  #h2v-lcoh-result .compare-table td {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   #bom-builder-result,
@@ -4884,6 +4907,156 @@ body.has-compare-bar {
   }
 }
 
+
+/* --- Rodada 10: Calculadora de Clipping / FDI (inversores.html) & Hidrogênio Verde H₂V / LCOH (biblioteca.html) --- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+#clipping-overload-fdi #fdi-calc-form,
+#hidrogenio-verde-lcoh #h2v-lcoh-form {
+  border-left: 3px solid var(--cyan, #06b6d4);
+}
+
+#clipping-overload-fdi #fdi-calc-result,
+#hidrogenio-verde-lcoh #h2v-lcoh-result {
+  border-left: 3px solid var(--green, #10b981);
+}
+
+#clipping-overload-fdi [data-fdi-preset],
+#hidrogenio-verde-lcoh [data-h2v-preset] {
+  min-height: 40px;
+  font-weight: 600;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+#clipping-overload-fdi [data-fdi-preset]:focus-visible,
+#fdi-calc-form input:focus-visible,
+#fdi-calc-form select:focus-visible,
+#fdi-calc-result .compare-table-wrap:focus-visible,
+#fdi-calc-result .clip-table-wrap:focus-visible,
+#hidrogenio-verde-lcoh [data-h2v-preset]:focus-visible,
+#h2v-lcoh-form input:focus-visible,
+#h2v-lcoh-form select:focus-visible,
+#h2v-lcoh-result .compare-table-wrap:focus-visible,
+#h2v-lcoh-result .h2v-table-wrap:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#clipping-overload-fdi [data-fdi-preset][aria-pressed="true"],
+#hidrogenio-verde-lcoh [data-h2v-preset][aria-pressed="true"] {
+  border-color: #22d3ee;
+  background: rgba(6, 182, 212, 0.16);
+  color: #67e8f9;
+}
+
+#fdi-calc-result .calc-kpi strong,
+#fdi-calc-result .calc-kpi small,
+#fdi-calc-result .compare-table td.num,
+#fdi-calc-result .compare-table th.num,
+#h2v-lcoh-result .calc-kpi strong,
+#h2v-lcoh-result .calc-kpi small,
+#h2v-lcoh-result .compare-table td.num,
+#h2v-lcoh-result .compare-table th.num {
+  font-variant-numeric: tabular-nums;
+}
+
+#fdi-calc-result .compare-table td.num,
+#fdi-calc-result .compare-table th.num,
+#h2v-lcoh-result .compare-table td.num,
+#h2v-lcoh-result .compare-table th.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+#fdi-calc-result [data-fdi-status],
+#h2v-lcoh-result [data-h2v-status] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+#fdi-calc-result [data-fdi-status].calc-status-ok::before,
+#h2v-lcoh-result [data-h2v-status].calc-status-ok::before {
+  content: "✓";
+  font-weight: 700;
+}
+
+#fdi-calc-result [data-fdi-status].calc-status-warn::before,
+#h2v-lcoh-result [data-h2v-status].calc-status-warn::before {
+  content: "⚠";
+  font-weight: 700;
+}
+
+#fdi-calc-result [data-fdi-status].calc-status-error::before,
+#h2v-lcoh-result [data-h2v-status].calc-status-error::before {
+  content: "✕";
+  font-weight: 700;
+}
+
+#fdi-calc-result .clip-curve-bar,
+#h2v-lcoh-result .h2v-breakdown-bar {
+  display: flex;
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.16);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  margin: 0.65rem 0;
+}
+
+@media (max-width: 768px) {
+  #fdi-calc-result .compare-table-wrap,
+  #fdi-calc-result .clip-table-wrap,
+  #h2v-lcoh-result .compare-table-wrap,
+  #h2v-lcoh-result .h2v-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background-image:
+      linear-gradient(to right, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to left, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to right, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0)),
+      linear-gradient(to left, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0));
+    background-position: left center, right center, left center, right center;
+    background-repeat: no-repeat;
+    background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%;
+    background-attachment: local, local, scroll, scroll;
+  }
+
+  #fdi-calc-form input,
+  #fdi-calc-form select,
+  #clipping-overload-fdi [data-fdi-preset],
+  #h2v-lcoh-form input,
+  #h2v-lcoh-form select,
+  #hidrogenio-verde-lcoh [data-h2v-preset] {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  #fdi-calc-result .calc-kpi-grid-4,
+  #h2v-lcoh-result .calc-kpi-grid-4 {
+    grid-template-columns: 1fr;
+  }
+
+  #fdi-calc-result .calc-status-row,
+  #h2v-lcoh-result .calc-status-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+}
+
 /* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
 @media (prefers-contrast: more) {
   :root {
@@ -4945,6 +5118,12 @@ body.has-compare-bar {
   #montador-bom [data-bom-export-csv],
   #montador-bom [data-bom-export-md],
   #montador-bom [data-bom-use-sim],
+  #fdi-calc-form,
+  #fdi-calc-result,
+  #clipping-overload-fdi [data-fdi-preset],
+  #h2v-lcoh-form,
+  #h2v-lcoh-result,
+  #hidrogenio-verde-lcoh [data-h2v-preset],
   #kit-bar {
     border-color: #94a3b8 !important;
   }
