@@ -400,6 +400,48 @@
       title: 'Tracker Solar HSAT (1-Eixo Horizontal)',
       tags: ['tracker', 'hsat', 'seguidor', 'eixo', 'horizontal', 'backtracking', 'sombreamento', 'stow', 'vento', 'nbr6123', '6123', 'gcr'],
       content: 'Tracker solar horizontal de 1 eixo (HSAT) com backtracking evita auto-sombreamento e entrega ganho típico de +15–25% sobre estrutura fixa em baixas latitudes; exige trava de stow contra rajadas (ABNT NBR 6123).'
+    },
+    {
+      id: 'biomassa-ciclo-rankine-cogeracao',
+      title: 'Biomassa e Ciclo Rankine (Cogeração)',
+      tags: ['biomassa', 'rankine', 'cogeracao', 'bagaco', 'cavaco', 'casca', 'arroz', 'caldeira', 'turbina', 'vapor', 'lignocelulosico', 'firme', 'despacho', 'fc'],
+      content: 'Biomassa lignocelulósica (bagaço de cana, cavaco de madeira, casca de arroz) gera vapor em caldeira e eletricidade via turbina em ciclo Rankine (cogeração térmica/elétrica), oferecendo despacho firme 24/7 com fator de capacidade > 70%.'
+    },
+    {
+      id: 'iluminacao-publica-solar-nbr5101',
+      title: 'Iluminação Pública Solar (ABNT NBR 5101)',
+      tags: ['iluminacao', 'publica', 'nbr5101', '5101', 'poste', 'luminaria', 'led', 'lux', 'iluminancia', 'uniformidade', 'autonomia', 'via', 'viaria', 'offgrid'],
+      content: 'Luminárias LED solares autônomas (FV + bateria LFP) seguem classes viárias da ABNT NBR 5101 (iluminância em lux, uniformidade e altura do poste), dimensionadas com autonomia típica de 2–3 noites sem sol e controle de dimerização noturna.'
+    },
+    {
+      id: 'eficiencia-energetica-led-motores-ir3-ir4',
+      title: 'Eficiência Energética (LED & Motores IR3/IR4)',
+      tags: ['eficiencia', 'retrofit', 'led', 'motor', 'motores', 'ir3', 'ir4', 'nbr17094', '17094', 'inversor', 'frequencia', 'vfd', 'carga', 'conservacao'],
+      content: 'Antes de dimensionar o FV, reduza a carga-base: retrofit LED corta 50–70% do consumo de iluminação, e motores de alto rendimento IR3/IR4 (ABNT NBR 17094) com inversores de frequência (VFD) reduzem perdas motrizes e o CAPEX solar.'
+    },
+    {
+      id: 'carport-fotovoltaico-estacionamento',
+      title: 'Carport Fotovoltaico (Estacionamento Solar)',
+      tags: ['carport', 'estacionamento', 'garagem', 'vaga', 'vagas', 'bifacial', 'calha', 'vedacao', 'sombreamento', 'wallbox', 'ev', 'nbr6123', '6123', 'vento'],
+      content: 'Carport FV usa estrutura elevada de estacionamento com módulos bifaciais (e vedação/calha opcional), unindo sombreamento veicular, geração solar e recarga EV/wallbox; exige cálculo de cargas de vento (ABNT NBR 6123) e fundação dedicada.'
+    },
+    {
+      id: 'spda-nbr5419-aterramento-dwight',
+      title: 'SPDA (ABNT NBR 5419-3) & Aterramento (Dwight)',
+      tags: ['spda', '5419', 'nbr5419', 'pararaios', 'separacao', 'equipotencializacao', 'dps', 'tipo1', 'descida', 'captacao', 'dwight', 'haste', 'hastes', 'aterramento', 'resistividade'],
+      content: 'A ABNT NBR 5419-3 exige manter distância de separação s entre o arranjo FV e captação/descidas do SPDA (ou equipotencialização com DPS Tipo I+II). A fórmula de Dwight estima a resistência de aterramento por hastes verticais no solo.'
+    },
+    {
+      id: 'rosa-azimute-solar-orientacao',
+      title: 'Rosa de Azimute Solar (Perda por Desvio)',
+      tags: ['rosa', 'azimute', 'azimutal', 'orientacao', 'norte', 'sul', 'leste', 'oeste', 'desvio', 'inclinacao', 'telhado', 'perda', 'hemisferio'],
+      content: 'A rosa de azimute quantifica a perda percentual de geração conforme o desvio em relação ao Norte verdadeiro (Hemisfério Sul) e a inclinação do telhado, guiando o trade-off entre produção anual máxima e aproveitamento do telhado existente.'
+    },
+    {
+      id: 'recuo-sombra-solsticio-pitch-fileiras',
+      title: 'Recuo de Sombra no Solstício (Pitch entre Fileiras)',
+      tags: ['recuo', 'sombra', 'sombreamento', 'solsticio', 'inverno', 'pitch', 'fileira', 'fileiras', 'espacamento', 'gcr', 'laje', 'solo', 'altura', 'solar'],
+      content: 'O recuo mínimo (pitch) entre fileiras em laje ou solo é calculado pela altura solar no solstício de inverno (21/jun no Hemisfério Sul) para evitar auto-sombreamento entre 9h e 15h, equilibrando densidade (GCR) e geração específica.'
     }
   ];
 
@@ -462,7 +504,13 @@
     'secagem', 'secador', 'estufa', 'graos', 'cafe', 'cacau', 'frutas', 'umidade', 'lenha', 'glp',
     'hvac', 'datacenter', 'pue', 'climatizacao', 'freecooling', 'chiller',
     'hsat', 'seguidor', 'backtracking', 'stow',
-    'comissionamento', 'aceite', 'obra', 'polaridade', 'isolamento', 'megohmetro', 'aterramento', 'asbuilt', 'torque', 'estanqueidade'
+    'comissionamento', 'aceite', 'obra', 'polaridade', 'isolamento', 'megohmetro', 'aterramento', 'asbuilt', 'torque', 'estanqueidade',
+    'biomassa', 'rankine', 'cogeracao', 'bagaco', 'cavaco', 'casca', 'caldeira', 'vapor', 'lignocelulosico',
+    'iluminacao', 'nbr5101', '5101', 'luminaria', 'lux', 'iluminancia', 'poste',
+    'retrofit', 'led', 'motor', 'motores', 'ir3', 'ir4', 'nbr17094', '17094', 'vfd',
+    'carport', 'estacionamento', 'garagem', 'vaga', 'vagas',
+    'spda', '5419', 'nbr5419', 'pararaios', 'dwight', 'haste', 'hastes', 'resistividade', 'equipotencializacao',
+    'rosa', 'azimute', 'azimutal', 'recuo', 'sombra', 'solsticio', 'pitch', 'fileira', 'fileiras'
   ]);
 
   let chatHistory = []; // Memória de janela deslizante (máx 6 mensagens)
@@ -5483,7 +5531,11 @@
       'curtailment-zero-grid-ren1000-1059', 'stringbox-cc-dps-gpv-afci-nbr16690',
       'dessalinizacao-pv-ro', 'lucro-real-icms-convenio-16-15',
       'parque-eolico-espacamento-5dx3d-esteira', 'secagem-solar-agricola',
-      'hvac-data-center-solar-pue', 'tracker-solar-hsat-1eixo'
+      'hvac-data-center-solar-pue', 'tracker-solar-hsat-1eixo',
+      'biomassa-ciclo-rankine-cogeracao', 'iluminacao-publica-solar-nbr5101',
+      'eficiencia-energetica-led-motores-ir3-ir4', 'carport-fotovoltaico-estacionamento',
+      'spda-nbr5419-aterramento-dwight', 'rosa-azimute-solar-orientacao',
+      'recuo-sombra-solsticio-pitch-fileiras'
     ]);
     const relevant = (ragChunks || []).filter(
       (c) => c.source === 'catalog' || c.source === 'benchmark' || libIds.has(c.id)
@@ -8832,8 +8884,200 @@
     return clean + suffix;
   }
 
+  function resolvePreInspectionInput(optionsOrState, stateObj) {
+    const direct = (optionsOrState && typeof optionsOrState === 'object' && optionsOrState.preInspection && typeof optionsOrState.preInspection === 'object')
+      ? optionsOrState.preInspection
+      : null;
+    if (direct) return direct;
+    const fromState = (stateObj && typeof stateObj === 'object' && stateObj.preInspection && typeof stateObj.preInspection === 'object')
+      ? stateObj.preInspection
+      : null;
+    if (fromState) return fromState;
+    const fromWindow = (typeof window !== 'undefined' && window.RenewHubContext && typeof window.RenewHubContext === 'object' && window.RenewHubContext.preInspection && typeof window.RenewHubContext.preInspection === 'object')
+      ? window.RenewHubContext.preInspection
+      : null;
+    return fromWindow || {};
+  }
+
+  function evaluatePreInspectionAssessment(rawInput) {
+    const srcObj = (rawInput && typeof rawInput === 'object') ? rawInput : {};
+    const roofObj = (srcObj.roof && typeof srcObj.roof === 'object') ? srcObj.roof : srcObj;
+    const accessObj = (srcObj.access && typeof srcObj.access === 'object') ? srcObj.access : srcObj;
+    const entObj = (srcObj.entrance && typeof srcObj.entrance === 'object') ? srcObj.entrance : srcObj;
+    const spdaObj = (srcObj.spda && typeof srcObj.spda === 'object') ? srcObj.spda : srcObj;
+
+    const cleanStr = (v) => {
+      if (v === null || v === undefined || v === '') return '';
+      const s = redactSecretsFromText(stripHtmlForMarkdown(String(v))).replace(/\s+/g, ' ').trim();
+      if (!s || /^(undefined|nan|null)$/i.test(s)) return '';
+      return s;
+    };
+    const cleanNum = (v) => {
+      if (v === null || v === undefined || v === '') return null;
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? n : null;
+    };
+    const cleanBool = (v) => (typeof v === 'boolean' ? v : null);
+
+    // 1. Telhado / Estrutura
+    const roofType = cleanStr(roofObj.roofType);
+    const roofConditionRaw = normalizeText(cleanStr(roofObj.roofCondition));
+    const roofCondition = (roofConditionRaw === 'bom' || roofConditionRaw === 'regular' || roofConditionRaw === 'critico') ? roofConditionRaw : '';
+    const structuralArtAvailable = cleanBool(roofObj.structuralArtAvailable);
+    const roofAgeYears = cleanNum(roofObj.roofAgeYears);
+
+    // 2. Acesso e Segurança (NR-35)
+    const heightMeters = cleanNum(accessObj.heightMeters);
+    const lifelineOrAnchorAvailable = cleanBool(accessObj.lifelineOrAnchorAvailable);
+    const safeAccess = cleanBool(accessObj.safeAccess);
+
+    // 3. Padrão de Entrada / Quadro Elétrico
+    const breakerAmps = cleanNum(entObj.breakerAmps);
+    const phaseRaw = normalizeText(cleanStr(entObj.phaseType));
+    const phaseType = (phaseRaw === 'mono' || phaseRaw === 'bi' || phaseRaw === 'tri') ? phaseRaw : '';
+    const groundPresent = cleanBool(entObj.groundPresent);
+    const panelSpaceAvailable = cleanBool(entObj.panelSpaceAvailable);
+    const entranceCondRaw = normalizeText(cleanStr(entObj.entranceCondition));
+    const entranceCondition = (entranceCondRaw === 'adequado' || entranceCondRaw === 'readequar') ? entranceCondRaw : '';
+
+    // 4. SPDA (ABNT NBR 5419-3)
+    const hasSpda = cleanBool(spdaObj.hasSpda);
+    const separationDistanceChecked = cleanBool(spdaObj.separationDistanceChecked);
+    const spdaArtAvailable = cleanBool(spdaObj.spdaArtAvailable);
+
+    const blockingAlerts = [];
+    const artRequiredAlerts = [];
+
+    // Regra 1: Telhado / Estrutura
+    const roofBlocked = roofCondition === 'critico' || structuralArtAvailable === false;
+    const roofNeedsArt = roofBlocked || (roofAgeYears !== null && roofAgeYears >= 20 && structuralArtAvailable !== true);
+    if (roofBlocked) {
+      const reasons = [];
+      if (roofCondition === 'critico') reasons.push('condição estrutural crítica');
+      if (structuralArtAvailable === false) reasons.push('ausência de ART estrutural');
+      blockingAlerts.push(`BLOQUEIO / ART ESTRUTURAL (Telhado/Estrutura): ${reasons.join(' e ')} — exigida inspeção e ART estrutural (CREA) antes da montagem.`);
+      artRequiredAlerts.push('ART Estrutural obrigatória (laudo de capacidade portante da cobertura/laje/galpão).');
+    } else if (roofNeedsArt) {
+      artRequiredAlerts.push(`ART Estrutural recomendada para cobertura com ${roofAgeYears} anos antes da fixação dos trilhos.`);
+    }
+
+    // Regra 2: Acesso e Segurança (NR-35)
+    const nr35Blocked = (heightMeters !== null && heightMeters >= 2 && !lifelineOrAnchorAvailable) || safeAccess === false;
+    if (nr35Blocked) {
+      const reasons = [];
+      if (heightMeters !== null && heightMeters >= 2 && !lifelineOrAnchorAvailable) {
+        reasons.push(`trabalho em altura (${heightMeters} m >= 2 m) sem linha de vida/ponto de ancoragem`);
+      }
+      if (safeAccess === false) reasons.push('acesso inseguro à cobertura');
+      blockingAlerts.push(`BLOQUEIO DE SEGURANÇA NR-35: ${reasons.join(' e ')} — instalar ancoragem certificada e validar EPIs NR-35 antes do início da obra.`);
+    }
+
+    // Regra 3: Padrão de Entrada / Quadro Elétrico (NBR 5410)
+    const entranceBlocked = entranceCondition === 'readequar' || groundPresent === false || panelSpaceAvailable === false;
+    if (entranceBlocked) {
+      const reasons = [];
+      if (entranceCondition === 'readequar') reasons.push('padrão de entrada requer readequação');
+      if (groundPresent === false) reasons.push('aterramento ausente (NBR 5410)');
+      if (panelSpaceAvailable === false) reasons.push('sem espaço disponível no quadro/QGBT');
+      blockingAlerts.push(`BLOQUEIO / READEQUAÇÃO DE PADRÃO DE ENTRADA (NBR 5410): ${reasons.join(', ')} — regularizar antes da vistoria da distribuidora.`);
+    }
+
+    // Regra 4: SPDA (ABNT NBR 5419-3)
+    const spdaBlocked = hasSpda === true && (!separationDistanceChecked || spdaArtAvailable === false);
+    if (spdaBlocked) {
+      const reasons = [];
+      if (!separationDistanceChecked) reasons.push('distância de separação s não verificada');
+      if (spdaArtAvailable === false) reasons.push('ausência de ART de SPDA');
+      blockingAlerts.push(`BLOQUEIO / LAUDO E ART DE SPDA (ABNT NBR 5419-3): ${reasons.join(' e ')} — validar distância de separação s ou equipotencialização com DPS Tipo I+II antes da instalação.`);
+      artRequiredAlerts.push('Laudo e ART de SPDA (ABNT NBR 5419-3) obrigatórios para distância de separação s ou equipotencialização.');
+    }
+
+    const fmtBool = (b, yesTxt = 'Sim', noTxt = 'Não') => (b === true ? yesTxt : (b === false ? noTxt : 'A verificar'));
+    const phaseLabel = phaseType === 'mono' ? 'Monofásico' : (phaseType === 'bi' ? 'Bifásico' : (phaseType === 'tri' ? 'Trifásico' : 'A verificar'));
+
+    const roofDetails = [];
+    if (roofType) roofDetails.push(`Tipo: ${roofType}`);
+    if (roofCondition) roofDetails.push(`Condição: ${roofCondition}`);
+    if (roofAgeYears !== null) roofDetails.push(`Idade: ${roofAgeYears} anos`);
+    if (structuralArtAvailable !== null) roofDetails.push(`ART estrutural: ${fmtBool(structuralArtAvailable)}`);
+
+    const nr35Details = [];
+    if (heightMeters !== null) nr35Details.push(`Altura: ${heightMeters} m`);
+    if (lifelineOrAnchorAvailable !== null) nr35Details.push(`Linha de vida/ancoragem: ${fmtBool(lifelineOrAnchorAvailable)}`);
+    if (safeAccess !== null) nr35Details.push(`Acesso seguro: ${fmtBool(safeAccess)}`);
+
+    const entDetails = [];
+    if (breakerAmps !== null) entDetails.push(`Disjuntor: ${breakerAmps} A`);
+    if (phaseType) entDetails.push(`Fases: ${phaseLabel}`);
+    if (groundPresent !== null) entDetails.push(`Aterramento: ${fmtBool(groundPresent, 'Presente', 'Ausente')}`);
+    if (panelSpaceAvailable !== null) entDetails.push(`Espaço no QGBT: ${fmtBool(panelSpaceAvailable)}`);
+    if (entranceCondition) entDetails.push(`Situação: ${entranceCondition}`);
+
+    const spdaDetails = [];
+    if (hasSpda !== null) spdaDetails.push(`SPDA existente: ${fmtBool(hasSpda)}`);
+    if (hasSpda === true && separationDistanceChecked !== null) spdaDetails.push(`Distância de separação s: ${fmtBool(separationDistanceChecked, 'Verificada', 'Não verificada')}`);
+    if (hasSpda === true && spdaArtAvailable !== null) spdaDetails.push(`ART SPDA: ${fmtBool(spdaArtAvailable)}`);
+
+    const roofValidated = !roofBlocked && (roofCondition === 'bom' || roofCondition === 'regular') && structuralArtAvailable === true;
+    const nr35Validated = !nr35Blocked && lifelineOrAnchorAvailable === true && safeAccess === true;
+    const entValidated = !entranceBlocked && entranceCondition === 'adequado' && groundPresent === true && panelSpaceAvailable === true;
+    const spdaValidated = !spdaBlocked && (hasSpda === false || (hasSpda === true && separationDistanceChecked === true && spdaArtAvailable === true));
+
+    const items = [
+      {
+        id: 'telhado-estrutura',
+        category: 'Telhado / Estrutura',
+        status: roofBlocked ? 'bloqueado' : (roofValidated ? 'ok' : 'pendente'),
+        blocked: roofBlocked,
+        artRequired: roofNeedsArt,
+        summary: roofDetails.length ? roofDetails.join(' · ') : 'A verificar em campo (tipo, estado de conservação, idade e ART estrutural)'
+      },
+      {
+        id: 'acesso-nr35',
+        category: 'Acesso e Segurança (NR-35)',
+        status: nr35Blocked ? 'bloqueado' : (nr35Validated ? 'ok' : 'pendente'),
+        blocked: nr35Blocked,
+        artRequired: false,
+        summary: nr35Details.length ? nr35Details.join(' · ') : 'A verificar em campo (altura >= 2 m, linha de vida/ancoragem e acesso seguro NR-35)'
+      },
+      {
+        id: 'padrao-entrada',
+        category: 'Padrão de Entrada / Quadro Elétrico',
+        status: entranceBlocked ? 'bloqueado' : (entValidated ? 'ok' : 'pendente'),
+        blocked: entranceBlocked,
+        artRequired: false,
+        summary: entDetails.length ? entDetails.join(' · ') : 'A verificar em campo (disjuntor geral, fases, aterramento NBR 5410 e espaço no QGBT)'
+      },
+      {
+        id: 'spda-nbr5419',
+        category: 'SPDA (ABNT NBR 5419-3)',
+        status: spdaBlocked ? 'bloqueado' : (spdaValidated ? 'ok' : 'pendente'),
+        blocked: spdaBlocked,
+        artRequired: spdaBlocked,
+        summary: spdaDetails.length ? spdaDetails.join(' · ') : 'A verificar em campo (existência de SPDA, distância de separação s / DPS Tipo I+II e ART NBR 5419-3)'
+      }
+    ];
+
+    return {
+      blocked: blockingAlerts.length > 0,
+      blockingAlerts,
+      artRequiredAlerts,
+      items,
+      _details: { roofDetails, nr35Details, entDetails, spdaDetails, roofBlocked, nr35Blocked, entranceBlocked, spdaBlocked, roofValidated, nr35Validated, entValidated, spdaValidated }
+    };
+  }
+
   function buildTechnicalMemorial(stateInput) {
-    const st = (stateInput && typeof stateInput === 'object') ? stateInput : getState();
+    const isOptionsWrapper = Boolean(
+      stateInput && typeof stateInput === 'object' &&
+      (('state' in stateInput && stateInput.state && typeof stateInput.state === 'object') ||
+        ('preInspection' in stateInput && !('metrics' in stateInput) && !('lat' in stateInput) && !('calc' in stateInput) && !('locationLabel' in stateInput)))
+    );
+    const st = isOptionsWrapper
+      ? ((stateInput.state && typeof stateInput.state === 'object') ? stateInput.state : getState())
+      : ((stateInput && typeof stateInput === 'object') ? stateInput : getState());
+    const preInspectionInput = resolvePreInspectionInput(stateInput, st);
+    const preAssessment = evaluatePreInspectionAssessment(preInspectionInput);
     const now = new Date();
     const pad = (n) => String(n).padStart(2, '0');
     const dateStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
@@ -8900,13 +9144,44 @@
     const calcCost = st && st.calc ? readValidMetric(st.calc.estimatedCost) : null;
     const calcCo2Tons = st && st.calc ? readValidMetric(st.calc.co2SavingsTons) : null;
 
-    // Checklist determinístico adaptado ao contexto presente
+    // Checklist determinístico de Pré-Vistoria (estendido R19: Telhado/Estrutura, NR-35, Padrão de Entrada, SPDA NBR 5419-3)
+    const paDet = preAssessment._details;
+    const roofSuffix = paDet.roofDetails.length ? ` [${paDet.roofDetails.join(' · ')}]` : '';
+    const nr35Suffix = paDet.nr35Details.length ? ` [${paDet.nr35Details.join(' · ')}]` : '';
+    const entSuffix = paDet.entDetails.length ? ` [${paDet.entDetails.join(' · ')}]` : '';
+    const spdaSuffix = paDet.spdaDetails.length ? ` [${paDet.spdaDetails.join(' · ')}]` : '';
     const checklist = [
-      { id: 'estrutura-telhado', category: 'Civil / Estrutura', item: 'Verificar integridade estrutural do telhado/solo, inclinação, orientação (Norte no Hemisfério Sul) e sombreamentos próximos (árvores, platibandas, chaminés).', done: false },
-      { id: 'padrao-entrada', category: 'Elétrica CA', item: 'Conferir padrão de entrada, disjuntor geral, tensão de fase (1F/2F/3F) e espaço disponível no QGBT conforme PRODIST / concessionária.', done: false },
-      { id: 'aterramento-bep', category: 'Segurança / NBR 5410', item: 'Validar malha de aterramento, Barramento de Equipotencialização Principal (BEP) e coordenação de DPS CC/CA Classe II.', done: false },
-      { id: 'cabos-nbr16612', category: 'Cabeamento / NBR 16612', item: 'Definir encaminhamento protegido contra UV (eletrodutos/calhas) e bitola dos cabos solares (queda de tensão <= 2% CC e <= 4% total).', done: false },
-      { id: 'local-inversor', category: 'Equipamentos', item: 'Confirmar local ventilado, abrigado de sol direto/chuva e com acesso livre para manutenção do inversor e leitura de monitoramento.', done: false }
+      {
+        id: 'estrutura-telhado',
+        category: 'Telhado / Estrutura',
+        item: `${paDet.roofBlocked ? '[BLOQUEIO / ART] ' : ''}Verificar integridade estrutural do telhado/solo, inclinação, orientação (Norte no Hemisfério Sul), ART estrutural e sombreamentos próximos.${roofSuffix}`,
+        done: paDet.roofValidated,
+        status: paDet.roofBlocked ? 'bloqueado' : (paDet.roofValidated ? 'ok' : 'pendente')
+      },
+      {
+        id: 'acesso-nr35',
+        category: 'Acesso e Segurança (NR-35)',
+        item: `${paDet.nr35Blocked ? '[BLOQUEIO NR-35] ' : ''}Validar altura de trabalho (>= 2 m), linha de vida/pontos de ancoragem certificados, acesso seguro à cobertura e EPIs conforme NR-35.${nr35Suffix}`,
+        done: paDet.nr35Validated,
+        status: paDet.nr35Blocked ? 'bloqueado' : (paDet.nr35Validated ? 'ok' : 'pendente')
+      },
+      {
+        id: 'padrao-entrada',
+        category: 'Padrão de Entrada / Elétrica CA',
+        item: `${paDet.entranceBlocked ? '[BLOQUEIO / READEQUAR] ' : ''}Conferir padrão de entrada, disjuntor geral, tensão de fase (1F/2F/3F), aterramento (NBR 5410) e espaço disponível no QGBT conforme PRODIST / concessionária.${entSuffix}`,
+        done: paDet.entValidated,
+        status: paDet.entranceBlocked ? 'bloqueado' : (paDet.entValidated ? 'ok' : 'pendente')
+      },
+      {
+        id: 'spda-nbr5419',
+        category: 'SPDA (ABNT NBR 5419-3)',
+        item: `${paDet.spdaBlocked ? '[BLOQUEIO / ART SPDA] ' : ''}Verificar existência de SPDA, distância de separação s entre arranjo FV e captação/descidas (ou equipotencialização + DPS Tipo I+II) e laudo/ART conforme ABNT NBR 5419-3.${spdaSuffix}`,
+        done: paDet.spdaValidated,
+        status: paDet.spdaBlocked ? 'bloqueado' : (paDet.spdaValidated ? 'ok' : 'pendente')
+      },
+      { id: 'aterramento-bep', category: 'Segurança / NBR 5410', item: 'Validar malha de aterramento, Barramento de Equipotencialização Principal (BEP) e coordenação de DPS CC/CA Classe II.', done: false, status: 'pendente' },
+      { id: 'cabos-nbr16612', category: 'Cabeamento / NBR 16612', item: 'Definir encaminhamento protegido contra UV (eletrodutos/calhas) e bitola dos cabos solares (queda de tensão <= 2% CC e <= 4% total).', done: false, status: 'pendente' },
+      { id: 'local-inversor', category: 'Equipamentos', item: 'Confirmar local ventilado, abrigado de sol direto/chuva e com acesso livre para manutenção do inversor e leitura de monitoramento.', done: false, status: 'pendente' }
     ];
     if (sb) {
       checklist.push({ id: 'stringbox-nbr16690', category: 'String-Box / NBR 16690', item: 'Conferir fusíveis gPV (>=1,56×Isc quando >=3 strings paralelas), DPS CC >=1,15×Voc frio e chave seccionadora CC sob carga.', done: false });
@@ -9246,7 +9521,13 @@
           prGuaranteePct: insSla.prGuaranteePct
         } : null
       },
-      preInspectionChecklist: checklist
+      preInspectionChecklist: checklist,
+      preInspectionAssessment: {
+        blocked: preAssessment.blocked,
+        blockingAlerts: preAssessment.blockingAlerts,
+        artRequiredAlerts: preAssessment.artRequiredAlerts,
+        items: preAssessment.items
+      }
     };
 
     const mdLines = [
@@ -9565,10 +9846,24 @@
     }
 
     mdLines.push('', '## 3. Checklist de Pré-Vistoria Técnica');
-    for (const c of checklist) {
-      mdLines.push(`- [ ] **[${c.category}]** ${c.item}`);
+    if (preAssessment.blockingAlerts.length > 0) {
+      mdLines.push('', '### Alertas de Bloqueio / Pré-Requisitos de Campo');
+      for (const alert of preAssessment.blockingAlerts) {
+        mdLines.push(`- **[BLOQUEIO]** ${alert}`);
+      }
     }
-    mdLines.push('', '> Documento preliminar determinístico gerado pelo RenewHub. Valide em visita técnica e ART conforme NBR 16690, NBR 5410 e normas da distribuidora.');
+    if (preAssessment.artRequiredAlerts.length > 0) {
+      mdLines.push('', '### Exigências de ART / Laudo Técnico');
+      for (const artAlert of preAssessment.artRequiredAlerts) {
+        mdLines.push(`- **[ART]** ${artAlert}`);
+      }
+    }
+    mdLines.push('');
+    for (const c of checklist) {
+      const box = c.done ? '[x]' : '[ ]';
+      mdLines.push(`- ${box} **[${c.category}]** ${c.item}`);
+    }
+    mdLines.push('', '> Documento preliminar determinístico gerado pelo RenewHub. Valide em visita técnica e ART conforme NBR 16690, NBR 5410, NBR 5419-3, NR-35 e normas da distribuidora.');
 
     const markdown = redactSecretsFromText(mdLines.join('\n').trim()) + '\n';
     const jsonString = redactSecretsFromText(JSON.stringify(json, null, 2));
@@ -9582,12 +9877,22 @@
     };
   }
 
-  function exportTechnicalMemorial(format = 'md', triggerBtn) {
+  function exportTechnicalMemorial(format = 'md', triggerBtnOrOptions, optionsArg) {
     const isJson = String(format || 'md').toLowerCase() === 'json';
-    const btn = triggerBtn || (typeof document !== 'undefined' ? document.getElementById('ai-memorial-btn') : null);
+    const isDomBtn = Boolean(
+      triggerBtnOrOptions && typeof triggerBtnOrOptions === 'object' &&
+      (triggerBtnOrOptions.nodeType === 1 || typeof triggerBtnOrOptions.tagName === 'string' ||
+        ('dataset' in triggerBtnOrOptions && 'textContent' in triggerBtnOrOptions && !('preInspection' in triggerBtnOrOptions) && !('state' in triggerBtnOrOptions)))
+    );
+    const options = isDomBtn
+      ? ((optionsArg && typeof optionsArg === 'object') ? optionsArg : null)
+      : ((triggerBtnOrOptions && typeof triggerBtnOrOptions === 'object') ? triggerBtnOrOptions : null);
+    const btn = isDomBtn
+      ? triggerBtnOrOptions
+      : ((options && options.triggerBtn) || (typeof document !== 'undefined' ? document.getElementById('ai-memorial-btn') : null));
     let objectUrl = '';
     try {
-      const mem = buildTechnicalMemorial(getState());
+      const mem = options ? buildTechnicalMemorial(options) : buildTechnicalMemorial(getState());
       const content = isJson ? mem.jsonString : mem.markdown;
       const filename = isJson ? mem.filenameJson : mem.filenameMd;
       const mime = isJson ? 'application/json;charset=utf-8' : 'text/markdown;charset=utf-8';
@@ -9629,13 +9934,19 @@
   function buildMemorialChatResponse(state) {
     const mem = buildTechnicalMemorial(state);
     const loc = mem.json.location.label;
-    const items = mem.json.preInspectionChecklist.slice(0, 5);
+    const items = mem.json.preInspectionChecklist.slice(0, 6);
+    const pa = mem.json.preInspectionAssessment;
     const bullets = [
       `- **Memorial Técnico & Checklist de Pré-Vistoria — ${loc}** (determinístico, sem segredos):`,
-      `- **Recurso / CO₂:** GHI 30d **${mem.json.satellite.ghi30dKwhM2Day !== null ? mem.json.satellite.ghi30dKwhM2Day.toFixed(2) + ' kWh/m²/dia' : 'Não informado'}** · Fator SIN/MCTI **${formatCo2FactorPtBr(mem.json.esg.co2FactorAvoidedKgKwh)} kg CO₂/kWh**.`,
-      ...items.map((c) => `- **[ ] ${c.category}:** ${c.item}`),
-      '- Clique em **Memorial .md** no topo do chat para baixar o Memorial Técnico completo em Markdown (ou use `window.RenewHubAI.exportTechnicalMemorial("json")` para JSON).'
+      `- **Recurso / CO₂:** GHI 30d **${mem.json.satellite.ghi30dKwhM2Day !== null ? mem.json.satellite.ghi30dKwhM2Day.toFixed(2) + ' kWh/m²/dia' : 'Não informado'}** · Fator SIN/MCTI **${formatCo2FactorPtBr(mem.json.esg.co2FactorAvoidedKgKwh)} kg CO₂/kWh**.`
     ];
+    if (pa && pa.blocked) {
+      bullets.push(`- **Alertas de Bloqueio / ART (${pa.blockingAlerts.length}):** ${pa.blockingAlerts.join(' | ')}`);
+    }
+    for (const c of items) {
+      bullets.push(`- **[${c.done ? 'x' : ' '}] ${c.category}:** ${c.item}`);
+    }
+    bullets.push('- Clique em **Memorial .md** no topo do chat para baixar o Memorial Técnico completo em Markdown (ou use `window.RenewHubAI.exportTechnicalMemorial("json")` para JSON).');
     return bullets.join('\n');
   }
 
