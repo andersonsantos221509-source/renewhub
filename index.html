@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RenewHub — Triagem de Potencial Solar e Eólico</title>
+  <title>RenewHub — Triagem de Potencial Solar, Eólico e Engenharia Renovável</title>
+  <meta name="description" content="Plataforma técnica de triagem solar e eólica por satélite (NASA POWER + Open-Meteo), simulador fotovoltaico/híbrido e biblioteca de engenharia renovável.">
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="styles.css">
@@ -35,141 +36,600 @@
   </header>
 
   <main>
-    <section class="search-section">
-      <div class="coords">
-        <span id="current-coords">Clique no mapa, busque qualquer local no mundo ou use sua localização</span>
+    <section class="home-hero" aria-label="Resumo da plataforma">
+      <div class="home-container">
+        <div class="home-hero-top">
+          <div class="home-hero-copy">
+            <span class="home-eyebrow">Engenharia Renovável · 100% Client-Side</span>
+            <h2 class="home-hero-title">Triagem solar, eólica e dimensionamento técnico em um só lugar</h2>
+            <p class="home-hero-lead">Selecione qualquer coordenada no planeta para consultar séries de satélite, estimar geração, payback e CO₂ evitado, ou monte sua lista de materiais com especificações reais de datasheets e normas NBR/IEC.</p>
+          </div>
+          <div class="home-hero-actions">
+            <a class="home-btn home-btn-primary" href="#mapa-explorador">Explorar no Mapa</a>
+            <a class="home-btn home-btn-secondary" href="simulador.html">Abrir Simulador</a>
+            <a class="home-btn home-btn-ghost" href="biblioteca.html">Ver Biblioteca</a>
+          </div>
+        </div>
+
+        <div class="home-kpi-strip" role="list" aria-label="Escopo técnico do RenewHub">
+          <div class="home-kpi-pill" role="listitem">
+            <span class="home-kpi-dot" aria-hidden="true"></span>
+            <div>
+              <strong>Dados NASA POWER + Open-Meteo</strong>
+              <span>Média 30 dias por satélite e previsão horária 24 h</span>
+            </div>
+          </div>
+          <div class="home-kpi-pill" role="listitem">
+            <span class="home-kpi-dot home-kpi-dot--green" aria-hidden="true"></span>
+            <div>
+              <strong>8 Categorias Técnicas</strong>
+              <span>Módulos, turbinas, cabos, inversores, BESS e proteções</span>
+            </div>
+          </div>
+          <div class="home-kpi-pill" role="listitem">
+            <span class="home-kpi-dot" aria-hidden="true"></span>
+            <div>
+              <strong>Cálculo Solar + Eólico + BESS</strong>
+              <span>Produtividade, CAPEX, payback, queda de tensão e CO₂</span>
+            </div>
+          </div>
+          <div class="home-kpi-pill" role="listitem">
+            <span class="home-kpi-dot home-kpi-dot--green" aria-hidden="true"></span>
+            <div>
+              <strong>Normas NBR 16612 / NBR 5410 / IEC</strong>
+              <span>Parâmetros de projeto, ampacidade e proteções DC/AC</span>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="map-status-hint" aria-hidden="true">Camadas: Escuro · Satélite · Ruas · Relevo</div>
     </section>
 
-    <div class="layout">
-      <div class="map-stage">
-        <div class="map-search-overlay" role="search" aria-label="Busca global no mapa">
-          <div class="search-box">
-            <input type="text" id="location-input" aria-label="Buscar cidade, país ou endereço no mundo" placeholder="Buscar no mundo (ex.: Petrolina, Tóquio, Lisboa)..." autocomplete="off" />
-            <button type="button" id="geolocate-btn" class="icon-btn" title="Usar minha localização (fallback Brasil)" aria-label="Usar minha localização">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="7"/></svg>
-            </button>
-            <button type="button" id="search-btn">Buscar</button>
-          </div>
-          <ul id="search-results" class="search-results hidden" role="listbox" aria-label="Resultados da busca"></ul>
+    <section id="mapa-explorador" class="home-map-band" aria-label="Mapa interativo de potencial renovável">
+      <section class="search-section">
+        <div class="coords">
+          <span id="current-coords">Clique no mapa, busque qualquer local no mundo ou use sua localização</span>
         </div>
-        <div id="map"></div>
+        <div class="map-status-hint" aria-hidden="true">Camadas: Escuro · Satélite · Ruas · Relevo</div>
+      </section>
+
+      <div class="layout">
+        <div class="map-stage">
+          <div class="map-search-overlay" role="search" aria-label="Busca global no mapa">
+            <div class="search-box">
+              <input type="text" id="location-input" aria-label="Buscar cidade, país ou endereço no mundo" placeholder="Buscar no mundo (ex.: Petrolina, Tóquio, Lisboa)..." autocomplete="off" />
+              <button type="button" id="geolocate-btn" class="icon-btn" title="Usar minha localização (fallback Brasil)" aria-label="Usar minha localização">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="7"/></svg>
+              </button>
+              <button type="button" id="search-btn">Buscar</button>
+            </div>
+            <ul id="search-results" class="search-results hidden" role="listbox" aria-label="Resultados da busca"></ul>
+          </div>
+          <div id="map"></div>
+        </div>
+
+        <aside id="results-panel" class="hidden">
+          <h2>Levantamento do ponto</h2>
+          <div class="metrics">
+            <div class="metric-card solar">
+              <h3>Irradiação solar (GHI)</h3>
+              <p class="value" id="ghi-value">—</p>
+              <p class="unit">kWh/m²/dia · média 30 dias (NASA POWER)</p>
+            </div>
+            <div class="metric-card wind">
+              <h3>Vento a 10 m</h3>
+              <p class="value" id="wind-value">—</p>
+              <p class="unit">m/s · média 30 dias (NASA POWER)</p>
+            </div>
+            <div class="metric-card potential">
+              <h3>Produtividade solar</h3>
+              <p class="value" id="solar-potential">—</p>
+              <p class="unit">kWh/kWp/ano · PR 85%</p>
+            </div>
+            <div class="metric-card score">
+              <h3>Índice do ponto</h3>
+              <p class="value" id="score-value">—</p>
+              <p class="unit">de 100 · solar (70%) e vento (30%)</p>
+            </div>
+            <div class="metric-card forecast">
+              <div class="forecast-meta">
+                <h3>Radiação prevista (24 h)</h3>
+                <p class="unit">kWh/m² · acumulado Open-Meteo</p>
+              </div>
+              <p class="value" id="forecast-ghi">—</p>
+            </div>
+          </div>
+
+          <div id="loading" class="hidden">Consultando séries NASA POWER e previsão Open-Meteo...</div>
+
+          <section id="ai-recommendations" class="ai-card hidden" aria-live="polite">
+            <div class="ai-card-header">
+              <h3>Leitura técnica do ponto</h3>
+              <div class="ai-badges" id="ai-rating-badges"></div>
+            </div>
+            <div class="ai-sizing-row">
+              <label for="ai-monthly-consumption">Consumo mensal de ref. (kWh):
+                <input type="number" id="ai-monthly-consumption" value="350" min="50" max="50000" step="50">
+              </label>
+              <button type="button" id="ai-apply-size-btn" class="ai-btn-secondary">Usar na calculadora</button>
+            </div>
+            <div id="ai-recs-body" class="ai-recs-body"></div>
+          </section>
+
+          <div class="calculator">
+            <h3>Simulação financeira fotovoltaica</h3>
+            <div class="calc-inputs">
+              <label>Potência (kWp) <input type="number" id="system-size" value="5" min="1" max="1000" step="0.5"></label>
+              <label>Tarifa (R$/kWh) <input type="number" id="tariff" value="0.85" min="0.1" step="0.01"></label>
+              <label>CAPEX (R$/kWp) <input type="number" id="cost-per-kwp" value="4500" min="2000" max="10000" step="100"></label>
+            </div>
+            <div class="calc-actions">
+              <button id="calc-btn">Atualizar cálculo</button>
+              <button id="export-btn">Exportar CSV</button>
+            </div>
+            <div id="calc-results"></div>
+          </div>
+
+          <canvas id="irradiance-chart"></canvas>
+
+          <section id="ai-assistant" class="ai-card ai-chat-panel" aria-label="Consultor técnico RenewHub">
+            <div class="ai-card-header">
+              <div class="ai-title-wrap">
+                <h3>Consultor técnico</h3>
+                <span id="ai-mode-badge" class="ai-mode-badge">Modo local</span>
+              </div>
+              <div class="ai-header-actions">
+                <button type="button" id="ai-clear-btn" class="ai-btn-ghost" title="Limpar conversa">Limpar</button>
+                <button type="button" id="ai-settings-toggle" class="ai-btn-ghost" title="Configurar chave de API (opcional)">API</button>
+              </div>
+            </div>
+
+            <div id="ai-settings-panel" class="ai-settings-panel hidden">
+              <p class="ai-settings-note">
+                Em produção, defina <code>GEMINI_API_KEY</code> no servidor (<code>/api/ai-chat</code>).
+                Para testes locais sem backend, informe uma chave temporária (armazenada apenas em <code>sessionStorage</code>):
+              </p>
+              <div class="ai-settings-row">
+                <input type="password" id="ai-api-key-input" aria-label="Chave de API do Gemini (opcional)" placeholder="Gemini API Key (opcional)" autocomplete="off">
+                <button type="button" id="ai-save-key-btn" class="ai-btn-secondary">Usar</button>
+                <button type="button" id="ai-remove-key-btn" class="ai-btn-ghost">Remover</button>
+              </div>
+              <p class="ai-settings-link">
+                Chave gratuita em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> · Sem chave, o modo local segue ativo.
+              </p>
+            </div>
+
+            <div class="ai-quick-prompts" role="group" aria-label="Perguntas rápidas">
+              <button type="button" class="ai-chip" data-prompt="Analise o potencial solar deste local">Potencial solar</button>
+              <button type="button" class="ai-chip" data-prompt="Avalie o potencial eólico e híbrido aqui">Vento e híbrido</button>
+              <button type="button" class="ai-chip" data-prompt="Qual tamanho de sistema solar você sugere?">Dimensionamento</button>
+              <button type="button" class="ai-chip" data-prompt="Quais otimizações técnicas você recomenda para este local?">Otimização</button>
+            </div>
+
+            <div id="ai-messages" class="ai-messages" aria-live="polite"></div>
+
+            <form id="ai-chat-form" class="ai-chat-form">
+              <input type="text" id="ai-chat-input" aria-label="Mensagem para o consultor técnico" placeholder="Dúvidas sobre irradiação, vento, kWp ou payback..." autocomplete="off">
+              <button type="submit" id="ai-send-btn">Enviar</button>
+            </form>
+          </section>
+        </aside>
       </div>
+    </section>
 
-      <aside id="results-panel" class="hidden">
-        <h2>Levantamento do ponto</h2>
-        <div class="metrics">
-          <div class="metric-card solar">
-            <h3>Irradiação solar (GHI)</h3>
-            <p class="value" id="ghi-value">—</p>
-            <p class="unit">kWh/m²/dia · média 30 dias (NASA POWER)</p>
+    <section id="biblioteca-hub" class="home-section" aria-labelledby="hub-title">
+      <div class="home-container">
+        <div class="home-section-head">
+          <div>
+            <span class="home-eyebrow">Catálogo Técnico</span>
+            <h2 id="hub-title" class="home-section-title">Hub da Biblioteca Técnica — 8 Categorias</h2>
+            <p class="home-section-sub">Especificações reais de fabricantes e normas brasileiras/internacionais para dimensionar geração, cabeamento, armazenamento e proteção.</p>
           </div>
-          <div class="metric-card wind">
-            <h3>Vento a 10 m</h3>
-            <p class="value" id="wind-value">—</p>
-            <p class="unit">m/s · média 30 dias (NASA POWER)</p>
-          </div>
-          <div class="metric-card potential">
-            <h3>Produtividade solar</h3>
-            <p class="value" id="solar-potential">—</p>
-            <p class="unit">kWh/kWp/ano · PR 85%</p>
-          </div>
-          <div class="metric-card score">
-            <h3>Índice do ponto</h3>
-            <p class="value" id="score-value">—</p>
-            <p class="unit">de 100 · solar (70%) e vento (30%)</p>
-          </div>
-          <div class="metric-card forecast">
-            <div class="forecast-meta">
-              <h3>Radiação prevista (24 h)</h3>
-              <p class="unit">kWh/m² · acumulado Open-Meteo</p>
+          <a class="home-text-link" href="biblioteca.html">Abrir catálogo completo →</a>
+        </div>
+
+        <div class="home-grid-4">
+          <a class="home-cat-card" href="placas-solares.html">
+            <div class="home-cat-head">
+              <span class="home-cat-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></svg>
+              </span>
+              <span class="home-cat-badge">21%–24% ef.</span>
             </div>
-            <p class="value" id="forecast-ghi">—</p>
+            <h3>Placas Solares</h3>
+            <p>Mono PERC, N-Type TOPCon, HJT, Bifacial e flexíveis (450–700 Wp) com Voc, Isc, coeficiente térmico e garantia linear.</p>
+            <span class="home-cat-cta">Ver módulos →</span>
+          </a>
+
+          <a class="home-cat-card" href="geradores-eolicos.html">
+            <div class="home-cat-head">
+              <span class="home-cat-icon home-cat-icon--green" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="10" r="2"/><path d="M12 8V2m1.7 9 5.2 3m-8.6 0-5.2 3M12 12v10M8 22h8"/></svg>
+              </span>
+              <span class="home-cat-badge">400 W–50 kW</span>
+            </div>
+            <h3>Geradores Eólicos</h3>
+            <p>Turbinas HAWT e VAWT de microgeração a porte comercial, com cut-in (2,5–3,5 m/s), velocidade nominal, rotor e torre.</p>
+            <span class="home-cat-cta">Ver turbinas →</span>
+          </a>
+
+          <a class="home-cat-card" href="fios-cabos.html">
+            <div class="home-cat-head">
+              <span class="home-cat-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h16M4 16h16"/><circle cx="8" cy="8" r="2"/><circle cx="16" cy="16" r="2"/></svg>
+              </span>
+              <span class="home-cat-badge">NBR 16612</span>
+            </div>
+            <h3>Fios, Cabos e MC4</h3>
+            <p>Cabo solar H1Z2Z2-K 1,5 kV DC (2,5 a 16 mm²), cabos CA NBR 5410, conectores MC4-Evo2, ampacidade e queda de tensão.</p>
+            <span class="home-cat-cta">Ver cabos →</span>
+          </a>
+
+          <a class="home-cat-card" href="inversores-baterias.html">
+            <div class="home-cat-head">
+              <span class="home-cat-icon home-cat-icon--green" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 12h2l2-3 2 6 2-3h2"/></svg>
+              </span>
+              <span class="home-cat-badge">97%–98,6%</span>
+            </div>
+            <h3>Inversores</h3>
+            <p>String on-grid mono/trifásicos, microinversores 2-em-1/4-em-1, híbridos e off-grid senoidal pura com múltiplos MPPTs.</p>
+            <span class="home-cat-cta">Ver inversores →</span>
+          </a>
+
+          <a class="home-cat-card" href="inversores-baterias.html">
+            <div class="home-cat-head">
+              <span class="home-cat-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 10v4M7 10v4M11 10v4"/></svg>
+              </span>
+              <span class="home-cat-badge">LiFePO4 · OPzS</span>
+            </div>
+            <h3>Baterias e BESS</h3>
+            <p>Bancos LiFePO4 48 V rack (6.000 ciclos, DoD 90%), lítio NMC e estacionárias OPzS/OPzV/AGM para backup e off-grid.</p>
+            <span class="home-cat-cta">Ver baterias →</span>
+          </a>
+
+          <a class="home-cat-card" href="estruturas-protecoes.html">
+            <div class="home-cat-head">
+              <span class="home-cat-icon home-cat-icon--green" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17 12 6l9 11M5 17h14M8 17v4M16 17v4"/></svg>
+              </span>
+              <span class="home-cat-badge">Alumínio 6005</span>
+            </div>
+            <h3>Estruturas</h3>
+            <p>Fixação para telhado cerâmico, fibrocimento, metálico, laje com lastro, solo fixo, tracker 1 eixo e torres eólicas.</p>
+            <span class="home-cat-cta">Ver estruturas →</span>
+          </a>
+
+          <a class="home-cat-card" href="estruturas-protecoes.html">
+            <div class="home-cat-head">
+              <span class="home-cat-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 7v6c0 4.5 3.4 7.7 8 9 4.6-1.3 8-4.5 8-9V7l-8-4Z"/><path d="M12 8v5m0 3h.01"/></svg>
+              </span>
+              <span class="home-cat-badge">DPS · String Box</span>
+            </div>
+            <h3>Proteções Elétricas</h3>
+            <p>String Box DC/AC, DPS Classe I/II, fusíveis gPV, disjuntores DC/AC, seccionadoras, IDR e aterramento/SPDA.</p>
+            <span class="home-cat-cta">Ver proteções →</span>
+          </a>
+
+          <a class="home-cat-card home-cat-card--accent" href="materiais.html">
+            <div class="home-cat-head">
+              <span class="home-cat-icon home-cat-icon--green" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="18" cy="18" r="2"/></svg>
+              </span>
+              <span class="home-cat-badge">BoM + Acessórios</span>
+            </div>
+            <h3>Materiais &amp; Simulador</h3>
+            <p>Controladores MPPT, smart meters, wallbox solar, dataloggers e tabela comparativa integrada ao orçamento do simulador.</p>
+            <span class="home-cat-cta">Abrir materiais →</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section id="perfis-projeto" class="home-section home-section--alt" aria-labelledby="perfis-title">
+      <div class="home-container">
+        <div class="home-section-head">
+          <div>
+            <span class="home-eyebrow">Dimensionamento de Referência</span>
+            <h2 id="perfis-title" class="home-section-title">Perfis de Projeto Comparados</h2>
+            <p class="home-section-sub">Parâmetros típicos no Brasil (GHI média 5,0–5,5 kWh/m²/dia, PR 85%, tarifa ref. R$ 0,85/kWh) para balizar escopo, área e retorno.</p>
+          </div>
+          <a class="home-text-link" href="simulador.html">Personalizar no simulador →</a>
+        </div>
+
+        <div class="home-grid-3">
+          <article class="home-tier-card">
+            <div class="home-tier-top">
+              <span class="home-tier-tag">Residencial</span>
+              <h3>On-Grid 4–5 kWp</h3>
+              <p class="home-tier-desc">Casas e pequenos sobrados conectados à rede (SCEE / Lei 14.300) focados em redução direta da fatura.</p>
+            </div>
+            <dl class="home-tier-specs">
+              <div><dt>Área estimada</dt><dd>22 – 28 m²</dd></div>
+              <div><dt>Geração típica (BR)</dt><dd>500 – 650 kWh/mês</dd></div>
+              <div><dt>CAPEX estimado</dt><dd>R$ 16.000 – R$ 22.500</dd></div>
+              <div><dt>Payback típico</dt><dd>3,5 – 4,8 anos</dd></div>
+              <div><dt>CO₂ evitado</dt><dd>~3,0 t/ano</dd></div>
+            </dl>
+            <p class="home-tier-bom"><strong>Escopo base:</strong> 8–10 módulos N-Type 550 Wp, inversor string 5 kW (2 MPPT), cabo solar 6 mm², String Box + DPS Classe II.</p>
+            <a class="home-btn home-btn-secondary home-tier-cta" href="simulador.html">Simular este perfil →</a>
+          </article>
+
+          <article class="home-tier-card home-tier-card--featured">
+            <div class="home-tier-top">
+              <span class="home-tier-tag home-tier-tag--green">Rural / Híbrido</span>
+              <h3>6 kWp + Eólico + 10 kWh BESS</h3>
+              <p class="home-tier-desc">Propriedades rurais, telecom ou locais com rede instável que precisam de autonomia noturna e backup.</p>
+            </div>
+            <dl class="home-tier-specs">
+              <div><dt>Área estimada</dt><dd>32 – 38 m² + torre 12–18 m</dd></div>
+              <div><dt>Geração típica (BR)</dt><dd>850 – 1.150 kWh/mês</dd></div>
+              <div><dt>CAPEX estimado</dt><dd>R$ 58.000 – R$ 82.000</dd></div>
+              <div><dt>Payback típico</dt><dd>5,5 – 7,5 anos</dd></div>
+              <div><dt>CO₂ evitado</dt><dd>~5,4 t/ano</dd></div>
+            </dl>
+            <p class="home-tier-bom"><strong>Escopo base:</strong> 10–12 módulos bifaciais, turbina 2–3 kW, inversor híbrido 6–8 kW, banco LiFePO4 48 V 10 kWh e proteções DC/AC.</p>
+            <a class="home-btn home-btn-primary home-tier-cta" href="simulador.html">Simular este perfil →</a>
+          </article>
+
+          <article class="home-tier-card">
+            <div class="home-tier-top">
+              <span class="home-tier-tag">Comercial</span>
+              <h3>Trifásico 15–30 kWp</h3>
+              <p class="home-tier-desc">Galpões, supermercados, clínicas e escritórios com consumo diurno aderente à curva solar.</p>
+            </div>
+            <dl class="home-tier-specs">
+              <div><dt>Área estimada</dt><dd>80 – 160 m²</dd></div>
+              <div><dt>Geração típica (BR)</dt><dd>1.900 – 3.900 kWh/mês</dd></div>
+              <div><dt>CAPEX estimado</dt><dd>R$ 55.000 – R$ 105.000</dd></div>
+              <div><dt>Payback típico</dt><dd>2,8 – 4,0 anos</dd></div>
+              <div><dt>CO₂ evitado</dt><dd>10,5 – 21,0 t/ano</dd></div>
+            </dl>
+            <p class="home-tier-bom"><strong>Escopo base:</strong> 28–55 módulos TOPCon/Bifacial, inversor trifásico 15–30 kW (3–4 MPPT), cabos 6–10 mm² e Smart Meter RS485.</p>
+            <a class="home-btn home-btn-secondary home-tier-cta" href="simulador.html">Simular este perfil →</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="benchmarks" class="home-section" aria-labelledby="benchmarks-title">
+      <div class="home-container">
+        <div class="home-section-head">
+          <div>
+            <span class="home-eyebrow">Referência Climática</span>
+            <h2 id="benchmarks-title" class="home-section-title">Benchmarks de Recurso Renovável — Brasil &amp; Mundo</h2>
+            <p class="home-section-sub">Faixas típicas anuais de Irradiação Global Horizontal (GHI) e velocidade do vento a 50 m para contextualizar a leitura do mapa.</p>
+          </div>
+          <a class="home-text-link" href="#mapa-explorador">Testar coordenada no mapa ↑</a>
+        </div>
+
+        <div class="home-grid-3">
+          <article class="home-bench-card">
+            <div class="home-bench-head">
+              <h3>Nordeste / Sertão (BR)</h3>
+              <span class="home-bench-pill home-bench-pill--hybrid">Híbrido Solar + Eólico</span>
+            </div>
+            <div class="home-bench-metrics">
+              <div><span>GHI típica</span><strong>5,8 – 6,3 kWh/m²/dia</strong></div>
+              <div><span>Vento 50 m</span><strong>7,0 – 9,5 m/s</strong></div>
+            </div>
+            <div class="home-bench-bars" aria-hidden="true">
+              <div class="home-bar"><span style="width: 88%"></span></div>
+              <div class="home-bar home-bar--wind"><span style="width: 85%"></span></div>
+            </div>
+            <p>Complementaridade excelente: sol intenso durante o dia e ventos alísios constantes à noite elevam o fator de capacidade híbrido.</p>
+          </article>
+
+          <article class="home-bench-card">
+            <div class="home-bench-head">
+              <h3>Centro-Oeste (BR)</h3>
+              <span class="home-bench-pill home-bench-pill--solar">Solar FV Dominante</span>
+            </div>
+            <div class="home-bench-metrics">
+              <div><span>GHI típica</span><strong>5,4 – 5,8 kWh/m²/dia</strong></div>
+              <div><span>Vento 50 m</span><strong>4,0 – 5,5 m/s</strong></div>
+            </div>
+            <div class="home-bench-bars" aria-hidden="true">
+              <div class="home-bar"><span style="width: 82%"></span></div>
+              <div class="home-bar home-bar--wind"><span style="width: 46%"></span></div>
+            </div>
+            <p>Baixa nebulosidade na estiagem garante geração previsível para agroindústria, bombeamento solar e usinas de solo.</p>
+          </article>
+
+          <article class="home-bench-card">
+            <div class="home-bench-head">
+              <h3>Sudeste (BR)</h3>
+              <span class="home-bench-pill home-bench-pill--solar">Solar On-Grid</span>
+            </div>
+            <div class="home-bench-metrics">
+              <div><span>GHI típica</span><strong>4,8 – 5,4 kWh/m²/dia</strong></div>
+              <div><span>Vento 50 m</span><strong>4,5 – 6,2 m/s</strong></div>
+            </div>
+            <div class="home-bench-bars" aria-hidden="true">
+              <div class="home-bar"><span style="width: 74%"></span></div>
+              <div class="home-bar home-bar--wind"><span style="width: 52%"></span></div>
+            </div>
+            <p>Bom recurso solar combinado a tarifas de energia mais elevadas encurta o payback residencial e comercial para menos de 4 anos.</p>
+          </article>
+
+          <article class="home-bench-card">
+            <div class="home-bench-head">
+              <h3>Sul (BR)</h3>
+              <span class="home-bench-pill home-bench-pill--hybrid">Solar + Eólico Litoral</span>
+            </div>
+            <div class="home-bench-metrics">
+              <div><span>GHI típica</span><strong>4,3 – 4,9 kWh/m²/dia</strong></div>
+              <div><span>Vento 50 m</span><strong>6,0 – 8,0 m/s</strong></div>
+            </div>
+            <div class="home-bench-bars" aria-hidden="true">
+              <div class="home-bar"><span style="width: 66%"></span></div>
+              <div class="home-bar home-bar--wind"><span style="width: 72%"></span></div>
+            </div>
+            <p>Maior sazonalidade solar no inverno; no litoral gaúcho e serras, micro/pequena eólica compensa meses mais nublados.</p>
+          </article>
+
+          <article class="home-bench-card">
+            <div class="home-bench-head">
+              <h3>Deserto do Atacama (CL)</h3>
+              <span class="home-bench-pill home-bench-pill--solar">Bifacial + Tracker</span>
+            </div>
+            <div class="home-bench-metrics">
+              <div><span>GHI típica</span><strong>6,5 – 7,2 kWh/m²/dia</strong></div>
+              <div><span>Vento 50 m</span><strong>5,5 – 7,5 m/s</strong></div>
+            </div>
+            <div class="home-bench-bars" aria-hidden="true">
+              <div class="home-bar"><span style="width: 98%"></span></div>
+              <div class="home-bar home-bar--wind"><span style="width: 64%"></span></div>
+            </div>
+            <p>Maior irradiação global do planeta e alto albedo do solo; exige cabos UV/temperatura e módulos N-Type com baixo coef. térmico.</p>
+          </article>
+
+          <article class="home-bench-card">
+            <div class="home-bench-head">
+              <h3>Mar do Norte (EU)</h3>
+              <span class="home-bench-pill home-bench-pill--wind">Eólico Dominante</span>
+            </div>
+            <div class="home-bench-metrics">
+              <div><span>GHI típica</span><strong>2,6 – 3,1 kWh/m²/dia</strong></div>
+              <div><span>Vento 50 m</span><strong>9,0 – 11,0 m/s</strong></div>
+            </div>
+            <div class="home-bench-bars" aria-hidden="true">
+              <div class="home-bar"><span style="width: 40%"></span></div>
+              <div class="home-bar home-bar--wind"><span style="width: 96%"></span></div>
+            </div>
+            <p>Fator de capacidade eólico superior a 45% em zonas costeiras/offshore; geração fotovoltaica atua apenas como complemento no verão.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="metodologia" class="home-section home-section--alt" aria-labelledby="metodologia-title">
+      <div class="home-container">
+        <div class="home-section-head">
+          <div>
+            <span class="home-eyebrow">Transparência de Engenharia</span>
+            <h2 id="metodologia-title" class="home-section-title">Metodologia, Fontes de Dados &amp; FAQ Técnico</h2>
+            <p class="home-section-sub">Como cada indicador do RenewHub é calculado, quais bases públicas alimentam o site e as principais dúvidas de projeto.</p>
           </div>
         </div>
 
-        <div id="loading" class="hidden">Consultando séries NASA POWER e previsão Open-Meteo...</div>
+        <div class="home-method-grid">
+          <div class="home-method-col">
+            <div class="home-method-card">
+              <h3>Equações e premissas aplicadas</h3>
+              <ul class="home-formula-list">
+                <li>
+                  <strong>Produtividade Solar (PR 85%):</strong>
+                  <code>E_anual = P_kWp × GHI_média × 365 × 0,85</code>
+                  <span>Considera perdas típicas de temperatura, cabeamento, sujeira e eficiência do inversor.</span>
+                </li>
+                <li>
+                  <strong>Extrapolação de Vento (10 m → 50 m):</strong>
+                  <code>v₂ = v₁ × (h₂ / h₁)^α</code>
+                  <span>Lei de potência com rugosidade típica <code>α = 0,14 – 0,20</code>; potência eólica escala com <code>v³</code>.</span>
+                </li>
+                <li>
+                  <strong>Queda de Tensão (NBR 5410 / NBR 16612):</strong>
+                  <code>ΔV = (2 × L × I × ρ) / S</code>
+                  <span>Limite recomendado ≤ 1% a 2% no lado DC (string até inversor) e ≤ 3% no circuito CA.</span>
+                </li>
+                <li>
+                  <strong>Payback Simples &amp; Emissões Evitadas:</strong>
+                  <code>CO₂ = E_anual × 0,45 kg/kWh</code>
+                  <span>Fator médio de referência para deslocamento térmico/marginal; payback = <code>CAPEX / Economia_anual</code>.</span>
+                </li>
+              </ul>
+            </div>
 
-        <section id="ai-recommendations" class="ai-card hidden" aria-live="polite">
-          <div class="ai-card-header">
-            <h3>Leitura técnica do ponto</h3>
-            <div class="ai-badges" id="ai-rating-badges"></div>
+            <div class="home-method-card">
+              <h3>Fontes de dados e normas de referência</h3>
+              <ul class="home-sources-list">
+                <li><a href="https://power.larc.nasa.gov/" target="_blank" rel="noopener noreferrer">NASA POWER Project</a> — Séries diárias de irradiação (<code>ALLSKY_SFC_SW_DWN</code>) e vento a 10 m (<code>WS10M</code>).</li>
+                <li><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo Solar API</a> — Previsão horária de radiação de ondas curtas (próximas 24 h).</li>
+                <li><a href="https://openei.org/" target="_blank" rel="noopener noreferrer">NREL / OpenEI EMPD</a> — Parâmetros públicos de módulos fotovoltaicos e curvas de desempenho.</li>
+                <li><a href="https://zenodo.org/records/11969689" target="_blank" rel="noopener noreferrer">Zenodo 11969689</a> — Base de referência aberta de turbinas eólicas e curvas de potência.</li>
+                <li><strong>Normas Técnicas:</strong> ABNT NBR 16612 (cabos fotovoltaicos 1,5 kV DC), EN 50618 (H1Z2Z2-K), ABNT NBR 5410 (instalações BT) e IEC 61215 / 61730.</li>
+              </ul>
+            </div>
           </div>
-          <div class="ai-sizing-row">
-            <label for="ai-monthly-consumption">Consumo mensal de ref. (kWh):
-              <input type="number" id="ai-monthly-consumption" value="350" min="50" max="50000" step="50">
-            </label>
-            <button type="button" id="ai-apply-size-btn" class="ai-btn-secondary">Usar na calculadora</button>
-          </div>
-          <div id="ai-recs-body" class="ai-recs-body"></div>
-        </section>
 
-        <div class="calculator">
-          <h3>Simulação financeira fotovoltaica</h3>
-          <div class="calc-inputs">
-            <label>Potência (kWp) <input type="number" id="system-size" value="5" min="1" max="1000" step="0.5"></label>
-            <label>Tarifa (R$/kWh) <input type="number" id="tariff" value="0.85" min="0.1" step="0.01"></label>
-            <label>CAPEX (R$/kWp) <input type="number" id="cost-per-kwp" value="4500" min="2000" max="10000" step="100"></label>
+          <div class="home-faq-col" aria-label="Perguntas frequentes técnicas">
+            <h3>Perguntas frequentes técnicas</h3>
+
+            <details class="home-faq" open>
+              <summary>Como o RenewHub calcula a produtividade solar (kWh/kWp/ano)?</summary>
+              <p>Multiplicamos a média diária de GHI dos últimos 30 dias da NASA POWER por 365 dias e por um Performance Ratio (PR) padrão de 85%, que absorve perdas térmicas, sujeira, mismatch, queda em cabos e rendimento do inversor. No <a href="simulador.html">Simulador</a>, você pode ajustar perdas e componentes exatos.</p>
+            </details>
+
+            <details class="home-faq">
+              <summary>Por que o mapa mostra vento a 10 m se turbinas operam a 18–50 m?</summary>
+              <p>A série rápida da NASA POWER consultada no mapa usa o padrão meteorológico a 10 m de altura (<code>WS10M</code>). Em campo aberto, o vento a 30–50 m costuma ser 20% a 40% maior devido ao cisalhamento vertical — fator decisivo porque a potência eólica cresce com o cubo da velocidade.</p>
+            </details>
+
+            <details class="home-faq">
+              <summary>Qual a diferença entre cabo solar NBR 16612 e cabo flexível comum?</summary>
+              <p>Cabos fotovoltaicos (NBR 16612 / EN 50618 H1Z2Z2-K) possuem cobre estanhado, dupla isolação XLPO reticulada resistente a radiação UV, ozônio, chuva e até 120 °C no condutor, suportando 1,5 kV DC. Cabos PVC comuns (750 V) ressecam no telhado e oferecem risco de arco elétrico DC.</p>
+            </details>
+
+            <details class="home-faq">
+              <summary>Quando vale a pena usar baterias LiFePO4 (BESS) ou sistema híbrido?</summary>
+              <p>Quando há quedas frequentes da concessionária, ausência de rede (off-grid rural), tarifa branca/horossazonal com ponta cara ou cargas críticas (refrigeração, telecom, bombeamento). Células LiFePO4 entregam 4.000–6.000 ciclos a 80%–90% de DoD, superando baterias estacionárias de chumbo em vida útil.</p>
+            </details>
+
+            <details class="home-faq">
+              <summary>Os dados de satélite substituem visita técnica e medição em campo?</summary>
+              <p>Não. O RenewHub é uma ferramenta de triagem preliminar e pré-dimensionamento. Projetos executivos devem considerar sombreamento local (árvores, platibandas), orientação/inclinação real do telhado, estrutura civil, padrão de entrada da distribuidora e homologação por profissional habilitado (ART/TRT).</p>
+            </details>
           </div>
-          <div class="calc-actions">
-            <button id="calc-btn">Atualizar cálculo</button>
-            <button id="export-btn">Exportar CSV</button>
-          </div>
-          <div id="calc-results"></div>
         </div>
-
-        <canvas id="irradiance-chart"></canvas>
-
-        <section id="ai-assistant" class="ai-card ai-chat-panel" aria-label="Consultor técnico RenewHub">
-          <div class="ai-card-header">
-            <div class="ai-title-wrap">
-              <h3>Consultor técnico</h3>
-              <span id="ai-mode-badge" class="ai-mode-badge">Modo local</span>
-            </div>
-            <div class="ai-header-actions">
-              <button type="button" id="ai-clear-btn" class="ai-btn-ghost" title="Limpar conversa">Limpar</button>
-              <button type="button" id="ai-settings-toggle" class="ai-btn-ghost" title="Configurar chave de API (opcional)">API</button>
-            </div>
-          </div>
-
-          <div id="ai-settings-panel" class="ai-settings-panel hidden">
-            <p class="ai-settings-note">
-              Em produção, defina <code>GEMINI_API_KEY</code> no servidor (<code>/api/ai-chat</code>).
-              Para testes locais sem backend, informe uma chave temporária (armazenada apenas em <code>sessionStorage</code>):
-            </p>
-            <div class="ai-settings-row">
-              <input type="password" id="ai-api-key-input" aria-label="Chave de API do Gemini (opcional)" placeholder="Gemini API Key (opcional)" autocomplete="off">
-              <button type="button" id="ai-save-key-btn" class="ai-btn-secondary">Usar</button>
-              <button type="button" id="ai-remove-key-btn" class="ai-btn-ghost">Remover</button>
-            </div>
-            <p class="ai-settings-link">
-              Chave gratuita em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> · Sem chave, o modo local segue ativo.
-            </p>
-          </div>
-
-          <div class="ai-quick-prompts" role="group" aria-label="Perguntas rápidas">
-            <button type="button" class="ai-chip" data-prompt="Analise o potencial solar deste local">Potencial solar</button>
-            <button type="button" class="ai-chip" data-prompt="Avalie o potencial eólico e híbrido aqui">Vento e híbrido</button>
-            <button type="button" class="ai-chip" data-prompt="Qual tamanho de sistema solar você sugere?">Dimensionamento</button>
-            <button type="button" class="ai-chip" data-prompt="Quais otimizações técnicas você recomenda para este local?">Otimização</button>
-          </div>
-
-          <div id="ai-messages" class="ai-messages" aria-live="polite"></div>
-
-          <form id="ai-chat-form" class="ai-chat-form">
-            <input type="text" id="ai-chat-input" aria-label="Mensagem para o consultor técnico" placeholder="Dúvidas sobre irradiação, vento, kWp ou payback..." autocomplete="off">
-            <button type="submit" id="ai-send-btn">Enviar</button>
-          </form>
-        </section>
-      </aside>
-    </div>
+      </div>
+    </section>
   </main>
 
   <button type="button" id="ai-fab" class="ai-fab" title="Abrir consultor técnico">Consultor</button>
 
-  <footer>
-    <p>Fontes: NASA POWER (série diária por satélite) e Open-Meteo (radiação horária). Estimativas preliminares para triagem técnica — não substituem medição solarimétrica em campo.</p>
+  <footer class="site-footer">
+    <div class="home-container">
+      <div class="footer-grid">
+        <div class="footer-col footer-brand">
+          <a class="brand-link" href="index.html" aria-label="RenewHub">
+            <img src="logo.svg" alt="RenewHub" class="site-logo" width="110" height="38">
+          </a>
+          <p>Plataforma aberta de triagem de recurso solar e eólico, dimensionamento de sistemas renováveis e biblioteca técnica baseada em datasheets reais. Processamento 100% no navegador.</p>
+        </div>
+
+        <div class="footer-col">
+          <h4>Navegação e Biblioteca</h4>
+          <div class="footer-links-split">
+            <ul>
+              <li><a href="index.html">Mapa &amp; Início</a></li>
+              <li><a href="simulador.html">Simulador Completo</a></li>
+              <li><a href="biblioteca.html">Biblioteca Técnica</a></li>
+              <li><a href="placas-solares.html">Placas Solares</a></li>
+              <li><a href="geradores-eolicos.html">Geradores Eólicos</a></li>
+            </ul>
+            <ul>
+              <li><a href="fios-cabos.html">Fios e Cabos</a></li>
+              <li><a href="inversores-baterias.html">Inversores e Baterias</a></li>
+              <li><a href="estruturas-protecoes.html">Estruturas e Proteções</a></li>
+              <li><a href="materiais.html">Tabela de Materiais</a></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="footer-col">
+          <h4>Fontes e Aviso Técnico</h4>
+          <p>Dados climáticos: <a href="https://power.larc.nasa.gov/" target="_blank" rel="noopener noreferrer">NASA POWER</a> (série diária por satélite) e <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (radiação horária 24 h). Referências: NREL/OpenEI, Zenodo 11969689, ABNT NBR 16612 e NBR 5410.</p>
+          <p class="footer-disclaimer">Estimativas preliminares para triagem técnica — não substituem medição solarimétrica/anemométrica em campo nem projeto executivo.</p>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>RenewHub · Engenharia Solar, Eólica &amp; BESS</span>
+        <span>Mapa: Leaflet · CartoDB · Esri World Imagery · OpenTopoMap</span>
+      </div>
+    </div>
   </footer>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
