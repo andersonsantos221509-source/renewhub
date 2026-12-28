@@ -845,6 +845,117 @@
       align-items: center;
     }
 
+
+    .sim-scee-details {
+      margin-top: 0.75rem;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      background: #0b1220;
+      padding: 0.55rem 0.75rem;
+    }
+
+    .sim-scee-details summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.85rem;
+      color: #e2e8f0;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .sim-scee-details summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .sim-scee-details summary::after {
+      content: '▾';
+      color: #38bdf8;
+      font-size: 0.9rem;
+    }
+
+    .sim-scee-details[open] summary::after {
+      content: '▴';
+    }
+
+    .sim-scee-table caption,
+    .sim-compare-table caption {
+      caption-side: top;
+      text-align: left;
+      font-size: 0.78rem;
+      color: #94a3b8;
+      padding: 0.4rem 0 0.5rem;
+    }
+
+    .sim-scee-table th,
+    .sim-scee-table td {
+      font-size: 0.8rem;
+      padding: 0.42rem 0.5rem;
+      white-space: nowrap;
+    }
+
+    .sim-scee-table tfoot td,
+    .sim-scee-table tfoot th {
+      font-weight: 700;
+      border-top: 1.5px solid #334155;
+      color: #f8fafc;
+    }
+
+    .sim-compare-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem;
+      margin-bottom: 0.7rem;
+    }
+
+    .sim-compare-empty {
+      margin: 0;
+      padding: 0.7rem 0.85rem;
+      border-radius: 8px;
+      background: #0b1220;
+      border: 1px dashed #334155;
+      color: #cbd5e1;
+      font-size: 0.85rem;
+    }
+
+    .sim-compare-meta {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.6rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .sim-compare-pill {
+      padding: 0.55rem 0.7rem;
+      border-radius: 8px;
+      background: #0b1220;
+      border: 1px solid #1e293b;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+    }
+
+    .sim-compare-pill strong {
+      display: block;
+      color: #f1f5f9;
+      font-size: 0.84rem;
+      margin-bottom: 0.15rem;
+    }
+
+    .sim-compare-table th,
+    .sim-compare-table td {
+      font-size: 0.83rem;
+      padding: 0.5rem 0.6rem;
+    }
+
+    @media (max-width: 720px) {
+      .sim-compare-meta {
+        grid-template-columns: 1fr;
+      }
+    }
+
     @media (max-width: 720px) {
       .sim-atb-grid {
         grid-template-columns: 1fr;
@@ -861,6 +972,7 @@
       .sim-presets-bar,
       .sim-config-card,
       .sim-actions,
+      .sim-compare-actions,
       .sim-loc-map-chip,
       footer {
         display: none !important;
@@ -937,6 +1049,23 @@
       .sim-sens-cell .sens-pb,
       .sim-premises-banner strong {
         color: #0f172a !important;
+      }
+      .sim-scee-details,
+      .sim-compare-pill,
+      .sim-compare-empty {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+      .sim-scee-details summary,
+      .sim-compare-pill strong,
+      .sim-scee-table tfoot th,
+      .sim-scee-table tfoot td {
+        color: #0f172a !important;
+      }
+      .sim-scee-table caption,
+      .sim-compare-table caption {
+        color: #334155 !important;
       }
       .sim-status-tag {
         background: #f8fafc !important;
@@ -1317,6 +1446,61 @@
             </div>
           </div>
 
+          <div id="sim-scee-card" class="sim-card" aria-label="Balanço mensal de geração, consumo e créditos SCEE">
+            <h2>
+              Balanço Mensal &amp; Créditos SCEE (Lei 14.300)
+              <span id="res-scee-source" class="sim-cat-count">—</span>
+            </h2>
+            <div class="sim-subgrid-4" style="margin-bottom: 0.85rem;">
+              <div class="sim-metric-box">
+                <span>Consumo Anual</span>
+                <strong id="res-scee-cons-year">—</strong>
+                <small id="res-scee-cons-daily">—</small>
+              </div>
+              <div class="sim-metric-box accent-eco">
+                <span>Saldo Líquido Anual</span>
+                <strong id="res-scee-net-year">—</strong>
+                <small id="res-scee-surplus-months">—</small>
+              </div>
+              <div class="sim-metric-box">
+                <span>Banco de Créditos (Dez)</span>
+                <strong id="res-scee-end-credits">—</strong>
+                <small id="res-scee-peak-credits">—</small>
+              </div>
+              <div class="sim-metric-box">
+                <span>Déficit da Rede (Ano)</span>
+                <strong id="res-scee-grid-deficit">—</strong>
+                <small id="res-scee-deficit-months">—</small>
+              </div>
+            </div>
+            <div class="sim-chart-wrap">
+              <canvas id="sim-scee-chart" aria-label="Gráfico mensal de geração, consumo e saldo de créditos SCEE de janeiro a dezembro"></canvas>
+            </div>
+            <details class="sim-scee-details" id="sim-scee-details">
+              <summary>Ver tabela mensal detalhada (JAN–DEZ + totais anuais)</summary>
+              <div class="sim-table-wrap" style="margin-top: 0.5rem;">
+                <table class="sim-table sim-scee-table" id="sim-scee-table">
+                  <caption>Balanço mensal (JAN–DEZ) de geração solar + eólica, consumo, saldo líquido, créditos SCEE acumulados e déficit da rede (kWh).</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Mês</th>
+                      <th scope="col">Dias</th>
+                      <th scope="col">Solar (kWh)</th>
+                      <th scope="col">Eólica (kWh)</th>
+                      <th scope="col">Geração (kWh)</th>
+                      <th scope="col">Consumo (kWh)</th>
+                      <th scope="col">Saldo (kWh)</th>
+                      <th scope="col">Créditos SCEE</th>
+                      <th scope="col">Rede (kWh)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sim-scee-tbody"></tbody>
+                  <tfoot id="sim-scee-tfoot"></tfoot>
+                </table>
+              </div>
+            </details>
+          </div>
+
           <div id="sim-cashflow-card" class="sim-card" aria-label="Projeção de fluxo de caixa em 25 anos e LCOE">
             <h2>
               Fluxo de Caixa 25 Anos &amp; LCOE (Degradação Linear)
@@ -1409,6 +1593,46 @@
               <span class="sim-status-tag good">✓ Atrativo (VPL &gt; 0 e payback desc. ≤ 7a)</span>
               <span class="sim-status-tag mid">● Moderado (VPL &gt; 0 e payback desc. &gt; 7a)</span>
               <span class="sim-status-tag risk">▲ Risco (VPL ≤ 0 ou payback &gt; 25a)</span>
+            </div>
+          </div>
+
+          <div id="sim-compare-card" class="sim-card" aria-label="Comparador Cenário A versus Cenário B">
+            <h2>
+              Comparador Cenário A vs. Cenário B (Atual)
+              <span id="res-compare-badge" class="sim-cat-count">Sem Cenário A</span>
+            </h2>
+            <div class="sim-compare-actions">
+              <button type="button" id="sim-save-a-btn" class="sim-btn-accent">Salvar como Cenário A</button>
+              <button type="button" id="sim-clear-a-btn" class="sim-btn-secondary">Limpar Cenário A</button>
+              <span id="sim-compare-status" class="sim-share-status" role="status" aria-live="polite"></span>
+            </div>
+            <p id="sim-compare-empty" class="sim-compare-empty">
+              Salve a configuração atual como Cenário A, ajuste o kit/parâmetros e compare lado a lado.
+            </p>
+            <div id="sim-compare-meta" class="sim-compare-meta hidden">
+              <div class="sim-compare-pill">
+                <strong>Cenário A (Salvo)</strong>
+                <span id="res-compare-a-desc">—</span>
+              </div>
+              <div class="sim-compare-pill">
+                <strong>Cenário B (Atual)</strong>
+                <span id="res-compare-b-desc">—</span>
+              </div>
+            </div>
+            <div id="sim-compare-table-wrap" class="sim-table-wrap hidden">
+              <table class="sim-table sim-compare-table" id="sim-compare-table">
+                <caption>Comparativo entre Cenário A salvo e Cenário B atual, com diferença (B − A) e avaliação acessível.</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Métrica</th>
+                    <th scope="col">Cenário A (Salvo)</th>
+                    <th scope="col">Cenário B (Atual)</th>
+                    <th scope="col">Diferença (B − A)</th>
+                    <th scope="col">Avaliação</th>
+                  </tr>
+                </thead>
+                <tbody id="sim-compare-tbody"></tbody>
+              </table>
             </div>
           </div>
 

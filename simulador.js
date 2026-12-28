@@ -6,6 +6,8 @@ const SIM_BASE_SOLAR_DERATE = 0.82;
 const SIM_HOURS_PER_YEAR = 8760;
 const MONTH_LABELS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 const NASA_MONTH_KEYS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const SCENARIO_A_STORAGE_KEY = 'renewhub_sim_scenario_a';
 
 const DEFAULT_LOCATION = {
   lat: -23.5505,
@@ -16,7 +18,8 @@ const DEFAULT_LOCATION = {
   wind: 3.1,
   ws50m: 4.98,
   solarPotential: 1405,
-  monthlyGhi: null
+  monthlyGhi: null,
+  monthlyWind: null
 };
 
 const fmtInt = (n) => Math.round(n).toLocaleString('pt-BR');
@@ -26,6 +29,7 @@ const fmtBrl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency'
 let activeLocation = { ...DEFAULT_LOCATION };
 let simChart = null;
 let cashflowChart = null;
+let sceeChart = null;
 let lastSimResult = null;
 
 const TARIFF_REGION_PRESETS = {
@@ -690,10 +694,14 @@ function parseSimulationParams(search) {
     return raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : [];
   };
 
+  const rawLat = numOrNull('lat');
+  const rawLon = numOrNull('lon');
+  const rawLoc = params.has('loc') ? String(params.get('loc')).slice(0, 120) : null;
+
   return {
-    lat: numOrNull('lat'),
-    lon: numOrNull('lon'),
-    loc: params.has('loc') ? params.get('loc') : null,
+    lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
+    lon: rawLon !== null ? Math.max(-180, Math.min(180, rawLon)) : null,
+    loc: rawLoc,
     ghi: numOrNull('ghi'),
     wind: numOrNull('wind'),
     panel: params.has('panel') ? params.get('panel') : null,
@@ -878,6 +886,245 @@ function getMonthlyWeights(loc) {
     : [0.78, 0.86, 0.98, 1.08, 1.15, 1.18, 1.16, 1.10, 1.00, 0.92, 0.82, 0.77];
   const total = raw.reduce((a, b) => a + b, 0);
   return raw.map((v) => v / total);
+}
+
+function isValidMonthlyArray(arr) {
+  return (
+    Array.isArray(arr) &&
+    arr.length === 12 &&
+    arr.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0) &&
+    arr.some((v) => v > 0)
+  );
+}
+
+function resolveMonthlyResourceData(location, contextObj) {
+  const loc = location || DEFAULT_LOCATION;
+  const ctx = contextObj && typeof contextObj === 'object' ? contextObj : null;
+  const south = typeof loc.lat === 'number' ? loc.lat < 0 : true;
+  const ghiRef = Number(loc.climatologyGhi ?? loc.ghi ?? DEFAULT_LOCATION.climatologyGhi) || 4.53;
+  const windRef = Number(loc.ws50m ?? loc.wind ?? DEFAULT_LOCATION.ws50m) || 4.98;
+
+  const fallbackGhiCurve = south
+    ? [1.14, 1.10, 1.04, 0.94, 0.84, 0.78, 0.82, 0.93, 1.00, 1.09, 1.14, 1.18]
+    : [0.78, 0.86, 0.98, 1.08, 1.15, 1.18, 1.16, 1.10, 1.00, 0.92, 0.82, 0.77];
+
+  const fallbackWindCurve = south
+    ? [0.92, 0.90, 0.93, 0.96, 1.00, 1.04, 1.08, 1.12, 1.10, 1.04, 0.97, 0.94]
+    : [1.10, 1.08, 1.04, 0.98, 0.92, 0.88, 0.86, 0.90, 0.96, 1.04, 1.10, 1.14];
+
+  let monthlyGhi;
+  let ghiSource = 'seasonal';
+  if (ctx && isValidMonthlyArray(ctx.monthlyGhi)) {
+    monthlyGhi = ctx.monthlyGhi.slice();
+    ghiSource = 'nasa';
+  } else if (isValidMonthlyArray(loc.monthlyGhi)) {
+    monthlyGhi = loc.monthlyGhi.slice();
+    ghiSource = 'nasa';
+  } else {
+    const avgG = fallbackGhiCurve.reduce((a, b) => a + b, 0) / 12;
+    monthlyGhi = fallbackGhiCurve.map((f) => parseFloat(((f / avgG) * ghiRef).toFixed(3)));
+  }
+
+  let monthlyWind;
+  let windSource = 'seasonal';
+  if (ctx && isValidMonthlyArray(ctx.monthlyWind)) {
+    monthlyWind = ctx.monthlyWind.slice();
+    windSource = 'nasa';
+  } else if (isValidMonthlyArray(loc.monthlyWind)) {
+    monthlyWind = loc.monthlyWind.slice();
+    windSource = 'nasa';
+  } else {
+    const avgW = fallbackWindCurve.reduce((a, b) => a + b, 0) / 12;
+    monthlyWind = fallbackWindCurve.map((f) => parseFloat(((f / avgW) * windRef).toFixed(3)));
+  }
+
+  const sourceLabel = (ghiSource === 'nasa' || windSource === 'nasa')
+    ? 'NASA POWER mensal'
+    : 'Curva sazonal estimada';
+
+  return { monthlyGhi, monthlyWind, ghiSource, windSource, sourceLabel };
+}
+
+function computeMonthlySceeBalance({
+  solarAnnualKwh,
+  windAnnualKwh,
+  dailyLoadKwh,
+  location,
+  context
+}) {
+  const safeSolar = Math.max(0, Number(solarAnnualKwh) || 0);
+  const safeWind = Math.max(0, Number(windAnnualKwh) || 0);
+  const safeDailyLoad = Math.max(0, Number(dailyLoadKwh) || 0);
+  const res = resolveMonthlyResourceData(location, context);
+
+  const solarRaw = res.monthlyGhi.map((g, i) => Math.max(0, g) * DAYS_IN_MONTH[i]);
+  const solarSum = solarRaw.reduce((a, b) => a + b, 0);
+  const solarWeights = solarSum > 0
+    ? solarRaw.map((v) => v / solarSum)
+    : DAYS_IN_MONTH.map((d) => d / 365);
+
+  const windRaw = res.monthlyWind.map((w, i) => Math.max(0, w) * DAYS_IN_MONTH[i]);
+  const windSum = windRaw.reduce((a, b) => a + b, 0);
+  const windWeights = windSum > 0
+    ? windRaw.map((v) => v / windSum)
+    : DAYS_IN_MONTH.map((d) => d / 365);
+
+  let prevCredits = 0;
+  let totalSolarKwh = 0;
+  let totalWindKwh = 0;
+  let totalGenerationKwh = 0;
+  let totalConsumptionKwh = 0;
+  let totalGridDeficitKwh = 0;
+  let peakCreditsKwh = 0;
+  let monthsWithSurplus = 0;
+  let monthsWithGridDeficit = 0;
+
+  const months = NASA_MONTH_KEYS.map((key, i) => {
+    const days = DAYS_IN_MONTH[i];
+    const solarKwh = Math.round(safeSolar * solarWeights[i]);
+    const windKwh = Math.round(safeWind * windWeights[i]);
+    const generationKwh = solarKwh + windKwh;
+    const consumptionKwh = Math.round(safeDailyLoad * days);
+    const netBalanceKwh = generationKwh - consumptionKwh;
+    const rawBank = prevCredits + netBalanceKwh;
+    const sceeCreditsKwh = Math.max(0, rawBank);
+    const gridDeficitKwh = rawBank < 0 ? Math.abs(rawBank) : 0;
+    prevCredits = sceeCreditsKwh;
+
+    totalSolarKwh += solarKwh;
+    totalWindKwh += windKwh;
+    totalGenerationKwh += generationKwh;
+    totalConsumptionKwh += consumptionKwh;
+    totalGridDeficitKwh += gridDeficitKwh;
+    if (sceeCreditsKwh > peakCreditsKwh) peakCreditsKwh = sceeCreditsKwh;
+    if (netBalanceKwh >= 0) monthsWithSurplus += 1;
+    if (gridDeficitKwh > 0) monthsWithGridDeficit += 1;
+
+    return {
+      key,
+      label: MONTH_LABELS[i],
+      days,
+      ghiDay: res.monthlyGhi[i],
+      windMs: res.monthlyWind[i],
+      solarKwh,
+      windKwh,
+      generationKwh,
+      consumptionKwh,
+      netBalanceKwh,
+      sceeCreditsKwh,
+      gridDeficitKwh
+    };
+  });
+
+  return {
+    months,
+    monthlySolar: months.map((m) => m.solarKwh),
+    monthlyWind: months.map((m) => m.windKwh),
+    ghiSource: res.ghiSource,
+    windSource: res.windSource,
+    sourceLabel: res.sourceLabel,
+    totals: {
+      totalSolarKwh,
+      totalWindKwh,
+      totalGenerationKwh,
+      totalConsumptionKwh,
+      totalNetBalanceKwh: totalGenerationKwh - totalConsumptionKwh,
+      endingCreditsKwh: prevCredits,
+      peakCreditsKwh,
+      totalGridDeficitKwh,
+      monthsWithSurplus,
+      monthsWithGridDeficit
+    }
+  };
+}
+
+function buildScenarioSnapshot(sim, sel, location) {
+  const parts = [];
+  if (sel && sel.panel && sel.panelQty > 0) {
+    parts.push(`${sel.panelQty}× ${sel.panel.name} (${fmtDec(sim.solarKwp, 2)} kWp)`);
+  }
+  if (sel && sel.turbine && sel.turbineQty > 0) {
+    parts.push(`${sel.turbineQty}× ${sel.turbine.name}`);
+  }
+  if (sel && sel.battery && sel.batteryQty > 0) {
+    parts.push(`${sel.batteryQty}× Bateria (${fmtDec(sim.batteryUsableKwh, 1)} kWh úteis)`);
+  }
+  return {
+    savedAt: new Date().toISOString(),
+    label: parts.length ? parts.join(' + ') : 'Sistema personalizado',
+    locationLabel: (location && location.label) ? location.label : '—',
+    capexBrl: Number(sim.totalCostBrl) || 0,
+    annualKwh: Number(sim.totalAnnualKwh) || 0,
+    paybackYears: sim.paybackYears != null && Number.isFinite(sim.paybackYears) ? sim.paybackYears : null,
+    npv25yBrl: sim.cashflow25y && Number.isFinite(sim.cashflow25y.npv25yBrl) ? sim.cashflow25y.npv25yBrl : null,
+    lcoeBrlMwh: sim.cashflow25y && Number.isFinite(sim.cashflow25y.lcoeBrlMwh) ? sim.cashflow25y.lcoeBrlMwh : null,
+    lcoeUsdMwh: sim.cashflow25y && Number.isFinite(sim.cashflow25y.lcoeUsdMwh) ? sim.cashflow25y.lcoeUsdMwh : null,
+    co2KgYear: Number(sim.co2KgYear) || 0
+  };
+}
+
+function evaluateScenarioMetric(valA, valB, lowerIsBetter, eps = 1e-6) {
+  const aValid = valA !== null && valA !== undefined && Number.isFinite(valA);
+  const bValid = valB !== null && valB !== undefined && Number.isFinite(valB);
+  if (!aValid && !bValid) {
+    return { delta: null, status: 'equal', badgeText: '= Igual', badgeClass: 'mid' };
+  }
+  if (!aValid && bValid) {
+    return { delta: null, status: 'better', badgeText: '▲ Melhor', badgeClass: 'good' };
+  }
+  if (aValid && !bValid) {
+    return { delta: null, status: 'worse', badgeText: '▼ Pior', badgeClass: 'risk' };
+  }
+  const delta = valB - valA;
+  if (Math.abs(delta) <= eps) {
+    return { delta: 0, status: 'equal', badgeText: '= Igual', badgeClass: 'mid' };
+  }
+  const isBetter = lowerIsBetter ? delta < 0 : delta > 0;
+  return {
+    delta,
+    status: isBetter ? 'better' : 'worse',
+    badgeText: isBetter ? '▲ Melhor' : '▼ Pior',
+    badgeClass: isBetter ? 'good' : 'risk'
+  };
+}
+
+function computeScenarioComparison(scenarioA, scenarioB) {
+  if (!scenarioA || !scenarioB) return [];
+  const specs = [
+    { key: 'capexBrl', label: 'CAPEX (R$)', lowerIsBetter: true, eps: 1 },
+    { key: 'annualKwh', label: 'Geração Anual (kWh/ano)', lowerIsBetter: false, eps: 0.5 },
+    { key: 'paybackYears', label: 'Payback Realista Lei 14.300 (anos)', lowerIsBetter: true, eps: 0.05 },
+    { key: 'npv25yBrl', label: 'VPL 25 anos (R$)', lowerIsBetter: false, eps: 1 },
+    { key: 'lcoeBrlMwh', label: 'LCOE (R$/MWh e US$/MWh)', lowerIsBetter: true, eps: 0.5 },
+    { key: 'co2KgYear', label: 'CO₂ evitado (kg/ano)', lowerIsBetter: false, eps: 0.5 }
+  ];
+
+  return specs.map((s) => {
+    const valA = scenarioA[s.key];
+    const valB = scenarioB[s.key];
+    const evalRes = evaluateScenarioMetric(valA, valB, s.lowerIsBetter, s.eps);
+    const extra = s.key === 'lcoeBrlMwh'
+      ? {
+          usdA: scenarioA.lcoeUsdMwh ?? null,
+          usdB: scenarioB.lcoeUsdMwh ?? null,
+          usdDelta: (scenarioA.lcoeUsdMwh != null && scenarioB.lcoeUsdMwh != null)
+            ? scenarioB.lcoeUsdMwh - scenarioA.lcoeUsdMwh
+            : null
+        }
+      : null;
+    return {
+      key: s.key,
+      label: s.label,
+      lowerIsBetter: s.lowerIsBetter,
+      valueA: valA,
+      valueB: valB,
+      delta: evalRes.delta,
+      status: evalRes.status,
+      badgeText: evalRes.badgeText,
+      badgeClass: evalRes.badgeClass,
+      extra
+    };
+  });
 }
 
 function computeStructureCostItem(structure, panelQty, turbineQty, solarKwp) {
@@ -1143,9 +1390,15 @@ function runSimulationMath(input) {
   const co2KgYear = totalAnnualKwh * SIM_CO2_KG_PER_KWH;
   const co2TonsYear = co2KgYear / 1000;
 
-  const weights = getMonthlyWeights(location);
-  const monthlySolar = weights.map((w) => Math.round(solarAnnualKwh * w));
-  const monthlyWind = MONTH_LABELS.map(() => Math.round(windAnnualKwh / 12));
+  const monthlyScee = computeMonthlySceeBalance({
+    solarAnnualKwh,
+    windAnnualKwh,
+    dailyLoadKwh,
+    location,
+    context: input.context || null
+  });
+  const monthlySolar = monthlyScee.monthlySolar;
+  const monthlyWind = monthlyScee.monthlyWind;
   const materialFootprint = computeMaterialFootprint(materialIntensity, solarKwp, turbineKw);
 
   return {
@@ -1184,6 +1437,7 @@ function runSimulationMath(input) {
     co2TonsYear,
     monthlySolar,
     monthlyWind,
+    monthlyScee,
     materialFootprint
   };
 }
@@ -1259,6 +1513,27 @@ function buildCsvContent(sim, sel) {
         })
       ]);
     }
+  }
+
+  if (sim.monthlyScee && Array.isArray(sim.monthlyScee.months)) {
+    rows.push(['', '', '', '']);
+    rows.push(['Balanço Mensal SCEE (Lei 14.300)', `Fonte: ${sim.monthlyScee.sourceLabel}`, '', '']);
+    rows.push(['Mês', 'Geração (kWh) | Consumo (kWh)', 'Saldo Mensal (kWh)', 'Créditos SCEE (kWh) | Rede (kWh)']);
+    for (const m of sim.monthlyScee.months) {
+      rows.push([
+        `${m.label} (${m.key})`,
+        `${m.generationKwh} | ${m.consumptionKwh}`,
+        m.netBalanceKwh,
+        `${m.sceeCreditsKwh} | ${m.gridDeficitKwh}`
+      ]);
+    }
+    const t = sim.monthlyScee.totals;
+    rows.push([
+      'TOTAL ANUAL',
+      `${t.totalGenerationKwh} | ${t.totalConsumptionKwh}`,
+      t.totalNetBalanceKwh,
+      `Fim Dez: ${t.endingCreditsKwh} | Rede: ${t.totalGridDeficitKwh}`
+    ]);
   }
 
   rows.push(['', '', '', '']);
@@ -1506,9 +1781,9 @@ function initSimulatorPage() {
   function applyParamsFromUrl(urlState) {
     presetBtns.forEach((b) => b.classList.remove('active'));
     const nextLoc = { ...DEFAULT_LOCATION };
-    if (urlState.lat != null) nextLoc.lat = urlState.lat;
-    if (urlState.lon != null) nextLoc.lon = urlState.lon;
-    if (urlState.loc) nextLoc.label = urlState.loc;
+    if (urlState.lat != null) nextLoc.lat = Math.max(-90, Math.min(90, Number(urlState.lat)));
+    if (urlState.lon != null) nextLoc.lon = Math.max(-180, Math.min(180, Number(urlState.lon)));
+    if (urlState.loc) nextLoc.label = String(urlState.loc).slice(0, 120);
     if (urlState.ghi != null && urlState.ghi > 0) {
       nextLoc.climatologyGhi = urlState.ghi;
       nextLoc.ghi = urlState.ghi;
@@ -1739,7 +2014,38 @@ function initSimulatorPage() {
   }
 
   if (printBtn) {
-    printBtn.addEventListener('click', () => window.print());
+    printBtn.addEventListener('click', () => {
+      const sceeDetails = document.getElementById('sim-scee-details');
+      if (sceeDetails) sceeDetails.open = true;
+      window.print();
+    });
+  }
+
+  const saveABtn = document.getElementById('sim-save-a-btn');
+  const clearABtn = document.getElementById('sim-clear-a-btn');
+  let compareStatusTimer = null;
+  function showCompareStatus(msg) {
+    const el = document.getElementById('sim-compare-status');
+    if (!el) return;
+    el.textContent = msg;
+    if (compareStatusTimer) clearTimeout(compareStatusTimer);
+    compareStatusTimer = setTimeout(() => { el.textContent = ''; }, 3200);
+  }
+  if (saveABtn) {
+    saveABtn.addEventListener('click', () => {
+      if (!lastSimResult) return;
+      const snap = buildScenarioSnapshot(lastSimResult.sim, lastSimResult.sel, activeLocation);
+      writeStorageJson(SCENARIO_A_STORAGE_KEY, snap);
+      renderScenarioComparator(lastSimResult.sim, lastSimResult.sel);
+      showCompareStatus('Cenário A salvo! Ajuste o kit ou parâmetros para comparar.');
+    });
+  }
+  if (clearABtn) {
+    clearABtn.addEventListener('click', () => {
+      try { localStorage.removeItem(SCENARIO_A_STORAGE_KEY); } catch {}
+      if (lastSimResult) renderScenarioComparator(lastSimResult.sim, lastSimResult.sel);
+      showCompareStatus('Cenário A removido.');
+    });
   }
 
   resetBtn.addEventListener('click', () => {
@@ -1879,6 +2185,7 @@ function initSimulatorPage() {
       let ws50m = null;
       let ws10m = null;
       let monthlyGhi = null;
+      let monthlyWind = null;
 
       try {
         const climRes = await fetch(climUrl);
@@ -1890,6 +2197,13 @@ function initSimulatorPage() {
           ws10m = parseNasaVal(params.WS10M?.ANN, 100);
           const mVals = NASA_MONTH_KEYS.map((k) => parseNasaVal(params.ALLSKY_SFC_SW_DWN?.[k], 100));
           if (mVals.every((v) => v !== null)) monthlyGhi = mVals;
+          const w50Vals = NASA_MONTH_KEYS.map((k) => parseNasaVal(params.WS50M?.[k], 100));
+          if (w50Vals.every((v) => v !== null)) {
+            monthlyWind = w50Vals;
+          } else {
+            const w10Vals = NASA_MONTH_KEYS.map((k) => parseNasaVal(params.WS10M?.[k], 100));
+            if (w10Vals.every((v) => v !== null)) monthlyWind = w10Vals;
+          }
         }
       } catch (_) {}
 
@@ -1921,7 +2235,8 @@ function initSimulatorPage() {
         wind: ws10m !== null ? parseFloat(ws10m.toFixed(2)) : null,
         ws50m: ws50m !== null ? parseFloat(ws50m.toFixed(2)) : null,
         solarPotential: refGhi ? Math.round(refGhi * 365 * 0.85) : null,
-        monthlyGhi
+        monthlyGhi,
+        monthlyWind
       };
 
       writeStorageJson('renewhub_location', {
@@ -1932,7 +2247,9 @@ function initSimulatorPage() {
         climatologyGhi: activeLocation.climatologyGhi,
         wind: activeLocation.wind,
         ws50m: activeLocation.ws50m,
-        solarPotential: activeLocation.solarPotential
+        solarPotential: activeLocation.solarPotential,
+        monthlyGhi: activeLocation.monthlyGhi,
+        monthlyWind: activeLocation.monthlyWind
       });
 
       renderLocationSummary();
@@ -2015,6 +2332,7 @@ function initSimulatorPage() {
     const sim = runSimulationMath({
       location: activeLocation,
       ...sel,
+      context: window.RenewHubContext || null,
       benchmarks: window.RenewHubBenchmarks || null,
       materialIntensity: cats.materialIntensity
     });
@@ -2189,7 +2507,9 @@ function initSimulatorPage() {
     }
 
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
+    renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
+    renderScenarioComparator(sim, sel);
   }
 
   function renderFinancialAnalytics25y(sim) {
@@ -2432,6 +2752,300 @@ function initSimulatorPage() {
     }
   }
 
+  function renderMonthlySceeSection(sim, sel) {
+    const scee = sim.monthlyScee;
+    if (!scee) return;
+    const t = scee.totals;
+
+    const srcEl = document.getElementById('res-scee-source');
+    if (srcEl) srcEl.textContent = scee.sourceLabel;
+
+    const consYearEl = document.getElementById('res-scee-cons-year');
+    if (consYearEl) consYearEl.textContent = `${fmtInt(t.totalConsumptionKwh)} kWh/ano`;
+    const consDailyEl = document.getElementById('res-scee-cons-daily');
+    if (consDailyEl) consDailyEl.textContent = `Base: ${fmtDec(sel.dailyLoadKwh, 1)} kWh/dia × 365 dias`;
+
+    const netYearEl = document.getElementById('res-scee-net-year');
+    if (netYearEl) {
+      const sign = t.totalNetBalanceKwh > 0 ? '+' : '';
+      netYearEl.textContent = `${sign}${fmtInt(t.totalNetBalanceKwh)} kWh`;
+    }
+    const surplusMonthsEl = document.getElementById('res-scee-surplus-months');
+    if (surplusMonthsEl) surplusMonthsEl.textContent = `${t.monthsWithSurplus}/12 meses com superávit`;
+
+    const endCreditsEl = document.getElementById('res-scee-end-credits');
+    if (endCreditsEl) endCreditsEl.textContent = `${fmtInt(t.endingCreditsKwh)} kWh`;
+    const peakCreditsEl = document.getElementById('res-scee-peak-credits');
+    if (peakCreditsEl) peakCreditsEl.textContent = `Pico no ano: ${fmtInt(t.peakCreditsKwh)} kWh`;
+
+    const gridDefEl = document.getElementById('res-scee-grid-deficit');
+    if (gridDefEl) gridDefEl.textContent = `${fmtInt(t.totalGridDeficitKwh)} kWh`;
+    const defMonthsEl = document.getElementById('res-scee-deficit-months');
+    if (defMonthsEl) {
+      defMonthsEl.textContent = t.monthsWithGridDeficit > 0
+        ? `${t.monthsWithGridDeficit} mês(es) com compra da rede`
+        : 'Créditos SCEE cobrem todos os meses';
+    }
+
+    const tbody = document.getElementById('sim-scee-tbody');
+    if (tbody) {
+      tbody.textContent = '';
+      for (const m of scee.months) {
+        const tr = document.createElement('tr');
+        const th = document.createElement('th');
+        th.scope = 'row';
+        th.textContent = `${m.label} (${m.key})`;
+        tr.appendChild(th);
+
+        const sign = m.netBalanceKwh > 0 ? '+' : '';
+        const vals = [
+          String(m.days),
+          fmtInt(m.solarKwh),
+          fmtInt(m.windKwh),
+          fmtInt(m.generationKwh),
+          fmtInt(m.consumptionKwh),
+          `${sign}${fmtInt(m.netBalanceKwh)}`,
+          fmtInt(m.sceeCreditsKwh),
+          fmtInt(m.gridDeficitKwh)
+        ];
+        for (const v of vals) {
+          const td = document.createElement('td');
+          td.textContent = v;
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+    }
+
+    const tfoot = document.getElementById('sim-scee-tfoot');
+    if (tfoot) {
+      tfoot.textContent = '';
+      const tr = document.createElement('tr');
+      const th = document.createElement('th');
+      th.scope = 'row';
+      th.textContent = 'Total Anual';
+      tr.appendChild(th);
+
+      const netSign = t.totalNetBalanceKwh > 0 ? '+' : '';
+      const totals = [
+        '365',
+        fmtInt(t.totalSolarKwh),
+        fmtInt(t.totalWindKwh),
+        fmtInt(t.totalGenerationKwh),
+        fmtInt(t.totalConsumptionKwh),
+        `${netSign}${fmtInt(t.totalNetBalanceKwh)}`,
+        `Dez: ${fmtInt(t.endingCreditsKwh)}`,
+        fmtInt(t.totalGridDeficitKwh)
+      ];
+      for (const v of totals) {
+        const td = document.createElement('td');
+        td.textContent = v;
+        tr.appendChild(td);
+      }
+      tfoot.appendChild(tr);
+    }
+
+    renderSceeChart(scee.months);
+  }
+
+  function renderSceeChart(months) {
+    const canvas = document.getElementById('sim-scee-chart');
+    if (!canvas || typeof Chart === 'undefined') return;
+
+    if (sceeChart) {
+      sceeChart.destroy();
+      sceeChart = null;
+    }
+
+    try {
+      const ctx = canvas.getContext('2d');
+      sceeChart = new Chart(ctx, {
+        data: {
+          labels: months.map((m) => m.label),
+          datasets: [
+            {
+              type: 'bar',
+              label: 'Geração (kWh)',
+              data: months.map((m) => m.generationKwh),
+              backgroundColor: 'rgba(0, 212, 255, 0.72)',
+              borderColor: '#00d4ff',
+              borderWidth: 1,
+              borderRadius: 4,
+              order: 3
+            },
+            {
+              type: 'line',
+              label: 'Consumo (kWh)',
+              data: months.map((m) => m.consumptionKwh),
+              borderColor: '#f59e0b',
+              backgroundColor: 'rgba(245, 158, 11, 0.15)',
+              borderWidth: 2,
+              borderDash: [5, 4],
+              tension: 0.25,
+              pointRadius: 3,
+              order: 2
+            },
+            {
+              type: 'line',
+              label: 'Saldo Créditos SCEE (kWh)',
+              data: months.map((m) => m.sceeCreditsKwh),
+              borderColor: '#10b981',
+              backgroundColor: 'rgba(16, 185, 129, 0.14)',
+              borderWidth: 2.5,
+              fill: true,
+              tension: 0.3,
+              pointRadius: 3,
+              order: 1
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: (c) => `${c.dataset.label}: ${fmtInt(c.parsed.y)} kWh`
+              }
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#94a3b8' },
+              grid: { color: 'rgba(148, 163, 184, 0.12)' }
+            },
+            y: {
+              beginAtZero: true,
+              ticks: { color: '#94a3b8', callback: (v) => `${v} kWh` },
+              grid: { color: 'rgba(148, 163, 184, 0.12)' }
+            }
+          }
+        }
+      });
+    } catch (err) {
+      console.error('Erro ao renderizar gráfico SCEE:', err);
+      if (sceeChart) {
+        sceeChart.destroy();
+        sceeChart = null;
+      }
+    }
+  }
+
+  function formatCompareValue(row, val, usdVal) {
+    if (val === null || val === undefined || !Number.isFinite(val)) return 'N/D';
+    switch (row.key) {
+      case 'capexBrl':
+      case 'npv25yBrl':
+        return fmtBrl(val);
+      case 'annualKwh':
+        return `${fmtInt(val)} kWh/ano`;
+      case 'paybackYears':
+        return `${fmtDec(val, 1)} anos`;
+      case 'lcoeBrlMwh':
+        return usdVal != null && Number.isFinite(usdVal)
+          ? `R$ ${fmtInt(val)}/MWh (US$ ${fmtDec(usdVal, 1)})`
+          : `R$ ${fmtInt(val)}/MWh`;
+      case 'co2KgYear':
+        return `${fmtInt(val)} kg/ano`;
+      default:
+        return String(val);
+    }
+  }
+
+  function formatCompareDelta(row) {
+    if (row.delta === null || !Number.isFinite(row.delta)) return '—';
+    const sign = row.delta > 0 ? '+' : '';
+    switch (row.key) {
+      case 'capexBrl':
+      case 'npv25yBrl':
+        return `${sign}${fmtBrl(row.delta)}`;
+      case 'annualKwh':
+        return `${sign}${fmtInt(row.delta)} kWh/ano`;
+      case 'paybackYears':
+        return `${sign}${fmtDec(row.delta, 1)} anos`;
+      case 'lcoeBrlMwh': {
+        const usdD = row.extra && row.extra.usdDelta != null && Number.isFinite(row.extra.usdDelta)
+          ? ` (${row.extra.usdDelta > 0 ? '+' : ''}US$ ${fmtDec(row.extra.usdDelta, 1)})`
+          : '';
+        return `${sign}R$ ${fmtInt(row.delta)}/MWh${usdD}`;
+      }
+      case 'co2KgYear':
+        return `${sign}${fmtInt(row.delta)} kg/ano`;
+      default:
+        return `${sign}${row.delta}`;
+    }
+  }
+
+  function renderScenarioComparator(sim, sel) {
+    const savedA = readStorageJson(SCENARIO_A_STORAGE_KEY);
+    const emptyEl = document.getElementById('sim-compare-empty');
+    const metaEl = document.getElementById('sim-compare-meta');
+    const wrapEl = document.getElementById('sim-compare-table-wrap');
+    const badgeEl = document.getElementById('res-compare-badge');
+    const tbody = document.getElementById('sim-compare-tbody');
+
+    if (!savedA || typeof savedA.capexBrl !== 'number') {
+      if (emptyEl) emptyEl.classList.remove('hidden');
+      if (metaEl) metaEl.classList.add('hidden');
+      if (wrapEl) wrapEl.classList.add('hidden');
+      if (badgeEl) badgeEl.textContent = 'Sem Cenário A';
+      if (tbody) tbody.textContent = '';
+      return;
+    }
+
+    const currentB = buildScenarioSnapshot(sim, sel, activeLocation);
+    const rows = computeScenarioComparison(savedA, currentB);
+
+    if (emptyEl) emptyEl.classList.add('hidden');
+    if (metaEl) metaEl.classList.remove('hidden');
+    if (wrapEl) wrapEl.classList.remove('hidden');
+
+    const betterCount = rows.filter((r) => r.status === 'better').length;
+    const worseCount = rows.filter((r) => r.status === 'worse').length;
+    if (badgeEl) {
+      badgeEl.textContent = `B vs. A: ${betterCount} melhor · ${worseCount} pior`;
+    }
+
+    const descA = document.getElementById('res-compare-a-desc');
+    if (descA) descA.textContent = `${savedA.label} · ${savedA.locationLabel}`;
+    const descB = document.getElementById('res-compare-b-desc');
+    if (descB) descB.textContent = `${currentB.label} · ${currentB.locationLabel}`;
+
+    if (tbody) {
+      tbody.textContent = '';
+      for (const r of rows) {
+        const tr = document.createElement('tr');
+        const th = document.createElement('th');
+        th.scope = 'row';
+        th.textContent = r.label;
+        tr.appendChild(th);
+
+        const tdA = document.createElement('td');
+        tdA.textContent = formatCompareValue(r, r.valueA, r.extra ? r.extra.usdA : null);
+        tr.appendChild(tdA);
+
+        const tdB = document.createElement('td');
+        tdB.textContent = formatCompareValue(r, r.valueB, r.extra ? r.extra.usdB : null);
+        tr.appendChild(tdB);
+
+        const tdDelta = document.createElement('td');
+        tdDelta.textContent = formatCompareDelta(r);
+        tr.appendChild(tdDelta);
+
+        const tdEval = document.createElement('td');
+        const tag = document.createElement('span');
+        tag.className = `sim-status-tag ${r.badgeClass}`;
+        tag.textContent = r.badgeText;
+        tdEval.appendChild(tag);
+        tr.appendChild(tdEval);
+
+        tbody.appendChild(tr);
+      }
+    }
+  }
+
   function renderMonthlyChart(monthlySolar, monthlyWind) {
     const canvas = document.getElementById('sim-monthly-chart');
     if (!canvas || typeof Chart === 'undefined') return;
@@ -2524,6 +3138,12 @@ if (typeof module !== 'undefined' && module.exports) {
     computeMpptValidation,
     serializeSimulationParams,
     parseSimulationParams,
+    DAYS_IN_MONTH,
+    SCENARIO_A_STORAGE_KEY,
+    resolveMonthlyResourceData,
+    computeMonthlySceeBalance,
+    buildScenarioSnapshot,
+    computeScenarioComparison,
     runSimulationMath,
     sanitizeCsvCell,
     buildCsvContent
