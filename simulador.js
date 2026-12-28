@@ -159,6 +159,9 @@ function computeCashflow25y({
   omPct = 1.0,
   fxBrlUsd = 5.50,
   tariffEscalationPct = 0.0,
+  invRepEnabled = false,
+  invRepYear = 12,
+  invRepPct = 15,
   horizonYears = CASHFLOW_HORIZON_YEARS
 }) {
   const safeAnnualKwh = Math.max(0, Number(annualKwh) || 0);
@@ -185,6 +188,16 @@ function computeCashflow25y({
   const safeTariffEscPct = Number.isFinite(Number(tariffEscalationPct))
     ? Math.max(0, Math.min(20, Number(tariffEscalationPct)))
     : 0.0;
+  const safeInvRepEnabled = Boolean(invRepEnabled);
+  const safeInvRepYear = Number.isFinite(Number(invRepYear))
+    ? Math.max(10, Math.min(15, Math.round(Number(invRepYear))))
+    : 12;
+  const safeInvRepPct = Number.isFinite(Number(invRepPct))
+    ? Math.max(0, Math.min(40, Number(invRepPct)))
+    : 15;
+  const invRepCostBrl = (safeInvRepEnabled && safeCapex > 0 && safeInvRepPct > 0)
+    ? safeCapex * (safeInvRepPct / 100)
+    : 0;
 
   const wacc = safeWaccPct / 100;
   const annualOmBrl = safeCapex * (safeOmPct / 100);
@@ -197,6 +210,7 @@ function computeCashflow25y({
   let totalGenKwh = 0;
   let totalNetSavingsBrl = 0;
   let pvOmBrl = 0;
+  let pvRepexBrl = 0;
   let pvGenMwh = 0;
   let pvNetCfBrl = 0;
 
@@ -205,6 +219,7 @@ function computeCashflow25y({
     genKwh: 0,
     netSavingsBrl: 0,
     omBrl: 0,
+    repexBrl: 0,
     cfBrl: -safeCapex,
     discountedCfBrl: -safeCapex,
     cumNominalBrl: cumNominal,
@@ -222,7 +237,8 @@ function computeCashflow25y({
     const fioBCostBrl = injectedKwh * effectiveTariff * (safeFioBShare / 100) * fioBMult;
     const grossSavingsBrl = genKwh * effectiveTariff;
     const netSavingsBrl = Math.max(0, grossSavingsBrl - fioBCostBrl);
-    const cfBrl = netSavingsBrl - annualOmBrl;
+    const repexBrl = (invRepCostBrl > 0 && t === safeInvRepYear) ? invRepCostBrl : 0;
+    const cfBrl = netSavingsBrl - annualOmBrl - repexBrl;
 
     const discountFactor = Math.pow(1 + wacc, t);
     const discountedCfBrl = cfBrl / discountFactor;
@@ -242,6 +258,7 @@ function computeCashflow25y({
     totalGenKwh += genKwh;
     totalNetSavingsBrl += cfBrl;
     pvOmBrl += annualOmBrl / discountFactor;
+    pvRepexBrl += repexBrl / discountFactor;
     pvGenMwh += (genKwh / 1000) / discountFactor;
     pvNetCfBrl += discountedCfBrl;
 
@@ -250,6 +267,7 @@ function computeCashflow25y({
       genKwh,
       netSavingsBrl,
       omBrl: annualOmBrl,
+      repexBrl,
       cfBrl,
       discountedCfBrl,
       cumNominalBrl: cumNominal,
@@ -257,10 +275,15 @@ function computeCashflow25y({
     });
   }
 
+  if (invRepCostBrl > 0) {
+    nominalPaybackYears = computeSustainedPayback(years, 'cumNominalBrl');
+    discountedPaybackYears = computeSustainedPayback(years, 'cumDiscountedBrl');
+  }
+
   const npv25yBrl = -safeCapex + pvNetCfBrl;
   const irrPct = computeIrrPct(years.map((y) => y.cfBrl));
   const totalGen25yMwh = totalGenKwh / 1000;
-  const lcoeBrlMwh = pvGenMwh > 0 ? (safeCapex + pvOmBrl) / pvGenMwh : null;
+  const lcoeBrlMwh = pvGenMwh > 0 ? (safeCapex + pvOmBrl + pvRepexBrl) / pvGenMwh : null;
   const lcoeUsdMwh = (lcoeBrlMwh !== null && safeFx > 0) ? (lcoeBrlMwh / safeFx) : null;
 
   return {
@@ -270,6 +293,10 @@ function computeCashflow25y({
     omPct: safeOmPct,
     fxBrlUsd: safeFx,
     degradationAnnualPct: safeDeg,
+    invRepEnabled: safeInvRepEnabled,
+    invRepYear: safeInvRepYear,
+    invRepPct: safeInvRepPct,
+    invRepCostBrl,
     annualOmBrl,
     totalGen25yMwh,
     cumulativeSavings25yBrl: totalNetSavingsBrl,
@@ -577,6 +604,169 @@ function computeSolarFinancing({
   };
 }
 
+
+const P90_Z_SCORES = { p50: 0, p75: 0.6745, p90: 1.2816 };
+const DSCR_BANKABLE_THRESHOLD = 1.25;
+
+function computeBankabilityP50P75P90({
+  baseAnnualKwh = 0,
+  baseAnnualSavingsYear1 = 0,
+  capexBrl = 0,
+  omAnnualPct = 1.0,
+  degradationAnnualPct = DEFAULT_DEGRADATION_ANNUAL_PCT,
+  waccPct = 8.0,
+  tariffEscalationPct = 0.0,
+  sigmaPct = 5.0,
+  lidPct = 1.0,
+  fioBYear = '2026',
+  simultaneityPct = 35,
+  fioBSharePct = 28,
+  tariff = null,
+  fxBrlUsd = 5.50,
+  invRepEnabled = false,
+  invRepYear = 12,
+  invRepPct = 15,
+  financingInput = null
+} = {}) {
+  const safeBaseAnnualKwh = (Number.isFinite(Number(baseAnnualKwh)) && Number(baseAnnualKwh) > 0)
+    ? Number(baseAnnualKwh)
+    : 0;
+  const safeBaseSavingsY1 = (Number.isFinite(Number(baseAnnualSavingsYear1)) && Number(baseAnnualSavingsYear1) > 0)
+    ? Number(baseAnnualSavingsYear1)
+    : 0;
+  const safeCapex = (Number.isFinite(Number(capexBrl)) && Number(capexBrl) > 0)
+    ? Number(capexBrl)
+    : 0;
+  const safeSigmaPct = Number.isFinite(Number(sigmaPct))
+    ? Math.max(0, Math.min(20, Number(sigmaPct)))
+    : 5.0;
+  const safeLidPct = Number.isFinite(Number(lidPct))
+    ? Math.max(0, Math.min(3, Number(lidPct)))
+    : 1.0;
+  const safeSim = Number.isFinite(Number(simultaneityPct))
+    ? Math.max(0, Math.min(100, Number(simultaneityPct)))
+    : 35;
+  const safeFioBShare = Number.isFinite(Number(fioBSharePct))
+    ? Math.max(10, Math.min(45, Number(fioBSharePct)))
+    : 28;
+
+  let effectiveTariff = 0;
+  if (tariff !== null && tariff !== undefined && Number.isFinite(Number(tariff))) {
+    effectiveTariff = Math.max(0, Number(tariff));
+  } else if (safeBaseAnnualKwh > 0 && safeBaseSavingsY1 > 0) {
+    const fioBMult1 = getFioBMultiplierForProjectYear(fioBYear, 1);
+    const netRatio1 = Math.max(0.01, 1 - (1 - safeSim / 100) * (safeFioBShare / 100) * fioBMult1);
+    effectiveTariff = (safeBaseSavingsY1 / safeBaseAnnualKwh) / netRatio1;
+  }
+
+  const lidFactor = 1 - safeLidPct / 100;
+  const sigma = safeSigmaPct / 100;
+  const financingRequested = Boolean(financingInput && financingInput.enabled);
+
+  const buildScenario = (key, label, zScore) => {
+    const rawFactor = (1 - zScore * sigma) * lidFactor;
+    const factor = zScore === 0 ? lidFactor : Math.max(0.1, rawFactor);
+    const annualKwh = safeBaseAnnualKwh * factor;
+    const annualSavingsYear1 = safeBaseSavingsY1 * factor;
+
+    const cashflow25y = computeCashflow25y({
+      annualKwh,
+      tariff: effectiveTariff,
+      capexBrl: safeCapex,
+      fioBYear,
+      simultaneityPct: safeSim,
+      fioBSharePct: safeFioBShare,
+      degradationAnnualPct,
+      waccPct,
+      omPct: omAnnualPct,
+      fxBrlUsd,
+      tariffEscalationPct,
+      invRepEnabled,
+      invRepYear,
+      invRepPct
+    });
+
+    let financing = null;
+    let dscrMin = null;
+    let dscrAvg = null;
+    let isBankable = null;
+
+    if (financingRequested && safeCapex > 0) {
+      financing = computeSolarFinancing({
+        ...financingInput,
+        enabled: true,
+        capexBrl: safeCapex,
+        annualNetSavingsYear1: annualSavingsYear1,
+        cashflow25y,
+        waccPct: cashflow25y.waccPct
+      });
+      const dscrValues = [];
+      const debtArr = Array.isArray(financing.annualDebtService) ? financing.annualDebtService : [];
+      const cfYears = Array.isArray(cashflow25y.years) ? cashflow25y.years : [];
+      for (let y = 1; y < cfYears.length; y++) {
+        const debt = Number(debtArr[y]) || 0;
+        if (debt > 0) {
+          const cfads = Number(cfYears[y] && cfYears[y].cfBrl);
+          if (Number.isFinite(cfads)) {
+            dscrValues.push(cfads / debt);
+          }
+        }
+      }
+      if (dscrValues.length > 0) {
+        let minVal = dscrValues[0];
+        let sumVal = 0;
+        for (let i = 0; i < dscrValues.length; i++) {
+          if (dscrValues[i] < minVal) minVal = dscrValues[i];
+          sumVal += dscrValues[i];
+        }
+        const avgVal = sumVal / dscrValues.length;
+        if (Number.isFinite(minVal) && Number.isFinite(avgVal)) {
+          dscrMin = minVal;
+          dscrAvg = avgVal;
+          isBankable = dscrMin >= DSCR_BANKABLE_THRESHOLD;
+        }
+      }
+    }
+
+    return {
+      key,
+      label,
+      zScore,
+      factor,
+      annualKwh,
+      annualSavingsYear1,
+      paybackYears: cashflow25y.nominalPaybackYears,
+      discountedPaybackYears: cashflow25y.discountedPaybackYears,
+      npv25y: cashflow25y.npv25yBrl,
+      irrPct: cashflow25y.irrPct,
+      dscrMin,
+      dscrAvg,
+      isBankable,
+      cashflow25y,
+      financing
+    };
+  };
+
+  const p50 = buildScenario('p50', 'P50 (Base)', P90_Z_SCORES.p50);
+  const p75 = buildScenario('p75', 'P75 (Conservador)', P90_Z_SCORES.p75);
+  const p90 = buildScenario('p90', 'P90 (Financiável)', P90_Z_SCORES.p90);
+
+  return {
+    sigmaPct: safeSigmaPct,
+    lidPct: safeLidPct,
+    lidFactor,
+    invRepEnabled: p50.cashflow25y.invRepEnabled,
+    invRepYear: p50.cashflow25y.invRepYear,
+    invRepPct: p50.cashflow25y.invRepPct,
+    invRepCostBrl: p50.cashflow25y.invRepCostBrl,
+    financingActive: financingRequested && safeCapex > 0 && p90.dscrMin !== null,
+    dscrThreshold: DSCR_BANKABLE_THRESHOLD,
+    p50,
+    p75,
+    p90
+  };
+}
+
 function computeNrelAtbComparison({
   lcoeBrlMwh,
   lcoeUsdMwh,
@@ -684,7 +874,10 @@ function computeSensitivityMatrix({
   waccPct = 8.0,
   omPct = 1.0,
   fxBrlUsd = 5.50,
-  tariffEscalationPct = 0.0
+  tariffEscalationPct = 0.0,
+  invRepEnabled = false,
+  invRepYear = 12,
+  invRepPct = 15
 }) {
   const capexFactors = [
     { key: 'low', label: 'CAPEX -15%', factor: 0.85 },
@@ -724,7 +917,10 @@ function computeSensitivityMatrix({
         waccPct,
         omPct,
         fxBrlUsd,
-        tariffEscalationPct
+        tariffEscalationPct,
+        invRepEnabled,
+        invRepYear,
+        invRepPct
       });
       const cls = classifySensitivityCell(cf25.npv25yBrl, cf25.discountedPaybackYears);
       return {
@@ -1243,7 +1439,8 @@ const SHARE_PARAM_KEYS = [
   'str', 'prot', 'acc', 'tar', 'treg', 'fby', 'sim', 'fbs', 'wacc', 'tesc', 'fx', 'om',
   'kwp', 'tilt', 'bprof', 'ckw', 'tbp', 'tbi', 'tbf', 'tbd',
   'fin', 'fsys', 'fdown', 'fmon', 'frat', 'fgrc',
-  'ga', 'gadc', 'gadm', 'gakp', 'gakf', 'gadf', 'gadp', 'gavp', 'gaap', 'gafp', 'gaad', 'gaaf'
+  'ga', 'gadc', 'gadm', 'gakp', 'gakf', 'gadf', 'gadp', 'gavp', 'gaap', 'gafp', 'gaad', 'gaaf',
+  'p90s', 'p90l', 'irep', 'irepy', 'irepp'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1314,6 +1511,22 @@ function serializeSimulationParams(state) {
     if (state.gaad != null && Number.isFinite(Number(state.gaad))) params.set('gaad', Math.max(0, Math.min(60, Number(state.gaad))).toFixed(1));
     if (state.gaaf != null && Number.isFinite(Number(state.gaaf))) params.set('gaaf', String(Math.max(0, Math.min(50000, Math.round(Number(state.gaaf))))));
   }
+  if (state.p90s != null && state.p90s !== '' && Number.isFinite(Number(state.p90s))) {
+    params.set('p90s', Math.max(0, Math.min(20, Number(state.p90s))).toFixed(1));
+  }
+  if (state.p90l != null && state.p90l !== '' && Number.isFinite(Number(state.p90l))) {
+    params.set('p90l', Math.max(0, Math.min(3, Number(state.p90l))).toFixed(1));
+  }
+  const invRepEnabled = state.irep === true || state.irep === 1 || state.irep === '1' || state.irep === 'true';
+  if (invRepEnabled) {
+    params.set('irep', '1');
+    if (state.irepy != null && Number.isFinite(Number(state.irepy))) {
+      params.set('irepy', String(Math.max(10, Math.min(15, Math.round(Number(state.irepy))))));
+    }
+    if (state.irepp != null && Number.isFinite(Number(state.irepp))) {
+      params.set('irepp', String(Math.max(0, Math.min(40, Math.round(Number(state.irepp))))));
+    }
+  }
   return params;
 }
 
@@ -1363,6 +1576,11 @@ function parseSimulationParams(search) {
   const rawGafp = numOrNull('gafp');
   const rawGaad = numOrNull('gaad');
   const rawGaaf = numOrNull('gaaf');
+  const rawP90s = numOrNull('p90s');
+  const rawP90l = numOrNull('p90l');
+  const rawIrep = params.has('irep') ? String(params.get('irep') || '').toLowerCase() : null;
+  const rawIrepy = numOrNull('irepy');
+  const rawIrepp = numOrNull('irepp');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -1417,7 +1635,12 @@ function parseSimulationParams(search) {
     gaap: rawGaap !== null ? Math.max(0, Math.min(10, rawGaap)) : null,
     gafp: rawGafp !== null ? Math.max(0, Math.min(10, rawGafp)) : null,
     gaad: rawGaad !== null ? Math.max(0, Math.min(60, rawGaad)) : null,
-    gaaf: rawGaaf !== null ? Math.max(0, Math.min(50000, Math.round(rawGaaf))) : null
+    gaaf: rawGaaf !== null ? Math.max(0, Math.min(50000, Math.round(rawGaaf))) : null,
+    p90s: rawP90s !== null ? Math.max(0, Math.min(20, rawP90s)) : null,
+    p90l: rawP90l !== null ? Math.max(0, Math.min(3, rawP90l)) : null,
+    irep: rawIrep === null ? null : (rawIrep === '1' || rawIrep === 'true'),
+    irepy: rawIrepy !== null ? Math.max(10, Math.min(15, Math.round(rawIrepy))) : null,
+    irepp: rawIrepp !== null ? Math.max(0, Math.min(40, rawIrepp)) : null
   };
 }
 
@@ -1630,6 +1853,23 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
       fmtBrl(rec.annualSavingsVsCaptiveBrl) + '/ano | VPL (25a) ' + fmtBrl(rec.npv25yBrl) + ovNote
     );
   }
+  if (sim.bankability && sim.bankability.p90) {
+    const bk = sim.bankability;
+    const p90 = bk.p90;
+    const p90IrrStr = (p90.irrPct != null && Number.isFinite(Number(p90.irrPct)))
+      ? fmtDec(p90.irrPct, 1) + '% a.a.'
+      : 'N/A';
+    const dscrStr = (p90.dscrMin != null && Number.isFinite(p90.dscrMin))
+      ? (' | DSCR P90 ' + fmtDec(p90.dscrMin, 2) + 'x mín. (' + (p90.isBankable ? 'Financiável >=1,25x' : 'Abaixo de 1,25x') + ')')
+      : '';
+    const repStr = bk.invRepEnabled && bk.invRepCostBrl > 0
+      ? (' | Reposição inversor Ano ' + bk.invRepYear + ': ' + fmtDec(bk.invRepPct, 0) + '% CAPEX (' + fmtBrl(bk.invRepCostBrl) + ')')
+      : '';
+    lines.push(
+      'Bancabilidade P90 (σ ' + fmtDec(bk.sigmaPct, 1) + '% · LID ' + fmtDec(bk.lidPct, 1) + '%): ' +
+      fmtInt(p90.annualKwh) + ' kWh/ano | VPL (25a) ' + fmtBrl(p90.npv25y) + ' | TIR (25a) ' + p90IrrStr + dscrStr + repStr
+    );
+  }
   lines.push('ESG: ' + co2Tons + ' tCO₂ evitadas/ano (SIN ' + co2Factor + ' kg/kWh — MCTI/SIRENE 2025)');
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
@@ -1701,6 +1941,11 @@ function buildProjectJsonPayload(state, exportedAt) {
   setNum('gafp', s.gafp, 2);
   setNum('gaad', s.gaad, 1);
   setNum('gaaf', s.gaaf, 0);
+  setNum('p90s', s.p90s, 1);
+  setNum('p90l', s.p90l, 1);
+  params.irep = Boolean(s.irep === true || s.irep === 1 || s.irep === '1' || s.irep === 'true');
+  setNum('irepy', s.irepy, 0);
+  setNum('irepp', s.irepp, 0);
   return {
     schema: PROJECT_JSON_SCHEMA,
     exportedAt: exportedAt || new Date().toISOString(),
@@ -1863,7 +2108,14 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     gaap: clampNum('gaap', 0, 10, false),
     gafp: clampNum('gafp', 0, 10, false),
     gaad: clampNum('gaad', 0, 60, false),
-    gaaf: clampNum('gaaf', 0, 50000, true)
+    gaaf: clampNum('gaaf', 0, 50000, true),
+    p90s: clampNum('p90s', 0, 20, false),
+    p90l: clampNum('p90l', 0, 3, false),
+    irep: has('irep')
+      ? (source.irep === true || source.irep === 1 || source.irep === '1' || source.irep === 'true')
+      : null,
+    irepy: clampNum('irepy', 10, 15, true),
+    irepp: clampNum('irepp', 0, 40, false)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -2793,6 +3045,12 @@ function runSimulationMath(input) {
   });
   const mpptValidation = computeMpptValidation({ panel, panelQty, inverter });
   const degradationAnnualPct = getPanelDegradationPct(panel);
+  const invRepEnabled = Boolean(input.invRepEnabled);
+  const invRepYear = input.invRepYear != null ? input.invRepYear : 12;
+  const invRepPct = input.invRepPct != null ? input.invRepPct : 15;
+  const p90SigmaPct = input.p90SigmaPct != null ? input.p90SigmaPct : 5.0;
+  const p90LidPct = input.p90LidPct != null ? input.p90LidPct : 1.0;
+
   const cashflow25y = computeCashflow25y({
     annualKwh: totalAnnualKwh,
     tariff,
@@ -2804,19 +3062,45 @@ function runSimulationMath(input) {
     waccPct,
     omPct,
     fxBrlUsd,
-    tariffEscalationPct
+    tariffEscalationPct,
+    invRepEnabled,
+    invRepYear,
+    invRepPct
   });
-  const financing = computeSolarFinancing({
-    capexBrl: totalCostBrl,
+  const financingInput = {
     enabled: Boolean(input.finEnabled),
     system: input.finSystem || 'price',
     downPct: input.finDownPct != null ? input.finDownPct : 20,
     termMonths: input.finMonths != null ? input.finMonths : 60,
     monthlyRatePct: input.finRatePct != null ? input.finRatePct : 1.49,
-    graceMonths: input.finGraceMonths != null ? input.finGraceMonths : 3,
+    graceMonths: input.finGraceMonths != null ? input.finGraceMonths : 3
+  };
+  const financing = computeSolarFinancing({
+    capexBrl: totalCostBrl,
+    ...financingInput,
     annualNetSavingsYear1: lei14300.netAnnualSavings,
     cashflow25y,
     waccPct: cashflow25y.waccPct
+  });
+  const bankability = computeBankabilityP50P75P90({
+    baseAnnualKwh: totalAnnualKwh,
+    baseAnnualSavingsYear1: lei14300.netAnnualSavings,
+    capexBrl: totalCostBrl,
+    omAnnualPct: omPct,
+    degradationAnnualPct,
+    waccPct: cashflow25y.waccPct,
+    tariffEscalationPct: cashflow25y.tariffEscalationPct,
+    sigmaPct: p90SigmaPct,
+    lidPct: p90LidPct,
+    fioBYear,
+    simultaneityPct,
+    fioBSharePct,
+    tariff,
+    fxBrlUsd,
+    invRepEnabled,
+    invRepYear,
+    invRepPct,
+    financingInput
   });
   const groupAAcl = computeGroupAAclComparison({
     enabled: Boolean(input.gaEnabled),
@@ -2859,7 +3143,10 @@ function runSimulationMath(input) {
     waccPct,
     omPct,
     fxBrlUsd,
-    tariffEscalationPct
+    tariffEscalationPct,
+    invRepEnabled,
+    invRepYear,
+    invRepPct
   });
   const grossAnnualSavingsBrl = lei14300.grossAnnualSavings;
   const grossPaybackYears = lei14300.grossPaybackYears;
@@ -2938,6 +3225,7 @@ function runSimulationMath(input) {
     degradationAnnualPct,
     cashflow25y,
     financing,
+    bankability,
     groupAAcl,
     nrelAtb,
     sensitivityMatrix,
@@ -3106,6 +3394,28 @@ function buildCsvContent(sim, sel) {
     rows.push(['Grupo A / ACL (Recomendação)', 'Melhor opção determinística (VPL 25a)', g.recommendation.label, '']);
   }
 
+  if (sim.bankability && sim.bankability.p90) {
+    const bk = sim.bankability;
+    rows.push(['', '', '', '']);
+    rows.push(['Bancabilidade (NREL / IEC 61724)', 'Premissas σ / LID Ano 1', 'σ ' + bk.sigmaPct.toFixed(1) + '% | LID ' + bk.lidPct.toFixed(1) + '%', '']);
+    if (bk.invRepEnabled && bk.invRepCostBrl > 0) {
+      rows.push(['Bancabilidade (Reposição Inversor)', 'Ano ' + bk.invRepYear + ' (' + bk.invRepPct.toFixed(0) + '% CAPEX)', Math.round(bk.invRepCostBrl), 'R$']);
+    }
+    [bk.p50, bk.p75, bk.p90].forEach((sc) => {
+      const pbCsv = (sc.paybackYears != null && Number.isFinite(sc.paybackYears)) ? sc.paybackYears.toFixed(1) : '> 25';
+      const irrCsv = (sc.irrPct != null && Number.isFinite(sc.irrPct)) ? (sc.irrPct.toFixed(1) + '%') : 'N/A';
+      const dscrCsv = (sc.dscrMin != null && Number.isFinite(sc.dscrMin))
+        ? (sc.dscrMin.toFixed(2) + 'x min / ' + sc.dscrAvg.toFixed(2) + 'x med')
+        : 'N/A';
+      rows.push([
+        'Bancabilidade ' + sc.label,
+        Math.round(sc.annualKwh) + ' kWh/ano | Econ. Ano 1 R$ ' + Math.round(sc.annualSavingsYear1),
+        'Payback ' + pbCsv + ' a | VPL R$ ' + Math.round(sc.npv25y) + ' | TIR ' + irrCsv,
+        'DSCR ' + dscrCsv
+      ]);
+    });
+  }
+
   rows.push(['', '', '', '']);
   rows.push(['BoM — Categoria', 'Componente', 'Detalhamento', 'Subtotal (R$)']);
   for (const item of sim.costItems) {
@@ -3183,6 +3493,11 @@ function initSimulatorPage() {
   const gaAclDiscInput = document.getElementById('sim-ga-acl-disc');
   const gaAclFeeInput = document.getElementById('sim-ga-acl-fee');
   const gaPresetBtns = Array.from(document.querySelectorAll('.sim-ga-preset-btn[data-ga-preset]'));
+  const p90SigmaInput = document.getElementById('sim-p90-sigma');
+  const p90LidInput = document.getElementById('sim-p90-lid');
+  const invRepEnabledInput = document.getElementById('sim-inv-rep-enabled');
+  const invRepYearInput = document.getElementById('sim-inv-rep-year');
+  const invRepPctInput = document.getElementById('sim-inv-rep-pct');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -3491,6 +3806,11 @@ function initSimulatorPage() {
     if (gaAclDiscInput && urlState.gaad != null) gaAclDiscInput.value = Number(urlState.gaad).toFixed(1);
     if (gaAclFeeInput && urlState.gaaf != null) gaAclFeeInput.value = String(urlState.gaaf);
     gaPresetBtns.forEach((b) => b.classList.remove('active'));
+    if (p90SigmaInput && urlState.p90s != null) p90SigmaInput.value = Math.max(0, Math.min(20, Number(urlState.p90s))).toFixed(1);
+    if (p90LidInput && urlState.p90l != null) p90LidInput.value = Math.max(0, Math.min(3, Number(urlState.p90l))).toFixed(1);
+    if (invRepEnabledInput && urlState.irep !== null && urlState.irep !== undefined) invRepEnabledInput.checked = Boolean(urlState.irep);
+    if (invRepYearInput && urlState.irepy != null) invRepYearInput.value = String(Math.max(10, Math.min(15, Math.round(Number(urlState.irepy)))));
+    if (invRepPctInput && urlState.irepp != null) invRepPctInput.value = String(Math.max(0, Math.min(40, Math.round(Number(urlState.irepp)))));
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -3551,7 +3871,8 @@ function initSimulatorPage() {
     criticalKwInput, tbPontaInput, tbInterInput, tbForaInput, tbDaysInput,
     finEnabledInput, finSystemSelect, finDownPctInput, finMonthsInput, finRatePctInput, finGraceMonthsInput,
     gaEnabledInput, gaDemContractInput, gaDemMeasuredInput, gaKwhPeakInput, gaKwhOffPeakInput,
-    gaTDemFpInput, gaTDemPInput, gaTEnVpInput, gaTEnApInput, gaTEnFpInput, gaAclDiscInput, gaAclFeeInput
+    gaTDemFpInput, gaTDemPInput, gaTEnVpInput, gaTEnApInput, gaTEnFpInput, gaAclDiscInput, gaAclFeeInput,
+    p90SigmaInput, p90LidInput, invRepEnabledInput, invRepYearInput, invRepPctInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -3768,7 +4089,12 @@ function initSimulatorPage() {
       gaap: gaTEnApInput ? gaTEnApInput.value : GROUP_A_DEFAULTS.tEnAp.toFixed(2),
       gafp: gaTEnFpInput ? gaTEnFpInput.value : GROUP_A_DEFAULTS.tEnFp.toFixed(2),
       gaad: gaAclDiscInput ? gaAclDiscInput.value : String(GROUP_A_DEFAULTS.aclDiscountPct),
-      gaaf: gaAclFeeInput ? gaAclFeeInput.value : String(GROUP_A_DEFAULTS.aclFeeMonthly)
+      gaaf: gaAclFeeInput ? gaAclFeeInput.value : String(GROUP_A_DEFAULTS.aclFeeMonthly),
+      p90s: p90SigmaInput ? p90SigmaInput.value : '5.0',
+      p90l: p90LidInput ? p90LidInput.value : '1.0',
+      irep: invRepEnabledInput ? Boolean(invRepEnabledInput.checked) : false,
+      irepy: invRepYearInput ? invRepYearInput.value : '12',
+      irepp: invRepPctInput ? invRepPctInput.value : '15'
     };
   }
 
@@ -3935,6 +4261,11 @@ function initSimulatorPage() {
     if (gaAclDiscInput) gaAclDiscInput.value = String(GROUP_A_DEFAULTS.aclDiscountPct);
     if (gaAclFeeInput) gaAclFeeInput.value = String(GROUP_A_DEFAULTS.aclFeeMonthly);
     gaPresetBtns.forEach((b) => b.classList.remove('active'));
+    if (p90SigmaInput) p90SigmaInput.value = '5.0';
+    if (p90LidInput) p90LidInput.value = '1.0';
+    if (invRepEnabledInput) invRepEnabledInput.checked = false;
+    if (invRepYearInput) invRepYearInput.value = '12';
+    if (invRepPctInput) invRepPctInput.value = '15';
     applyPreset('residencial-5kwp');
   });
 
@@ -4238,6 +4569,19 @@ function initSimulatorPage() {
     const gaTEnFp = readGaNum(gaTEnFpInput, GROUP_A_DEFAULTS.tEnFp);
     const gaAclDisc = readGaNum(gaAclDiscInput, GROUP_A_DEFAULTS.aclDiscountPct);
     const gaAclFee = readGaNum(gaAclFeeInput, GROUP_A_DEFAULTS.aclFeeMonthly);
+    const p90SigmaPct = (p90SigmaInput && p90SigmaInput.value !== '' && Number.isFinite(Number(p90SigmaInput.value)))
+      ? Math.max(0, Math.min(20, Number(p90SigmaInput.value)))
+      : 5.0;
+    const p90LidPct = (p90LidInput && p90LidInput.value !== '' && Number.isFinite(Number(p90LidInput.value)))
+      ? Math.max(0, Math.min(3, Number(p90LidInput.value)))
+      : 1.0;
+    const invRepEnabled = Boolean(invRepEnabledInput && invRepEnabledInput.checked);
+    const invRepYear = (invRepYearInput && invRepYearInput.value !== '' && Number.isFinite(Number(invRepYearInput.value)))
+      ? Math.max(10, Math.min(15, Math.round(Number(invRepYearInput.value))))
+      : 12;
+    const invRepPct = (invRepPctInput && invRepPctInput.value !== '' && Number.isFinite(Number(invRepPctInput.value)))
+      ? Math.max(0, Math.min(40, Number(invRepPctInput.value)))
+      : 15;
 
     const sel = {
       panel, panelQty, inverter, turbine, turbineQty,
@@ -4248,7 +4592,8 @@ function initSimulatorPage() {
       loadProfileKey, criticalLoadKw, tbPonta, tbInter, tbFora, tbDays,
       finEnabled, finSystem, finDownPct, finMonths, finRatePct, finGraceMonths,
       gaEnabled, gaDemContract, gaDemMeasured, gaKwhPeak, gaKwhOffPeak,
-      gaTDemFp, gaTDemP, gaTEnVp, gaTEnAp, gaTEnFp, gaAclDisc, gaAclFee
+      gaTDemFp, gaTDemP, gaTEnVp, gaTEnAp, gaTEnFp, gaAclDisc, gaAclFee,
+      p90SigmaPct, p90LidPct, invRepEnabled, invRepYear, invRepPct
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -4434,6 +4779,7 @@ function initSimulatorPage() {
     renderBessSection(sim);
     renderFinancingSection(sim);
     renderGroupASection(sim);
+    renderBankabilitySection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -5191,6 +5537,73 @@ function initSimulatorPage() {
     });
   }
 
+
+  function renderBankabilitySection(sim) {
+    const bk = sim.bankability;
+    if (!bk) return;
+    const setTxt = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+
+    const p90 = bk.p90;
+    const summaryBadge = document.getElementById('res-p90-summary-badge');
+    if (summaryBadge) {
+      const kwhStr = 'P90 ' + fmtInt(p90.annualKwh) + ' kWh/ano';
+      const dscrBadge = (p90.dscrMin != null && Number.isFinite(p90.dscrMin))
+        ? (' · DSCR ' + fmtDec(p90.dscrMin, 2) + '× ' + (p90.isBankable ? '✓' : '▲'))
+        : '';
+      summaryBadge.textContent = kwhStr + dscrBadge;
+    }
+
+    const statusBadge = document.getElementById('res-p90-status-badge');
+    if (statusBadge) {
+      statusBadge.classList.remove('ok', 'warn');
+      if (p90.dscrMin != null && Number.isFinite(p90.dscrMin)) {
+        if (p90.isBankable) {
+          statusBadge.textContent = '✓ DSCR P90 >= 1,25× Financiável (' + fmtDec(p90.dscrMin, 2) + '×)';
+          statusBadge.classList.add('ok');
+        } else {
+          statusBadge.textContent = '▲ DSCR P90 < 1,25× Reforçar entrada ou prazo (' + fmtDec(p90.dscrMin, 2) + '×)';
+          statusBadge.classList.add('warn');
+        }
+      } else {
+        statusBadge.textContent = 'ℹ Ative o Financiamento Solar para calcular DSCR';
+      }
+    }
+
+    const invRepNote = document.getElementById('res-p90-inv-rep-note');
+    if (invRepNote) {
+      if (bk.invRepEnabled && bk.invRepCostBrl > 0) {
+        invRepNote.textContent = 'Reposição de inversor ativa: −' + fmtBrl(bk.invRepCostBrl) +
+          ' no Ano ' + bk.invRepYear + ' (' + fmtDec(bk.invRepPct, 0) +
+          '% do CAPEX), aplicada ao fluxo de 25 anos, LCOE, VPL, TIR, P50/P75/P90 e DSCR.';
+      } else {
+        invRepNote.textContent = 'Reposição de inversor desativada no fluxo de caixa base.';
+      }
+    }
+
+    [bk.p50, bk.p75, bk.p90].forEach((sc) => {
+      const k = sc.key;
+      setTxt('res-p90-' + k + '-kwh', fmtInt(sc.annualKwh));
+      setTxt('res-p90-' + k + '-sav', fmtBrl(sc.annualSavingsYear1));
+      const pbTxt = (sc.paybackYears != null && Number.isFinite(sc.paybackYears))
+        ? fmtDec(sc.paybackYears, 1) + ' anos'
+        : '> 25 anos';
+      setTxt('res-p90-' + k + '-pb', pbTxt);
+      const npvSign = sc.npv25y > 0 ? '+' : '';
+      setTxt('res-p90-' + k + '-npv', npvSign + fmtBrl(sc.npv25y));
+      const irrTxt = (sc.irrPct != null && Number.isFinite(sc.irrPct))
+        ? fmtDec(sc.irrPct, 1) + '% a.a.'
+        : 'N/A';
+      setTxt('res-p90-' + k + '-irr', irrTxt);
+      const dscrTxt = (sc.dscrMin != null && Number.isFinite(sc.dscrMin) && sc.dscrAvg != null && Number.isFinite(sc.dscrAvg))
+        ? (fmtDec(sc.dscrMin, 2) + '× / ' + fmtDec(sc.dscrAvg, 2) + '×')
+        : 'N/A';
+      setTxt('res-p90-' + k + '-dscr', dscrTxt);
+    });
+  }
+
   function renderFinancingSection(sim) {
     const f = sim.financing;
     if (!f) return;
@@ -5386,6 +5799,7 @@ if (typeof module !== 'undefined' && module.exports) {
     computeCashflow25y,
     SOLAR_FINANCING_PRESETS,
     computeSolarFinancing,
+    computeBankabilityP50P75P90,
     GROUP_A_DEFAULTS,
     GROUP_A_PRESETS,
     computeGroupAAclComparison,

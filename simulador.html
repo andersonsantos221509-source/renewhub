@@ -1362,6 +1362,15 @@
       .sim-bess-actions {
         display: none !important;
       }
+      #sim-p90-details {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      #sim-p90-details .sim-fin-status-badge {
+        background: #f8fafc !important;
+        color: #0f172a !important;
+        border: 1px solid #64748b !important;
+      }
     }
   </style>
 </head>
@@ -2130,6 +2139,94 @@
               <p id="res-ga-inactive-note" class="sim-fin-disabled-hint">
                 Ative a opção acima ou escolha um perfil empresarial (150 kW, 350 kW ou 500 kW) para comparar Tarifa Verde vs. Azul, multa de ultrapassagem (&gt;5%), migração ACL (Portaria MME 50/2022) e Geração Própria FV em 25 anos.
               </p>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-p90-details" aria-label="Bancabilidade: P50, P75, P90, DSCR e Reposição de Inversor">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Bancabilidade: P50 / P75 / P90 &amp; DSCR (NREL / IEC 61724)</span>
+              <span id="res-p90-summary-badge" class="sim-cat-count">P90 — · DSCR —</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div id="res-p90-methodology" class="sim-bess-scope" role="note">
+                <strong>Metodologia (NREL / IEC 61724):</strong> <code>P<sub>x</sub> = P50 × (1 − z<sub>x</sub> · σ) × (1 − LID)</code>, com escores-z <code>0</code> (P50 Base), <code>0,6745</code> (P75 Conservador) e <code>1,2816</code> (P90 Financiável). <strong>DSCR</strong> = fluxo operacional anual líquido (CFADS) ÷ serviço anual da dívida (referência bancária <code>≥ 1,25×</code>).
+              </div>
+
+              <div class="sim-fin-toggle-row">
+                <label class="sim-fin-toggle-label" for="sim-inv-rep-enabled">
+                  <input type="checkbox" id="sim-inv-rep-enabled" aria-describedby="res-p90-methodology">
+                  Incluir reposição de inversor no fluxo 25 anos (CAPEX opcional)
+                </label>
+                <span id="res-p90-status-badge" class="sim-fin-status-badge" role="status" aria-live="polite">ℹ Ative o Financiamento Solar para calcular DSCR</span>
+              </div>
+
+              <div class="sim-bess-controls">
+                <div class="sim-field">
+                  <label for="sim-p90-sigma">Variabilidade interanual σ (%)</label>
+                  <input type="number" id="sim-p90-sigma" value="5.0" min="0" max="20" step="0.5" aria-describedby="res-p90-methodology">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-p90-lid">Degradação inicial LID Ano 1 (%)</label>
+                  <input type="number" id="sim-p90-lid" value="1.0" min="0" max="3" step="0.1" aria-describedby="res-p90-methodology">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-inv-rep-year">Ano da reposição do inversor</label>
+                  <input type="number" id="sim-inv-rep-year" value="12" min="10" max="15" step="1" aria-describedby="res-p90-methodology">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-inv-rep-pct">Custo da reposição (% CAPEX)</label>
+                  <input type="number" id="sim-inv-rep-pct" value="15" min="0" max="40" step="1" aria-describedby="res-p90-methodology">
+                </div>
+              </div>
+
+              <p id="res-p90-inv-rep-note" class="sim-fin-disabled-hint">
+                Reposição de inversor desativada no fluxo de caixa base.
+              </p>
+
+              <div class="sim-fin-compare-wrap">
+                <table class="sim-table" aria-label="Comparativo de bancabilidade P50, P75 e P90 com DSCR">
+                  <thead>
+                    <tr>
+                      <th scope="col">Cenário</th>
+                      <th scope="col">Geração Anual (kWh/ano)</th>
+                      <th scope="col">Economia Líq. Ano 1 (R$/ano)</th>
+                      <th scope="col">Payback (anos)</th>
+                      <th scope="col">VPL 25 anos (R$)</th>
+                      <th scope="col">TIR 25 anos (%)</th>
+                      <th scope="col">DSCR Mín. / Médio (×)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr id="res-p90-row-p50">
+                      <th scope="row">P50 (Base)</th>
+                      <td id="res-p90-p50-kwh">—</td>
+                      <td id="res-p90-p50-sav">—</td>
+                      <td id="res-p90-p50-pb">—</td>
+                      <td id="res-p90-p50-npv">—</td>
+                      <td id="res-p90-p50-irr">—</td>
+                      <td id="res-p90-p50-dscr">N/A</td>
+                    </tr>
+                    <tr id="res-p90-row-p75">
+                      <th scope="row">P75 (Conservador)</th>
+                      <td id="res-p90-p75-kwh">—</td>
+                      <td id="res-p90-p75-sav">—</td>
+                      <td id="res-p90-p75-pb">—</td>
+                      <td id="res-p90-p75-npv">—</td>
+                      <td id="res-p90-p75-irr">—</td>
+                      <td id="res-p90-p75-dscr">N/A</td>
+                    </tr>
+                    <tr id="res-p90-row-p90">
+                      <th scope="row">P90 (Financiável)</th>
+                      <td id="res-p90-p90-kwh">—</td>
+                      <td id="res-p90-p90-sav">—</td>
+                      <td id="res-p90-p90-pb">—</td>
+                      <td id="res-p90-p90-npv">—</td>
+                      <td id="res-p90-p90-irr">—</td>
+                      <td id="res-p90-p90-dscr">N/A</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </details>
 
