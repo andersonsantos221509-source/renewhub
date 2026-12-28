@@ -825,7 +825,14 @@ function initMap() {
         addCurrentLocationToSiteRanking(rankingBtn);
         return;
       }
-      const btn = ev.target && ev.target.closest ? ev.target.closest('[data-copy-point-link]') : null;
+      const summaryBtn = ev.target && ev.target.closest ? ev.target.closest('[data-copy-pin-summary]') : null;
+      if (summaryBtn) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        copyCurrentPinSummary(summaryBtn);
+        return;
+      }
+      const btn = ev.target && ev.target.closest ? ev.target.closest('[data-copy-pin-link], [data-copy-point-link]') : null;
       if (!btn) return;
       ev.preventDefault();
       ev.stopPropagation();
@@ -1536,7 +1543,7 @@ function setLocation(lat, lon, label = '', options = {}) {
   if (marker) map.removeLayer(marker);
   const titleText = label ? escapeHtml(label) : 'Ponto selecionado';
   marker = L.marker([coords.lat, coords.lon], { icon: createMapMarkerIcon() }).addTo(map)
-    .bindPopup(`<div class="map-popup"><strong>${titleText}</strong><div class="map-popup-coords">${coords.lat.toFixed(4)}, ${coords.lon.toFixed(4)}</div><div class="map-popup-loading">Consultando NASA POWER e Open-Meteo...</div><div class="map-popup-actions"><button type="button" class="map-popup-copy-link-btn" data-copy-point-link aria-label="Copiar link deste ponto no mapa">Copiar link</button></div></div>`)
+    .bindPopup(`<div class="map-popup"><strong>${titleText}</strong><div class="map-popup-coords">${coords.lat.toFixed(4)}, ${coords.lon.toFixed(4)}</div><div class="map-popup-loading">Consultando NASA POWER e Open-Meteo...</div><div class="map-popup-actions"><button type="button" class="map-popup-copy-link-btn map-popup-share-btn" data-copy-pin-link data-copy-point-link aria-label="Copiar link direto deste ponto no mapa">🔗 Link</button></div><div class="map-popup-share-status" data-pin-share-status role="status" aria-live="polite"></div></div>`)
     .openPopup();
 
   if (map) {
@@ -1655,22 +1662,177 @@ function parseMapDeepLink(searchStr = typeof window !== 'undefined' ? window.loc
   }
 }
 
-function buildPointShareUrl(lat, lon, zoom) {
+function buildPinShareUrl(lat, lon, zoom = 11, baseHref = null) {
+  if (lat === null || lat === undefined || lon === null || lon === undefined) return '';
+  if (typeof lat === 'string' && lat.trim() === '') return '';
+  if (typeof lon === 'string' && lon.trim() === '') return '';
   const latNum = Number(lat);
   const lonNum = Number(lon);
-  if (!Number.isFinite(latNum) || !Number.isFinite(lonNum)) return null;
-  const safeLat = clampNumber(latNum, -90, 90).toFixed(5);
-  const safeLon = clampNumber(lonNum, -180, 180).toFixed(5);
-  const rawZoom = Number.isFinite(Number(zoom)) ? Number(zoom) : (map ? map.getZoom() : 11);
-  const safeZoom = Math.round(clampNumber(rawZoom, 2, 18));
+  if (!Number.isFinite(latNum) || !Number.isFinite(lonNum)) return '';
+  if (latNum < -90 || latNum > 90 || lonNum < -180 || lonNum > 180) return '';
 
-  const base = (window.location.origin && window.location.origin !== 'null')
-    ? `${window.location.origin}${window.location.pathname}`
-    : window.location.href.split('?')[0].split('#')[0];
-  return `${base}?lat=${safeLat}&lon=${safeLon}&zoom=${safeZoom}`;
+  let safeZoom = 11;
+  if (zoom !== null && zoom !== undefined && String(zoom).trim() !== '') {
+    const zoomNum = Number(zoom);
+    if (Number.isFinite(zoomNum)) {
+      safeZoom = Math.round(clampNumber(zoomNum, 2, 18));
+    }
+  }
+
+  const href = (typeof baseHref === 'string' && baseHref.trim() !== '')
+    ? baseHref.trim()
+    : (typeof window !== 'undefined' && window.location && window.location.href ? window.location.href : '');
+  if (!href) return '';
+
+  try {
+    const url = new URL(href);
+    url.searchParams.set('lat', latNum.toFixed(5));
+    url.searchParams.set('lon', lonNum.toFixed(5));
+    url.searchParams.set('zoom', String(safeZoom));
+    return url.toString();
+  } catch (_) {
+    return '';
+  }
+}
+
+function buildPointShareUrl(lat, lon, zoom) {
+  const effectiveZoom = (zoom !== null && zoom !== undefined && Number.isFinite(Number(zoom)))
+    ? Number(zoom)
+    : (map ? map.getZoom() : 11);
+  const url = buildPinShareUrl(lat, lon, effectiveZoom);
+  return url || null;
+}
+
+function buildPinTechnicalSummary(siteData) {
+  if (!siteData || typeof siteData !== 'object') return '';
+  const isFin = (v) => typeof v === 'number' && Number.isFinite(v);
+  const lines = [];
+
+  const rawName = typeof siteData.name === 'string'
+    ? siteData.name.trim()
+    : (typeof siteData.label === 'string' ? siteData.label.trim() : '');
+  lines.push(rawName ? `RenewHub — ${rawName}` : 'RenewHub — Resumo Técnico do Ponto');
+
+  const hasValidCoords = isFin(siteData.lat) && isFin(siteData.lon)
+    && siteData.lat >= -90 && siteData.lat <= 90
+    && siteData.lon >= -180 && siteData.lon <= 180;
+  const headerParts = [];
+  if (hasValidCoords) {
+    headerParts.push(`Coords: ${siteData.lat.toFixed(5)}, ${siteData.lon.toFixed(5)}`);
+  }
+  if (isFin(siteData.elevation)) {
+    headerParts.push(`Elevação: ${Math.round(siteData.elevation)} m`);
+  }
+  if (headerParts.length > 0) {
+    lines.push(headerParts.join(' | '));
+  }
+
+  // Solar: GHI & GTI
+  const ghi = isFin(siteData.climatologyGhi) ? siteData.climatologyGhi : (isFin(siteData.ghi) ? siteData.ghi : null);
+  const gti = isFin(siteData.forecastGti24h) ? siteData.forecastGti24h : (isFin(siteData.gti) ? siteData.gti : null);
+  const solarParts = [];
+  if (ghi !== null) solarParts.push(`GHI ${ghi.toFixed(2)} kWh/m²/dia`);
+  if (gti !== null) solarParts.push(`GTI ótimo ${gti.toFixed(2)} kWh/m²/dia`);
+  if (solarParts.length > 0) {
+    lines.push(`Solar: ${solarParts.join(' | ')}`);
+  }
+
+  // Eólica: Vento 50m / 80m & Classe IEC
+  const ws50 = isFin(siteData.ws50m) ? siteData.ws50m : (isFin(siteData.wind50m) ? siteData.wind50m : null);
+  const ws80 = isFin(siteData.windSpeed80mAvg)
+    ? siteData.windSpeed80mAvg
+    : (isFin(siteData.ws80m) ? siteData.ws80m : (isFin(siteData.wind80m) ? siteData.wind80m : null));
+  const iecRaw = (siteData.windProfile && typeof siteData.windProfile.iecLabel === 'string' && siteData.windProfile.iecLabel.trim())
+    ? siteData.windProfile.iecLabel.trim()
+    : (typeof siteData.iecLabel === 'string' && siteData.iecLabel.trim()
+      ? siteData.iecLabel.trim()
+      : (typeof siteData.iecClass === 'string' && siteData.iecClass.trim() ? siteData.iecClass.trim() : ''));
+  const windParts = [];
+  if (ws50 !== null) windParts.push(`50m ${ws50.toFixed(1)} m/s`);
+  if (ws80 !== null) windParts.push(`80m ${ws80.toFixed(1)} m/s`);
+  if (iecRaw) windParts.push(`IEC: ${iecRaw}`);
+  if (windParts.length > 0) {
+    lines.push(`Eólica: ${windParts.join(' | ')}`);
+  }
+
+  // Score de Viabilidade
+  const vs = siteData.viabilityScore;
+  if (vs && typeof vs === 'object' && vs.available !== false && isFin(vs.score)) {
+    const band = typeof vs.classification === 'string' && vs.classification.trim()
+      ? vs.classification.trim()
+      : (typeof vs.label === 'string' && vs.label.trim() ? vs.label.trim() : '');
+    lines.push(`Viabilidade: ${Math.round(vs.score)}/100${band ? ` (${band})` : ''}`);
+  }
+
+  // Complementaridade Sazonal
+  const seas = siteData.seasonality;
+  if (seas && typeof seas === 'object' && seas.available !== false) {
+    const seasParts = [];
+    const seasLabel = typeof seas.label === 'string' && seas.label.trim()
+      ? seas.label.trim()
+      : (typeof seas.classification === 'string' && seas.classification.trim() ? seas.classification.trim() : '');
+    if (seasLabel) seasParts.push(seasLabel);
+    if (isFin(seas.pearsonR)) seasParts.push(`r = ${seas.pearsonR.toFixed(2)}`);
+    if (isFin(seas.cvSolarPct) && isFin(seas.cvHybridPct)) {
+      seasParts.push(`CV ${seas.cvSolarPct.toFixed(1)}% → ${seas.cvHybridPct.toFixed(1)}%`);
+    }
+    if (seasParts.length > 0) {
+      lines.push(`Complementaridade Sazonal: ${seasParts.join(' | ')}`);
+    }
+  }
+
+  // Limpeza FV & Estresse Térmico
+  const pv = siteData.pvMaintenance;
+  if (pv && typeof pv === 'object' && pv.available !== false) {
+    const pvParts = [];
+    if (isFin(pv.annualMeanSoilingPct)) {
+      pvParts.push(`Sujidade média ${pv.annualMeanSoilingPct.toFixed(1)}%`);
+    }
+    const hotMonths = Array.isArray(pv.thermalStressMonths)
+      ? pv.thermalStressMonths.filter((m) => typeof m === 'string' && m.trim() !== '')
+      : [];
+    if (hotMonths.length > 0) {
+      pvParts.push(`Estresse >35 °C: ${hotMonths.join(', ')}`);
+    } else if (pv.hasThermalData && isFin(pv.peakMaxTempC)) {
+      pvParts.push(`Sem meses >35 °C (pico ${pv.peakMaxTempC.toFixed(1)} °C)`);
+    }
+    if (pvParts.length > 0) {
+      lines.push(`Limpeza FV & Térmico: ${pvParts.join(' | ')}`);
+    }
+  }
+
+  // Link direto do pin
+  const shareUrl = (typeof siteData.shareUrl === 'string' && siteData.shareUrl.trim() !== '')
+    ? siteData.shareUrl.trim()
+    : (hasValidCoords ? buildPinShareUrl(siteData.lat, siteData.lon, siteData.zoom, siteData.baseHref) : '');
+  if (shareUrl) {
+    lines.push(`Link: ${shareUrl}`);
+  }
+
+  return lines.join('\n');
+}
+
+function buildCurrentPinSiteData() {
+  return {
+    name: currentLocationLabel || '',
+    lat: currentLat,
+    lon: currentLon,
+    zoom: map ? map.getZoom() : 11,
+    elevation: currentMetrics.elevation,
+    climatologyGhi: currentMetrics.climatologyGhi,
+    ghi: currentMetrics.ghi,
+    forecastGti24h: currentMetrics.forecastGti24h,
+    ws50m: currentMetrics.ws50m,
+    windSpeed80mAvg: currentMetrics.windSpeed80mAvg,
+    windProfile: currentMetrics.windProfile,
+    viabilityScore: currentMetrics.viabilityScore,
+    seasonality: currentMetrics.seasonality,
+    pvMaintenance: currentMetrics.pvMaintenance
+  };
 }
 
 async function copyTextToClipboard(text) {
+  if (typeof text !== 'string' || !text) return false;
   if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
     try {
       await navigator.clipboard.writeText(text);
@@ -1696,24 +1858,54 @@ async function copyTextToClipboard(text) {
   }
 }
 
-async function copyCurrentPointLink(triggerBtn = null) {
-  if (currentLat === null || currentLon === null) return;
-  const url = buildPointShareUrl(currentLat, currentLon, map ? map.getZoom() : 11);
-  if (!url) return;
-  const ok = await copyTextToClipboard(url);
+function showPinShareFeedback(triggerBtn, ok, liveMessage) {
   if (triggerBtn) {
-    const prevText = triggerBtn.dataset.origLabel || triggerBtn.textContent || 'Copiar link';
+    const prevText = triggerBtn.dataset.origLabel || triggerBtn.textContent || '';
     triggerBtn.dataset.origLabel = prevText;
-    triggerBtn.textContent = ok ? 'Link copiado!' : 'Erro ao copiar';
+    triggerBtn.textContent = ok ? '✓ Copiado' : 'Falha ao copiar';
     triggerBtn.classList.toggle('is-copied', ok);
+    triggerBtn.classList.toggle('is-error', !ok);
     if (triggerBtn._copyTimer) clearTimeout(triggerBtn._copyTimer);
     triggerBtn._copyTimer = setTimeout(() => {
       triggerBtn.textContent = prevText;
-      triggerBtn.classList.remove('is-copied');
+      triggerBtn.classList.remove('is-copied', 'is-error');
       triggerBtn._copyTimer = null;
     }, 2200);
+
+    const popupRoot = triggerBtn.closest ? triggerBtn.closest('.map-popup') : null;
+    const statusEl = popupRoot ? popupRoot.querySelector('[data-pin-share-status]') : null;
+    if (statusEl) {
+      statusEl.textContent = ok ? liveMessage : 'Falha ao copiar';
+      statusEl.classList.toggle('is-error', !ok);
+      if (statusEl._statusTimer) clearTimeout(statusEl._statusTimer);
+      statusEl._statusTimer = setTimeout(() => {
+        statusEl.textContent = '';
+        statusEl.classList.remove('is-error');
+        statusEl._statusTimer = null;
+      }, 2800);
+    }
   }
+}
+
+async function copyCurrentPointLink(triggerBtn = null) {
+  if (currentLat === null || currentLon === null) return;
+  const url = buildPinShareUrl(currentLat, currentLon, map ? map.getZoom() : 11);
+  if (!url) return;
+  const ok = await copyTextToClipboard(url);
+  showPinShareFeedback(triggerBtn, ok, '✓ Link direto copiado');
   showCoordsFeedback(ok ? 'Link copiado! Compartilhe para abrir este ponto exato.' : 'Não foi possível copiar o link automaticamente.', {
+    isError: !ok,
+    restoreAfterMs: 3500
+  });
+}
+
+async function copyCurrentPinSummary(triggerBtn = null) {
+  if (currentLat === null || currentLon === null) return;
+  const summary = buildPinTechnicalSummary(buildCurrentPinSiteData());
+  if (!summary) return;
+  const ok = await copyTextToClipboard(summary);
+  showPinShareFeedback(triggerBtn, ok, '✓ Resumo técnico copiado');
+  showCoordsFeedback(ok ? 'Resumo técnico copiado para a área de transferência.' : 'Não foi possível copiar o resumo automaticamente.', {
     isError: !ok,
     restoreAfterMs: 3500
   });
@@ -3527,10 +3719,16 @@ function formatSeasonalityPctPt(value) {
   return `${value.toFixed(1).replace('.', ',')}%`;
 }
 
-function buildHybridMixSuggestion(level, cvSolarPct, cvHybridPct, cvReductionPct) {
+function buildHybridMixSuggestion(level, cvSolarPct, cvHybridPct, cvReductionPct, pearsonR = null) {
   if (level === 'high') {
     if (cvSolarPct !== null && cvHybridPct !== null) {
-      return `Mix Híbrido FV + Eólica recomendado (reduz CV sazonal de ${formatSeasonalityPctPt(cvSolarPct)} para ${formatSeasonalityPctPt(cvHybridPct)}). BESS focado em suavização intradiária.`;
+      if (cvHybridPct < cvSolarPct) {
+        return `Mix Híbrido FV + Eólica recomendado (reduz CV sazonal de ${formatSeasonalityPctPt(cvSolarPct)} para ${formatSeasonalityPctPt(cvHybridPct)}). BESS focado em suavização intradiária.`;
+      }
+      const rPart = (typeof pearsonR === 'number' && Number.isFinite(pearsonR))
+        ? ` (r = ${pearsonR.toFixed(2).replace('.', ',')})`
+        : '';
+      return `Alta complementaridade de fase${rPart}, porém vento volátil eleva o CV híbrido (${formatSeasonalityPctPt(cvSolarPct)} → ${formatSeasonalityPctPt(cvHybridPct)}); balanceie menor fração eólica ou adicione BESS.`;
     }
     return 'Mix Híbrido FV + Eólica recomendado pela alta complementaridade sazonal. BESS focado em suavização intradiária.';
   }
@@ -3648,7 +3846,7 @@ function computeSeasonalComplementarity(monthlyGhi, monthlyWind) {
   }
 
   const cls = classifyHybridComplementarity(pearsonR);
-  const mixSuggestion = buildHybridMixSuggestion(cls.level, cvSolarPct, cvHybridPct, cvReductionPct);
+  const mixSuggestion = buildHybridMixSuggestion(cls.level, cvSolarPct, cvHybridPct, cvReductionPct, pearsonR);
 
   return {
     available: true,
@@ -4748,8 +4946,10 @@ function updateMarkerPopup() {
     ${horizonHtml}
     <div class="map-popup-actions">
       <button type="button" class="map-popup-ranking-btn" data-add-site-ranking aria-label="Adicionar este local ao ranking comparativo">${getPopupRankingButtonLabel()}</button>
-      <button type="button" class="map-popup-copy-link-btn" data-copy-point-link aria-label="Copiar link deste ponto no mapa">Copiar link</button>
+      <button type="button" class="map-popup-copy-link-btn map-popup-share-btn" data-copy-pin-link data-copy-point-link aria-label="Copiar link direto deste ponto no mapa">🔗 Link</button>
+      <button type="button" class="map-popup-copy-link-btn map-popup-share-btn" data-copy-pin-summary aria-label="Copiar resumo técnico deste ponto">📋 Resumo</button>
     </div>
+    <div class="map-popup-share-status" data-pin-share-status role="status" aria-live="polite"></div>
     <div class="map-popup-ranking-status" data-ranking-popup-status role="status" aria-live="polite"></div>
   </div>`;
 
@@ -5603,36 +5803,70 @@ function injectMapCoreStyles() {
     .map-popup-actions {
       margin-top: 7px;
       display: flex;
+      flex-wrap: wrap;
       gap: 6px;
     }
-    .map-popup-copy-link-btn {
+    .map-popup-copy-link-btn,
+    .map-popup-share-btn {
       flex: 1 1 auto;
+      min-width: 0;
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      gap: 4px;
       min-height: 28px;
-      padding: 4px 10px;
+      padding: 4px 9px;
       border-radius: 7px;
-      border: 1px solid rgba(0, 212, 255, 0.45);
-      background: rgba(15, 23, 42, 0.9);
-      color: #bae6fd;
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      background: #0f172a;
+      color: #f1f5f9;
       font: 600 11px/1.2 system-ui, -apple-system, sans-serif;
+      white-space: nowrap;
       cursor: pointer;
       transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
-    .map-popup-copy-link-btn:hover {
-      border-color: #00d4ff;
-      color: #ffffff;
-      background: rgba(0, 212, 255, 0.16);
+    .map-popup-copy-link-btn:hover,
+    .map-popup-share-btn:hover {
+      border-color: #38bdf8;
+      color: #38bdf8;
+      background: #1e293b;
     }
-    .map-popup-copy-link-btn.is-copied {
+    .map-popup-copy-link-btn.is-copied,
+    .map-popup-share-btn.is-copied {
       border-color: #34d399;
       color: #ecfdf5;
-      background: rgba(16, 185, 129, 0.25);
+      background: rgba(16, 185, 129, 0.28);
     }
-    .map-popup-copy-link-btn:focus-visible {
-      outline: 2px solid #00d4ff;
+    .map-popup-copy-link-btn.is-error,
+    .map-popup-share-btn.is-error {
+      border-color: #f87171;
+      color: #fee2e2;
+      background: rgba(239, 68, 68, 0.24);
+    }
+    .map-popup-copy-link-btn:focus-visible,
+    .map-popup-share-btn:focus-visible {
+      outline: 2px solid #38bdf8;
       outline-offset: 2px;
+    }
+    .map-popup-share-status {
+      margin-top: 4px;
+      font-size: 10.5px;
+      line-height: 1.3;
+      color: #34d399;
+      min-height: 0;
+    }
+    .map-popup-share-status.is-error {
+      color: #fca5a5;
+    }
+    @media (max-width: 480px) {
+      .map-popup-actions {
+        gap: 5px;
+      }
+      .map-popup-copy-link-btn,
+      .map-popup-share-btn {
+        padding: 4px 7px;
+        font-size: 10.5px;
+      }
     }
     .map-favs-control {
       margin-top: 6px;
@@ -8960,21 +9194,22 @@ function handleAreaPanelInput(ev) {
   const field = target.getAttribute('data-fpv-input');
   if (!field) return;
 
+  const raw = String(target.value ?? '').trim();
   if (field === 'manualArea') {
     areaMeasureState.fpvManualArea = String(target.value || '');
   } else if (field === 'areaUnit') {
     areaMeasureState.fpvAreaUnit = target.value === 'ha' ? 'ha' : 'm2';
   } else if (field === 'coveragePct') {
-    const val = Number(target.value);
+    const val = raw !== '' ? Number(raw) : NaN;
     areaMeasureState.fpvCoveragePct = Number.isFinite(val) ? val : FPV_COVERAGE_DEFAULT_PCT;
   } else if (field === 'evaporationMmYear') {
-    const val = Number(target.value);
+    const val = raw !== '' ? Number(raw) : NaN;
     areaMeasureState.fpvEvaporationMmYear = Number.isFinite(val) ? val : FPV_EVAP_DEFAULT_MM_YEAR;
   } else if (field === 'suppressionPct') {
-    const val = Number(target.value);
+    const val = raw !== '' ? Number(raw) : NaN;
     areaMeasureState.fpvSuppressionPct = Number.isFinite(val) ? val : Math.round(FPV_SUPPRESSION_DEFAULT * 100);
   } else if (field === 'coolingGainPct') {
-    const val = Number(target.value);
+    const val = raw !== '' ? Number(raw) : NaN;
     areaMeasureState.fpvCoolingGainPct = Number.isFinite(val) ? val : FPV_COOLING_GAIN_DEFAULT_PCT;
   }
 
@@ -9019,6 +9254,7 @@ function enterAreaMeasureMode() {
 
 function exitAreaMeasureMode() {
   areaMeasureState.active = false;
+  areaMeasureState.mode = 'standard';
   areaMeasureState.points = [];
   areaMeasureState.polygonName = '';
   areaMeasureState.fpvManualArea = '';
