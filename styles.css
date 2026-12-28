@@ -736,6 +736,46 @@ footer {
   color: var(--text-primary);
 }
 
+.ai-msg-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.ai-msg-list li {
+  padding-left: 0.8rem;
+  position: relative;
+}
+
+.ai-msg-list li::before {
+  content: '—';
+  position: absolute;
+  left: 0;
+  color: var(--cyan);
+}
+
+.ai-msg-p + .ai-msg-p,
+.ai-msg-p + .ai-msg-list,
+.ai-msg-list + .ai-msg-p {
+  margin-top: 0.35rem;
+}
+
+.ai-msg code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.05rem 0.3rem;
+  color: var(--cyan);
+}
+
+.ai-msg-loading {
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
 .ai-msg-meta {
   display: block;
   margin-top: 0.3rem;

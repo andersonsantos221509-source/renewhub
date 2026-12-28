@@ -1,4 +1,4 @@
-// RenewHub AI Assistant — Recomendações automáticas, RAG local com limiar de relevância e Chat IA
+// RenewHub AI Assistant — Leitura técnica automática, RAG local com limiar de relevância e Consultor técnico
 // Segurança: em produção usa o proxy /api/ai-chat (process.env.GEMINI_API_KEY no servidor).
 // Sem backend (ex.: GitHub Pages), opera 100% localmente via motor de regras + RAG restrito ao RenewHub.
 
@@ -9,16 +9,17 @@
     geminiEndpoint: 'https://generativelanguage.googleapis.com/v1beta/models',
     sessionKeyName: 'renewhub_dev_gemini_key', // Apenas sessionStorage (opcional/dev)
     defaultMonthlyConsumptionKwh: 350,
+    assumedPrPercent: 85, // Consistente com app.js (ghi * 365 * 0.85)
     maxHistoryMessages: 6,
     ragMinScore: 0.28,
     ragTopK: 3
   };
 
   const STATIC_SYSTEM_INSTRUCTION = [
-    'Você é o Assistente IA exclusivo do RenewHub.',
+    'Você é o Consultor Técnico exclusivo do RenewHub.',
     'Escopo estrito: responda SOMENTE sobre RenewHub, energia solar/eólica, dados NASA POWER (GHI, WS10M), previsão Open-Meteo, coordenadas do mapa, dimensionamento (kWp), calculadora (economia, payback, CO2) e otimizações técnicas.',
     'Fora do escopo: recuse educadamente em 1 frase em português e redirecione para análises renováveis no RenewHub.',
-    'Formato obrigatório: português do Brasil, tópicos curtos (bullets), números diretos baseados apenas nos dados fornecidos, zero enrolação.'
+    'Formato obrigatório: português do Brasil, bullets curtos (- ), números diretos com unidades, baseados apenas nos dados fornecidos, zero enrolação.'
   ].join(' ');
 
   // Base de conhecimento enxuta restrita ao RenewHub (Local RAG)
@@ -50,14 +51,14 @@
     {
       id: 'calculator',
       title: 'Calculadora Solar e CO2',
-      tags: ['calculadora', 'economia', 'payback', 'retorno', 'custo', 'tarifa', 'co2', 'carbono', 'fator', 'capacidade'],
-      content: 'Produção anual = kWp × potencial (GHI × 365 × 0,85). CO2 evitado usa 0,45 kg/kWh (rede BR). Fator de capacidade = potencial / 8760.'
+      tags: ['calculadora', 'economia', 'payback', 'retorno', 'custo', 'capex', 'tarifa', 'co2', 'carbono', 'fator', 'capacidade'],
+      content: 'Produção anual = kWp × rendimento específico (GHI × 365 × 0,85, PR 85%). CO2 evitado usa 0,45 kg/kWh (rede BR). Fator de capacidade = rendimento / 8760.'
     },
     {
       id: 'sizing',
       title: 'Dimensionamento de Sistema',
-      tags: ['tamanho', 'sistema', 'kwp', 'dimensionar', 'dimensionamento', 'consumo', 'kwh', 'mes', 'paineis', 'modulos', 'placa'],
-      content: 'kWp sugerido = consumo mensal / (potencial anual / 12), arredondado em passos de 0,5 kWp. Referência de módulo: ~550 Wp por painel.'
+      tags: ['tamanho', 'sistema', 'kwp', 'potencia', 'dimensionar', 'dimensionamento', 'consumo', 'kwh', 'mes', 'paineis', 'modulos', 'placa'],
+      content: 'kWp sugerido = consumo mensal / (rendimento específico anual / 12), arredondado em passos de 0,5 kWp com PR 85%. Referência de módulo: ~550 Wp por painel.'
     },
     {
       id: 'optimization',
@@ -68,23 +69,28 @@
     {
       id: 'wind-hybrid',
       title: 'Viabilidade Eólica e Híbrido',
-      tags: ['eolico', 'eolica', 'vento', 'turbina', 'aerogerador', 'hibrido', 'microeolica', 'torre'],
-      content: 'A 10m: <3,5 m/s baixa viabilidade; 3,5-5,0 m/s microeólica complementar em torre >15m; >=5,0 m/s bom potencial para sistema híbrido solar+eólico.'
+      tags: ['eolico', 'eolica', 'vento', 'turbina', 'aerogerador', 'hibrido', 'microeolica', 'torre', 'cutin'],
+      content: 'Cut-in típico de microturbinas: ~3-4 m/s. A 10m: <3,5 m/s baixa viabilidade; 3,5-5,0 m/s microeólica complementar em torre >15m; >=5,0 m/s bom potencial para híbrido solar+eólico.'
     }
   ];
 
   const DOMAIN_KEYWORDS = new Set([
     'renewhub', 'solar', 'eolico', 'eolica', 'vento', 'ghi', 'irradiacao', 'radiacao',
     'nasa', 'power', 'open', 'meteo', 'satelite', 'previsao', 'score', 'potencial',
-    'sistema', 'kwp', 'kwh', 'consumo', 'dimensionar', 'dimensionamento', 'painel',
-    'paineis', 'modulo', 'modulos', 'placa', 'placas', 'inversor', 'bateria',
-    'calculadora', 'economia', 'payback', 'retorno', 'custo', 'tarifa', 'co2', 'carbono',
+    'sistema', 'kwp', 'kwh', 'potencia', 'consumo', 'dimensionar', 'dimensionamento', 'painel',
+    'paineis', 'modulo', 'modulos', 'placa', 'placas', 'inversor', 'bateria', 'rendimento',
+    'calculadora', 'economia', 'payback', 'retorno', 'custo', 'capex', 'tarifa', 'co2', 'carbono',
     'capacidade', 'inclinacao', 'angulo', 'orientacao', 'norte', 'sul', 'hemisferio',
     'otimizacao', 'otimizacoes', 'eficiencia', 'temperatura', 'calor', 'ventilacao',
     'mapa', 'local', 'cidade', 'coordenada', 'coordenadas', 'latitude', 'longitude',
     'hibrido', 'turbina', 'aerogerador', 'energia', 'renovavel', 'renovaveis',
     'geracao', 'producao', 'csv', 'exportar', 'api', 'chave', 'gemini', 'resumo', 'analise', 'analisar'
   ]);
+
+  const OFF_TOPIC_REPLY = [
+    '- Sou exclusivo do **RenewHub**: respondo apenas sobre potencial solar/eólico, NASA POWER, Open-Meteo, dimensionamento (kWp), calculadora e otimizações.',
+    '- Selecione um ponto no mapa ou pergunte sobre irradiação, vento, payback ou inclinação.'
+  ].join('\n');
 
   let chatHistory = []; // Memória de janela deslizante (máx 6 mensagens)
   let lastLocationKey = '';
@@ -153,7 +159,7 @@
   }
 
   function rateSolar(ghi) {
-    if (ghi === null || ghi === undefined) return { label: 'Indisponível', level: 'muted' };
+    if (ghi === null || ghi === undefined || !Number.isFinite(ghi)) return { label: 'Indisponível', level: 'muted' };
     if (ghi >= 5.5) return { label: 'Excelente', level: 'good' };
     if (ghi >= 4.5) return { label: 'Bom', level: 'cyan' };
     if (ghi >= 3.5) return { label: 'Moderado', level: 'warn' };
@@ -161,7 +167,7 @@
   }
 
   function rateWind(wind) {
-    if (wind === null || wind === undefined) return { label: 'Indisponível', level: 'muted' };
+    if (wind === null || wind === undefined || !Number.isFinite(wind)) return { label: 'Indisponível', level: 'muted' };
     if (wind >= 6.5) return { label: 'Alto', level: 'good' };
     if (wind >= 5.0) return { label: 'Bom', level: 'cyan' };
     if (wind >= 3.5) return { label: 'Moderado', level: 'warn' };
@@ -170,18 +176,22 @@
 
   function computeRecommendations(state, consumptionOverride) {
     const m = state.metrics || {};
-    const hasLocation = state.lat !== null && state.lon !== null;
+    const hasLocation = Number.isFinite(state.lat) && Number.isFinite(state.lon);
     const solarRating = rateSolar(m.ghi);
     const windRating = rateWind(m.wind);
-    const targetConsumption = consumptionOverride || getTargetConsumption();
+    const targetConsumption = Number.isFinite(consumptionOverride) && consumptionOverride >= 30
+      ? consumptionOverride
+      : getTargetConsumption();
 
     let suggestedKwp = null;
     let estimatedMonthlyKwh = null;
+    let specificYieldMonthly = null;
     let panelCount = null;
     let estimatedPayback = null;
 
-    if (m.solarPotential && m.solarPotential > 0) {
+    if (Number.isFinite(m.solarPotential) && m.solarPotential > 0) {
       const monthlyPerKwp = m.solarPotential / 12;
+      specificYieldMonthly = Math.round(monthlyPerKwp);
       suggestedKwp = Math.max(1, Math.round((targetConsumption / monthlyPerKwp) * 2) / 2);
       estimatedMonthlyKwh = Math.round(suggestedKwp * monthlyPerKwp);
       panelCount = Math.max(2, Math.ceil((suggestedKwp * 1000) / 550));
@@ -198,36 +208,36 @@
       let orientation = 'Norte ou Sul (10° para escoamento)';
       if (state.lat <= -3) orientation = 'Norte verdadeiro (0°)';
       else if (state.lat >= 3) orientation = 'Sul verdadeiro (180°)';
-      tips.push(`Inclinação ideal: ~${tilt}° voltado para ${orientation}.`);
+      tips.push(`Inclinação ideal: **~${tilt}°** voltado para **${orientation}**.`);
     }
 
-    if (m.wind !== null && m.wind !== undefined) {
+    if (Number.isFinite(m.wind)) {
       if (m.wind >= 5.0) {
-        tips.push(`Vento forte (${m.wind.toFixed(1)} m/s a 10m): viável para sistema híbrido solar + eólico.`);
+        tips.push(`Vento **${m.wind.toFixed(1)} m/s** a 10 m (acima do cut-in ~3–4 m/s): viável para sistema híbrido solar + eólico.`);
       } else if (m.wind >= 3.5) {
-        tips.push(`Vento moderado (${m.wind.toFixed(1)} m/s a 10m): microeólica só compensa em torre >15 m.`);
+        tips.push(`Vento **${m.wind.toFixed(1)} m/s** a 10 m (próximo ao cut-in ~3–4 m/s): microeólica apenas complementar em torre >15 m.`);
       } else {
-        tips.push(`Vento baixo (${m.wind.toFixed(1)} m/s a 10m): priorize fotovoltaico puro.`);
+        tips.push(`Vento **${m.wind.toFixed(1)} m/s** a 10 m (abaixo do cut-in típico ~3–4 m/s): priorize fotovoltaico puro.`);
       }
     }
 
-    if (m.forecastGhi24h !== null && m.forecastGhi24h !== undefined && m.ghi) {
+    if (Number.isFinite(m.forecastGhi24h) && Number.isFinite(m.ghi) && m.ghi > 0) {
       const diffPct = Math.round(((m.forecastGhi24h - m.ghi) / m.ghi) * 100);
       if (diffPct >= 10) {
-        tips.push(`Previsão 24h (Open-Meteo): alta insolação (+${diffPct}% vs média 30d).`);
+        tips.push(`Previsão 24h (Open-Meteo): **${m.forecastGhi24h.toFixed(2)} kWh/m²** (+${diffPct}% vs média 30d).`);
       } else if (diffPct <= -15) {
-        tips.push(`Previsão 24h (Open-Meteo): nebulosidade (${diffPct}% vs média 30d).`);
+        tips.push(`Previsão 24h (Open-Meteo): **${m.forecastGhi24h.toFixed(2)} kWh/m²** (${diffPct}% vs média 30d, nebulosidade).`);
       } else {
-        tips.push(`Previsão 24h dentro da média histórica (${m.forecastGhi24h.toFixed(2)} kWh/m²).`);
+        tips.push(`Previsão 24h (Open-Meteo): **${m.forecastGhi24h.toFixed(2)} kWh/m²** (na média histórica).`);
       }
     }
 
-    if (m.forecastMaxTemp24h !== null && m.forecastMaxTemp24h !== undefined && m.forecastMaxTemp24h >= 32) {
-      tips.push(`Pico térmico de ${m.forecastMaxTemp24h}°C nas próximas 24h: garanta ventilação sob os módulos.`);
+    if (Number.isFinite(m.forecastMaxTemp24h) && m.forecastMaxTemp24h >= 32) {
+      tips.push(`Pico térmico de **${m.forecastMaxTemp24h}°C** em 24h: garanta ventilação sob os módulos (perda ~0,4%/°C acima de 25°C).`);
     }
 
-    if (m.nasaError || (hasLocation && m.ghi === null)) {
-      tips.push('Dados NASA POWER indisponíveis neste ponto (-999/erro). Tente um ponto próximo em terra firme.');
+    if (m.nasaError || (hasLocation && !Number.isFinite(m.ghi))) {
+      tips.push('Dados NASA POWER indisponíveis neste ponto (-999/erro). Selecione um ponto próximo em terra firme.');
     }
 
     return {
@@ -237,10 +247,54 @@
       targetConsumption,
       suggestedKwp,
       estimatedMonthlyKwh,
+      specificYieldMonthly,
       panelCount,
       estimatedPayback,
       tips
     };
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatInlineSafe(text) {
+    return escapeHtml(text)
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>');
+  }
+
+  // Formatador seguro (zero XSS): converte linhas com "-", "*" ou "•" em lista <ul> estruturada
+  function formatSafeMarkdown(text) {
+    const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length === 0) return '';
+
+    const html = [];
+    let inList = false;
+
+    for (const line of lines) {
+      const bulletMatch = line.match(/^(?:[-*•])\s+(.*)$/);
+      if (bulletMatch) {
+        if (!inList) {
+          html.push('<ul class="ai-msg-list">');
+          inList = true;
+        }
+        html.push(`<li>${formatInlineSafe(bulletMatch[1])}</li>`);
+      } else {
+        if (inList) {
+          html.push('</ul>');
+          inList = false;
+        }
+        html.push(`<p class="ai-msg-p">${formatInlineSafe(line)}</p>`);
+      }
+    }
+    if (inList) html.push('</ul>');
+    return html.join('');
   }
 
   function renderRecommendations(state) {
@@ -250,7 +304,7 @@
     const applyBtn = document.getElementById('ai-apply-size-btn');
     if (!card || !badgesEl || !bodyEl) return;
 
-    if (state.lat === null || state.lon === null) {
+    if (!Number.isFinite(state.lat) || !Number.isFinite(state.lon)) {
       card.classList.add('hidden');
       return;
     }
@@ -279,7 +333,7 @@
     if (rec.suggestedKwp) {
       const pb = rec.estimatedPayback ? ` · payback ~${rec.estimatedPayback.toFixed(1)} anos` : '';
       lines.push(
-        `Sistema sugerido: **${rec.suggestedKwp} kWp** (~${rec.panelCount} módulos de 550W) → gera **~${rec.estimatedMonthlyKwh.toLocaleString('pt-BR')} kWh/mês** para ref. ${rec.targetConsumption} kWh/mês${pb}.`
+        `Sistema sugerido: **${rec.suggestedKwp} kWp** (~${rec.panelCount} módulos 550W) → **~${rec.estimatedMonthlyKwh.toLocaleString('pt-BR')} kWh/mês** (ref. ${rec.targetConsumption} kWh/mês · ${rec.specificYieldMonthly} kWh/kWp/mês, PR ${AI_CONFIG.assumedPrPercent}%${pb}).`
       );
     } else {
       lines.push('Não foi possível sugerir kWp sem GHI válido da NASA POWER.');
@@ -287,40 +341,27 @@
     rec.tips.forEach((t) => lines.push(t));
 
     bodyEl.innerHTML = '<ul class="ai-recs-list">' +
-      lines.map((l) => `<li>${formatSafeMarkdown(l)}</li>`).join('') +
+      lines.map((l) => `<li>${formatInlineSafe(l)}</li>`).join('') +
       '</ul>';
-  }
-
-  function escapeHtml(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
-  function formatSafeMarkdown(text) {
-    return escapeHtml(text)
-      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-      .replace(/\n/g, '<br>');
   }
 
   function buildCompactSnapshot(state) {
     const m = state.metrics || {};
     const rec = computeRecommendations(state);
     return {
-      local: state.locationLabel || (state.lat !== null ? `${state.lat.toFixed(3)}, ${state.lon.toFixed(3)}` : 'nenhum'),
-      lat: state.lat !== null ? Number(state.lat.toFixed(3)) : null,
-      lon: state.lon !== null ? Number(state.lon.toFixed(3)) : null,
-      ghi30d: m.ghi,
-      ghiMin: m.ghiMin,
-      ghiMax: m.ghiMax,
-      vento10m: m.wind,
-      potencialSolarAnual: m.solarPotential,
-      score: m.score,
-      prevGhi24h: m.forecastGhi24h !== null && m.forecastGhi24h !== undefined ? Number(m.forecastGhi24h.toFixed(2)) : null,
-      prevTempMax24h: m.forecastMaxTemp24h,
+      local: state.locationLabel || (Number.isFinite(state.lat) ? `${state.lat.toFixed(3)}, ${state.lon.toFixed(3)}` : 'nenhum'),
+      lat: Number.isFinite(state.lat) ? Number(state.lat.toFixed(3)) : null,
+      lon: Number.isFinite(state.lon) ? Number(state.lon.toFixed(3)) : null,
+      ghi30d: m.ghi ?? null,
+      ghiMin: m.ghiMin ?? null,
+      ghiMax: m.ghiMax ?? null,
+      vento10m: m.wind ?? null,
+      rendimentoAnualKwhKwp: m.solarPotential ?? null,
+      rendimentoMensalKwhKwp: rec.specificYieldMonthly,
+      prAssumidoPct: AI_CONFIG.assumedPrPercent,
+      score: m.score ?? null,
+      prevGhi24h: Number.isFinite(m.forecastGhi24h) ? Number(m.forecastGhi24h.toFixed(2)) : null,
+      prevTempMax24h: m.forecastMaxTemp24h ?? null,
       sugestaoKwp: rec.suggestedKwp,
       consumoRefKwhMes: rec.targetConsumption,
       calcAtual: state.calc ? {
@@ -341,35 +382,37 @@
 
   function generateLocalResponse(query, state, ragChunks) {
     if (!isOnTopic(query, ragChunks)) {
-      return '• Sou exclusivo do **RenewHub**: respondo apenas sobre potencial solar/eólico, dados NASA POWER e Open-Meteo, dimensionamento (kWp), calculadora e otimizações.\n• Clique no mapa ou pergunte sobre o potencial renovável de um local.';
+      return OFF_TOPIC_REPLY;
     }
 
     const q = normalizeText(query);
     const m = state.metrics || {};
-    const hasLocation = state.lat !== null && state.lon !== null;
+    const hasLocation = Number.isFinite(state.lat) && Number.isFinite(state.lon);
 
-    if (q.includes('api') || q.includes('chave') || q.includes('gemini')) {
+    if (/\b(api|chave|gemini)\b/.test(q)) {
       return [
-        '• Em produção (Vercel/Node), configure **GEMINI_API_KEY** no servidor para ativar /api/ai-chat.',
-        '• Para testes estáticos, clique em **⚙ API** acima e informe uma chave temporária (sessionStorage) obtida em aistudio.google.com/apikey.',
-        '• Sem chave, o modo local analisa seus dados NASA POWER + Open-Meteo instantaneamente.'
+        '- Em produção (Vercel/Node), configure `GEMINI_API_KEY` no servidor para ativar `/api/ai-chat`.',
+        '- Para testes locais sem backend, clique em **API** acima e informe uma chave temporária (`sessionStorage`) de aistudio.google.com/apikey.',
+        '- Sem chave, o modo local analisa NASA POWER + Open-Meteo instantaneamente.'
       ].join('\n');
     }
 
     if (!hasLocation) {
       return [
-        '• Nenhum local selecionado ainda no mapa.',
-        '• **Passo 1:** busque uma cidade ou clique em qualquer ponto do mapa.',
-        '• **Passo 2:** assim que os dados NASA POWER e Open-Meteo carregarem, gero dimensionamento (kWp), score e otimizações automaticamente.'
+        '- Nenhum ponto selecionado no mapa.',
+        '- **Passo 1:** busque uma cidade ou clique no mapa.',
+        '- **Passo 2:** após carregar NASA POWER e Open-Meteo, gero dimensionamento (kWp), score e otimizações.'
       ].join('\n');
     }
 
-    if (m.nasaError || (m.ghi === null && m.wind === null)) {
-      const fStr = m.forecastGhi24h !== null ? `Previsão Open-Meteo 24h: **${m.forecastGhi24h.toFixed(2)} kWh/m²**.` : 'Open-Meteo também indisponível.';
+    if (m.nasaError || (!Number.isFinite(m.ghi) && !Number.isFinite(m.wind))) {
+      const fStr = Number.isFinite(m.forecastGhi24h)
+        ? `Previsão Open-Meteo 24h: **${m.forecastGhi24h.toFixed(2)} kWh/m²**.`
+        : 'Open-Meteo também indisponível.';
       return [
-        '• Dados NASA POWER indisponíveis neste ponto (valores -999 ou falha na API).',
-        `• ${fStr}`,
-        '• Selecione uma coordenada próxima em terra firme para análise completa.'
+        '- Dados NASA POWER indisponíveis neste ponto (valores `-999` ou falha na API).',
+        `- ${fStr}`,
+        '- Selecione uma coordenada próxima em terra firme para análise completa.'
       ].join('\n');
     }
 
@@ -379,66 +422,84 @@
 
     // Intenção: Dimensionamento / consumo
     if (customConsumption || /tamanho|dimension|kwp|sistema|consumo|paine|placa|modulo/.test(q)) {
-      if (!rec.suggestedKwp) return '• GHI inválido para dimensionamento. Selecione outro ponto no mapa.';
+      if (!rec.suggestedKwp) return '- GHI inválido para dimensionamento. Selecione outro ponto no mapa.';
       const pb = rec.estimatedPayback ? `~${rec.estimatedPayback.toFixed(1)} anos` : 'ver calculadora';
+      const applyHint = customConsumption
+        ? `Ajuste "Consumo mensal de ref." para **${rec.targetConsumption} kWh** acima para aplicar na calculadora.`
+        : `Use o botão **Aplicar ${rec.suggestedKwp} kWp** acima para simular na calculadora.`;
       return [
-        `• **${locName}** (consumo ref.: **${rec.targetConsumption} kWh/mês**):`,
-        `• Sistema sugerido: **${rec.suggestedKwp} kWp** (~${rec.panelCount} módulos de 550W).`,
-        `• Geração estimada: **~${rec.estimatedMonthlyKwh.toLocaleString('pt-BR')} kWh/mês** (potencial ${m.solarPotential} kWh/kWp/ano).`,
-        `• Payback estimado: **${pb}** (use o botão "Aplicar ${rec.suggestedKwp} kWp" acima para simular na calculadora).`
+        `- **Dimensionamento — ${locName}** (ref. **${rec.targetConsumption} kWh/mês**, PR ${AI_CONFIG.assumedPrPercent}%):`,
+        `- Potência sugerida: **${rec.suggestedKwp} kWp** (~${rec.panelCount} módulos de 550 Wp).`,
+        `- Geração estimada: **~${rec.estimatedMonthlyKwh.toLocaleString('pt-BR')} kWh/mês** (${rec.specificYieldMonthly} kWh/kWp/mês · ${m.solarPotential} kWh/kWp/ano).`,
+        `- Payback estimado: **${pb}**. ${applyHint}`
       ].join('\n');
     }
 
+    const asksSolar = /solar|ghi|irradia|sol|radiac|rendimento/.test(q);
+    const asksOpt = /otimiz|inclin|angul|orient|norte|sul|temp|calor|previs|clima|nuve/.test(q);
+    const asksWind = /vento|eolic|hibrid|turbina|aerogerador|cutin/.test(q);
+    const asksFinance = /econom|payback|retorno|custo|capex|co2|carbono|financ|dinheiro/.test(q);
+
+    // Pergunta combinada (ex.: "potencial solar e inclinação")
+    if (asksSolar && asksOpt) {
+      const cf = m.solarPotential ? ((m.solarPotential / 8760) * 100).toFixed(1) : '—';
+      const bullets = [
+        `- **Solar — ${locName}:** **${rec.solarRating.label}** · GHI **${m.ghi} kWh/m²/dia** · **${m.solarPotential} kWh/kWp/ano** (${rec.specificYieldMonthly} kWh/kWp/mês, PR ${AI_CONFIG.assumedPrPercent}%, FC ${cf}%).`
+      ];
+      rec.tips.slice(0, 3).forEach((t) => bullets.push(`- ${t}`));
+      return bullets.join('\n');
+    }
+
     // Intenção: Vento / Eólico
-    if (/vento|eolic|hibrid|turbina|aerogerador/.test(q)) {
-      const w = m.wind !== null ? `${m.wind.toFixed(2)} m/s` : 'N/D';
+    if (asksWind) {
+      const w = Number.isFinite(m.wind) ? `${m.wind.toFixed(2)} m/s` : 'N/D';
       const verdict = m.wind >= 5.0
-        ? 'Viável para geração híbrida (solar + eólica), especialmente em torres >15 m.'
+        ? 'Acima do cut-in (~3–4 m/s): viável para sistema híbrido solar + eólico em torre >15 m.'
         : m.wind >= 3.5
-          ? 'Potencial moderado: microeólica apenas complementar em pontos elevados.'
-          : 'Baixa viabilidade eólica a 10 m: foque em solar fotovoltaico.';
+          ? 'Próximo ao cut-in (~3–4 m/s): microeólica apenas complementar em terreno aberto/elevado.'
+          : 'Abaixo do cut-in típico (~3–4 m/s): baixa viabilidade eólica a 10 m; priorize solar FV.';
       return [
-        `• **Potencial Eólico — ${locName}:** **${rec.windRating.label}** (${w} a 10 m, NASA POWER).`,
-        `• ${verdict}`,
-        '• Nota: a velocidade do vento cresce com a altura (cisalhamento vertical em torres de 30–80 m).'
+        `- **Potencial Eólico — ${locName}:** **${rec.windRating.label}** (${w} a 10 m, NASA POWER).`,
+        `- ${verdict}`,
+        '- Nota: a velocidade média cresce com a altura (cisalhamento vertical em torres de 30–80 m).'
+      ].join('\n');
+    }
+
+    // Intenção: Solar / GHI
+    if (asksSolar) {
+      const range = (Number.isFinite(m.ghiMin) && Number.isFinite(m.ghiMax)) ? ` (30d: ${m.ghiMin}–${m.ghiMax})` : '';
+      const cf = m.solarPotential ? ((m.solarPotential / 8760) * 100).toFixed(1) : '—';
+      const f24 = Number.isFinite(m.forecastGhi24h) ? `${m.forecastGhi24h.toFixed(2)} kWh/m²` : 'N/D';
+      return [
+        `- **Potencial Solar — ${locName}:** **${rec.solarRating.label}** (GHI **${m.ghi} kWh/m²/dia**${range}).`,
+        `- Rendimento específico: **${m.solarPotential} kWh/kWp/ano** (${rec.specificYieldMonthly} kWh/kWp/mês · PR ${AI_CONFIG.assumedPrPercent}% · FC ${cf}%).`,
+        `- Previsão Open-Meteo 24h: **${f24}**.`
       ].join('\n');
     }
 
     // Intenção: Otimização / Inclinação / Clima
-    if (/otimiz|inclin|angul|orient|norte|sul|temp|calor|previs|clima|nuve/.test(q)) {
-      const bullets = [`• **Otimizações para ${locName}:**`];
-      rec.tips.forEach((t) => bullets.push(`• ${t}`));
+    if (asksOpt) {
+      const bullets = [`- **Otimizações — ${locName}:**`];
+      rec.tips.forEach((t) => bullets.push(`- ${t}`));
       return bullets.join('\n');
     }
 
-    // Intenção: Solar / GHI
-    if (/solar|ghi|irradia|sol|radiac/.test(q)) {
-      const range = (m.ghiMin !== null && m.ghiMax !== null) ? ` (variação 30d: ${m.ghiMin}–${m.ghiMax})` : '';
-      const cf = m.solarPotential ? ((m.solarPotential / 8760) * 100).toFixed(1) : '—';
-      const f24 = m.forecastGhi24h !== null ? `${m.forecastGhi24h.toFixed(2)} kWh/m²` : 'N/D';
-      return [
-        `• **Potencial Solar — ${locName}:** **${rec.solarRating.label}** (GHI **${m.ghi} kWh/m²/dia**${range}).`,
-        `• Produtividade estimada: **${m.solarPotential} kWh/kWp/ano** (Fator de capacidade: ${cf}%).`,
-        `• Previsão Open-Meteo 24h: **${f24}**.`
-      ].join('\n');
-    }
-
     // Intenção: Economia / Payback / CO2
-    if (/econom|payback|retorno|custo|co2|carbono|financ|dinheiro/.test(q)) {
-      if (!state.calc) return '• Clique em "Calcular Economia" na calculadora para gerar os valores financeiros.';
+    if (asksFinance) {
+      if (!state.calc) return '- Clique em **Atualizar cálculo** na calculadora para gerar os indicadores financeiros.';
       const c = state.calc;
       return [
-        `• **Calculadora atual (${c.size} kWp) — ${locName}:**`,
-        `• Economia anual: **R$ ${Math.round(c.annualSavings).toLocaleString('pt-BR')}** | Payback: **${c.payback ? c.payback.toFixed(1) + ' anos' : 'N/D'}**.`,
-        `• CO₂ evitado: **${c.co2SavingsTons.toFixed(2)} t/ano** (${Math.round(c.co2SavingsKg).toLocaleString('pt-BR')} kg/ano).`
+        `- **Simulação atual (${c.size} kWp) — ${locName}:**`,
+        `- Economia anual: **R$ ${Math.round(c.annualSavings).toLocaleString('pt-BR')}** | Payback: **${c.payback ? c.payback.toFixed(1) + ' anos' : 'N/D'}** | CAPEX: R$ ${Math.round(c.estimatedCost).toLocaleString('pt-BR')}.`,
+        `- CO₂ evitado: **${c.co2SavingsTons.toFixed(2)} t/ano** (${Math.round(c.co2SavingsKg).toLocaleString('pt-BR')} kg/ano, fator 0,45 kg/kWh).`
       ].join('\n');
     }
 
     // Resumo executivo padrão
     const bullets = [
-      `• **${locName}** — Score **${m.score ?? '—'}/100** | Solar: **${rec.solarRating.label}** (${m.ghi ?? '—'} kWh/m²/dia) | Vento: **${rec.windRating.label}** (${m.wind ?? '—'} m/s).`,
-      rec.suggestedKwp ? `• Sugestão: **${rec.suggestedKwp} kWp** (~${rec.estimatedMonthlyKwh.toLocaleString('pt-BR')} kWh/mês para ${rec.targetConsumption} kWh/mês).` : null,
-      rec.tips[0] ? `• ${rec.tips[0]}` : null
+      `- **${locName}** — Score **${m.score ?? '—'}/100** | Solar: **${rec.solarRating.label}** (${m.ghi ?? '—'} kWh/m²/dia) | Vento: **${rec.windRating.label}** (${m.wind ?? '—'} m/s).`,
+      rec.suggestedKwp ? `- Sugestão: **${rec.suggestedKwp} kWp** (~${rec.estimatedMonthlyKwh.toLocaleString('pt-BR')} kWh/mês · ${rec.specificYieldMonthly} kWh/kWp/mês, PR ${AI_CONFIG.assumedPrPercent}%).` : null,
+      rec.tips[0] ? `- ${rec.tips[0]}` : null
     ].filter(Boolean);
     return bullets.join('\n');
   }
@@ -515,15 +576,15 @@
     const data = await res.json();
     const reply = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
     if (!reply) throw new Error('Resposta vazia');
-    setModeBadge('Gemini (Dev)', true);
+    setModeBadge('Gemini (dev)', true);
     return reply;
   }
 
-  function appendMessage(role, text, meta) {
+  function appendMessage(role, text, meta, isLoading) {
     const box = document.getElementById('ai-messages');
     if (!box) return null;
     const item = document.createElement('div');
-    item.className = `ai-msg ai-msg-${role}`;
+    item.className = `ai-msg ai-msg-${role}${isLoading ? ' ai-msg-loading' : ''}`;
     item.innerHTML = formatSafeMarkdown(text) + (meta ? `<span class="ai-msg-meta">${escapeHtml(meta)}</span>` : '');
     box.appendChild(item);
     box.scrollTop = box.scrollHeight;
@@ -547,10 +608,18 @@
     if (sendBtn) sendBtn.disabled = true;
 
     appendMessage('user', prompt);
-    const thinkingEl = appendMessage('bot', 'Analisando dados de satélite...');
 
     const state = getState();
     const ragChunks = retrieveRelevantChunks(prompt);
+
+    // Guarda de escopo antes da chamada de API: economiza 100% de tokens e não polui memória
+    if (!isOnTopic(prompt, ragChunks)) {
+      appendMessage('bot', OFF_TOPIC_REPLY, 'Escopo RenewHub');
+      if (sendBtn) sendBtn.disabled = false;
+      return;
+    }
+
+    const thinkingEl = appendMessage('bot', 'Analisando dados de satélite...', '', true);
     const snapshot = buildCompactSnapshot(state);
 
     let reply = null;
@@ -559,7 +628,7 @@
     // 1. Tenta proxy serverless seguro (/api/ai-chat) primeiro
     reply = await callServerProxy(prompt, snapshot, ragChunks);
     if (reply) {
-      meta = 'via /api/ai-chat';
+      meta = 'Gemini · /api/ai-chat';
     }
 
     // 2. Se sem proxy, tenta chave dev temporária (sessionStorage) se o usuário informou
@@ -568,7 +637,7 @@
       if (devKey) {
         try {
           reply = await callDevBrowserGemini(prompt, snapshot, ragChunks, devKey);
-          meta = 'Gemini (chave dev)';
+          meta = 'Gemini (dev)';
         } catch {
           meta = 'Fallback local (erro na chave Gemini)';
         }
@@ -577,12 +646,13 @@
 
     // 3. Fallback 100% local (regras + RAG restrito ao RenewHub)
     if (!reply) {
-      setModeBadge('Modo Local', false);
+      setModeBadge('Modo local', false);
       reply = generateLocalResponse(prompt, state, ragChunks);
       if (!meta) meta = ragChunks.length ? `Modo local · ${ragChunks.length} ref.` : 'Modo local';
     }
 
     if (thinkingEl) {
+      thinkingEl.classList.remove('ai-msg-loading');
       thinkingEl.innerHTML = formatSafeMarkdown(reply) + (meta ? `<span class="ai-msg-meta">${escapeHtml(meta)}</span>` : '');
     }
     pushHistory('user', prompt);
@@ -597,26 +667,26 @@
     chatHistory = [];
     const box = document.getElementById('ai-messages');
     if (box) box.innerHTML = '';
-    appendMessage('bot', '• Olá! Sou o **Assistente IA do RenewHub**.\n• Selecione um ponto no mapa ou clique em um atalho acima para analisar potencial solar, vento, kWp e otimizações.');
+    appendMessage('bot', '- Consultor técnico **RenewHub** pronto.\n- Selecione um ponto no mapa ou use os atalhos acima para analisar GHI, vento, kWp e otimizações.');
   }
 
   function handleLocationUpdate(state) {
     renderRecommendations(state);
-    if (state.lat === null || state.lon === null) return;
+    if (!Number.isFinite(state.lat) || !Number.isFinite(state.lon)) return;
 
     const locKey = `${state.lat.toFixed(3)},${state.lon.toFixed(3)}`;
     if (locKey !== lastLocationKey) {
       lastLocationKey = locKey;
       const locName = state.locationLabel ? state.locationLabel.split(',')[0] : locKey;
       const summary = generateLocalResponse('resumo', state, []);
-      pushHistory('model', `[Novo local selecionado: ${locName}] ${summary}`);
-      appendMessage('bot', summary, 'Resumo automático do local');
+      pushHistory('model', `[Ponto atualizado: ${locName}] ${summary}`);
+      appendMessage('bot', summary, 'Leitura automática do ponto');
     }
   }
 
   function initAssistant() {
     resetConversation();
-    if (getDevSessionKey()) setModeBadge('Gemini (Dev)', true);
+    if (getDevSessionKey()) setModeBadge('Gemini (dev)', true);
 
     const form = document.getElementById('ai-chat-form');
     const input = document.getElementById('ai-chat-input');
@@ -649,16 +719,16 @@
         if (!key) return;
         try { sessionStorage.setItem(AI_CONFIG.sessionKeyName, key); } catch {}
         keyInput.value = '';
-        setModeBadge('Gemini (Dev)', true);
+        setModeBadge('Gemini (dev)', true);
         if (settingsPanel) settingsPanel.classList.add('hidden');
-        appendMessage('bot', '• Chave Gemini temporária ativada nesta sessão (sessionStorage).');
+        appendMessage('bot', '- Chave Gemini temporária ativada nesta sessão (`sessionStorage`).');
       });
     }
     if (removeKeyBtn) {
       removeKeyBtn.addEventListener('click', () => {
         try { sessionStorage.removeItem(AI_CONFIG.sessionKeyName); } catch {}
-        setModeBadge('Modo Local', false);
-        appendMessage('bot', '• Chave temporária removida. Voltando ao modo padrão.');
+        setModeBadge('Modo local', false);
+        appendMessage('bot', '- Chave temporária removida. Modo local restaurado.');
       });
     }
 
@@ -673,7 +743,7 @@
         if (!lastSuggestedKwp || !window.RenewHubContext) return;
         if (window.RenewHubContext.applySystemSize(lastSuggestedKwp)) {
           const prev = applyBtn.textContent;
-          applyBtn.textContent = '✓ Aplicado!';
+          applyBtn.textContent = 'Aplicado';
           setTimeout(() => { applyBtn.textContent = prev; }, 1400);
         }
       });
