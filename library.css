@@ -2767,7 +2767,20 @@ body.has-compare-bar {
   #pvro-result .compare-table-wrap,
   #pvro-result .compare-table th,
   #pvro-result .compare-table td,
-  #pvro-result [data-pvro-alert] {
+  #pvro-result [data-pvro-alert],
+  #pb-result,
+  #pb-result .calc-kpi,
+  #pb-result .compare-table-wrap,
+  #pb-result .compare-table th,
+  #pb-result .compare-table td,
+  #pb-result [data-pb-error],
+  #pb-result [data-pb-clamp-warn],
+  #drying-result,
+  #drying-result .calc-kpi,
+  #drying-result .compare-table-wrap,
+  #drying-result .compare-table th,
+  #drying-result .compare-table td,
+  #drying-result [data-drying-alert] {
     background: #ffffff !important;
     background-image: none !important;
     color: #0f172a !important;
@@ -2782,7 +2795,9 @@ body.has-compare-bar {
   #mv-trafo-result [data-mv-trafo-note],
   #cold-result [data-cold-note],
   #sb-result [data-sb-note],
-  #pvro-result [data-pvro-note] {
+  #pvro-result [data-pvro-note],
+  #pb-result [data-pb-note],
+  #drying-result [data-drying-note] {
     color: #334155 !important;
   }
 }
@@ -5655,6 +5670,123 @@ body.has-compare-bar {
   }
 }
 
+/* === Rodada 16: Espaçamento Pitch/GCR & Ganho Bifacial + Secagem Solar Agroindustrial (FAO/Embrapa/EPE) === */
+#espacamento-bifacial-details,
+#secagem-solar-agro-details {
+  border-left: 3px solid var(--cyan, #06b6d4);
+}
+
+#secagem-solar-agro-details {
+  border-left-color: var(--green, #10b981);
+}
+
+#pb-form input,
+#pb-form select,
+#pb-result [data-pb-kpi-pitch],
+#pb-result [data-pb-kpi-gcr],
+#pb-result [data-pb-kpi-alpha],
+#pb-result [data-pb-kpi-gain],
+#drying-form input,
+#drying-form select,
+#drying-result [data-drying-kpi-water],
+#drying-result [data-drying-kpi-thermal],
+#drying-result [data-drying-kpi-area],
+#drying-result [data-drying-kpi-savings] {
+  font-variant-numeric: tabular-nums;
+}
+
+#pb-form input:focus-visible,
+#pb-form select:focus-visible,
+#espacamento-bifacial [data-pb-preset]:focus-visible,
+#drying-form input:focus-visible,
+#drying-form select:focus-visible,
+#secagem-solar-agro [data-drying-preset]:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#pb-result [data-pb-status],
+#drying-result [data-drying-status] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+#pb-result [data-pb-status].calc-status-ok::before,
+#drying-result [data-drying-status].calc-status-ok::before {
+  content: "✓";
+  font-weight: 700;
+}
+
+#pb-result [data-pb-status].calc-status-warn::before {
+  content: "⚠";
+  font-weight: 700;
+}
+
+#pb-result [data-pb-status].calc-status-err::before,
+#drying-result [data-drying-status].calc-status-err::before {
+  content: "✕";
+  font-weight: 700;
+}
+
+#pb-result [data-pb-error],
+#pb-result [data-pb-clamp-warn],
+#drying-result [data-drying-alert] {
+  border-left: 3px solid #f59e0b;
+}
+
+#pb-result [data-pb-error],
+#drying-result [data-drying-alert].calc-warn-danger {
+  border-left-color: #f87171;
+  border-style: dashed;
+}
+
+#pb-result [data-pb-note],
+#drying-result [data-drying-note] {
+  color: #cbd5e1;
+}
+
+@media (max-width: 768px) {
+  #pb-result .compare-table-wrap,
+  #drying-result .compare-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background-image:
+      linear-gradient(to right, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to left, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to right, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0)),
+      linear-gradient(to left, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0));
+    background-position: left center, right center, left center, right center;
+    background-repeat: no-repeat;
+    background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%;
+    background-attachment: local, local, scroll, scroll;
+  }
+
+  #pb-form input,
+  #pb-form select,
+  #espacamento-bifacial [data-pb-preset],
+  #drying-form input,
+  #drying-form select,
+  #secagem-solar-agro [data-drying-preset] {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  #pb-result .calc-kpi-grid-4,
+  #drying-result .calc-kpi-grid-4 {
+    grid-template-columns: 1fr;
+  }
+
+  #pb-result .calc-status-row,
+  #drying-result .calc-status-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+}
+
 /* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
 @media (prefers-contrast: more) {
   :root {
@@ -5749,6 +5881,12 @@ body.has-compare-bar {
   #pvro-form,
   #pvro-result,
   #dessalinizacao-solar-ro [data-pvro-preset],
+  #pb-form,
+  #pb-result,
+  #espacamento-bifacial [data-pb-preset],
+  #drying-form,
+  #drying-result,
+  #secagem-solar-agro [data-drying-preset],
   .calc-warn-danger,
   .calc-status-err,
   #kit-bar {

@@ -9195,6 +9195,259 @@ details#sim-proposal-details {
   }
 }
 
+/* === Rodada 16: Lucro Real Pós-Impostos, Climatização/Data Center PUE & Comparador Fixo vs. Tracker 1-Eixo (HSAT) === */
+#sim-tax-details {
+  border-left: 3px solid var(--emerald, #10b981);
+}
+
+#sim-hvac-dc-details {
+  border-left: 3px solid var(--cyan, #06b6d4);
+}
+
+#sim-tax-details .sim-tax-inputs-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+#sim-hvac-dc-details .sim-hvac-inputs-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+#sim-tax-regime,
+#sim-tax-rate,
+#sim-tax-dep-years,
+#sim-tax-icms-mode,
+#res-tax-summary-badge,
+#res-tax-npv,
+#res-tax-npv-sub,
+#res-tax-irr,
+#res-tax-irr-sub,
+#res-tax-payback,
+#res-tax-payback-sub,
+#res-tax-shield,
+#res-tax-shield-sub,
+#sim-tax-table td,
+#sim-hvac-it-kw,
+#sim-hvac-pue,
+#sim-hvac-tr,
+#res-hvac-tr-equiv,
+#sim-hvac-cop,
+#sim-hvac-hours,
+#res-hvac-summary-badge,
+#res-hvac-monthly-kwh,
+#res-hvac-demand-kw,
+#res-hvac-selfcons,
+#res-hvac-selfcons-gain,
+#res-hvac-suggested-kwp,
+#res-hvac-suggested-kwp-sub,
+#res-hvac-annual-savings,
+#res-hvac-co2,
+#sim-hvac-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+#sim-tax-regime:focus-visible,
+#sim-tax-rate:focus-visible,
+#sim-tax-dep-years:focus-visible,
+#sim-tax-icms-mode:focus-visible,
+#sim-hvac-it-kw:focus-visible,
+#sim-hvac-pue:focus-visible,
+#sim-hvac-tr:focus-visible,
+#sim-hvac-cop:focus-visible,
+#sim-hvac-hours:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#res-tax-icms-note {
+  border-left: 3px solid #10b981;
+  background: rgba(16, 185, 129, 0.1);
+  color: #f8fafc;
+  margin-bottom: 0.85rem;
+}
+
+#res-hvac-tech-note {
+  border-left: 3px solid #06b6d4;
+  background: rgba(6, 182, 212, 0.1);
+  color: #f8fafc;
+  margin-bottom: 0.85rem;
+}
+
+#res-tax-footnote,
+#res-hvac-footnote,
+#res-hvac-tr-equiv {
+  color: #cbd5e1;
+  font-size: 0.82rem;
+}
+
+/* Map Popup & Area Tool — Comparador Fixo vs. Tracker 1-Eixo (HSAT) */
+.map-popup-fvt,
+.map-area-fvt {
+  font-variant-numeric: tabular-nums;
+  border-color: rgba(56, 189, 248, 0.34);
+  background: rgba(13, 19, 32, 0.94);
+}
+
+.map-popup-fvt-title {
+  color: #f8fafc;
+}
+
+.map-popup-fvt-badge {
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  background: rgba(16, 185, 129, 0.2);
+  color: #a7f3d0;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-popup-fvt-row {
+  color: #e2e8f0;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-popup-fvt-row.is-head {
+  color: #cbd5e1;
+  border-bottom-color: rgba(148, 163, 184, 0.28);
+}
+
+.map-popup-fvt-row b.is-accent {
+  color: #6ee7b7;
+}
+
+.map-popup-fvt-capex {
+  border-width: 1px;
+  border-style: solid;
+  border-left-width: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-popup-fvt-capex.is-pos {
+  border-color: #34d399;
+  background: rgba(16, 185, 129, 0.16);
+  color: #d1fae5;
+}
+
+.map-popup-fvt-capex.is-pos::before {
+  content: "✓ ";
+  font-weight: 700;
+}
+
+.map-popup-fvt-capex.is-neg {
+  border-style: dashed;
+  border-left-style: solid;
+  border-color: #f87171;
+  background: rgba(239, 68, 68, 0.16);
+  color: #fecaca;
+}
+
+.map-popup-fvt-capex.is-neg::before {
+  content: "⚠ ";
+  font-weight: 700;
+}
+
+.map-popup-fvt-meta,
+.map-area-fvt-sub,
+.map-area-fvt-ref {
+  color: #cbd5e1;
+}
+
+.map-area-fvt-summary:focus-visible,
+.map-popup-fvt-link:focus-visible,
+.map-area-fvt-sim-btn:focus-visible,
+#fvt-gcr-fixed:focus-visible,
+#fvt-gcr-tracker:focus-visible,
+#fvt-om-delta:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#fvt-gcr-fixed,
+#fvt-gcr-tracker,
+#fvt-om-delta {
+  font-variant-numeric: tabular-nums;
+}
+
+.map-area-fvt-sim-btn {
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #7dd3fc;
+}
+
+.map-area-fvt-sim-btn:hover {
+  border-color: #22d3ee;
+  color: #f8fafc;
+}
+
+@media (max-width: 768px) {
+  #sim-tax-details .sim-tax-inputs-grid,
+  #sim-tax-details .sim-subgrid-4,
+  #sim-hvac-dc-details .sim-hvac-inputs-grid,
+  #sim-hvac-dc-details .sim-subgrid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #sim-tax-details .sim-table-wrap,
+  #sim-hvac-dc-details .sim-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background-image:
+      linear-gradient(to right, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to left, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to right, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0)),
+      linear-gradient(to left, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0));
+    background-position: left center, right center, left center, right center;
+    background-repeat: no-repeat;
+    background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%;
+    background-attachment: local, local, scroll, scroll;
+  }
+
+  #sim-tax-regime,
+  #sim-tax-rate,
+  #sim-tax-dep-years,
+  #sim-tax-icms-mode,
+  #sim-hvac-it-kw,
+  #sim-hvac-pue,
+  #sim-hvac-tr,
+  #sim-hvac-cop,
+  #sim-hvac-hours,
+  .map-area-fvt-summary,
+  .map-popup-fvt-link,
+  .map-area-fvt-sim-btn,
+  #fvt-gcr-fixed,
+  #fvt-gcr-tracker,
+  #fvt-om-delta {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 640px) {
+  #sim-tax-details .sim-tax-inputs-grid,
+  #sim-hvac-dc-details .sim-hvac-inputs-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  #sim-tax-details .sim-subgrid-4,
+  #sim-hvac-dc-details .sim-subgrid-4 {
+    grid-template-columns: 1fr;
+  }
+
+  .map-popup-fvt-header,
+  .map-area-fvt-sim-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+
+  .map-area-fvt-controls {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
 @media (prefers-contrast: more) {
   :root {
@@ -9352,7 +9605,20 @@ details#sim-proposal-details {
   .map-popup-substation-badge,
   .map-area-wind-box,
   .map-area-wind-hero,
-  .map-area-wind-warn {
+  .map-area-wind-warn,
+  #sim-tax-details,
+  #sim-tax-details .sim-metric-box,
+  #sim-tax-details .sim-table-wrap,
+  #res-tax-icms-note,
+  #sim-hvac-dc-details,
+  #sim-hvac-dc-details .sim-metric-box,
+  #sim-hvac-dc-details .sim-table-wrap,
+  #res-hvac-tech-note,
+  .map-popup-fvt,
+  .map-popup-fvt-badge,
+  .map-popup-fvt-capex,
+  .map-area-fvt,
+  .map-area-fvt-sim-btn {
     border-color: #94a3b8 !important;
     background: #04070d !important;
     color: #ffffff !important;
@@ -10426,7 +10692,26 @@ details#sim-proposal-details {
   .map-popup-substation-badge,
   .map-area-wind-box,
   .map-area-wind-hero,
-  .map-area-wind-warn {
+  .map-area-wind-warn,
+  #sim-tax-details,
+  #sim-tax-details .sim-metric-box,
+  #sim-tax-details .sim-table-wrap,
+  #res-tax-icms-note,
+  #sim-tax-table,
+  #sim-tax-table th,
+  #sim-tax-table td,
+  #sim-hvac-dc-details,
+  #sim-hvac-dc-details .sim-metric-box,
+  #sim-hvac-dc-details .sim-table-wrap,
+  #res-hvac-tech-note,
+  #sim-hvac-table,
+  #sim-hvac-table th,
+  #sim-hvac-table td,
+  .map-popup-fvt,
+  .map-popup-fvt-badge,
+  .map-popup-fvt-capex,
+  .map-area-fvt,
+  .map-area-fvt-results {
     background: #ffffff !important;
     background-image: none !important;
     color: #0f172a !important;
@@ -10442,7 +10727,16 @@ details#sim-proposal-details {
   .map-area-wind-hero-val,
   .power-popup-title,
   .map-popup-substation-title,
-  .map-popup-substation-name {
+  .map-popup-substation-name,
+  .map-popup-fvt-title,
+  .map-popup-fvt-row,
+  .map-popup-fvt-row b.is-accent,
+  .map-popup-fvt-meta,
+  .map-area-fvt-sub,
+  .map-area-fvt-ref,
+  #res-tax-footnote,
+  #res-hvac-footnote,
+  #res-hvac-tr-equiv {
     color: #0f172a !important;
   }
 }
