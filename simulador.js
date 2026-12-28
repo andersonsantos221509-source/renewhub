@@ -1664,7 +1664,8 @@ const SHARE_PARAM_KEYS = [
   'fltv', 'fltk', 'fltd', 'flti', 'fltf', 'flte', 'flts', 'fltc',
   'pspk', 'pssh', 'pshr', 'psdt', 'pssp', 'pscx',
   'cmu', 'cms', 'cmp',
-  'ppat', 'ppay', 'ppae', 'ppax'
+  'ppat', 'ppay', 'ppae', 'ppax',
+  'omsi', 'omsl', 'omsd', 'omso'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1876,6 +1877,18 @@ function serializeSimulationParams(state) {
     const ppaxBool = state.ppax === true || state.ppax === 1 || state.ppax === '1' || state.ppax === 'true';
     params.set('ppax', ppaxBool ? '1' : '0');
   }
+  if (state.omsi != null && state.omsi !== '' && Number.isFinite(Number(state.omsi))) {
+    params.set('omsi', Math.max(0, Math.min(5, Number(state.omsi))).toFixed(2));
+  }
+  if (state.omsl != null && state.omsl !== '' && Number.isFinite(Number(state.omsl))) {
+    params.set('omsl', Math.max(80, Math.min(100, Number(state.omsl))).toFixed(1));
+  }
+  if (state.omsd != null && state.omsd !== '' && Number.isFinite(Number(state.omsd))) {
+    params.set('omsd', String(Math.max(0, Math.min(180, Math.round(Number(state.omsd))))));
+  }
+  if (state.omso != null && state.omso !== '' && Number.isFinite(Number(state.omso))) {
+    params.set('omso', Math.max(0, Math.min(5, Number(state.omso))).toFixed(2));
+  }
   return params;
 }
 
@@ -1972,6 +1985,10 @@ function parseSimulationParams(search) {
   const rawPpay = numOrNull('ppay');
   const rawPpae = numOrNull('ppae');
   const rawPpax = params.has('ppax') ? String(params.get('ppax') || '').toLowerCase() : null;
+  const rawOmsi = numOrNull('omsi');
+  const rawOmsl = numOrNull('omsl');
+  const rawOmsd = numOrNull('omsd');
+  const rawOmso = numOrNull('omso');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -2073,7 +2090,11 @@ function parseSimulationParams(search) {
     ppat: rawPpat !== null ? Math.max(100, Math.min(1200, Math.round(rawPpat))) : null,
     ppay: rawPpay !== null ? Math.max(10, Math.min(20, Math.round(rawPpay))) : null,
     ppae: rawPpae !== null ? Math.max(0, Math.min(12, rawPpae)) : null,
-    ppax: rawPpax === null ? null : (rawPpax === '1' || rawPpax === 'true')
+    ppax: rawPpax === null ? null : (rawPpax === '1' || rawPpax === 'true'),
+    omsi: rawOmsi !== null ? Math.max(0, Math.min(5, rawOmsi)) : null,
+    omsl: rawOmsl !== null ? Math.max(80, Math.min(100, rawOmsl)) : null,
+    omsd: rawOmsd !== null ? Math.max(0, Math.min(180, Math.round(rawOmsd))) : null,
+    omso: rawOmso !== null ? Math.max(0, Math.min(5, rawOmso)) : null
   };
 }
 
@@ -3769,6 +3790,150 @@ function computeCorporatePpaVsCapex(params) {
   };
 }
 
+const OM_SLA_DEFAULTS = {
+  insurancePct: 0.75,
+  slaPct: 98.5,
+  downtimeDays: 10,
+  omPct: 1.0
+};
+
+function computeInsuranceAndOmSla(params) {
+  const p = params && typeof params === 'object' ? params : {};
+  const safeNum = (v, fallback) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const cf = p.cashflow25y && typeof p.cashflow25y === 'object' ? p.cashflow25y : null;
+  const cfYears = cf && Array.isArray(cf.years) ? cf.years : [];
+
+  const cfCapex = (cfYears[0] && Number.isFinite(Number(cfYears[0].cfBrl)))
+    ? Math.max(0, -Number(cfYears[0].cfBrl))
+    : 0;
+  const totalCapex = Math.max(0, safeNum(p.totalCapex !== undefined ? p.totalCapex : cfCapex, 0));
+
+  const annualKwh = Math.max(0, safeNum(p.annualKwh, 0));
+  const tariffBrlPerKwh = Math.max(0, safeNum(p.tariffBrlPerKwh, 0));
+  const fallbackYear1 = (cfYears[1] && Number.isFinite(Number(cfYears[1].netSavingsBrl)))
+    ? Math.max(0, Number(cfYears[1].netSavingsBrl))
+    : (annualKwh * tariffBrlPerKwh);
+  const year1GrossSavingsBrl = Math.max(
+    0,
+    safeNum(p.year1GrossSavingsBrl !== undefined ? p.year1GrossSavingsBrl : fallbackYear1, 0)
+  );
+
+  let cfSum25y = 0;
+  if (cfYears.length > 1) {
+    for (let i = 1; i < cfYears.length; i++) {
+      const y = cfYears[i];
+      if (y && Number.isFinite(Number(y.netSavingsBrl))) {
+        cfSum25y += Math.max(0, Number(y.netSavingsBrl));
+      }
+    }
+  }
+  const fallbackTotal25y = cfYears.length > 1 ? cfSum25y : (year1GrossSavingsBrl * 25);
+  const totalGrossSavings25yBrl = Math.max(
+    0,
+    safeNum(p.totalGrossSavings25yBrl !== undefined ? p.totalGrossSavings25yBrl : fallbackTotal25y, 0)
+  );
+  const npv25yBrl = (cf && Number.isFinite(Number(cf.npv25yBrl))) ? Number(cf.npv25yBrl) : null;
+
+  const insurancePct = Math.max(0, Math.min(5, safeNum(p.insurancePct, OM_SLA_DEFAULTS.insurancePct)));
+  const slaPct = Math.max(80, Math.min(100, safeNum(p.slaPct, OM_SLA_DEFAULTS.slaPct)));
+  const downtimeDays = Math.max(0, Math.min(180, Math.round(safeNum(p.downtimeDays, OM_SLA_DEFAULTS.downtimeDays))));
+  const omPct = Math.max(0, Math.min(5, safeNum(p.omPct, OM_SLA_DEFAULTS.omPct)));
+
+  const unavailabilityFloorFrac = Math.max(0, (100 - slaPct) / 100);
+  const revenuePerDayBrl = year1GrossSavingsBrl / 365;
+  const simulatedDowntimeLossBrl = revenuePerDayBrl * downtimeDays;
+  const slaAllowedDowntimeDaysPerYear = 365 * unavailabilityFloorFrac;
+  const slaAnnualExposureBrl = year1GrossSavingsBrl * unavailabilityFloorFrac;
+  const onePctUnavailability25yBrl = totalGrossSavings25yBrl * 0.01;
+  const slaUnavailability25yBrl = totalGrossSavings25yBrl * unavailabilityFloorFrac;
+
+  const annualInsuranceCostBrl = totalCapex * (insurancePct / 100);
+  const annualOmCostBrl = totalCapex * (omPct / 100);
+  const annualProtectionTotalBrl = annualInsuranceCostBrl + annualOmCostBrl;
+  const protection25yTotalBrl = annualProtectionTotalBrl * 25;
+
+  const breakevenDaysPerYear = revenuePerDayBrl > 0 ? (annualProtectionTotalBrl / revenuePerDayBrl) : null;
+  const breakevenAvailabilityGainPct = year1GrossSavingsBrl > 0 ? ((annualProtectionTotalBrl / year1GrossSavingsBrl) * 100) : null;
+  const insuranceOnlyBreakevenDays = revenuePerDayBrl > 0 ? (annualInsuranceCostBrl / revenuePerDayBrl) : null;
+  const netProtectionVsDowntimeBrl = simulatedDowntimeLossBrl - annualProtectionTotalBrl;
+
+  let recommendationKey;
+  let recommendationTitle;
+  let recommendationText;
+
+  if (revenuePerDayBrl <= 0) {
+    recommendationKey = 'no-generation';
+    recommendationTitle = 'Sem geração ativa para precificar parada';
+    recommendationText =
+      'Configure uma usina com geração anual e tarifa positivas para dimensionar o custo de parada (R$/dia), a exposição ao SLA e o breakeven de Seguro + O&M.';
+  } else if (annualProtectionTotalBrl <= 0) {
+    recommendationKey = 'unprotected';
+    recommendationTitle = 'Sem verba alocada para Seguro / O&M';
+    recommendationText =
+      'Com taxas de Seguro FV e O&M zeradas, uma parada simulada de ' + fmtInt(downtimeDays) +
+      ' dias gera perda de ' + fmtBrl(simulatedDowntimeLossBrl) + ' (' + fmtBrl(revenuePerDayBrl) +
+      '/dia). Defina percentuais de referência para calcular o breakeven de proteção.';
+  } else if (breakevenDaysPerYear <= 15) {
+    recommendationKey = 'high-value';
+    recommendationTitle = 'Alta relação custo-benefício (O&M + Seguro)';
+    recommendationText =
+      'O pacote anual (' + fmtBrl(annualProtectionTotalBrl) + '/ano) se paga evitando apenas ' +
+      fmtDec(breakevenDaysPerYear, 1) + ' dias/ano de parada (' + fmtDec(breakevenAvailabilityGainPct, 2) +
+      '% de disponibilidade). ' +
+      (simulatedDowntimeLossBrl >= annualProtectionTotalBrl
+        ? 'A parada simulada de ' + fmtInt(downtimeDays) + ' dias (' + fmtBrl(simulatedDowntimeLossBrl) + ') já supera o custo anual de proteção.'
+        : 'Cada 1% de indisponibilidade custa ' + fmtBrl(onePctUnavailability25yBrl) + ' em 25 anos.');
+  } else if (breakevenDaysPerYear <= 30) {
+    recommendationKey = 'balanced';
+    recommendationTitle = 'Proteção equilibrada — negociar franquia e SLA';
+    recommendationText =
+      'O pacote anual (' + fmtBrl(annualProtectionTotalBrl) + '/ano) exige evitar ' +
+      fmtDec(breakevenDaysPerYear, 1) + ' dias/ano (' + fmtDec(breakevenAvailabilityGainPct, 2) +
+      '% de disponibilidade) para se pagar. ' +
+      (simulatedDowntimeLossBrl >= annualProtectionTotalBrl
+        ? 'Na parada simulada de ' + fmtInt(downtimeDays) + ' dias (' + fmtBrl(simulatedDowntimeLossBrl) + '), a proteção já se compensa no próprio ano.'
+        : 'Negocie cláusula de SLA mínimo (' + fmtDec(slaPct, 1) + '%) e franquia compatível com o perfil de risco.');
+  } else {
+    recommendationKey = 'optimize-cost';
+    recommendationTitle = 'Otimizar escopo de O&M, franquia e SLA';
+    recommendationText =
+      'O breakeven de ' + fmtDec(breakevenDaysPerYear, 1) + ' dias/ano (' +
+      fmtDec(breakevenAvailabilityGainPct, 2) + '% de disponibilidade) está elevado frente à receita diária (' +
+      fmtBrl(revenuePerDayBrl) + '/dia). Avalie franquia do seguro e escopo preventivo para reduzir o custo anual.';
+  }
+
+  return {
+    totalCapex,
+    year1GrossSavingsBrl,
+    totalGrossSavings25yBrl,
+    npv25yBrl,
+    insurancePct,
+    slaPct,
+    downtimeDays,
+    omPct,
+    revenuePerDayBrl,
+    simulatedDowntimeLossBrl,
+    slaAllowedDowntimeDaysPerYear,
+    slaAnnualExposureBrl,
+    onePctUnavailability25yBrl,
+    slaUnavailability25yBrl,
+    annualInsuranceCostBrl,
+    annualOmCostBrl,
+    annualProtectionTotalBrl,
+    protection25yTotalBrl,
+    breakevenDaysPerYear,
+    breakevenAvailabilityGainPct,
+    insuranceOnlyBreakevenDays,
+    netProtectionVsDowntimeBrl,
+    recommendationKey,
+    recommendationTitle,
+    recommendationText
+  };
+}
+
 function buildExecutiveSummary(sim, sel, location, shareUrl) {
   if (!sim || !sel) return '';
   const loc = location || { label: 'Localização personalizada', lat: null, lon: null };
@@ -4091,6 +4256,27 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
     'Economia 25a ' + fmtBrl(ppaPlan.ppaCum25yBrl) + ' vs. ' + fmtBrl(ppaPlan.ownCum25yBrl) + ' | ' +
     'Recomendação: ' + ppaPlan.recommendationTitle
   );
+  const omSla = sim.insuranceAndOmSla || computeInsuranceAndOmSla({
+    totalCapex: sim.totalCostBrl,
+    annualKwh: sim.totalAnnualKwh,
+    tariffBrlPerKwh: sim.tariff,
+    cashflow25y: sim.cashflow25y,
+    insurancePct: sel && sel.omSlaInsurancePct != null ? sel.omSlaInsurancePct : OM_SLA_DEFAULTS.insurancePct,
+    slaPct: sel && sel.omSlaSlaPct != null ? sel.omSlaSlaPct : OM_SLA_DEFAULTS.slaPct,
+    downtimeDays: sel && sel.omSlaDowntimeDays != null ? sel.omSlaDowntimeDays : OM_SLA_DEFAULTS.downtimeDays,
+    omPct: sel && sel.omSlaOmPct != null ? sel.omSlaOmPct : OM_SLA_DEFAULTS.omPct
+  });
+  const omSlaBeText = omSla.breakevenDaysPerYear !== null
+    ? (fmtDec(omSla.breakevenDaysPerYear, 1) + ' dias/ano (' + fmtDec(omSla.breakevenAvailabilityGainPct, 2) + '% disp.)')
+    : 'N/D';
+  lines.push(
+    'Seguro FV & SLA O&M (ref. ' + fmtDec(omSla.insurancePct, 2) + '% seg. + ' + fmtDec(omSla.omPct, 1) +
+    '% O&M, SLA ' + fmtDec(omSla.slaPct, 1) + '%): ' +
+    'Custo de parada ' + fmtBrl(omSla.revenuePerDayBrl) + '/dia | ' +
+    '1% indisponibilidade (25a): ' + fmtBrl(omSla.onePctUnavailability25yBrl) + ' | ' +
+    'Proteção anual: ' + fmtBrl(omSla.annualProtectionTotalBrl) + '/ano | ' +
+    'Breakeven: ' + omSlaBeText
+  );
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
   }
@@ -4282,6 +4468,18 @@ function buildProjectJsonPayload(state, exportedAt) {
   }
   if (s.ppax !== null && s.ppax !== undefined && s.ppax !== '') {
     params.ppax = Boolean(s.ppax === true || s.ppax === 1 || s.ppax === '1' || s.ppax === 'true');
+  }
+  if (s.omsi != null && s.omsi !== '' && Number.isFinite(Number(s.omsi))) {
+    params.omsi = Number(Math.max(0, Math.min(5, Number(s.omsi))).toFixed(2));
+  }
+  if (s.omsl != null && s.omsl !== '' && Number.isFinite(Number(s.omsl))) {
+    params.omsl = Number(Math.max(80, Math.min(100, Number(s.omsl))).toFixed(1));
+  }
+  if (s.omsd != null && s.omsd !== '' && Number.isFinite(Number(s.omsd))) {
+    params.omsd = Math.max(0, Math.min(180, Math.round(Number(s.omsd))));
+  }
+  if (s.omso != null && s.omso !== '' && Number.isFinite(Number(s.omso))) {
+    params.omso = Number(Math.max(0, Math.min(5, Number(s.omso))).toFixed(2));
   }
   return {
     schema: PROJECT_JSON_SCHEMA,
@@ -4503,7 +4701,11 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     ppae: clampNum('ppae', 0, 12, false),
     ppax: has('ppax')
       ? (source.ppax === true || source.ppax === 1 || source.ppax === '1' || source.ppax === 'true')
-      : null
+      : null,
+    omsi: clampNum('omsi', 0, 5, false),
+    omsl: clampNum('omsl', 80, 100, false),
+    omsd: clampNum('omsd', 0, 180, true),
+    omso: clampNum('omso', 0, 5, false)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -5979,6 +6181,16 @@ function runSimulationMath(input) {
       ppaEscalationPct: input.ppaEscalationPct !== undefined ? input.ppaEscalationPct : PPA_DEFAULTS.ppaEscalationPct,
       transferAtEnd: input.ppaTransferAtEnd !== undefined ? input.ppaTransferAtEnd : PPA_DEFAULTS.transferAtEnd
     }),
+    insuranceAndOmSla: computeInsuranceAndOmSla({
+      totalCapex: totalCostBrl,
+      annualKwh: totalAnnualKwh,
+      tariffBrlPerKwh: tariff,
+      cashflow25y,
+      insurancePct: input.omSlaInsurancePct !== undefined ? input.omSlaInsurancePct : OM_SLA_DEFAULTS.insurancePct,
+      slaPct: input.omSlaSlaPct !== undefined ? input.omSlaSlaPct : OM_SLA_DEFAULTS.slaPct,
+      downtimeDays: input.omSlaDowntimeDays !== undefined ? input.omSlaDowntimeDays : OM_SLA_DEFAULTS.downtimeDays,
+      omPct: input.omSlaOmPct !== undefined ? input.omSlaOmPct : OM_SLA_DEFAULTS.omPct
+    }),
     monthlySolar,
     monthlyWind,
     monthlyScee,
@@ -6332,6 +6544,10 @@ function initSimulatorPage() {
   const ppaTermInput = document.getElementById('sim-ppa-term');
   const ppaEscalationInput = document.getElementById('sim-ppa-escalation');
   const ppaTransferInput = document.getElementById('sim-ppa-transfer');
+  const omSlaInsuranceInput = document.getElementById('sim-omsla-insurance-pct');
+  const omSlaSlaInput = document.getElementById('sim-omsla-sla-pct');
+  const omSlaDowntimeInput = document.getElementById('sim-omsla-downtime-days');
+  const omSlaOmInput = document.getElementById('sim-omsla-om-pct');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -6693,6 +6909,10 @@ function initSimulatorPage() {
     if (ppaTermInput && urlState.ppay != null) ppaTermInput.value = String(Math.max(10, Math.min(20, Math.round(Number(urlState.ppay)))));
     if (ppaEscalationInput && urlState.ppae != null) ppaEscalationInput.value = Math.max(0, Math.min(12, Number(urlState.ppae))).toFixed(1);
     if (ppaTransferInput && urlState.ppax !== null && urlState.ppax !== undefined) ppaTransferInput.checked = Boolean(urlState.ppax);
+    if (omSlaInsuranceInput && urlState.omsi != null) omSlaInsuranceInput.value = Math.max(0, Math.min(5, Number(urlState.omsi))).toFixed(2);
+    if (omSlaSlaInput && urlState.omsl != null) omSlaSlaInput.value = Math.max(80, Math.min(100, Number(urlState.omsl))).toFixed(1);
+    if (omSlaDowntimeInput && urlState.omsd != null) omSlaDowntimeInput.value = String(Math.max(0, Math.min(180, Math.round(Number(urlState.omsd)))));
+    if (omSlaOmInput && urlState.omso != null) omSlaOmInput.value = Math.max(0, Math.min(5, Number(urlState.omso))).toFixed(1);
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -6766,7 +6986,8 @@ function initSimulatorPage() {
     fleetFuelPriceInput, fleetEvKwh100Input, fleetSolarPctInput, fleetChargerCapexInput,
     psPeakKwInput, psShavePctInput, psPeakHoursInput, psDemandTariffInput, psSpreadInput, psBessCapexInput,
     commUnitKwhInput, commSharePctInput, commSponsorsInput,
-    ppaTariffInput, ppaTermInput, ppaEscalationInput, ppaTransferInput
+    ppaTariffInput, ppaTermInput, ppaEscalationInput, ppaTransferInput,
+    omSlaInsuranceInput, omSlaSlaInput, omSlaDowntimeInput, omSlaOmInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -7054,7 +7275,11 @@ function initSimulatorPage() {
       ppat: ppaTariffInput ? ppaTariffInput.value : String(PPA_DEFAULTS.ppaTariffBrlPerMwh),
       ppay: ppaTermInput ? ppaTermInput.value : String(PPA_DEFAULTS.termYears),
       ppae: ppaEscalationInput ? ppaEscalationInput.value : PPA_DEFAULTS.ppaEscalationPct.toFixed(1),
-      ppax: ppaTransferInput ? Boolean(ppaTransferInput.checked) : PPA_DEFAULTS.transferAtEnd
+      ppax: ppaTransferInput ? Boolean(ppaTransferInput.checked) : PPA_DEFAULTS.transferAtEnd,
+      omsi: omSlaInsuranceInput ? omSlaInsuranceInput.value : OM_SLA_DEFAULTS.insurancePct.toFixed(2),
+      omsl: omSlaSlaInput ? omSlaSlaInput.value : OM_SLA_DEFAULTS.slaPct.toFixed(1),
+      omsd: omSlaDowntimeInput ? omSlaDowntimeInput.value : String(OM_SLA_DEFAULTS.downtimeDays),
+      omso: omSlaOmInput ? omSlaOmInput.value : OM_SLA_DEFAULTS.omPct.toFixed(1)
     };
   }
 
@@ -7281,6 +7506,10 @@ function initSimulatorPage() {
       if (ppaTermInput) ppaTermInput.value = String(PPA_DEFAULTS.termYears);
       if (ppaEscalationInput) ppaEscalationInput.value = PPA_DEFAULTS.ppaEscalationPct.toFixed(1);
       if (ppaTransferInput) ppaTransferInput.checked = Boolean(PPA_DEFAULTS.transferAtEnd);
+      if (omSlaInsuranceInput) omSlaInsuranceInput.value = OM_SLA_DEFAULTS.insurancePct.toFixed(2);
+      if (omSlaSlaInput) omSlaSlaInput.value = OM_SLA_DEFAULTS.slaPct.toFixed(1);
+      if (omSlaDowntimeInput) omSlaDowntimeInput.value = String(OM_SLA_DEFAULTS.downtimeDays);
+      if (omSlaOmInput) omSlaOmInput.value = OM_SLA_DEFAULTS.omPct.toFixed(1);
     applyPreset('residencial-5kwp');
   });
 
@@ -7739,7 +7968,19 @@ function initSimulatorPage() {
       ppaEscalationPct: (ppaEscalationInput && ppaEscalationInput.value !== '' && Number.isFinite(Number(ppaEscalationInput.value)))
         ? Math.max(0, Math.min(12, Number(ppaEscalationInput.value)))
         : PPA_DEFAULTS.ppaEscalationPct,
-      ppaTransferAtEnd: ppaTransferInput ? Boolean(ppaTransferInput.checked) : PPA_DEFAULTS.transferAtEnd
+      ppaTransferAtEnd: ppaTransferInput ? Boolean(ppaTransferInput.checked) : PPA_DEFAULTS.transferAtEnd,
+      omSlaInsurancePct: (omSlaInsuranceInput && omSlaInsuranceInput.value !== '' && Number.isFinite(Number(omSlaInsuranceInput.value)))
+        ? Math.max(0, Math.min(5, Number(omSlaInsuranceInput.value)))
+        : OM_SLA_DEFAULTS.insurancePct,
+      omSlaSlaPct: (omSlaSlaInput && omSlaSlaInput.value !== '' && Number.isFinite(Number(omSlaSlaInput.value)))
+        ? Math.max(80, Math.min(100, Number(omSlaSlaInput.value)))
+        : OM_SLA_DEFAULTS.slaPct,
+      omSlaDowntimeDays: (omSlaDowntimeInput && omSlaDowntimeInput.value !== '' && Number.isFinite(Number(omSlaDowntimeInput.value)))
+        ? Math.max(0, Math.min(180, Math.round(Number(omSlaDowntimeInput.value))))
+        : OM_SLA_DEFAULTS.downtimeDays,
+      omSlaOmPct: (omSlaOmInput && omSlaOmInput.value !== '' && Number.isFinite(Number(omSlaOmInput.value)))
+        ? Math.max(0, Math.min(5, Number(omSlaOmInput.value)))
+        : OM_SLA_DEFAULTS.omPct
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -7937,6 +8178,7 @@ function initSimulatorPage() {
     renderPeakShavingSection(sim);
     renderCommunitySection(sim);
     renderPpaSection(sim);
+    renderOmSlaSection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -10229,6 +10471,141 @@ if (typeof document !== 'undefined') {
         : 'sem transferência ao término, o fluxo líquido após o Ano ' + fmtInt(ppa.termYears) + ' é considerado nulo.')
     );
   }
+
+  function renderOmSlaSection(sim) {
+    if (!sim) return;
+    const om = computeInsuranceAndOmSla({
+      totalCapex: sim.totalCostBrl,
+      annualKwh: sim.totalAnnualKwh,
+      tariffBrlPerKwh: sim.tariff,
+      cashflow25y: sim.cashflow25y,
+      insurancePct: (omSlaInsuranceInput && omSlaInsuranceInput.value !== '') ? Number(omSlaInsuranceInput.value) : OM_SLA_DEFAULTS.insurancePct,
+      slaPct: (omSlaSlaInput && omSlaSlaInput.value !== '') ? Number(omSlaSlaInput.value) : OM_SLA_DEFAULTS.slaPct,
+      downtimeDays: (omSlaDowntimeInput && omSlaDowntimeInput.value !== '') ? Number(omSlaDowntimeInput.value) : OM_SLA_DEFAULTS.downtimeDays,
+      omPct: (omSlaOmInput && omSlaOmInput.value !== '') ? Number(omSlaOmInput.value) : OM_SLA_DEFAULTS.omPct
+    });
+
+    const beDaysLabel = om.breakevenDaysPerYear !== null
+      ? (fmtDec(om.breakevenDaysPerYear, 1) + ' dias/ano')
+      : '—';
+    const bePctLabel = om.breakevenAvailabilityGainPct !== null
+      ? (fmtDec(om.breakevenAvailabilityGainPct, 2) + '% de disponibilidade/ano')
+      : 'Sem geração ativa';
+    const insBeLabel = om.insuranceOnlyBreakevenDays !== null
+      ? ('Somente seguro: ' + fmtDec(om.insuranceOnlyBreakevenDays, 1) + ' dias/ano')
+      : 'Sem geração ativa';
+
+    setTxt(
+      'res-omsla-summary-badge',
+      fmtBrl(om.revenuePerDayBrl) + '/dia · SLA ' + fmtDec(om.slaPct, 1) + '% · Breakeven ' + beDaysLabel
+    );
+
+    setTxt('res-omsla-rev-day', fmtBrl(om.revenuePerDayBrl) + '/dia');
+    setTxt(
+      'res-omsla-rev-day-sub',
+      'Parada de ' + fmtInt(om.downtimeDays) + ' dias: ' + fmtBrl(om.simulatedDowntimeLossBrl)
+    );
+
+    setTxt('res-omsla-onepct-25y', fmtBrl(om.onePctUnavailability25yBrl));
+    setTxt(
+      'res-omsla-onepct-25y-sub',
+      'Piso SLA (' + fmtDec(om.slaPct, 1) + '%): ' + fmtBrl(om.slaUnavailability25yBrl) + ' em 25a'
+    );
+
+    setTxt('res-omsla-annual-cost', fmtBrl(om.annualProtectionTotalBrl) + '/ano');
+    setTxt(
+      'res-omsla-annual-cost-sub',
+      'Seguro ' + fmtBrl(om.annualInsuranceCostBrl) + ' + O&M ' + fmtBrl(om.annualOmCostBrl) + ' (' + fmtBrl(om.protection25yTotalBrl) + ' em 25a)'
+    );
+
+    setTxt('res-omsla-breakeven', beDaysLabel);
+    setTxt(
+      'res-omsla-breakeven-sub',
+      bePctLabel + ' · ' + insBeLabel
+    );
+
+    const tbody = document.getElementById('res-omsla-table-body');
+    if (tbody) {
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      const rows = [
+        {
+          label: 'Receita Perdida por Dia Parado (Ano 1)',
+          val: fmtBrl(om.revenuePerDayBrl) + '/dia',
+          ref: 'Receita bruta Ano 1 (' + fmtBrl(om.year1GrossSavingsBrl) + ') ÷ 365 dias'
+        },
+        {
+          label: 'Perda na Parada Simulada (' + fmtInt(om.downtimeDays) + ' dias)',
+          val: fmtBrl(om.simulatedDowntimeLossBrl),
+          ref: fmtInt(om.downtimeDays) + ' dias × ' + fmtBrl(om.revenuePerDayBrl) + '/dia'
+        },
+        {
+          label: 'Exposição Anual no Limite do SLA (' + fmtDec(om.slaPct, 1) + '%)',
+          val: fmtBrl(om.slaAnnualExposureBrl) + '/ano',
+          ref: fmtDec(om.slaAllowedDowntimeDaysPerYear, 2) + ' dias/ano tolerados pelo SLA'
+        },
+        {
+          label: 'Impacto de 1% de Indisponibilidade em 25 anos',
+          val: fmtBrl(om.onePctUnavailability25yBrl),
+          ref: '1% sobre receita acumulada de 25a (' + fmtBrl(om.totalGrossSavings25yBrl) + ')'
+        },
+        {
+          label: 'Impacto Acumulado no Piso do SLA (25 anos)',
+          val: fmtBrl(om.slaUnavailability25yBrl),
+          ref: fmtDec(100 - om.slaPct, 1) + '% de indisponibilidade acumulada em 25a'
+        },
+        {
+          label: 'Seguro FV Anual (' + fmtDec(om.insurancePct, 2) + '% do CAPEX — ref. editável)',
+          val: fmtBrl(om.annualInsuranceCostBrl) + '/ano',
+          ref: 'Base CAPEX: ' + fmtBrl(om.totalCapex) + ' · ' + insBeLabel
+        },
+        {
+          label: 'O&M Preventivo Anual (' + fmtDec(om.omPct, 1) + '% do CAPEX — ref. editável)',
+          val: fmtBrl(om.annualOmCostBrl) + '/ano',
+          ref: 'Inspeção, limpeza, termografia e monitoramento'
+        },
+        {
+          label: 'Total Proteção — Seguro + O&M (Ano 1 / 25 anos)',
+          val: fmtBrl(om.annualProtectionTotalBrl) + '/ano',
+          ref: 'Acumulado 25 anos: ' + fmtBrl(om.protection25yTotalBrl)
+        },
+        {
+          label: 'Breakeven de Proteção (dias/ano e % disponibilidade)',
+          val: beDaysLabel,
+          ref: bePctLabel
+        }
+      ];
+      rows.forEach((r) => {
+        const tr = document.createElement('tr');
+        const th = document.createElement('th');
+        th.setAttribute('scope', 'row');
+        th.textContent = r.label;
+        const tdVal = document.createElement('td');
+        tdVal.textContent = r.val;
+        const tdRef = document.createElement('td');
+        tdRef.textContent = r.ref;
+        tr.appendChild(th);
+        tr.appendChild(tdVal);
+        tr.appendChild(tdRef);
+        tbody.appendChild(tr);
+      });
+    }
+
+    const recNoteEl = document.getElementById('res-omsla-rec-note');
+    if (recNoteEl) {
+      while (recNoteEl.firstChild) recNoteEl.removeChild(recNoteEl.firstChild);
+      const strong = document.createElement('strong');
+      strong.textContent = 'Recomendação (' + om.recommendationTitle + '): ';
+      recNoteEl.appendChild(strong);
+      recNoteEl.appendChild(document.createTextNode(om.recommendationText));
+    }
+
+    setTxt(
+      'res-omsla-footnote',
+      'Nota metodológica: taxas de Seguro FV (' + fmtDec(om.insurancePct, 2) + '%/ano), O&M preventivo (' +
+      fmtDec(om.omPct, 1) + '%/ano) e SLA (' + fmtDec(om.slaPct, 1) +
+      '%) são referências editáveis de mercado. O custo de parada usa a economia bruta de energia (líquida de Fio B Lei 14.300) do Ano 1 e o acumulado de 25 anos com degradação anual.'
+    );
+  }
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -10291,6 +10668,8 @@ if (typeof module !== 'undefined' && module.exports) {
     computeCommunitySolarImpact,
     PPA_DEFAULTS,
     computeCorporatePpaVsCapex,
+    OM_SLA_DEFAULTS,
+    computeInsuranceAndOmSla,
     slugifyProjectName,
     computeTiltFactor,
     computeIrrPct,

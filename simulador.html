@@ -1438,7 +1438,8 @@
       #sim-fleet-details,
       #sim-peakshaving-details,
       #sim-community-details,
-      #sim-ppa-details {
+      #sim-ppa-details,
+      #sim-om-sla-details {
         break-inside: avoid;
         page-break-inside: avoid;
       }
@@ -1449,7 +1450,8 @@
       .sim-fleet-inputs-grid,
       .sim-ps-inputs-grid,
       .sim-comm-inputs-grid,
-      .sim-ppa-inputs-grid {
+      .sim-ppa-inputs-grid,
+      .sim-omsla-inputs-grid {
         display: none !important;
       }
     }
@@ -3472,6 +3474,78 @@
               <div class="sim-bess-scope" role="note" id="res-ppa-rec-note"></div>
 
               <p id="res-ppa-footnote" class="sim-prop-tier-note"></p>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-om-sla-details" aria-label="Seguro FV, SLA de Disponibilidade e Custo de Parada O&amp;M">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Seguro FV, SLA de Disponibilidade &amp; Custo de Parada O&amp;M</span>
+              <span id="res-omsla-summary-badge" class="sim-cat-count">—</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div class="sim-bess-scope" role="note">
+                <strong>Escopo (Risco Operacional &amp; Proteção do Ativo):</strong>
+                vincula o CAPEX e a receita bruta do simulador (Ano 1 e fluxo acumulado de 25 anos) para precificar cada dia parado (<code>R$/dia</code>), o impacto exato de <strong>1% de indisponibilidade em 25 anos</strong>, a exposição no piso do SLA e o breakeven anual de <strong>Seguro FV + O&amp;M preventivo</strong>. Todas as taxas abaixo são <em>referências editáveis</em>.
+              </div>
+
+              <div class="sim-fin-inputs-grid sim-omsla-inputs-grid">
+                <div class="sim-field">
+                  <label for="sim-omsla-insurance-pct">Taxa anual do Seguro FV (% do CAPEX/ano — ref. editável)</label>
+                  <input type="number" id="sim-omsla-insurance-pct" min="0" max="5" step="0.05" value="0.75" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-omsla-sla-pct">SLA contratado de disponibilidade (% — ref. editável)</label>
+                  <input type="number" id="sim-omsla-sla-pct" min="80" max="100" step="0.5" value="98.5" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-omsla-downtime-days">Dias parados simulados por evento/ano (dias)</label>
+                  <input type="number" id="sim-omsla-downtime-days" min="0" max="180" step="1" value="10" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-omsla-om-pct">Contrato O&amp;M preventivo anual (% do CAPEX/ano — ref. editável)</label>
+                  <input type="number" id="sim-omsla-om-pct" min="0" max="5" step="0.1" value="1.0" />
+                </div>
+              </div>
+
+              <div class="sim-subgrid-4" style="margin-bottom: 0.85rem;">
+                <div class="sim-metric-box">
+                  <span>Custo de Parada (R$/dia)</span>
+                  <strong id="res-omsla-rev-day">—</strong>
+                  <small id="res-omsla-rev-day-sub">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Impacto de 1% de Indisponibilidade (25 anos)</span>
+                  <strong id="res-omsla-onepct-25y">—</strong>
+                  <small id="res-omsla-onepct-25y-sub">—</small>
+                </div>
+                <div class="sim-metric-box accent-eco">
+                  <span>Custo Anual (Seguro + O&amp;M)</span>
+                  <strong id="res-omsla-annual-cost">—</strong>
+                  <small id="res-omsla-annual-cost-sub">—</small>
+                </div>
+                <div class="sim-metric-box accent-eco">
+                  <span>Breakeven de Proteção (dias/ano evitados)</span>
+                  <strong id="res-omsla-breakeven">—</strong>
+                  <small id="res-omsla-breakeven-sub">—</small>
+                </div>
+              </div>
+
+              <div class="sim-table-wrap" style="margin-bottom: 0.75rem;">
+                <table class="sim-table" id="sim-omsla-table" aria-label="Detalhamento de Seguro FV, SLA de Disponibilidade e Custo de Parada O&amp;M">
+                  <thead>
+                    <tr>
+                      <th scope="col">Indicador de Disponibilidade &amp; Proteção</th>
+                      <th scope="col">Valor / Exposição</th>
+                      <th scope="col">Referência / Escopo</th>
+                    </tr>
+                  </thead>
+                  <tbody id="res-omsla-table-body"></tbody>
+                </table>
+              </div>
+
+              <div class="sim-bess-scope" role="note" id="res-omsla-rec-note"></div>
+
+              <p id="res-omsla-footnote" class="sim-prop-tier-note"></p>
             </div>
           </details>
 
