@@ -41,7 +41,11 @@ const EARTH_MEAN_RADIUS_M = 6371008.8;
 const OPEN_METEO_ELEVATION_ENDPOINT = 'https://api.open-meteo.com/v1/elevation';
 const AREA_ELEVATION_TIMEOUT_MS = 10000;
 const AREA_ELEVATION_DEBOUNCE_MS = 450;
-const AREA_ELEVATION_MAX_VERTICES = 20;
+const AREA_ELEVATION_MAX_VERTICES = 4;
+const AREA_ELEVATION_MAX_TOTAL_POINTS = 5;
+const POLYGON_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
+const POLYGON_MAX_VERTICES = 500;
+const AREA_VERTEX_MARKER_MAX = 40;
 const AREA_ELEVATION_CACHE_TTL_MS = 15 * 60 * 1000;
 const AREA_ELEVATION_CACHE_MAX_ENTRIES = 60;
 const AREA_SLOPE_ALERT_PCT = 15;
@@ -110,9 +114,13 @@ const areaMeasureState = {
   active: false,
   points: [],
   gcrProfile: 'roof',
+  polygonName: '',
+  importNotice: '',
+  importNoticeType: 'info',
   layerGroup: null,
   controlBtn: null,
   panelEl: null,
+  fileInputEl: null,
   terrainStatus: 'idle',
   terrainData: null,
   terrainDebounceTimer: null,
@@ -430,6 +438,17 @@ function initMap() {
     areaPanel.addEventListener('click', handleAreaPanelClick);
     mapContainer.appendChild(areaPanel);
     areaMeasureState.panelEl = areaPanel;
+
+    const areaFileInput = document.createElement('input');
+    areaFileInput.type = 'file';
+    areaFileInput.id = 'map-area-file-input';
+    areaFileInput.className = 'map-area-file-input';
+    areaFileInput.accept = '.kml,.geojson,.json,application/vnd.google-earth.kml+xml,application/geo+json,application/json';
+    areaFileInput.setAttribute('aria-label', 'Importar polígono KML ou GeoJSON');
+    areaFileInput.tabIndex = -1;
+    areaFileInput.addEventListener('change', handleAreaImportFileChange);
+    mapContainer.appendChild(areaFileInput);
+    areaMeasureState.fileInputEl = areaFileInput;
 
     const favsPanel = document.createElement('div');
     favsPanel.id = 'map-favs-panel';
@@ -2840,13 +2859,18 @@ function renderSeasonalityPopupHtml(seasonality, monthlyGhi, monthlyWind) {
     ? `<div class="map-popup-row"><span>Eólica (50m) pico / vale</span><b>${escapeHtml(data.wind.peakMonth)} ${data.wind.peakValue.toFixed(2).replace('.', ',')} / ${escapeHtml(data.wind.troughMonth)} ${data.wind.troughValue.toFixed(2).replace('.', ',')}${data.wind.seasonalRatio !== null ? ` (${data.wind.seasonalRatio.toFixed(2).replace('.', ',')}×)` : ''}</b></div>`
     : '';
 
+  const legendItems = [];
+  if (data.solar) legendItems.push('<span><i class="is-ghi"></i>GHI (kWh/m²)</span>');
+  if (data.wind) legendItems.push('<span><i class="is-wind"></i>Vento 50 m (m/s)</span>');
+  const legendHtml = legendItems.length ? `<div class="map-popup-season-legend">${legendItems.join('')}</div>` : '';
+
   return `
     <div class="map-popup-season" data-seasonality-block>
       <div class="map-popup-season-header">
         <div class="map-popup-season-title">Sazonalidade &amp; Sinergia Híbrida (12m)</div>
         <span class="map-popup-season-badge ${badgeClass}" title="${escapeHtml(data.classificationDescription || '')}">${escapeHtml(rText)} · ${escapeHtml(data.classification)}</span>
       </div>
-      ${svgHtml ? `<div class="map-popup-season-chart">${svgHtml}<div class="map-popup-season-legend"><span><i class="is-ghi"></i>GHI (kWh/m²)</span><span><i class="is-wind"></i>Vento 50 m (m/s)</span></div></div>` : ''}
+      ${svgHtml ? `<div class="map-popup-season-chart">${svgHtml}${legendHtml}</div>` : ''}
       ${solarRow}
       ${windRow}
     </div>
@@ -3525,6 +3549,85 @@ function injectMapCoreStyles() {
       background: rgba(15, 23, 42, 0.7);
       color: #94a3b8;
     }
+    .map-area-file-input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .map-area-polygon-name {
+      margin: 0 0 7px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      background: rgba(0, 212, 255, 0.1);
+      border: 1px solid rgba(0, 212, 255, 0.32);
+      color: #bae6fd;
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1.3;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .map-area-polygon-name.is-hidden {
+      display: none;
+    }
+    .map-area-import-notice {
+      margin: 0 0 8px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.35;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(15, 23, 42, 0.85);
+      color: #cbd5e1;
+    }
+    .map-area-import-notice.is-hidden {
+      display: none;
+    }
+    .map-area-import-notice.is-success {
+      border-color: rgba(52, 211, 153, 0.55);
+      background: rgba(16, 185, 129, 0.14);
+      color: #a7f3d0;
+    }
+    .map-area-import-notice.is-error {
+      border-color: rgba(248, 113, 113, 0.6);
+      background: rgba(239, 68, 68, 0.14);
+      color: #fecaca;
+    }
+    .map-area-io-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .map-area-io-btn {
+      flex: 1 1 auto;
+      min-height: 34px;
+      padding: 5px 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(0, 212, 255, 0.38);
+      background: rgba(15, 23, 42, 0.92);
+      color: #e0f2fe;
+      font: 600 11.5px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+    .map-area-io-btn:hover:not(:disabled) {
+      border-color: #00d4ff;
+      background: rgba(0, 212, 255, 0.14);
+      color: #ffffff;
+    }
+    .map-area-io-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
     .map-popup-wind {
       margin-top: 8px;
       padding-top: 7px;
@@ -4113,6 +4216,8 @@ function injectCompareStyles() {
       #map .map-compare-panel { bottom: 8px; padding: 8px 9px; font-size: 11px; width: calc(100% - 14px); }
       .map-compare-table th, .map-compare-table td { padding: 4px 4px; }
       .map-compare-action-btn { font-size: 10px; padding: 3px 6px; }
+      .map-area-io-actions { gap: 4px; }
+      .map-area-io-btn { font-size: 11px; padding: 5px 7px; min-height: 32px; }
     }
   `;
   document.head.appendChild(style);
@@ -4636,7 +4741,7 @@ function computePolygonCentroid(points) {
   };
 }
 
-function buildSimulatorKwpUrl(rawKwp, rawModules = null, points = null) {
+function buildSimulatorKwpUrl(rawKwp, rawModules = null, points = null, customLoc = '') {
   const safeKwp = sanitizeSimulatorKwp(rawKwp);
   if (!safeKwp) return null;
   const derivedModules = Number.isFinite(Number(rawModules)) && Number(rawModules) > 0
@@ -4655,27 +4760,58 @@ function buildSimulatorKwpUrl(rawKwp, rawModules = null, points = null) {
     parts.push(`lat=${encodeURIComponent(clampNumber(linkLat, -90, 90).toFixed(4))}`);
     parts.push(`lon=${encodeURIComponent(clampNumber(normalizeLon180(linkLon), -180, 180).toFixed(4))}`);
   }
-  const cleanLoc = typeof currentLocationLabel === 'string' ? currentLocationLabel.trim().slice(0, 100) : '';
+  const locSource = (typeof customLoc === 'string' && customLoc.trim())
+    ? customLoc
+    : (typeof currentLocationLabel === 'string' ? currentLocationLabel : '');
+  const cleanLoc = locSource.trim().slice(0, 100);
   if (cleanLoc) {
     parts.push(`loc=${encodeURIComponent(cleanLoc)}`);
   }
   return `simulador.html?${parts.join('&')}`;
 }
 
-function computeAreaPvEstimate(points, profileId) {
+function computePolygonPerimeterM(points) {
+  if (!Array.isArray(points) || points.length < 2) return 0;
+  const valid = [];
+  for (const p of points) {
+    if (p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon))) {
+      valid.push({ lat: Number(p.lat), lon: Number(p.lon) });
+    }
+  }
+  const n = valid.length;
+  if (n < 2) return 0;
+  if (n === 2) {
+    const d = haversineDistanceM(valid[0].lat, valid[0].lon, valid[1].lat, valid[1].lon);
+    return Number.isFinite(d) && d >= 0 ? d : 0;
+  }
+  let total = 0;
+  for (let i = 0; i < n; i++) {
+    const p1 = valid[i];
+    const p2 = valid[(i + 1) % n];
+    const seg = haversineDistanceM(p1.lat, p1.lon, p2.lat, p2.lon);
+    if (Number.isFinite(seg) && seg >= 0) {
+      total += seg;
+    }
+  }
+  return Number.isFinite(total) && total >= 0 ? total : 0;
+}
+
+function computeAreaPvEstimate(points, profileId, customLoc = '') {
   const profile = AREA_GCR_PROFILES[profileId] || AREA_GCR_PROFILES.roof;
   const totalAreaM2 = computeGeodesicPolygonAreaM2(points);
+  const perimeterM = computePolygonPerimeterM(points);
   const usableAreaM2 = totalAreaM2 * profile.gcr;
   const modules = Math.floor(usableAreaM2 / AREA_MODULE_AREA_M2);
   const kwp = (modules * AREA_MODULE_WP) / 1000;
   return {
     profile,
     totalAreaM2,
+    perimeterM,
     usableAreaM2,
     modules,
     kwp,
     simulatorKwp: sanitizeSimulatorKwp(kwp),
-    simulatorUrl: modules >= 1 ? buildSimulatorKwpUrl(kwp, modules, points) : null
+    simulatorUrl: modules >= 1 ? buildSimulatorKwpUrl(kwp, modules, points, customLoc) : null
   };
 }
 
@@ -4714,7 +4850,9 @@ function samplePolygonElevationPoints(points, maxVertices = AREA_ELEVATION_MAX_V
   }
   if (valid.length < 3) return [];
 
-  const limit = Math.max(3, Math.floor(Number(maxVertices) || AREA_ELEVATION_MAX_VERTICES));
+  const maxVertexLimit = Math.max(1, AREA_ELEVATION_MAX_TOTAL_POINTS - 1);
+  const requested = Math.floor(Number(maxVertices) || AREA_ELEVATION_MAX_VERTICES);
+  const limit = Math.min(maxVertexLimit, Math.max(3, requested));
   const sampled = [];
   if (valid.length <= limit) {
     for (const pt of valid) sampled.push(pt);
@@ -4726,10 +4864,10 @@ function samplePolygonElevationPoints(points, maxVertices = AREA_ELEVATION_MAX_V
   }
 
   const centroid = computePolygonCentroid(valid);
-  if (centroid) {
+  if (centroid && sampled.length < AREA_ELEVATION_MAX_TOTAL_POINTS) {
     sampled.push({ lat: centroid.lat, lon: centroid.lon, isCentroid: true });
   }
-  return sampled;
+  return sampled.slice(0, AREA_ELEVATION_MAX_TOTAL_POINTS);
 }
 
 function computeTerrainSlopeScreening(samplePoints, elevations) {
@@ -4958,6 +5096,375 @@ function formatAreaM2Display(areaM2) {
   return `${areaM2.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits })} m²`;
 }
 
+function formatPerimeterMDisplay(perimeterM) {
+  if (!Number.isFinite(perimeterM) || perimeterM <= 0) return '0 m';
+  if (perimeterM >= 1000) {
+    const km = perimeterM / 1000;
+    return `${km.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km (${Math.round(perimeterM).toLocaleString('pt-BR')} m)`;
+  }
+  const digits = perimeterM < 100 ? 1 : 0;
+  return `${perimeterM.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits })} m`;
+}
+
+function escapeXml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function validatePolygonImportFileSize(byteLength) {
+  if (typeof byteLength !== 'number' || !Number.isFinite(byteLength) || byteLength < 0) {
+    return { ok: false, error: 'Tamanho de arquivo inválido.' };
+  }
+  if (byteLength > POLYGON_IMPORT_MAX_BYTES) {
+    return { ok: false, error: 'Arquivo muito grande: o limite máximo é 2 MB.' };
+  }
+  return { ok: true };
+}
+
+function normalizePolygonRingVertices(rawPairs) {
+  if (!Array.isArray(rawPairs) || rawPairs.length === 0) {
+    return { ok: false, error: 'Nenhuma coordenada válida encontrada no polígono.' };
+  }
+  const cleaned = [];
+  for (let i = 0; i < rawPairs.length; i++) {
+    const item = rawPairs[i];
+    const lon = Array.isArray(item) ? item[0] : (item ? item.lon : NaN);
+    const lat = Array.isArray(item) ? item[1] : (item ? item.lat : NaN);
+    if (
+      typeof lon !== 'number' ||
+      typeof lat !== 'number' ||
+      !Number.isFinite(lon) ||
+      !Number.isFinite(lat)
+    ) {
+      return { ok: false, error: 'Coordenadas inválidas no polígono (valores não numéricos).' };
+    }
+    if (lon < -180 || lon > 180 || lat < -90 || lat > 90) {
+      return { ok: false, error: 'Coordenadas fora dos limites geográficos (lon [-180, 180], lat [-90, 90]).' };
+    }
+    cleaned.push({ lat, lon });
+  }
+
+  if (cleaned.length >= 2) {
+    const first = cleaned[0];
+    const last = cleaned[cleaned.length - 1];
+    if (Math.abs(first.lat - last.lat) <= 1e-9 && Math.abs(first.lon - last.lon) <= 1e-9) {
+      cleaned.pop();
+    }
+  }
+
+  if (cleaned.length < 3) {
+    return { ok: false, error: 'O polígono precisa ter pelo menos 3 vértices distintos.' };
+  }
+  if (cleaned.length > POLYGON_MAX_VERTICES) {
+    return {
+      ok: false,
+      error: `Polígono excede o limite de ${POLYGON_MAX_VERTICES} vértices (${cleaned.length} encontrados). Simplifique o traçado antes de importar.`
+    };
+  }
+  return { ok: true, vertices: cleaned };
+}
+
+function getXmlElementsByLocalName(root, localName) {
+  if (!root) return [];
+  if (typeof root.getElementsByTagNameNS === 'function') {
+    const nsNodes = root.getElementsByTagNameNS('*', localName);
+    if (nsNodes && nsNodes.length > 0) {
+      return Array.from(nsNodes);
+    }
+  }
+  if (typeof root.getElementsByTagName === 'function') {
+    const plainNodes = root.getElementsByTagName(localName);
+    if (plainNodes && plainNodes.length > 0) {
+      return Array.from(plainNodes);
+    }
+  }
+  return [];
+}
+
+function parseKmlPolygon(xmlText, domParser = null) {
+  if (typeof xmlText !== 'string' || !xmlText.trim()) {
+    return { ok: false, error: 'Arquivo KML vazio.' };
+  }
+  const parser = domParser || (typeof DOMParser !== 'undefined' ? new DOMParser() : null);
+  if (!parser || typeof parser.parseFromString !== 'function') {
+    return { ok: false, error: 'Parser XML indisponível neste navegador.' };
+  }
+
+  let doc;
+  try {
+    doc = parser.parseFromString(xmlText, 'application/xml');
+  } catch (_) {
+    return { ok: false, error: 'Não foi possível interpretar o arquivo KML.' };
+  }
+  if (!doc) {
+    return { ok: false, error: 'Documento KML inválido.' };
+  }
+
+  const parserErrors = getXmlElementsByLocalName(doc, 'parsererror');
+  if (parserErrors.length > 0) {
+    return { ok: false, error: 'Arquivo KML malformado (erro de sintaxe XML).' };
+  }
+
+  const polygons = getXmlElementsByLocalName(doc, 'Polygon');
+  if (polygons.length === 0) {
+    return { ok: false, error: 'Nenhum elemento <Polygon> encontrado no arquivo KML.' };
+  }
+
+  const polyEl = polygons[0];
+  const outerBoundaries = getXmlElementsByLocalName(polyEl, 'outerBoundaryIs');
+  const ringScope = outerBoundaries.length > 0 ? outerBoundaries[0] : polyEl;
+  const linearRings = getXmlElementsByLocalName(ringScope, 'LinearRing');
+  const coordScope = linearRings.length > 0 ? linearRings[0] : ringScope;
+  const coordNodes = getXmlElementsByLocalName(coordScope, 'coordinates');
+  if (coordNodes.length === 0) {
+    return { ok: false, error: 'Elemento <coordinates> não encontrado no <Polygon> do KML.' };
+  }
+
+  const rawCoordText = String(coordNodes[0].textContent || '').trim();
+  if (!rawCoordText) {
+    return { ok: false, error: 'Lista de coordenadas vazia no KML.' };
+  }
+
+  const tokens = rawCoordText.split(/\s+/).filter(Boolean);
+  const rawPairs = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const parts = tokens[i].split(',');
+    if (parts.length < 2 || parts.length > 3) {
+      return { ok: false, error: 'Formato de coordenada KML inválido (esperado lon,lat[,alt]).' };
+    }
+    const lonStr = parts[0].trim();
+    const latStr = parts[1].trim();
+    if (!lonStr || !latStr) {
+      return { ok: false, error: 'Coordenada KML incompleta (esperado lon,lat[,alt]).' };
+    }
+    const lon = Number(lonStr);
+    const lat = Number(latStr);
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
+      return { ok: false, error: 'Coordenada KML não numérica.' };
+    }
+    if (parts.length === 3 && parts[2].trim() !== '' && !Number.isFinite(Number(parts[2].trim()))) {
+      return { ok: false, error: 'Altitude inválida na coordenada KML.' };
+    }
+    rawPairs.push({ lon, lat });
+  }
+
+  const ringResult = normalizePolygonRingVertices(rawPairs);
+  if (!ringResult.ok) {
+    return ringResult;
+  }
+
+  let polygonName = '';
+  let ancestor = polyEl.parentNode;
+  while (ancestor) {
+    const local = ancestor.localName || ancestor.nodeName || '';
+    if (String(local).toLowerCase().endsWith('placemark')) {
+      const names = getXmlElementsByLocalName(ancestor, 'name');
+      if (names.length > 0 && names[0].textContent) {
+        polygonName = String(names[0].textContent).trim().slice(0, 120);
+      }
+      break;
+    }
+    ancestor = ancestor.parentNode;
+  }
+  if (!polygonName) {
+    const placemarks = getXmlElementsByLocalName(doc, 'Placemark');
+    if (placemarks.length > 0) {
+      const names = getXmlElementsByLocalName(placemarks[0], 'name');
+      if (names.length > 0 && names[0].textContent) {
+        polygonName = String(names[0].textContent).trim().slice(0, 120);
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    vertices: ringResult.vertices,
+    name: polygonName,
+    format: 'kml'
+  };
+}
+
+function parseGeoJsonPolygon(jsonText) {
+  if (typeof jsonText !== 'string' || !jsonText.trim()) {
+    return { ok: false, error: 'Arquivo GeoJSON vazio.' };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch (_) {
+    return { ok: false, error: 'Arquivo GeoJSON inválido (JSON malformado).' };
+  }
+  if (!parsed || typeof parsed !== 'object') {
+    return { ok: false, error: 'Estrutura GeoJSON inválida.' };
+  }
+
+  let geometry = null;
+  let props = null;
+  if (parsed.type === 'FeatureCollection' && Array.isArray(parsed.features)) {
+    for (const feat of parsed.features) {
+      if (
+        feat &&
+        feat.type === 'Feature' &&
+        feat.geometry &&
+        (feat.geometry.type === 'Polygon' || feat.geometry.type === 'MultiPolygon')
+      ) {
+        geometry = feat.geometry;
+        props = feat.properties && typeof feat.properties === 'object' ? feat.properties : null;
+        break;
+      }
+    }
+  } else if (parsed.type === 'Feature' && parsed.geometry) {
+    if (parsed.geometry.type === 'Polygon' || parsed.geometry.type === 'MultiPolygon') {
+      geometry = parsed.geometry;
+      props = parsed.properties && typeof parsed.properties === 'object' ? parsed.properties : null;
+    }
+  } else if (parsed.type === 'Polygon' || parsed.type === 'MultiPolygon') {
+    geometry = parsed;
+  }
+
+  if (!geometry || !Array.isArray(geometry.coordinates)) {
+    return { ok: false, error: 'Nenhum Polygon ou MultiPolygon encontrado no GeoJSON.' };
+  }
+
+  let outerRing = null;
+  if (geometry.type === 'Polygon') {
+    outerRing = Array.isArray(geometry.coordinates[0]) ? geometry.coordinates[0] : null;
+  } else if (geometry.type === 'MultiPolygon') {
+    const firstPoly = Array.isArray(geometry.coordinates[0]) ? geometry.coordinates[0] : null;
+    outerRing = firstPoly && Array.isArray(firstPoly[0]) ? firstPoly[0] : null;
+  }
+
+  if (!Array.isArray(outerRing) || outerRing.length === 0) {
+    return { ok: false, error: 'Anel externo de coordenadas ausente no GeoJSON.' };
+  }
+
+  const rawPairs = [];
+  for (let i = 0; i < outerRing.length; i++) {
+    const coord = outerRing[i];
+    if (!Array.isArray(coord) || coord.length < 2) {
+      return { ok: false, error: 'Par de coordenadas GeoJSON inválido (esperado [lon, lat]).' };
+    }
+    rawPairs.push([coord[0], coord[1]]);
+  }
+
+  const ringResult = normalizePolygonRingVertices(rawPairs);
+  if (!ringResult.ok) {
+    return ringResult;
+  }
+
+  const rawName = (props && (props.name || props.title || props.label)) || parsed.name || '';
+  const polygonName = typeof rawName === 'string' ? rawName.trim().slice(0, 120) : '';
+
+  return {
+    ok: true,
+    vertices: ringResult.vertices,
+    name: polygonName,
+    format: 'geojson'
+  };
+}
+
+function buildClosedPolygonRing(vertices) {
+  if (!Array.isArray(vertices) || vertices.length < 3) return [];
+  const ring = [];
+  for (const p of vertices) {
+    if (p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon))) {
+      ring.push({
+        lat: clampNumber(Number(p.lat), -90, 90),
+        lon: clampNumber(normalizeLon180(Number(p.lon)), -180, 180)
+      });
+    }
+  }
+  if (ring.length < 3) return [];
+  const first = ring[0];
+  const last = ring[ring.length - 1];
+  if (Math.abs(first.lat - last.lat) > 1e-9 || Math.abs(first.lon - last.lon) > 1e-9) {
+    ring.push({ lat: first.lat, lon: first.lon });
+  }
+  return ring;
+}
+
+function buildPolygonGeoJson(vertices, meta = {}) {
+  const closedRing = buildClosedPolygonRing(vertices);
+  if (closedRing.length < 4) return null;
+  const coordinates = [closedRing.map((p) => [Number(p.lon.toFixed(6)), Number(p.lat.toFixed(6))])];
+  const safeName = typeof meta.name === 'string' && meta.name.trim()
+    ? meta.name.trim().slice(0, 120)
+    : 'Polígono RenewHub';
+  const toOptNum = (v, d = 2) => (typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(d)) : null);
+
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties: {
+          name: safeName,
+          area_m2: toOptNum(meta.area_m2, 2),
+          perimeter_m: toOptNum(meta.perimeter_m, 2),
+          gcr: toOptNum(meta.gcr, 2),
+          kwp_max: toOptNum(meta.kwp_max, 2),
+          slope_pct: toOptNum(meta.slope_pct, 1),
+          exported_at: new Date().toISOString()
+        },
+        geometry: {
+          type: 'Polygon',
+          coordinates
+        }
+      }
+    ]
+  };
+}
+
+function buildPolygonKml(vertices, meta = {}) {
+  const closedRing = buildClosedPolygonRing(vertices);
+  if (closedRing.length < 4) return null;
+  const safeName = typeof meta.name === 'string' && meta.name.trim()
+    ? meta.name.trim().slice(0, 120)
+    : 'Polígono RenewHub';
+  const fmt = (v, d = 2) => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(d) : '');
+  const coordsStr = closedRing
+    .map((p) => `${p.lon.toFixed(6)},${p.lat.toFixed(6)},0`)
+    .join(' ');
+
+  const descParts = [];
+  if (typeof meta.area_m2 === 'number' && Number.isFinite(meta.area_m2)) descParts.push(`Área: ${meta.area_m2.toFixed(1)} m²`);
+  if (typeof meta.perimeter_m === 'number' && Number.isFinite(meta.perimeter_m)) descParts.push(`Perímetro: ${meta.perimeter_m.toFixed(1)} m`);
+  if (typeof meta.gcr === 'number' && Number.isFinite(meta.gcr)) descParts.push(`GCR: ${meta.gcr.toFixed(2)}`);
+  if (typeof meta.kwp_max === 'number' && Number.isFinite(meta.kwp_max)) descParts.push(`kWp máximo: ${meta.kwp_max.toFixed(2)} kWp`);
+  if (typeof meta.slope_pct === 'number' && Number.isFinite(meta.slope_pct)) descParts.push(`Declividade média: ${meta.slope_pct.toFixed(1)}%`);
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<kml xmlns="http://www.opengis.net/kml/2.2">',
+    '  <Document>',
+    `    <name>${escapeXml(safeName)}</name>`,
+    '    <Placemark>',
+    `      <name>${escapeXml(safeName)}</name>`,
+    `      <description>${escapeXml(descParts.join(' | '))}</description>`,
+    '      <ExtendedData>',
+    `        <Data name="area_m2"><value>${escapeXml(fmt(meta.area_m2, 2))}</value></Data>`,
+    `        <Data name="perimeter_m"><value>${escapeXml(fmt(meta.perimeter_m, 2))}</value></Data>`,
+    `        <Data name="gcr"><value>${escapeXml(fmt(meta.gcr, 2))}</value></Data>`,
+    `        <Data name="kwp_max"><value>${escapeXml(fmt(meta.kwp_max, 2))}</value></Data>`,
+    `        <Data name="slope_pct"><value>${escapeXml(fmt(meta.slope_pct, 1))}</value></Data>`,
+    '      </ExtendedData>',
+    '      <Polygon>',
+    '        <outerBoundaryIs>',
+    '          <LinearRing>',
+    `            <coordinates>${coordsStr}</coordinates>`,
+    '          </LinearRing>',
+    '        </outerBoundaryIs>',
+    '      </Polygon>',
+    '    </Placemark>',
+    '  </Document>',
+    '</kml>'
+  ].join('\n');
+}
+
 function updateAreaMeasureButtonState() {
   if (areaMeasureState.controlBtn) {
     areaMeasureState.controlBtn.classList.toggle('is-active', areaMeasureState.active);
@@ -4992,18 +5499,20 @@ function renderAreaMeasureGeometry() {
     }).addTo(areaMeasureState.layerGroup);
   }
 
-  pts.forEach((p, idx) => {
-    L.marker([p.lat, p.lon], {
-      icon: L.divIcon({
-        className: 'map-area-vertex-icon',
-        html: `<span class="map-area-vertex-dot">${idx + 1}</span>`,
-        iconSize: [22, 22],
-        iconAnchor: [11, 11]
-      }),
-      interactive: false,
-      keyboard: false
-    }).addTo(areaMeasureState.layerGroup);
-  });
+  if (pts.length <= AREA_VERTEX_MARKER_MAX) {
+    pts.forEach((p, idx) => {
+      L.marker([p.lat, p.lon], {
+        icon: L.divIcon({
+          className: 'map-area-vertex-icon',
+          html: `<span class="map-area-vertex-dot">${idx + 1}</span>`,
+          iconSize: [22, 22],
+          iconAnchor: [11, 11]
+        }),
+        interactive: false,
+        keyboard: false
+      }).addTo(areaMeasureState.layerGroup);
+    });
+  }
 }
 
 function renderAreaMeasurePanel() {
@@ -5018,7 +5527,11 @@ function renderAreaMeasurePanel() {
   panel.classList.remove('is-hidden');
   const count = areaMeasureState.points.length;
   const hasPolygon = count >= 3;
-  const est = computeAreaPvEstimate(areaMeasureState.points, areaMeasureState.gcrProfile);
+  const est = computeAreaPvEstimate(
+    areaMeasureState.points,
+    areaMeasureState.gcrProfile,
+    areaMeasureState.polygonName
+  );
 
   const gcrButtonsHtml = Object.values(AREA_GCR_PROFILES).map((prof) => {
     const selected = prof.id === est.profile.id;
@@ -5033,6 +5546,10 @@ function renderAreaMeasurePanel() {
           <span class="map-area-metric-value">${escapeHtml(formatAreaM2Display(est.totalAreaM2))}</span>
         </div>
         <div class="map-area-metric">
+          <span class="map-area-metric-label">Perímetro</span>
+          <span class="map-area-metric-value">${escapeHtml(formatPerimeterMDisplay(est.perimeterM))}</span>
+        </div>
+        <div class="map-area-metric">
           <span class="map-area-metric-label">Área útil (GCR ${est.profile.gcr.toFixed(2)})</span>
           <span class="map-area-metric-value">${escapeHtml(formatAreaM2Display(est.usableAreaM2))}</span>
         </div>
@@ -5041,12 +5558,12 @@ function renderAreaMeasurePanel() {
           <span class="map-area-metric-value">${est.modules.toLocaleString('pt-BR')} un.</span>
         </div>
         <div class="map-area-metric">
-          <span class="map-area-metric-label">Potência instalável</span>
+          <span class="map-area-metric-label">Potência máxima (kWp)</span>
           <span class="map-area-metric-value is-accent">${est.kwp.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kWp</span>
         </div>
       </div>
     `
-    : `<p class="map-area-hint">Clique ou toque no mapa para marcar os vértices do telhado ou terreno. Mínimo de <strong>3 vértices</strong> para calcular (faltam ${Math.max(0, 3 - count)}).</p>`;
+    : `<p class="map-area-hint">Clique no mapa para marcar vértices ou importe um arquivo <strong>.kml</strong> / <strong>.geojson</strong>. Mínimo de <strong>3 vértices</strong> (faltam ${Math.max(0, 3 - count)}).</p>`;
 
   let terrainHtml = '';
   if (hasPolygon) {
@@ -5111,6 +5628,13 @@ function renderAreaMeasurePanel() {
       <h3 class="map-area-title">Medidor de Área PV</h3>
       <span class="map-area-badge">Vértices: ${count}</span>
     </div>
+    <p class="map-area-polygon-name is-hidden" data-area-polygon-name></p>
+    <div class="map-area-import-notice is-hidden" data-area-import-notice role="status"></div>
+    <div class="map-area-io-actions" role="group" aria-label="Importar e exportar polígono">
+      <button type="button" class="map-area-io-btn" data-area-action="import-file">Importar KML/GeoJSON</button>
+      <button type="button" class="map-area-io-btn" data-area-action="export-kml" ${!hasPolygon ? 'disabled' : ''}>Exportar KML</button>
+      <button type="button" class="map-area-io-btn" data-area-action="export-geojson" ${!hasPolygon ? 'disabled' : ''}>Exportar GeoJSON</button>
+    </div>
     <div class="map-area-gcr-group" role="group" aria-label="Perfil GCR (PVLIB)">${gcrButtonsHtml}</div>
     ${metricsHtml}
     ${terrainHtml}
@@ -5121,6 +5645,23 @@ function renderAreaMeasurePanel() {
       ${simActionHtml}
     </div>
   `;
+
+  // Render external KML/GeoJSON metadata and status strictly via textContent (zero innerHTML)
+  const nameEl = panel.querySelector('[data-area-polygon-name]');
+  if (nameEl && areaMeasureState.polygonName) {
+    nameEl.textContent = `Polígono: ${areaMeasureState.polygonName}`;
+    nameEl.title = areaMeasureState.polygonName;
+    nameEl.classList.remove('is-hidden');
+  }
+  const noticeEl = panel.querySelector('[data-area-import-notice]');
+  if (noticeEl && areaMeasureState.importNotice) {
+    noticeEl.textContent = areaMeasureState.importNotice;
+    noticeEl.classList.remove('is-hidden', 'is-success', 'is-error', 'is-info');
+    const kind = areaMeasureState.importNoticeType === 'error'
+      ? 'is-error'
+      : (areaMeasureState.importNoticeType === 'success' ? 'is-success' : 'is-info');
+    noticeEl.classList.add(kind);
+  }
 }
 
 function addAreaMeasureVertex(lat, lon) {
@@ -5133,8 +5674,124 @@ function addAreaMeasureVertex(lat, lon) {
   renderAreaMeasurePanel();
 }
 
+function setAreaImportNotice(message, type = 'info') {
+  areaMeasureState.importNotice = typeof message === 'string' ? message.slice(0, 240) : '';
+  areaMeasureState.importNoticeType = type;
+}
+
+function getCurrentAreaExportMeta() {
+  const est = computeAreaPvEstimate(
+    areaMeasureState.points,
+    areaMeasureState.gcrProfile,
+    areaMeasureState.polygonName
+  );
+  const slopePct = (areaMeasureState.terrainStatus === 'ready' && areaMeasureState.terrainData)
+    ? areaMeasureState.terrainData.slopePct
+    : null;
+  return {
+    name: areaMeasureState.polygonName || currentLocationLabel || 'Polígono RenewHub',
+    area_m2: est.totalAreaM2,
+    perimeter_m: est.perimeterM,
+    gcr: est.profile.gcr,
+    kwp_max: est.kwp,
+    slope_pct: slopePct
+  };
+}
+
+function exportAreaMeasureGeoJson() {
+  if (areaMeasureState.points.length < 3) return;
+  const geojson = buildPolygonGeoJson(areaMeasureState.points, getCurrentAreaExportMeta());
+  if (!geojson) return;
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  triggerFileDownload(
+    JSON.stringify(geojson, null, 2),
+    'application/geo+json;charset=utf-8',
+    `renewhub-poligono_${dateStamp}.geojson`
+  );
+  setAreaImportNotice('Polígono exportado em GeoJSON.', 'success');
+  renderAreaMeasurePanel();
+}
+
+function exportAreaMeasureKml() {
+  if (areaMeasureState.points.length < 3) return;
+  const kml = buildPolygonKml(areaMeasureState.points, getCurrentAreaExportMeta());
+  if (!kml) return;
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  triggerFileDownload(
+    kml,
+    'application/vnd.google-earth.kml+xml;charset=utf-8',
+    `renewhub-poligono_${dateStamp}.kml`
+  );
+  setAreaImportNotice('Polígono exportado em KML.', 'success');
+  renderAreaMeasurePanel();
+}
+
+function applyImportedPolygon(parsed, fallbackFileName = '') {
+  if (!parsed || !parsed.ok || !Array.isArray(parsed.vertices) || parsed.vertices.length < 3) {
+    setAreaImportNotice((parsed && parsed.error) || 'Não foi possível importar o polígono.', 'error');
+    renderAreaMeasurePanel();
+    return;
+  }
+  const cleanFallback = typeof fallbackFileName === 'string'
+    ? fallbackFileName.replace(/\.(kml|geojson|json)$/i, '').trim().slice(0, 120)
+    : '';
+  areaMeasureState.points = parsed.vertices.map((p) => ({ lat: p.lat, lon: p.lon }));
+  areaMeasureState.polygonName = parsed.name || cleanFallback || 'Polígono importado';
+  setAreaImportNotice(
+    `Polígono importado (${parsed.format ? parsed.format.toUpperCase() : 'arquivo'} · ${areaMeasureState.points.length} vértices).`,
+    'success'
+  );
+  if (!areaMeasureState.active) {
+    if (compareState.active) clearCompareMode();
+    areaMeasureState.active = true;
+    updateAreaMeasureButtonState();
+  }
+  renderAreaMeasureGeometry();
+  scheduleAreaTerrainFetch();
+  renderAreaMeasurePanel();
+
+  if (map && typeof L !== 'undefined' && typeof L.latLngBounds === 'function') {
+    const bounds = L.latLngBounds(areaMeasureState.points.map((p) => [p.lat, p.lon]));
+    if (bounds.isValid()) {
+      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 18 });
+    }
+  }
+}
+
+function handleAreaImportFileChange(ev) {
+  const input = ev && ev.target ? ev.target : areaMeasureState.fileInputEl;
+  const file = input && input.files && input.files[0] ? input.files[0] : null;
+  if (input) input.value = '';
+  if (!file) return;
+
+  const sizeCheck = validatePolygonImportFileSize(file.size);
+  if (!sizeCheck.ok) {
+    setAreaImportNotice(sizeCheck.error, 'error');
+    renderAreaMeasurePanel();
+    return;
+  }
+
+  const fileName = typeof file.name === 'string' ? file.name : '';
+  const reader = new FileReader();
+  reader.onload = () => {
+    const text = typeof reader.result === 'string' ? reader.result : '';
+    const lower = fileName.toLowerCase();
+    const trimmed = text.trim();
+    const isKml = lower.endsWith('.kml') || (!lower.endsWith('.geojson') && !lower.endsWith('.json') && trimmed.startsWith('<'));
+    const result = isKml ? parseKmlPolygon(text) : parseGeoJsonPolygon(text);
+    applyImportedPolygon(result, fileName);
+  };
+  reader.onerror = () => {
+    setAreaImportNotice('Erro ao ler o arquivo selecionado.', 'error');
+    renderAreaMeasurePanel();
+  };
+  reader.readAsText(file, 'UTF-8');
+}
+
 function clearAreaMeasurePolygon() {
   areaMeasureState.points = [];
+  areaMeasureState.polygonName = '';
+  setAreaImportNotice('', 'info');
   resetAreaTerrainState();
   if (areaMeasureState.layerGroup) {
     areaMeasureState.layerGroup.clearLayers();
@@ -5155,6 +5812,8 @@ function enterAreaMeasureMode() {
 function exitAreaMeasureMode() {
   areaMeasureState.active = false;
   areaMeasureState.points = [];
+  areaMeasureState.polygonName = '';
+  setAreaImportNotice('', 'info');
   resetAreaTerrainState();
   if (areaMeasureState.layerGroup) {
     areaMeasureState.layerGroup.clearLayers();
@@ -5184,7 +5843,15 @@ function handleAreaPanelClick(ev) {
   const actionBtn = ev.target && ev.target.closest ? ev.target.closest('[data-area-action]') : null;
   if (!actionBtn) return;
   const action = actionBtn.getAttribute('data-area-action');
-  if (action === 'undo') {
+  if (action === 'import-file') {
+    if (areaMeasureState.fileInputEl) {
+      areaMeasureState.fileInputEl.click();
+    }
+  } else if (action === 'export-kml') {
+    exportAreaMeasureKml();
+  } else if (action === 'export-geojson') {
+    exportAreaMeasureGeoJson();
+  } else if (action === 'undo') {
     if (areaMeasureState.points.length > 0) {
       areaMeasureState.points.pop();
       renderAreaMeasureGeometry();
