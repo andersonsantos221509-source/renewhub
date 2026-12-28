@@ -48,6 +48,80 @@
         </aside>
       </section>
 
+      <section class="section" id="calculadora-cabos" aria-labelledby="calc-cabos-title">
+        <div class="section-head">
+          <h2 id="calc-cabos-title">Calculadora de Bitola e Queda de Tensão</h2>
+          <p class="section-sub">Dimensionamento conforme ABNT NBR 16612 (CC FV 90 °C) e ABNT NBR 5410 (CA 70 °C) por queda de tensão e ampacidade.</p>
+        </div>
+        <div class="cable-calc-grid" data-cable-calc>
+          <form class="cable-calc-form" id="cable-calc-form" novalidate>
+            <div class="calc-field calc-field-full">
+              <label for="cc-circuit">Tipo de circuito</label>
+              <select id="cc-circuit" name="circuitType">
+                <option value="dc" selected>CC — Solar FV / Bateria (fator 2× · NBR 16612)</option>
+                <option value="ac1">CA — Monofásico / Bifásico (fator 2× · NBR 5410)</option>
+                <option value="ac3">CA — Trifásico (fator √3× · NBR 5410)</option>
+              </select>
+            </div>
+            <div class="calc-field">
+              <label for="cc-current">Corrente (A)</label>
+              <input type="number" id="cc-current" name="currentA" value="15" min="0.5" max="1000" step="0.5" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="cc-voltage">Tensão nominal (V)</label>
+              <input type="number" id="cc-voltage" name="voltageV" value="600" min="12" max="1500" step="1" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="cc-distance">Distância unilateral (m)</label>
+              <input type="number" id="cc-distance" name="distanceM" value="25" min="1" max="1000" step="1" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="cc-target">Queda alvo máxima</label>
+              <select id="cc-target" name="targetDropPct">
+                <option value="1">≤ 1,0% (alta eficiência)</option>
+                <option value="2" selected>≤ 2,0% (recomendado NBR 16612/5410)</option>
+                <option value="3">≤ 3,0% (circuitos terminais)</option>
+                <option value="4">≤ 4,0% (limite NBR 5410)</option>
+              </select>
+            </div>
+            <div class="calc-presets calc-field-full" role="group" aria-label="Exemplos rápidos">
+              <span class="calc-presets-label">Exemplos:</span>
+              <button type="button" class="filter-btn calc-preset-btn" data-calc-preset="dc,15,600,25,2">String 600V · 15A · 25m</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-calc-preset="dc,50,48,5,2">Bateria 48V · 50A · 5m</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-calc-preset="ac1,30,220,30,2">CA 1F 220V · 30A · 30m</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-calc-preset="ac3,63,380,40,2">CA 3F 380V · 63A · 40m</button>
+            </div>
+          </form>
+
+          <div class="cable-calc-result" id="cable-calc-result" aria-live="polite">
+            <div class="calc-status-row">
+              <span class="calc-status-badge" data-cc-status>Calculando...</span>
+              <span class="calc-norm-tag" data-cc-norm>ABNT NBR 16612</span>
+            </div>
+            <div class="calc-kpi-grid">
+              <div class="calc-kpi calc-kpi-primary">
+                <span>Bitola mínima recomendada</span>
+                <strong data-cc-gauge>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Queda de tensão real</span>
+                <strong data-cc-drop>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Perda de potência</span>
+                <strong data-cc-loss>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Ampacidade / Sₘᵢₙ teórica</span>
+                <strong data-cc-amp>—</strong>
+              </div>
+            </div>
+            <p class="calc-formula-note" data-cc-note></p>
+            <div class="calc-match-box" data-cc-match></div>
+          </div>
+        </div>
+      </section>
+
       <section class="section">
         <div class="section-head">
           <h2>Tabela prática: Bitola × Distância × Corrente (Lado CC)</h2>

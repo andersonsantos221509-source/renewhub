@@ -624,11 +624,265 @@
 
     if (searchInput) searchInput.addEventListener("input", applyFilter);
     if (mount || searchInput || filterBtns.length) applyFilter();
+    return catalog;
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    initNav();
-    renderKitBar();
-    initCatalogAndFilters();
-  });
+
+  const STANDARD_GAUGES = [1.5, 2.5, 4, 6, 10, 16, 25, 35, 50, 70, 95, 120, 150, 185, 240];
+
+  const AMPACITY_TABLE = {
+    dc:  { 4: 55, 6: 70, 10: 98, 16: 132, 25: 176, 35: 218, 50: 276, 70: 347, 95: 416, 120: 488, 150: 566, 185: 644, 240: 775 },
+    ac1: { 1.5: 17.5, 2.5: 24, 4: 32, 6: 41, 10: 57, 16: 76, 25: 101, 35: 125, 50: 151, 70: 192, 95: 232, 120: 269, 150: 309, 185: 353, 240: 415 },
+    ac3: { 1.5: 15.5, 2.5: 21, 4: 28, 6: 36, 10: 50, 16: 68, 25: 89, 35: 110, 50: 134, 70: 171, 95: 207, 120: 239, 150: 275, 185: 314, 240: 370 }
+  };
+
+  function calculateCableDrop(opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const rawType = String(o.circuitType || "dc").toLowerCase();
+    const circuitType = (rawType === "ac3" || rawType === "ca3" || rawType === "3f")
+      ? "ac3"
+      : ((rawType === "ac1" || rawType === "ca1" || rawType === "1f" || rawType === "ca") ? "ac1" : "dc");
+
+    const currentA = Number(o.currentA);
+    const voltageV = Number(o.voltageV);
+    const distanceM = Number(o.distanceM);
+    const targetDropPct = Number(o.targetDropPct) > 0 ? Number(o.targetDropPct) : 2;
+
+    if (!Number.isFinite(currentA) || currentA <= 0 || !Number.isFinite(voltageV) || voltageV <= 0 || !Number.isFinite(distanceM) || distanceM <= 0) {
+      return { ok: false, error: "Informe valores positivos de corrente (A), tensão (V) e distância (m)." };
+    }
+
+    const isDc = circuitType === "dc";
+    const is3F = circuitType === "ac3";
+    const k = is3F ? Math.sqrt(3) : 2;
+    const rho = isDc ? 0.0225 : 0.0217; // Ω·mm²/m: cobre 90 °C (NBR 16612) / 70 °C (NBR 5410)
+    const tempC = isDc ? 90 : 70;
+    const norm = isDc ? "ABNT NBR 16612" : "ABNT NBR 5410";
+    const ampTable = AMPACITY_TABLE[circuitType];
+    const minNormGauge = isDc ? 4 : 1.5;
+
+    const theoreticalMinMm2 = (k * rho * distanceM * currentA) / (voltageV * (targetDropPct / 100));
+    const eligibleGauges = STANDARD_GAUGES.filter((g) => g >= minNormGauge);
+
+    let recommendedGaugeMm2 = null;
+    let limitingFactor = "drop";
+
+    for (const g of eligibleGauges) {
+      const amp = ampTable[g] || 0;
+      const dropV = (k * rho * distanceM * currentA) / g;
+      const dropPct = (dropV / voltageV) * 100;
+      if (dropPct <= targetDropPct && currentA <= amp) {
+        recommendedGaugeMm2 = g;
+        limitingFactor = theoreticalMinMm2 > g * 0.5 ? "drop" : (g === minNormGauge && theoreticalMinMm2 < minNormGauge ? "norm_min" : "ampacity");
+        // Determine exact governing criterion
+        const prevIdx = eligibleGauges.indexOf(g) - 1;
+        if (prevIdx >= 0) {
+          const prevG = eligibleGauges[prevIdx];
+          const prevDropPct = ((k * rho * distanceM * currentA) / prevG / voltageV) * 100;
+          const prevAmp = ampTable[prevG] || 0;
+          if (currentA > prevAmp && prevDropPct <= targetDropPct) limitingFactor = "ampacity";
+          else if (prevDropPct > targetDropPct && currentA <= prevAmp) limitingFactor = "drop";
+          else if (currentA > prevAmp && prevDropPct > targetDropPct) limitingFactor = "both";
+        }
+        break;
+      }
+    }
+
+    const exceedsMaxGauge = recommendedGaugeMm2 === null;
+    const evalGauge = exceedsMaxGauge ? eligibleGauges[eligibleGauges.length - 1] : recommendedGaugeMm2;
+    const ampacityA = ampTable[evalGauge] || 0;
+    const voltageDropV = (k * rho * distanceM * currentA) / evalGauge;
+    const voltageDropPct = (voltageDropV / voltageV) * 100;
+    // Resistive power loss: 2*I^2*R = ΔV*I for DC/1F; 3*I^2*R = √3*ΔV_LL*I for 3F
+    const powerLossW = is3F ? (Math.sqrt(3) * voltageDropV * currentA) : (voltageDropV * currentA);
+    const totalPowerW = is3F ? (Math.sqrt(3) * voltageV * currentA) : (voltageV * currentA);
+
+    const status = exceedsMaxGauge
+      ? "error"
+      : (voltageDropPct <= 2 ? "ok" : (voltageDropPct <= targetDropPct ? "warn" : "error"));
+
+    const round = (n, d) => Number(n.toFixed(d));
+
+    return {
+      ok: true,
+      circuitType,
+      norm,
+      tempC,
+      k: round(k, 4),
+      rho,
+      currentA,
+      voltageV,
+      distanceM,
+      targetDropPct,
+      theoreticalMinMm2: round(theoreticalMinMm2, 2),
+      recommendedGaugeMm2: evalGauge,
+      ampacityA,
+      voltageDropV: round(voltageDropV, 2),
+      voltageDropPct: round(voltageDropPct, 2),
+      powerLossW: round(powerLossW, 1),
+      totalPowerW: round(totalPowerW, 1),
+      limitingFactor,
+      exceedsMaxGauge,
+      status
+    };
+  }
+
+  function findMatchingCatalogCable(res, cables) {
+    if (!res || !res.ok || !Array.isArray(cables) || !cables.length) return null;
+    const wantSubtype = res.circuitType === "dc" ? "cc" : "ca";
+    const pool = cables.filter((c) => c._subtype === wantSubtype && c.gaugeMm2 != null);
+    if (!pool.length) return null;
+
+    const exact = pool.filter((c) => Number(c.gaugeMm2) === res.recommendedGaugeMm2);
+    if (exact.length) {
+      if (res.circuitType === "dc" && res.voltageV <= 60) {
+        const bat = exact.find((c) => /bat|bateria/i.test(c.id + " " + c.name));
+        if (bat) return bat;
+      }
+      return exact[0];
+    }
+    const larger = pool
+      .filter((c) => Number(c.gaugeMm2) >= res.recommendedGaugeMm2 && (c.maxCurrentA == null || c.maxCurrentA >= res.currentA))
+      .sort((a, b) => Number(a.gaugeMm2) - Number(b.gaugeMm2));
+    return larger[0] || null;
+  }
+
+  function initCableCalculator(catalog) {
+    const root = document.querySelector("[data-cable-calc]");
+    if (!root) return;
+
+    const circuitEl = document.getElementById("cc-circuit");
+    const currentEl = document.getElementById("cc-current");
+    const voltageEl = document.getElementById("cc-voltage");
+    const distanceEl = document.getElementById("cc-distance");
+    const targetEl = document.getElementById("cc-target");
+
+    const statusEl = root.querySelector("[data-cc-status]");
+    const normEl = root.querySelector("[data-cc-norm]");
+    const gaugeEl = root.querySelector("[data-cc-gauge]");
+    const dropEl = root.querySelector("[data-cc-drop]");
+    const lossEl = root.querySelector("[data-cc-loss]");
+    const ampEl = root.querySelector("[data-cc-amp]");
+    const noteEl = root.querySelector("[data-cc-note]");
+    const matchEl = root.querySelector("[data-cc-match]");
+
+    const defaultVoltage = { dc: 600, ac1: 220, ac3: 380 };
+    let lastDefaultV = 600;
+
+    function update() {
+      const res = calculateCableDrop({
+        circuitType: circuitEl.value,
+        currentA: currentEl.value,
+        voltageV: voltageEl.value,
+        distanceM: distanceEl.value,
+        targetDropPct: targetEl.value
+      });
+
+      if (!res.ok) {
+        statusEl.textContent = "Dados inválidos";
+        statusEl.className = "calc-status-badge calc-status-error";
+        gaugeEl.textContent = "—";
+        dropEl.textContent = "—";
+        lossEl.textContent = "—";
+        ampEl.textContent = "—";
+        noteEl.textContent = res.error;
+        matchEl.innerHTML = "";
+        return;
+      }
+
+      normEl.textContent = res.norm + " · " + res.tempC + " °C";
+      if (res.exceedsMaxGauge) {
+        statusEl.textContent = "✕ Excede 240 mm² — usar condutores em paralelo";
+        statusEl.className = "calc-status-badge calc-status-error";
+      } else if (res.voltageDropPct <= 2) {
+        statusEl.textContent = "✓ Conforme " + res.norm + " (≤ 2%)";
+        statusEl.className = "calc-status-badge calc-status-ok";
+      } else {
+        statusEl.textContent = "⚠ Acima de 2% (dentro da meta ≤ " + res.targetDropPct + "%)";
+        statusEl.className = "calc-status-badge calc-status-warn";
+      }
+
+      gaugeEl.textContent = res.recommendedGaugeMm2.toLocaleString("pt-BR") + " mm²" + (res.exceedsMaxGauge ? "+" : "");
+      dropEl.textContent = res.voltageDropV.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
+        " V (" + res.voltageDropPct.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "%)";
+      lossEl.textContent = res.powerLossW.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " W";
+      ampEl.textContent = res.ampacityA + " A · Sₘᵢₙ " + res.theoreticalMinMm2.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " mm²";
+
+      const critText = res.limitingFactor === "ampacity"
+        ? "Critério limitante: ampacidade térmica."
+        : (res.limitingFactor === "norm_min"
+          ? "Critério limitante: bitola mínima normativa FV (4 mm²)."
+          : "Critério limitante: queda de tensão (≤ " + res.targetDropPct + "%).");
+      noteEl.textContent = "Cobre ρ = " + String(res.rho).replace(".", ",") + " Ω·mm²/m (" + res.tempC + " °C) · fator k = " +
+        (res.circuitType === "ac3" ? "√3" : "2") + " · " + critText;
+
+      const match = findMatchingCatalogCable(res, catalog.cables || []);
+      if (match) {
+        const priceText = match.pricePerMBrl != null ? fmtBrl(match.pricePerMBrl, "/ m") : fmtBrl(match.priceBrl, "");
+        matchEl.innerHTML =
+          '<div class="calc-match-info">' +
+          '<span class="calc-match-label">Cabo compatível no catálogo</span>' +
+          '<strong>' + esc(match.name) + '</strong>' +
+          '<span class="calc-match-meta">' + esc(match.gaugeMm2 + " mm² · " + (match.maxCurrentA || "—") + " A · " + priceText) + '</span>' +
+          '</div>' +
+          '<div class="calc-match-actions">' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-view-spec="' + esc(match.id) + '">Ficha</button>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-use-kit="' + esc(match.id) + '">Usar no Simulador</button>' +
+          '</div>';
+      } else {
+        matchEl.innerHTML =
+          '<div class="calc-match-info">' +
+          '<span class="calc-match-label">Catálogo</span>' +
+          '<span class="calc-match-meta">Bitola ' + esc(res.recommendedGaugeMm2) + ' mm² acima dos cabos padrão listados — avalie condutores em paralelo ou barramento.</span>' +
+          '</div>';
+      }
+    }
+
+    circuitEl.addEventListener("change", () => {
+      const nextDef = defaultVoltage[circuitEl.value] || 220;
+      if (Number(voltageEl.value) === lastDefaultV) {
+        voltageEl.value = String(nextDef);
+      }
+      lastDefaultV = nextDef;
+      update();
+    });
+
+    [currentEl, voltageEl, distanceEl, targetEl].forEach((el) => {
+      el.addEventListener("input", update);
+      el.addEventListener("change", update);
+    });
+
+    root.querySelectorAll("[data-calc-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [ct, cur, vol, dist, tgt] = (btn.getAttribute("data-calc-preset") || "").split(",");
+        circuitEl.value = ct;
+        currentEl.value = cur;
+        voltageEl.value = vol;
+        distanceEl.value = dist;
+        targetEl.value = tgt;
+        lastDefaultV = Number(vol);
+        update();
+      });
+    });
+
+    update();
+  }
+
+  if (typeof window !== "undefined") {
+    window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
+      calculateCableDrop
+    });
+  }
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { calculateCableDrop };
+  }
+
+  if (typeof document !== "undefined") {
+    document.addEventListener("DOMContentLoaded", () => {
+      initNav();
+      renderKitBar();
+      const catalog = initCatalogAndFilters();
+      initCableCalculator(catalog);
+    });
+  }
 })();
