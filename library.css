@@ -2641,7 +2641,11 @@ body.has-compare-bar {
   #biogas-cogeracao #biogas-form,
   #biogas-cogeracao [data-biogas-preset],
   #micro-hidro-cgh #micro-hidro-form,
-  #micro-hidro-cgh [data-micro-hidro-preset] {
+  #micro-hidro-cgh [data-micro-hidro-preset],
+  #transformador-mt-nbr5356 #mv-trafo-form,
+  #transformador-mt-nbr5356 [data-mv-trafo-preset],
+  #camara-fria-solar #cold-form,
+  #camara-fria-solar [data-cold-preset] {
     display: none !important;
   }
 
@@ -2711,7 +2715,9 @@ body.has-compare-bar {
 
   #bom-builder-result [data-bom-status],
   #pf-prodist-result [data-pf-status],
-  #apv-result [data-apv-status] {
+  #apv-result [data-apv-status],
+  #mv-trafo-result [data-mv-trafo-status],
+  #cold-result [data-cold-status] {
     background: #f1f5f9 !important;
     color: #0f172a !important;
     border: 1px solid #475569 !important;
@@ -2729,7 +2735,20 @@ body.has-compare-bar {
   #apv-result .compare-table-wrap,
   #apv-result .compare-table th,
   #apv-result .compare-table td,
-  #apv-result [data-apv-alert] {
+  #apv-result [data-apv-alert],
+  #mv-trafo-result,
+  #mv-trafo-result .calc-kpi,
+  #mv-trafo-result .compare-table-wrap,
+  #mv-trafo-result .compare-table th,
+  #mv-trafo-result .compare-table td,
+  #mv-trafo-result [data-mv-trafo-error],
+  #mv-trafo-result [data-mv-trafo-protection],
+  #cold-result,
+  #cold-result .calc-kpi,
+  #cold-result .compare-table-wrap,
+  #cold-result .compare-table th,
+  #cold-result .compare-table td,
+  #cold-result [data-cold-alert] {
     background: #ffffff !important;
     background-image: none !important;
     color: #0f172a !important;
@@ -2740,7 +2759,9 @@ body.has-compare-bar {
   }
 
   #pf-prodist-result [data-pf-note],
-  #apv-result [data-apv-note] {
+  #apv-result [data-apv-note],
+  #mv-trafo-result [data-mv-trafo-note],
+  #cold-result [data-cold-note] {
     color: #334155 !important;
   }
 }
@@ -5378,6 +5399,123 @@ body.has-compare-bar {
   }
 }
 
+/* === Rodada 14: Trafo Elevador MT (NBR 5356/5440) & Câmara Fria Solar + Banco de Gelo === */
+#transformador-mt-nbr5356-details,
+#camara-fria-solar-details {
+  border-left: 3px solid var(--cyan, #06b6d4);
+}
+
+#camara-fria-solar-details {
+  border-left-color: var(--green, #10b981);
+}
+
+#mv-trafo-form input,
+#mv-trafo-form select,
+#mv-trafo-result [data-mv-trafo-kpi-spec],
+#mv-trafo-result [data-mv-trafo-kpi-load],
+#mv-trafo-result [data-mv-trafo-kpi-current],
+#mv-trafo-result [data-mv-trafo-kpi-loss],
+#cold-form input,
+#cold-form select,
+#cold-result [data-cold-kpi-load],
+#cold-result [data-cold-kpi-pv],
+#cold-result [data-cold-kpi-storage],
+#cold-result [data-cold-kpi-savings] {
+  font-variant-numeric: tabular-nums;
+}
+
+#mv-trafo-form input:focus-visible,
+#mv-trafo-form select:focus-visible,
+#transformador-mt-nbr5356 [data-mv-trafo-preset]:focus-visible,
+#cold-form input:focus-visible,
+#cold-form select:focus-visible,
+#camara-fria-solar [data-cold-preset]:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#mv-trafo-result [data-mv-trafo-status],
+#cold-result [data-cold-status] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+#mv-trafo-result [data-mv-trafo-status].calc-status-ok::before,
+#cold-result [data-cold-status].calc-status-ok::before {
+  content: "✓";
+  font-weight: 700;
+}
+
+#mv-trafo-result [data-mv-trafo-status].calc-status-warn::before,
+#cold-result [data-cold-status].calc-status-warn::before {
+  content: "⚠";
+  font-weight: 700;
+}
+
+#mv-trafo-result [data-mv-trafo-status].calc-status-err::before,
+#cold-result [data-cold-status].calc-status-err::before {
+  content: "✕";
+  font-weight: 700;
+}
+
+#mv-trafo-result [data-mv-trafo-error],
+#mv-trafo-result [data-mv-trafo-protection],
+#cold-result [data-cold-alert] {
+  border-left: 3px solid #f59e0b;
+}
+
+#cold-result [data-cold-alert].calc-warn-danger {
+  border-left-color: #f87171;
+  border-style: dashed;
+}
+
+#mv-trafo-result [data-mv-trafo-note],
+#cold-result [data-cold-note] {
+  color: #cbd5e1;
+}
+
+@media (max-width: 768px) {
+  #mv-trafo-result .compare-table-wrap,
+  #cold-result .compare-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background-image:
+      linear-gradient(to right, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to left, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to right, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0)),
+      linear-gradient(to left, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0));
+    background-position: left center, right center, left center, right center;
+    background-repeat: no-repeat;
+    background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%;
+    background-attachment: local, local, scroll, scroll;
+  }
+
+  #mv-trafo-form input,
+  #mv-trafo-form select,
+  #transformador-mt-nbr5356 [data-mv-trafo-preset],
+  #cold-form input,
+  #cold-form select,
+  #camara-fria-solar [data-cold-preset] {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  #mv-trafo-result .calc-kpi-grid-4,
+  #cold-result .calc-kpi-grid-4 {
+    grid-template-columns: 1fr;
+  }
+
+  #mv-trafo-result .calc-status-row,
+  #cold-result .calc-status-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+}
+
 /* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
 @media (prefers-contrast: more) {
   :root {
@@ -5460,6 +5598,12 @@ body.has-compare-bar {
   #apv-form,
   #apv-result,
   #agrivoltaico-apv [data-apv-preset],
+  #mv-trafo-form,
+  #mv-trafo-result,
+  #transformador-mt-nbr5356 [data-mv-trafo-preset],
+  #cold-form,
+  #cold-result,
+  #camara-fria-solar [data-cold-preset],
   .calc-warn-danger,
   .calc-status-err,
   #kit-bar {
