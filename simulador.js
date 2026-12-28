@@ -25,6 +25,7 @@ const fmtBrl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency'
 
 let activeLocation = { ...DEFAULT_LOCATION };
 let simChart = null;
+let cashflowChart = null;
 let lastSimResult = null;
 
 const TARIFF_REGION_PRESETS = {
@@ -106,6 +107,342 @@ function computeLei14300Metrics({
       y2028: calcYearPayback(0.90)
     }
   };
+}
+
+
+const DEFAULT_DEGRADATION_ANNUAL_PCT = 0.55;
+const CASHFLOW_HORIZON_YEARS = 25;
+
+const NREL_ATB_2024_FALLBACK = {
+  meta: {
+    currency: 'USD (2022 real — NREL ATB 2024 v3.0.0)',
+    scenario: 'Moderate · R&D · CRP 30 anos'
+  },
+  atb: [
+    { id: 'atb-res-pv', technology: 'Solar FV Residencial', atbClass: 'ResPV · Class 5', category: 'solar', lcoeUsdMwh: 135.49 },
+    { id: 'atb-comm-pv', technology: 'Solar FV Comercial', atbClass: 'CommPV · Class 5', category: 'solar', lcoeUsdMwh: 89.14 },
+    { id: 'atb-pv-batt', technology: 'Solar FV + Bateria', atbClass: 'PV+Storage · Class 5', category: 'hybrid', lcoeUsdMwh: 88.59 },
+    { id: 'atb-dist-wind', technology: 'Eólica Distribuída Comercial', atbClass: 'DistributedWind · Class 7', category: 'wind', lcoeUsdMwh: 119.76 },
+    { id: 'atb-land-wind', technology: 'Eólica Onshore (Utility)', atbClass: 'LandbasedWind · Class 4', category: 'wind', lcoeUsdMwh: 32.50 }
+  ]
+};
+
+function getPanelDegradationPct(panel) {
+  const raw = panel && panel.degradationAnnualPct != null ? Number(panel.degradationAnnualPct) : NaN;
+  if (Number.isFinite(raw) && raw >= 0 && raw <= 5) return raw;
+  return DEFAULT_DEGRADATION_ANNUAL_PCT;
+}
+
+function getFioBMultiplierForProjectYear(fioBYear, projectYearIndex) {
+  const key = String(fioBYear || '2026');
+  if (key === 'gd1') return 0.0;
+  const startYear = key === '2028' ? 2028 : (key === '2027' ? 2027 : 2026);
+  const calYear = startYear + (projectYearIndex - 1);
+  if (calYear <= 2026) return 0.60;
+  if (calYear === 2027) return 0.75;
+  return 0.90;
+}
+
+function computeCashflow25y({
+  annualKwh = 0,
+  tariff = 0.85,
+  capexBrl = 0,
+  fioBYear = '2026',
+  simultaneityPct = 35,
+  fioBSharePct = 28,
+  degradationAnnualPct = DEFAULT_DEGRADATION_ANNUAL_PCT,
+  waccPct = 8.0,
+  omPct = 1.0,
+  fxBrlUsd = 5.50,
+  horizonYears = CASHFLOW_HORIZON_YEARS
+}) {
+  const safeAnnualKwh = Math.max(0, Number(annualKwh) || 0);
+  const safeTariff = Math.max(0, Number(tariff) || 0);
+  const safeCapex = Math.max(0, Number(capexBrl) || 0);
+  const safeDeg = Number.isFinite(Number(degradationAnnualPct))
+    ? Math.max(0, Math.min(5, Number(degradationAnnualPct)))
+    : DEFAULT_DEGRADATION_ANNUAL_PCT;
+  const safeWaccPct = Number.isFinite(Number(waccPct))
+    ? Math.max(2, Math.min(20, Number(waccPct)))
+    : 8.0;
+  const safeOmPct = Number.isFinite(Number(omPct))
+    ? Math.max(0, Math.min(5, Number(omPct)))
+    : 1.0;
+  const safeFx = Number.isFinite(Number(fxBrlUsd))
+    ? Math.max(3, Math.min(10, Number(fxBrlUsd)))
+    : 5.50;
+  const safeSim = Number.isFinite(Number(simultaneityPct))
+    ? Math.max(0, Math.min(100, Number(simultaneityPct)))
+    : 35;
+  const safeFioBShare = Number.isFinite(Number(fioBSharePct))
+    ? Math.max(10, Math.min(45, Number(fioBSharePct)))
+    : 28;
+
+  const wacc = safeWaccPct / 100;
+  const annualOmBrl = safeCapex * (safeOmPct / 100);
+
+  const years = [];
+  let cumNominal = -safeCapex;
+  let cumDiscounted = -safeCapex;
+  let nominalPaybackYears = safeCapex === 0 ? 0 : null;
+  let discountedPaybackYears = safeCapex === 0 ? 0 : null;
+  let totalGenKwh = 0;
+  let totalNetSavingsBrl = 0;
+  let pvOmBrl = 0;
+  let pvGenMwh = 0;
+  let pvNetCfBrl = 0;
+
+  years.push({
+    year: 0,
+    genKwh: 0,
+    netSavingsBrl: 0,
+    omBrl: 0,
+    cfBrl: -safeCapex,
+    discountedCfBrl: -safeCapex,
+    cumNominalBrl: cumNominal,
+    cumDiscountedBrl: cumDiscounted
+  });
+
+  for (let t = 1; t <= horizonYears; t++) {
+    const degFactor = Math.max(0, 1 - (safeDeg / 100) * (t - 1));
+    const genKwh = safeAnnualKwh * degFactor;
+    const selfConsumedKwh = genKwh * (safeSim / 100);
+    const injectedKwh = genKwh - selfConsumedKwh;
+    const fioBMult = getFioBMultiplierForProjectYear(fioBYear, t);
+    const fioBCostBrl = injectedKwh * safeTariff * (safeFioBShare / 100) * fioBMult;
+    const grossSavingsBrl = genKwh * safeTariff;
+    const netSavingsBrl = Math.max(0, grossSavingsBrl - fioBCostBrl);
+    const cfBrl = netSavingsBrl - annualOmBrl;
+
+    const discountFactor = Math.pow(1 + wacc, t);
+    const discountedCfBrl = cfBrl / discountFactor;
+
+    const prevNom = cumNominal;
+    const prevDisc = cumDiscounted;
+    cumNominal += cfBrl;
+    cumDiscounted += discountedCfBrl;
+
+    if (nominalPaybackYears === null && prevNom < 0 && cumNominal >= 0 && cfBrl > 0) {
+      nominalPaybackYears = (t - 1) + (-prevNom / cfBrl);
+    }
+    if (discountedPaybackYears === null && prevDisc < 0 && cumDiscounted >= 0 && discountedCfBrl > 0) {
+      discountedPaybackYears = (t - 1) + (-prevDisc / discountedCfBrl);
+    }
+
+    totalGenKwh += genKwh;
+    totalNetSavingsBrl += cfBrl;
+    pvOmBrl += annualOmBrl / discountFactor;
+    pvGenMwh += (genKwh / 1000) / discountFactor;
+    pvNetCfBrl += discountedCfBrl;
+
+    years.push({
+      year: t,
+      genKwh,
+      netSavingsBrl,
+      omBrl: annualOmBrl,
+      cfBrl,
+      discountedCfBrl,
+      cumNominalBrl: cumNominal,
+      cumDiscountedBrl: cumDiscounted
+    });
+  }
+
+  const npv25yBrl = -safeCapex + pvNetCfBrl;
+  const totalGen25yMwh = totalGenKwh / 1000;
+  const lcoeBrlMwh = pvGenMwh > 0 ? (safeCapex + pvOmBrl) / pvGenMwh : null;
+  const lcoeUsdMwh = (lcoeBrlMwh !== null && safeFx > 0) ? (lcoeBrlMwh / safeFx) : null;
+
+  return {
+    horizonYears,
+    waccPct: safeWaccPct,
+    omPct: safeOmPct,
+    fxBrlUsd: safeFx,
+    degradationAnnualPct: safeDeg,
+    annualOmBrl,
+    totalGen25yMwh,
+    cumulativeSavings25yBrl: totalNetSavingsBrl,
+    cumulativeNetCash25yBrl: cumNominal,
+    npv25yBrl,
+    nominalPaybackYears,
+    discountedPaybackYears,
+    lcoeBrlMwh,
+    lcoeUsdMwh,
+    pvOmBrl,
+    pvGenMwh,
+    years
+  };
+}
+
+function computeNrelAtbComparison({
+  lcoeBrlMwh,
+  lcoeUsdMwh,
+  fxBrlUsd = 5.50,
+  waccPct = 8.0,
+  solarKwp = 0,
+  turbineKw = 0,
+  hasBattery = false,
+  benchmarksSource = null
+}) {
+  const source = (benchmarksSource && Array.isArray(benchmarksSource.atb) && benchmarksSource.atb.length)
+    ? benchmarksSource
+    : ((typeof window !== 'undefined' && window.RenewHubBenchmarks && Array.isArray(window.RenewHubBenchmarks.atb))
+      ? window.RenewHubBenchmarks
+      : NREL_ATB_2024_FALLBACK);
+
+  const byId = new Map(source.atb.map((item) => [item.id, item]));
+  const pickAtb = (id, fallbackId) => byId.get(id) || NREL_ATB_2024_FALLBACK.atb.find((x) => x.id === (fallbackId || id));
+
+  let primaryId = 'atb-res-pv';
+  if (solarKwp <= 0 && turbineKw > 0) {
+    primaryId = 'atb-dist-wind';
+  } else if (hasBattery) {
+    primaryId = 'atb-pv-batt';
+  } else if (solarKwp >= 12) {
+    primaryId = 'atb-comm-pv';
+  }
+
+  const primaryRef = pickAtb(primaryId, primaryId);
+  const safeFx = Math.max(3, Math.min(10, Number(fxBrlUsd) || 5.50));
+  const refUsd = primaryRef ? Number(primaryRef.lcoeUsdMwh) : 135.49;
+  const refBrl = refUsd * safeFx;
+
+  let deltaPct = null;
+  let statusClass = 'mid';
+  let statusLabel = '● Sem geração';
+  let explanation = 'Configure painéis ou aerogeradores para comparar o LCOE simulado ao benchmark NREL ATB 2024.';
+
+  if (lcoeUsdMwh !== null && refUsd > 0) {
+    deltaPct = ((lcoeUsdMwh - refUsd) / refUsd) * 100;
+    if (deltaPct <= 0) {
+      statusClass = 'good';
+      statusLabel = '✓ Abaixo do benchmark';
+      explanation = `LCOE simulado (${fmtDec(lcoeUsdMwh, 1)} US$/MWh · R$ ${fmtInt(Math.round(lcoeBrlMwh))}/MWh) está ${fmtDec(Math.abs(deltaPct), 1)}% abaixo da referência NREL ATB 2024 (${primaryRef.technology}, ${fmtDec(refUsd, 1)} US$/MWh) com WACC ${fmtDec(waccPct, 1)}% a.a. e câmbio R$ ${fmtDec(safeFx, 2)}/US$.`;
+    } else if (deltaPct <= 15) {
+      statusClass = 'mid';
+      statusLabel = '● Alinhado ao benchmark';
+      explanation = `LCOE simulado (${fmtDec(lcoeUsdMwh, 1)} US$/MWh · R$ ${fmtInt(Math.round(lcoeBrlMwh))}/MWh) está +${fmtDec(deltaPct, 1)}% próximo à referência NREL ATB 2024 (${primaryRef.technology}, ${fmtDec(refUsd, 1)} US$/MWh) com WACC ${fmtDec(waccPct, 1)}% a.a. e câmbio R$ ${fmtDec(safeFx, 2)}/US$.`;
+    } else {
+      statusClass = 'risk';
+      statusLabel = '▲ Acima do benchmark';
+      explanation = `LCOE simulado (${fmtDec(lcoeUsdMwh, 1)} US$/MWh · R$ ${fmtInt(Math.round(lcoeBrlMwh))}/MWh) está +${fmtDec(deltaPct, 1)}% acima da referência NREL ATB 2024 (${primaryRef.technology}, ${fmtDec(refUsd, 1)} US$/MWh). Avalie CAPEX, armazenamento ou recurso local.`;
+    }
+  }
+
+  const compareIds = ['atb-res-pv', 'atb-comm-pv', 'atb-pv-batt', 'atb-dist-wind'];
+  const rows = compareIds.map((id) => {
+    const item = pickAtb(id, id);
+    const usd = Number(item.lcoeUsdMwh);
+    const brl = usd * safeFx;
+    const diff = (lcoeUsdMwh !== null && usd > 0) ? ((lcoeUsdMwh - usd) / usd) * 100 : null;
+    return {
+      id: item.id,
+      technology: item.technology,
+      atbClass: item.atbClass,
+      lcoeUsdMwh: usd,
+      lcoeBrlMwh: brl,
+      deltaPct: diff,
+      isPrimary: item.id === primaryId
+    };
+  });
+
+  return {
+    metaCurrency: (source.meta && source.meta.currency) || NREL_ATB_2024_FALLBACK.meta.currency,
+    metaScenario: (source.meta && source.meta.scenario) || NREL_ATB_2024_FALLBACK.meta.scenario,
+    primaryRef,
+    primaryRefUsdMwh: refUsd,
+    primaryRefBrlMwh: refBrl,
+    deltaPct,
+    statusClass,
+    statusLabel,
+    explanation,
+    rows
+  };
+}
+
+function classifySensitivityCell(npv25yBrl, discountedPaybackYears) {
+  if (npv25yBrl > 0 && discountedPaybackYears !== null && discountedPaybackYears <= 7) {
+    return { statusClass: 'good', symbol: '✓', label: 'Atrativo', badgeText: '✓ Atrativo' };
+  }
+  if (npv25yBrl > 0 && discountedPaybackYears !== null) {
+    return { statusClass: 'mid', symbol: '●', label: 'Moderado', badgeText: '● Moderado' };
+  }
+  return { statusClass: 'risk', symbol: '▲', label: 'Risco', badgeText: '▲ Risco' };
+}
+
+function computeSensitivityMatrix({
+  annualKwh = 0,
+  tariff = 0.85,
+  capexBrl = 0,
+  fioBYear = '2026',
+  simultaneityPct = 35,
+  fioBSharePct = 28,
+  degradationAnnualPct = DEFAULT_DEGRADATION_ANNUAL_PCT,
+  waccPct = 8.0,
+  omPct = 1.0,
+  fxBrlUsd = 5.50
+}) {
+  const capexFactors = [
+    { key: 'low', label: 'CAPEX -15%', factor: 0.85 },
+    { key: 'base', label: 'CAPEX Base', factor: 1.00 },
+    { key: 'high', label: 'CAPEX +15%', factor: 1.15 }
+  ];
+  const tariffFactors = [
+    { key: 'low', label: 'Tarifa -15%', factor: 0.85 },
+    { key: 'base', label: 'Tarifa Base', factor: 1.00 },
+    { key: 'high', label: 'Tarifa +15%', factor: 1.15 }
+  ];
+
+  const cols = tariffFactors.map((tf) => ({
+    ...tf,
+    tariffBrl: Math.max(0, Number(tariff) || 0) * tf.factor
+  }));
+
+  const rows = capexFactors.map((cf) => {
+    const scenarioCapex = Math.max(0, Number(capexBrl) || 0) * cf.factor;
+    const cells = cols.map((col) => {
+      const lei = computeLei14300Metrics({
+        annualKwh,
+        tariff: col.tariffBrl,
+        totalCostBrl: scenarioCapex,
+        fioBYear,
+        simultaneityPct,
+        fioBSharePct
+      });
+      const cf25 = computeCashflow25y({
+        annualKwh,
+        tariff: col.tariffBrl,
+        capexBrl: scenarioCapex,
+        fioBYear,
+        simultaneityPct,
+        fioBSharePct,
+        degradationAnnualPct,
+        waccPct,
+        omPct,
+        fxBrlUsd
+      });
+      const cls = classifySensitivityCell(cf25.npv25yBrl, cf25.discountedPaybackYears);
+      return {
+        capexKey: cf.key,
+        tariffKey: col.key,
+        isBase: cf.key === 'base' && col.key === 'base',
+        capexBrl: scenarioCapex,
+        tariffBrl: col.tariffBrl,
+        paybackYears: lei.netPaybackYears,
+        discountedPaybackYears: cf25.discountedPaybackYears,
+        npv25yBrl: cf25.npv25yBrl,
+        lcoeBrlMwh: cf25.lcoeBrlMwh,
+        lcoeUsdMwh: cf25.lcoeUsdMwh,
+        ...cls
+      };
+    });
+    return {
+      ...cf,
+      capexBrl: scenarioCapex,
+      cells
+    };
+  });
+
+  return { cols, rows };
 }
 
 function normalizeTempCoeffPerC(raw, fallback) {
@@ -302,7 +639,7 @@ const SHARE_PARAM_KEYS = [
   'lat', 'lon', 'loc', 'ghi', 'wind',
   'panel', 'pqty', 'turb', 'tqty', 'inv',
   'cable', 'cdist', 'bat', 'bqty', 'load',
-  'str', 'prot', 'acc', 'tar', 'treg', 'fby', 'sim', 'fbs'
+  'str', 'prot', 'acc', 'tar', 'treg', 'fby', 'sim', 'fbs', 'wacc', 'fx', 'om'
 ];
 
 function serializeSimulationParams(state) {
@@ -330,6 +667,9 @@ function serializeSimulationParams(state) {
   if (state.fby) params.set('fby', String(state.fby));
   if (state.sim != null) params.set('sim', String(state.sim));
   if (state.fbs != null) params.set('fbs', String(state.fbs));
+  if (state.wacc != null && Number.isFinite(Number(state.wacc))) params.set('wacc', Number(state.wacc).toFixed(1));
+  if (state.fx != null && Number.isFinite(Number(state.fx))) params.set('fx', Number(state.fx).toFixed(2));
+  if (state.om != null && Number.isFinite(Number(state.om))) params.set('om', Number(state.om).toFixed(2));
   return params;
 }
 
@@ -373,7 +713,10 @@ function parseSimulationParams(search) {
     treg: params.has('treg') ? params.get('treg') : null,
     fby: params.has('fby') ? params.get('fby') : null,
     sim: numOrNull('sim'),
-    fbs: numOrNull('fbs')
+    fbs: numOrNull('fbs'),
+    wacc: numOrNull('wacc'),
+    fx: numOrNull('fx'),
+    om: numOrNull('om')
   };
 }
 
@@ -632,6 +975,10 @@ function runSimulationMath(input) {
     fioBYear = '2026',
     simultaneityPct = 35,
     fioBSharePct = 28,
+    waccPct = 8.0,
+    fxBrlUsd = 5.50,
+    omPct = 1.0,
+    benchmarks = null,
     materialIntensity = null
   } = input;
 
@@ -754,6 +1101,41 @@ function runSimulationMath(input) {
     fioBSharePct
   });
   const mpptValidation = computeMpptValidation({ panel, panelQty, inverter });
+  const degradationAnnualPct = getPanelDegradationPct(panel);
+  const cashflow25y = computeCashflow25y({
+    annualKwh: totalAnnualKwh,
+    tariff,
+    capexBrl: totalCostBrl,
+    fioBYear,
+    simultaneityPct,
+    fioBSharePct,
+    degradationAnnualPct,
+    waccPct,
+    omPct,
+    fxBrlUsd
+  });
+  const nrelAtb = computeNrelAtbComparison({
+    lcoeBrlMwh: cashflow25y.lcoeBrlMwh,
+    lcoeUsdMwh: cashflow25y.lcoeUsdMwh,
+    fxBrlUsd: cashflow25y.fxBrlUsd,
+    waccPct: cashflow25y.waccPct,
+    solarKwp,
+    turbineKw,
+    hasBattery: Boolean(battery && batteryQty > 0),
+    benchmarksSource: benchmarks
+  });
+  const sensitivityMatrix = computeSensitivityMatrix({
+    annualKwh: totalAnnualKwh,
+    tariff,
+    capexBrl: totalCostBrl,
+    fioBYear,
+    simultaneityPct,
+    fioBSharePct,
+    degradationAnnualPct,
+    waccPct,
+    omPct,
+    fxBrlUsd
+  });
   const grossAnnualSavingsBrl = lei14300.grossAnnualSavings;
   const grossPaybackYears = lei14300.grossPaybackYears;
   const annualSavingsBrl = lei14300.netAnnualSavings;
@@ -794,6 +1176,10 @@ function runSimulationMath(input) {
     paybackYears,
     lei14300,
     mpptValidation,
+    degradationAnnualPct,
+    cashflow25y,
+    nrelAtb,
+    sensitivityMatrix,
     co2KgYear,
     co2TonsYear,
     monthlySolar,
@@ -846,8 +1232,34 @@ function buildCsvContent(sim, sel) {
     ['Financeiro', 'Payback bruto (sem Fio B)', sim.grossPaybackYears ? sim.grossPaybackYears.toFixed(1) : 'N/D', 'anos'],
     ['Financeiro', 'Payback realista (Lei 14.300)', sim.paybackYears ? sim.paybackYears.toFixed(1) : 'N/D', 'anos'],
     ['NBR 16690', 'Validação elétrica MPPT', sim.mpptValidation ? sim.mpptValidation.badgeText : 'N/D', ''],
-    ['Sustentabilidade', 'CO₂ evitado (0,45 kg/kWh)', Math.round(sim.co2KgYear), 'kg/ano']
+    ['Sustentabilidade', 'CO₂ evitado (0,45 kg/kWh)', Math.round(sim.co2KgYear), 'kg/ano'],
+    ['25 Anos / LCOE', 'WACC real', sim.cashflow25y ? sim.cashflow25y.waccPct.toFixed(1) : '8.0', '% a.a.'],
+    ['25 Anos / LCOE', 'Câmbio de referência', sim.cashflow25y ? sim.cashflow25y.fxBrlUsd.toFixed(2) : '5.50', 'R$/US$'],
+    ['25 Anos / LCOE', 'O&M anual (% CAPEX)', sim.cashflow25y ? sim.cashflow25y.omPct.toFixed(2) : '1.00', '%/ano'],
+    ['25 Anos / LCOE', 'Degradação linear anual', sim.cashflow25y ? sim.cashflow25y.degradationAnnualPct.toFixed(2) : '0.55', '%/ano'],
+    ['25 Anos / LCOE', 'Geração total 25 anos', sim.cashflow25y ? sim.cashflow25y.totalGen25yMwh.toFixed(1) : '0.0', 'MWh'],
+    ['25 Anos / LCOE', 'Economia acumulada 25 anos (líq. Fio B e O&M)', sim.cashflow25y ? Math.round(sim.cashflow25y.cumulativeSavings25yBrl) : 0, 'R$'],
+    ['25 Anos / LCOE', 'VPL 25 anos', sim.cashflow25y ? Math.round(sim.cashflow25y.npv25yBrl) : 0, 'R$'],
+    ['25 Anos / LCOE', 'Payback descontado', (sim.cashflow25y && sim.cashflow25y.discountedPaybackYears != null) ? sim.cashflow25y.discountedPaybackYears.toFixed(1) : '> 25', 'anos'],
+    ['25 Anos / LCOE', 'LCOE simulado (BRL)', (sim.cashflow25y && sim.cashflow25y.lcoeBrlMwh != null) ? Math.round(sim.cashflow25y.lcoeBrlMwh) : 'N/D', 'R$/MWh'],
+    ['25 Anos / LCOE', 'LCOE simulado (USD)', (sim.cashflow25y && sim.cashflow25y.lcoeUsdMwh != null) ? sim.cashflow25y.lcoeUsdMwh.toFixed(1) : 'N/D', 'US$/MWh'],
+    ['NREL ATB 2024', 'Referência primária', sim.nrelAtb && sim.nrelAtb.primaryRef ? sim.nrelAtb.primaryRef.technology : 'N/D', sim.nrelAtb ? sim.nrelAtb.statusLabel : ''],
+    ['NREL ATB 2024', 'LCOE benchmark (USD 2022 real)', sim.nrelAtb ? sim.nrelAtb.primaryRefUsdMwh.toFixed(2) : 'N/D', 'US$/MWh']
   ];
+
+  if (sim.sensitivityMatrix && Array.isArray(sim.sensitivityMatrix.rows)) {
+    rows.push(['', '', '', '']);
+    rows.push(['Sensibilidade (CAPEX x Tarifa)', 'Tarifa -15%', 'Tarifa Base', 'Tarifa +15%']);
+    for (const r of sim.sensitivityMatrix.rows) {
+      rows.push([
+        r.label,
+        ...r.cells.map((c) => {
+          const pb = c.paybackYears != null ? `${c.paybackYears.toFixed(1)}a` : 'N/D';
+          return `${pb} | VPL R$ ${Math.round(c.npv25yBrl)} | ${c.badgeText}`;
+        })
+      ]);
+    }
+  }
 
   rows.push(['', '', '', '']);
   rows.push(['BoM — Categoria', 'Componente', 'Detalhamento', 'Subtotal (R$)']);
@@ -881,6 +1293,9 @@ function initSimulatorPage() {
   const fioBYearSelect = document.getElementById('sim-fiob-year');
   const simultaneityInput = document.getElementById('sim-simultaneity');
   const fioBShareInput = document.getElementById('sim-fiob-share');
+  const waccInput = document.getElementById('sim-wacc');
+  const fxInput = document.getElementById('sim-fx-brl-usd');
+  const omPctInput = document.getElementById('sim-om-pct');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -1139,6 +1554,9 @@ function initSimulatorPage() {
     if (urlState.fby) setSelectIfExists(fioBYearSelect, urlState.fby);
     if (urlState.sim != null) simultaneityInput.value = String(Math.max(0, Math.min(100, urlState.sim)));
     if (urlState.fbs != null) fioBShareInput.value = String(Math.max(10, Math.min(45, urlState.fbs)));
+    if (waccInput && urlState.wacc != null) waccInput.value = Math.max(2, Math.min(20, urlState.wacc)).toFixed(1);
+    if (fxInput && urlState.fx != null) fxInput.value = Math.max(3, Math.min(10, urlState.fx)).toFixed(2);
+    if (omPctInput && urlState.om != null) omPctInput.value = Math.max(0, Math.min(5, urlState.om)).toFixed(2);
 
     setStatus('Simulação carregada via link compartilhado');
   }
@@ -1194,8 +1612,9 @@ function initSimulatorPage() {
     panelSelect, panelQtyInput, inverterSelect,
     turbineSelect, turbineQtyInput, cableSelect, cableMetersInput,
     batterySelect, batteryQtyInput, dailyLoadInput,
-    structureSelect, tariffInput, fioBYearSelect, simultaneityInput, fioBShareInput
-  ].forEach((el) => {
+    structureSelect, tariffInput, fioBYearSelect, simultaneityInput, fioBShareInput,
+    waccInput, fxInput, omPctInput
+  ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
         turbineQtyInput.value = '1';
@@ -1295,7 +1714,10 @@ function initSimulatorPage() {
         treg: tariffRegionSelect ? tariffRegionSelect.value : 'br',
         fby: fioBYearSelect ? fioBYearSelect.value : '2026',
         sim: simultaneityInput ? simultaneityInput.value : '35',
-        fbs: fioBShareInput ? fioBShareInput.value : '28'
+        fbs: fioBShareInput ? fioBShareInput.value : '28',
+        wacc: waccInput ? waccInput.value : '8.0',
+        fx: fxInput ? fxInput.value : '5.50',
+        om: omPctInput ? omPctInput.value : '1.0'
       });
       const shareUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
       if (window.history && typeof window.history.replaceState === 'function') {
@@ -1326,6 +1748,9 @@ function initSimulatorPage() {
     if (fioBYearSelect) fioBYearSelect.value = '2026';
     if (simultaneityInput) simultaneityInput.value = '35';
     if (fioBShareInput) fioBShareInput.value = '28';
+    if (waccInput) waccInput.value = '8.0';
+    if (fxInput) fxInput.value = '5.50';
+    if (omPctInput) omPctInput.value = '1.0';
     applyPreset('residencial-5kwp');
   });
 
@@ -1541,6 +1966,12 @@ function initSimulatorPage() {
     const simultaneityPct = Number.isFinite(rawSim) ? Math.max(0, Math.min(100, rawSim)) : 35;
     const rawFbs = fioBShareInput ? Number(fioBShareInput.value) : 28;
     const fioBSharePct = Number.isFinite(rawFbs) ? Math.max(10, Math.min(45, rawFbs)) : 28;
+    const rawWacc = waccInput ? Number(waccInput.value) : 8.0;
+    const waccPct = Number.isFinite(rawWacc) ? Math.max(2, Math.min(20, rawWacc)) : 8.0;
+    const rawFx = fxInput ? Number(fxInput.value) : 5.50;
+    const fxBrlUsd = Number.isFinite(rawFx) ? Math.max(3, Math.min(10, rawFx)) : 5.50;
+    const rawOm = omPctInput ? Number(omPctInput.value) : 1.0;
+    const omPct = Number.isFinite(rawOm) ? Math.max(0, Math.min(5, rawOm)) : 1.0;
 
     const checkedProtIds = Array.from(protectionsContainer.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value);
     const protections = cats.protections.filter((m) => checkedProtIds.includes(m.id));
@@ -1578,9 +2009,15 @@ function initSimulatorPage() {
       panel, panelQty, inverter, turbine, turbineQty,
       cable, cableMeters, battery, batteryQty, dailyLoadKwh,
       structure, protections, accessories, tariff,
-      tariffRegion, tariffRegionLabel, fioBYear, simultaneityPct, fioBSharePct
+      tariffRegion, tariffRegionLabel, fioBYear, simultaneityPct, fioBSharePct,
+      waccPct, fxBrlUsd, omPct
     };
-    const sim = runSimulationMath({ location: activeLocation, ...sel, materialIntensity: cats.materialIntensity });
+    const sim = runSimulationMath({
+      location: activeLocation,
+      ...sel,
+      benchmarks: window.RenewHubBenchmarks || null,
+      materialIntensity: cats.materialIntensity
+    });
     lastSimResult = { sim, sel };
 
     // Alerta de cabo (> 2% ou sobrecorrente)
@@ -1752,6 +2189,247 @@ function initSimulatorPage() {
     }
 
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
+    renderFinancialAnalytics25y(sim);
+  }
+
+  function renderFinancialAnalytics25y(sim) {
+    const cf = sim.cashflow25y;
+    const atb = sim.nrelAtb;
+    const sens = sim.sensitivityMatrix;
+
+    const premisesText = `WACC real: ${fmtDec(cf.waccPct, 1)}% a.a. · O&M: ${fmtDec(cf.omPct, 2)}%/ano (R$ ${fmtInt(Math.round(cf.annualOmBrl))}/ano) · Degradação linear: ${fmtDec(cf.degradationAnnualPct, 2)}%/ano · Câmbio: R$ ${fmtDec(cf.fxBrlUsd, 2)}/US$ · Horizonte: 25 anos (moeda real constante).`;
+    const formPremisesEl = document.getElementById('sim-financial-premises-note');
+    if (formPremisesEl) formPremisesEl.textContent = `Premissas explícitas: ${premisesText}`;
+
+    const resPremisesEl = document.getElementById('res-cashflow-premises');
+    if (resPremisesEl) {
+      resPremisesEl.innerHTML = '';
+      const strong = document.createElement('strong');
+      strong.textContent = 'Premissas explícitas:';
+      resPremisesEl.append(strong, document.createTextNode(` ${premisesText} Regra Lei 14.300: ${sim.lei14300.ruleLabel}.`));
+    }
+
+    const lcoeBadgeEl = document.getElementById('res-lcoe-badge');
+    if (lcoeBadgeEl) {
+      lcoeBadgeEl.textContent = cf.lcoeBrlMwh !== null
+        ? `R$ ${fmtInt(Math.round(cf.lcoeBrlMwh))}/MWh · US$ ${fmtDec(cf.lcoeUsdMwh, 1)}/MWh`
+        : 'N/D';
+    }
+    const lcoeBrlEl = document.getElementById('res-lcoe-brl');
+    if (lcoeBrlEl) lcoeBrlEl.textContent = cf.lcoeBrlMwh !== null ? `R$ ${fmtInt(Math.round(cf.lcoeBrlMwh))}/MWh` : 'N/D';
+    const lcoeUsdEl = document.getElementById('res-lcoe-usd');
+    if (lcoeUsdEl) lcoeUsdEl.textContent = cf.lcoeUsdMwh !== null ? `US$ ${fmtDec(cf.lcoeUsdMwh, 1)}/MWh (R$ ${fmtDec(cf.fxBrlUsd, 2)}/US$)` : 'Sem geração';
+
+    const npvEl = document.getElementById('res-npv-25y');
+    if (npvEl) npvEl.textContent = fmtBrl(cf.npv25yBrl);
+    const sav25El = document.getElementById('res-savings-25y');
+    if (sav25El) sav25El.textContent = `Fluxo acum. líq.: ${fmtBrl(cf.cumulativeSavings25yBrl)}`;
+
+    const discPbEl = document.getElementById('res-disc-payback');
+    if (discPbEl) discPbEl.textContent = cf.discountedPaybackYears !== null ? `${fmtDec(cf.discountedPaybackYears, 1)} anos` : '> 25 anos';
+    const nomPbEl = document.getElementById('res-nom-payback');
+    if (nomPbEl) nomPbEl.textContent = cf.nominalPaybackYears !== null ? `Nominal (25a): ${fmtDec(cf.nominalPaybackYears, 1)} anos` : 'Nominal: > 25 anos';
+
+    const gen25El = document.getElementById('res-gen-25y');
+    if (gen25El) gen25El.textContent = `${fmtDec(cf.totalGen25yMwh, 1)} MWh`;
+    const degNoteEl = document.getElementById('res-deg-note');
+    if (degNoteEl) degNoteEl.textContent = `Degradação ${fmtDec(cf.degradationAnnualPct, 2)}%/ano (ano 25: ${fmtDec(Math.max(0, 100 - cf.degradationAnnualPct * 24), 1)}%)`;
+
+    renderCashflowChart(cf.years);
+
+    const atbStatusEl = document.getElementById('res-atb-status');
+    if (atbStatusEl) {
+      atbStatusEl.className = `sim-status-tag ${atb.statusClass}`;
+      atbStatusEl.textContent = atb.statusLabel;
+    }
+    const atbSimLcoeEl = document.getElementById('res-atb-sim-lcoe');
+    if (atbSimLcoeEl) {
+      atbSimLcoeEl.textContent = cf.lcoeUsdMwh !== null
+        ? `R$ ${fmtInt(Math.round(cf.lcoeBrlMwh))}/MWh · US$ ${fmtDec(cf.lcoeUsdMwh, 1)}/MWh`
+        : 'N/D';
+    }
+    const atbSimMetaEl = document.getElementById('res-atb-sim-meta');
+    if (atbSimMetaEl) {
+      atbSimMetaEl.textContent = `WACC ${fmtDec(cf.waccPct, 1)}% a.a. · O&M ${fmtDec(cf.omPct, 2)}% · Câmbio R$ ${fmtDec(cf.fxBrlUsd, 2)}/US$ (25 anos)`;
+    }
+    const atbRefLabelEl = document.getElementById('res-atb-ref-label');
+    if (atbRefLabelEl && atb.primaryRef) {
+      atbRefLabelEl.textContent = `Referência NREL ATB 2024 · ${atb.primaryRef.technology} (${atb.primaryRef.atbClass})`;
+    }
+    const atbRefLcoeEl = document.getElementById('res-atb-ref-lcoe');
+    if (atbRefLcoeEl) {
+      atbRefLcoeEl.textContent = `US$ ${fmtDec(atb.primaryRefUsdMwh, 1)}/MWh · R$ ${fmtInt(Math.round(atb.primaryRefBrlMwh))}/MWh`;
+    }
+    const atbRefMetaEl = document.getElementById('res-atb-ref-meta');
+    if (atbRefMetaEl) {
+      atbRefMetaEl.textContent = `${atb.metaCurrency} · ${atb.metaScenario} · convertido a R$ ${fmtDec(cf.fxBrlUsd, 2)}/US$`;
+    }
+    const atbExpEl = document.getElementById('res-atb-explanation');
+    if (atbExpEl) atbExpEl.textContent = atb.explanation;
+
+    const atbTbody = document.getElementById('res-atb-tbody');
+    if (atbTbody) {
+      atbTbody.innerHTML = '';
+      atb.rows.forEach((row) => {
+        const tr = document.createElement('tr');
+        const tdName = document.createElement('td');
+        tdName.textContent = row.isPrimary ? `★ ${row.technology} (${row.atbClass})` : `${row.technology} (${row.atbClass})`;
+        const tdUsd = document.createElement('td');
+        tdUsd.textContent = `US$ ${fmtDec(row.lcoeUsdMwh, 1)}`;
+        const tdBrl = document.createElement('td');
+        tdBrl.textContent = `R$ ${fmtInt(Math.round(row.lcoeBrlMwh))}`;
+        const tdDiff = document.createElement('td');
+        if (row.deltaPct === null) {
+          tdDiff.textContent = 'N/D';
+        } else {
+          const sign = row.deltaPct > 0 ? '+' : '';
+          const icon = row.deltaPct <= 0 ? '✓' : (row.deltaPct <= 15 ? '●' : '▲');
+          tdDiff.textContent = `${icon} ${sign}${fmtDec(row.deltaPct, 1)}%`;
+        }
+        tr.append(tdName, tdUsd, tdBrl, tdDiff);
+        atbTbody.appendChild(tr);
+      });
+    }
+
+    const sensCaptionEl = document.getElementById('res-sens-caption');
+    if (sensCaptionEl) {
+      sensCaptionEl.textContent = `Payback realista (Lei 14.300) e VPL 25 anos (WACC ${fmtDec(cf.waccPct, 1)}% a.a., O&M ${fmtDec(cf.omPct, 2)}%, degradação ${fmtDec(cf.degradationAnnualPct, 2)}%/ano) variando CAPEX e Tarifa em ±15%.`;
+    }
+    const colIds = ['sens-col-low', 'sens-col-base', 'sens-col-high'];
+    sens.cols.forEach((col, idx) => {
+      const th = document.getElementById(colIds[idx]);
+      if (th) {
+        th.innerHTML = '';
+        th.appendChild(document.createTextNode(col.label));
+        const sm = document.createElement('small');
+        sm.textContent = `R$ ${fmtDec(col.tariffBrl, 2)}/kWh`;
+        th.appendChild(sm);
+      }
+    });
+
+    const sensTbody = document.getElementById('sim-sensitivity-tbody');
+    if (sensTbody) {
+      sensTbody.innerHTML = '';
+      sens.rows.forEach((row) => {
+        const tr = document.createElement('tr');
+        const thRow = document.createElement('th');
+        thRow.setAttribute('scope', 'row');
+        thRow.appendChild(document.createTextNode(row.label));
+        const smCap = document.createElement('small');
+        smCap.textContent = fmtBrl(row.capexBrl);
+        thRow.appendChild(smCap);
+        tr.appendChild(thRow);
+
+        row.cells.forEach((cell) => {
+          const td = document.createElement('td');
+          td.className = cell.isBase ? 'sim-sens-cell is-base' : 'sim-sens-cell';
+
+          const pbSpan = document.createElement('span');
+          pbSpan.className = 'sens-pb';
+          const pbText = cell.paybackYears !== null ? `${fmtDec(cell.paybackYears, 1)} anos` : 'N/D';
+          pbSpan.textContent = cell.isBase ? `${pbText} (Base)` : pbText;
+
+          const npvSpan = document.createElement('span');
+          npvSpan.className = 'sens-npv';
+          npvSpan.textContent = `VPL: ${fmtBrl(cell.npv25yBrl)}`;
+
+          const tag = document.createElement('span');
+          tag.className = `sim-status-tag ${cell.statusClass}`;
+          tag.textContent = cell.badgeText;
+
+          td.append(pbSpan, npvSpan, tag);
+          tr.appendChild(td);
+        });
+        sensTbody.appendChild(tr);
+      });
+    }
+  }
+
+  function renderCashflowChart(years) {
+    const canvas = document.getElementById('sim-cashflow-chart');
+    if (!canvas || typeof Chart === 'undefined') return;
+    const ctx = canvas.getContext('2d');
+    if (cashflowChart) {
+      cashflowChart.destroy();
+      cashflowChart = null;
+    }
+
+    const labels = years.map((y) => (y.year === 0 ? 'Ano 0' : `A${y.year}`));
+    const nominalData = years.map((y) => Math.round(y.cumNominalBrl));
+    const discountedData = years.map((y) => Math.round(y.cumDiscountedBrl));
+    const zeroLine = years.map(() => 0);
+
+    try {
+      cashflowChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Fluxo Acumulado Nominal (R$)',
+              data: nominalData,
+              borderColor: '#00e5a0',
+              backgroundColor: 'rgba(0, 229, 160, 0.12)',
+              borderWidth: 2,
+              pointRadius: 1.5,
+              tension: 0.2,
+              fill: true
+            },
+            {
+              label: 'Fluxo Acumulado Descontado / VPL (R$)',
+              data: discountedData,
+              borderColor: '#00d4ff',
+              backgroundColor: 'rgba(0, 212, 255, 0.08)',
+              borderWidth: 2,
+              pointRadius: 1.5,
+              tension: 0.2,
+              fill: false
+            },
+            {
+              label: 'Equilíbrio (R$ 0)',
+              data: zeroLine,
+              borderColor: 'rgba(148, 163, 184, 0.65)',
+              borderWidth: 1,
+              borderDash: [5, 5],
+              pointRadius: 0,
+              fill: false
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              labels: { color: '#cbd5e1', font: { size: 12 } }
+            },
+            tooltip: {
+              backgroundColor: '#0b101b',
+              borderColor: '#2c3d59',
+              borderWidth: 1,
+              titleColor: '#e7edf6',
+              bodyColor: '#cbd5e1'
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#95a7c0', maxTicksLimit: 10 },
+              grid: { color: 'rgba(29, 41, 62, 0.45)' }
+            },
+            y: {
+              ticks: { color: '#95a7c0' },
+              grid: { color: 'rgba(29, 41, 62, 0.6)' }
+            }
+          }
+        }
+      });
+    } catch (err) {
+      console.error('Erro ao renderizar gráfico de fluxo de caixa:', err);
+      if (cashflowChart) {
+        cashflowChart.destroy();
+        cashflowChart = null;
+      }
+    }
   }
 
   function renderMonthlyChart(monthlySolar, monthlyWind) {
@@ -1840,6 +2518,9 @@ if (typeof module !== 'undefined' && module.exports) {
     TARIFF_REGION_PRESETS,
     FIOB_RULES,
     computeLei14300Metrics,
+    computeCashflow25y,
+    computeNrelAtbComparison,
+    computeSensitivityMatrix,
     computeMpptValidation,
     serializeSimulationParams,
     parseSimulationParams,

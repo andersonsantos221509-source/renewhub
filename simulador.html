@@ -690,6 +690,167 @@
       }
     }
 
+    .sim-premises-banner {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem 0.9rem;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid #263651;
+      border-radius: 10px;
+      padding: 0.6rem 0.85rem;
+      margin-bottom: 0.85rem;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+
+    .sim-premises-banner strong {
+      color: #e2e8f0;
+    }
+
+    .sim-atb-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.65rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .sim-atb-box {
+      background: #0d1524;
+      border: 1px solid #24334d;
+      border-radius: 10px;
+      padding: 0.75rem 0.85rem;
+    }
+
+    .sim-atb-box .atb-label {
+      display: block;
+      font-size: 0.78rem;
+      color: #94a3b8;
+      margin-bottom: 0.25rem;
+    }
+
+    .sim-atb-box .atb-main {
+      display: block;
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #f1f5f9;
+    }
+
+    .sim-atb-box .atb-sub {
+      display: block;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      margin-top: 0.2rem;
+    }
+
+    .sim-status-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.16rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+
+    .sim-status-tag.good {
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.5);
+    }
+
+    .sim-status-tag.mid {
+      background: rgba(245, 158, 11, 0.18);
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.5);
+    }
+
+    .sim-status-tag.risk {
+      background: rgba(244, 63, 94, 0.2);
+      color: #fda4af;
+      border-color: rgba(244, 63, 94, 0.55);
+    }
+
+    .sim-sens-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.83rem;
+    }
+
+    .sim-sens-table caption {
+      caption-side: top;
+      text-align: left;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      margin-bottom: 0.6rem;
+      line-height: 1.45;
+    }
+
+    .sim-sens-table th,
+    .sim-sens-table td {
+      border: 1px solid #24334d;
+      padding: 0.6rem 0.65rem;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .sim-sens-table th {
+      background: #0d1524;
+      color: #e2e8f0;
+      font-weight: 600;
+    }
+
+    .sim-sens-table th small {
+      display: block;
+      font-weight: 400;
+      color: #94a3b8;
+      font-size: 0.74rem;
+      margin-top: 0.12rem;
+    }
+
+    .sim-sens-cell {
+      background: #0b1220;
+    }
+
+    .sim-sens-cell.is-base {
+      background: rgba(0, 212, 255, 0.08);
+      box-shadow: inset 0 0 0 1.5px rgba(0, 212, 255, 0.65);
+    }
+
+    .sim-sens-cell .sens-pb {
+      display: block;
+      font-weight: 700;
+      color: #f1f5f9;
+      font-size: 0.9rem;
+    }
+
+    .sim-sens-cell .sens-npv {
+      display: block;
+      color: #cbd5e1;
+      font-size: 0.78rem;
+      margin: 0.15rem 0 0.35rem;
+    }
+
+    .sim-sens-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 0.85rem;
+      margin-top: 0.65rem;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      align-items: center;
+    }
+
+    @media (max-width: 720px) {
+      .sim-atb-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
     @media print {
       body {
         background: #ffffff !important;
@@ -753,6 +914,34 @@
       }
       .sim-chart-wrap {
         height: 220px !important;
+      }
+      .sim-premises-banner,
+      .sim-atb-box,
+      .sim-sens-table th,
+      .sim-sens-table td,
+      .sim-sens-cell {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+        box-shadow: none !important;
+      }
+      .sim-sens-table caption,
+      .sim-atb-box .atb-label,
+      .sim-atb-box .atb-sub,
+      .sim-sens-cell .sens-npv,
+      .sim-sens-table th small,
+      .sim-sens-legend {
+        color: #334155 !important;
+      }
+      .sim-atb-box .atb-main,
+      .sim-sens-cell .sens-pb,
+      .sim-premises-banner strong {
+        color: #0f172a !important;
+      }
+      .sim-status-tag {
+        background: #f8fafc !important;
+        color: #0f172a !important;
+        border: 1px solid #64748b !important;
       }
     }
   </style>
@@ -979,6 +1168,25 @@
             <p class="sim-spec-note">Autoconsumo instantâneo (simultaneidade) não paga Fio B; apenas a energia injetada na rede segue o escalonamento da Lei 14.300.</p>
           </div>
 
+          <div class="sim-group">
+            <div class="sim-group-title">10. Premissas Financeiras (25 anos · LCOE · NREL ATB)</div>
+            <div class="sim-row-3" style="margin-top: 0;">
+              <div class="sim-field">
+                <label for="sim-wacc">WACC real (% a.a.)</label>
+                <input type="number" id="sim-wacc" value="8.0" min="2" max="20" step="0.5">
+              </div>
+              <div class="sim-field">
+                <label for="sim-fx-brl-usd">Câmbio (R$/US$)</label>
+                <input type="number" id="sim-fx-brl-usd" value="5.50" min="3.00" max="10.00" step="0.10">
+              </div>
+              <div class="sim-field">
+                <label for="sim-om-pct">O&amp;M anual (% CAPEX)</label>
+                <input type="number" id="sim-om-pct" value="1.0" min="0" max="5" step="0.25">
+              </div>
+            </div>
+            <p id="sim-financial-premises-note" class="sim-spec-note">Premissas explícitas: WACC 8,0% a.a., O&amp;M 1,0%/ano, câmbio R$ 5,50/US$, degradação linear do painel selecionado (padrão 0,55%/ano).</p>
+          </div>
+
           <div class="sim-actions">
             <button type="button" id="sim-export-btn">Exportar CSV</button>
             <button type="button" id="sim-share-btn" class="sim-btn-accent">Copiar link da simulação</button>
@@ -1109,6 +1317,101 @@
             </div>
           </div>
 
+          <div id="sim-cashflow-card" class="sim-card" aria-label="Projeção de fluxo de caixa em 25 anos e LCOE">
+            <h2>
+              Fluxo de Caixa 25 Anos &amp; LCOE (Degradação Linear)
+              <span id="res-lcoe-badge" class="sim-cat-count">—</span>
+            </h2>
+            <div id="res-cashflow-premises" class="sim-premises-banner" role="note">
+              Premissas explícitas carregando…
+            </div>
+            <div class="sim-subgrid-4" style="margin-bottom: 0.85rem;">
+              <div class="sim-metric-box accent-eco">
+                <span>LCOE Simulado (25a)</span>
+                <strong id="res-lcoe-brl">—</strong>
+                <small id="res-lcoe-usd">—</small>
+              </div>
+              <div class="sim-metric-box">
+                <span>VPL 25 anos (WACC)</span>
+                <strong id="res-npv-25y">—</strong>
+                <small id="res-savings-25y">—</small>
+              </div>
+              <div class="sim-metric-box">
+                <span>Payback Descontado</span>
+                <strong id="res-disc-payback">—</strong>
+                <small id="res-nom-payback">—</small>
+              </div>
+              <div class="sim-metric-box">
+                <span>Geração Total (25 anos)</span>
+                <strong id="res-gen-25y">—</strong>
+                <small id="res-deg-note">—</small>
+              </div>
+            </div>
+            <div class="sim-chart-wrap">
+              <canvas id="sim-cashflow-chart" aria-label="Gráfico de fluxo de caixa acumulado nominal e descontado em 25 anos"></canvas>
+            </div>
+          </div>
+
+          <div id="sim-atb-card" class="sim-card" aria-label="Comparativo LCOE vs. NREL ATB 2024">
+            <h2>
+              Comparativo LCOE vs. NREL ATB 2024
+              <span id="res-atb-status" class="sim-status-tag mid">—</span>
+            </h2>
+            <div class="sim-atb-grid">
+              <div class="sim-atb-box">
+                <span class="atb-label">Seu sistema simulado (25 anos)</span>
+                <strong id="res-atb-sim-lcoe" class="atb-main">—</strong>
+                <span id="res-atb-sim-meta" class="atb-sub">—</span>
+              </div>
+              <div class="sim-atb-box">
+                <span id="res-atb-ref-label" class="atb-label">Referência NREL ATB 2024</span>
+                <strong id="res-atb-ref-lcoe" class="atb-main">—</strong>
+                <span id="res-atb-ref-meta" class="atb-sub">—</span>
+              </div>
+            </div>
+            <p id="res-atb-explanation" class="sim-spec-note" style="margin-top:0; margin-bottom:0.65rem;">—</p>
+            <div class="sim-table-wrap">
+              <table class="sim-table" aria-label="Faixas de referência NREL ATB 2024">
+                <thead>
+                  <tr>
+                    <th scope="col">Classe NREL ATB 2024</th>
+                    <th scope="col">LCOE (US$/MWh)</th>
+                    <th scope="col">Equiv. (R$/MWh)</th>
+                    <th scope="col">Diferença vs. Simulado</th>
+                  </tr>
+                </thead>
+                <tbody id="res-atb-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="sim-sensitivity-card" class="sim-card" aria-label="Matriz de sensibilidade CAPEX e Tarifa">
+            <h2>
+              Matriz de Sensibilidade (CAPEX ±15% × Tarifa ±15%)
+              <span id="res-sens-badge" class="sim-cat-count">3 × 3 cenários</span>
+            </h2>
+            <div class="sim-table-wrap">
+              <table class="sim-sens-table" id="sim-sensitivity-table">
+                <caption id="res-sens-caption">Payback realista (Lei 14.300) e VPL 25 anos variando CAPEX e Tarifa em ±15%.</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">CAPEX  Tarifa</th>
+                    <th scope="col" id="sens-col-low">Tarifa -15%</th>
+                    <th scope="col" id="sens-col-base">Tarifa Base</th>
+                    <th scope="col" id="sens-col-high">Tarifa +15%</th>
+                  </tr>
+                </thead>
+                <tbody id="sim-sensitivity-tbody"></tbody>
+              </table>
+            </div>
+            <div class="sim-sens-legend" aria-label="Legenda de viabilidade">
+              <span>Legenda (não depende apenas de cor):</span>
+              <span class="sim-status-tag good">✓ Atrativo (VPL &gt; 0 e payback desc. ≤ 7a)</span>
+              <span class="sim-status-tag mid">● Moderado (VPL &gt; 0 e payback desc. &gt; 7a)</span>
+              <span class="sim-status-tag risk">▲ Risco (VPL ≤ 0 ou payback &gt; 25a)</span>
+            </div>
+          </div>
+
           <div class="sim-card">
             <h2>
               Lista de Materiais e Custos (BoM — 8 categorias)
@@ -1161,6 +1464,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <script src="data/catalog.js"></script>
+  <script src="data/benchmarks.js"></script>
   <script src="simulador.js"></script>
   <script>
     (function () {
