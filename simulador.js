@@ -27,6 +27,356 @@ let activeLocation = { ...DEFAULT_LOCATION };
 let simChart = null;
 let lastSimResult = null;
 
+const TARIFF_REGION_PRESETS = {
+  br: { label: 'Média Brasil', tariff: 0.85 },
+  sp: { label: 'SP · Enel / CPFL', tariff: 0.84 },
+  rj: { label: 'RJ · Light / Enel RJ', tariff: 1.02 },
+  mg: { label: 'MG · Cemig', tariff: 0.92 },
+  ba: { label: 'BA · Coelba', tariff: 0.91 },
+  pe: { label: 'PE · Neoenergia PE', tariff: 0.89 },
+  ce: { label: 'CE · Enel Ceará', tariff: 0.90 },
+  pr: { label: 'PR · Copel', tariff: 0.77 },
+  rs: { label: 'RS · CEEE / RGE', tariff: 0.83 },
+  sc: { label: 'SC · Celesc', tariff: 0.75 },
+  go: { label: 'GO · Equatorial GO', tariff: 0.88 },
+  df: { label: 'DF · Neoenergia DF', tariff: 0.81 },
+  pa: { label: 'PA · Equatorial PA', tariff: 1.06 },
+  am: { label: 'AM · Amazonas Energia', tariff: 0.98 }
+};
+
+const FIOB_RULES = {
+  '2026': { label: '2026 (60% Fio B)', multiplier: 0.60 },
+  '2027': { label: '2027 (75% Fio B)', multiplier: 0.75 },
+  '2028': { label: '2028+ (90% Fio B)', multiplier: 0.90 },
+  gd1: { label: 'GD I / Isento (0% Fio B)', multiplier: 0.00 }
+};
+
+function computeLei14300Metrics({
+  annualKwh = 0,
+  tariff = 0.85,
+  totalCostBrl = 0,
+  fioBYear = '2026',
+  simultaneityPct = 35,
+  fioBSharePct = 28
+}) {
+  const safeAnnualKwh = Math.max(0, Number(annualKwh) || 0);
+  const safeTariff = Math.max(0, Number(tariff) || 0);
+  const safeCost = Math.max(0, Number(totalCostBrl) || 0);
+  const ruleKey = Object.prototype.hasOwnProperty.call(FIOB_RULES, String(fioBYear)) ? String(fioBYear) : '2026';
+  const rule = FIOB_RULES[ruleKey];
+
+  const rawSim = Number(simultaneityPct);
+  const simultaneity = Number.isFinite(rawSim) ? Math.max(0, Math.min(100, rawSim)) : 35;
+  const rawShare = Number(fioBSharePct);
+  const fioBShare = Number.isFinite(rawShare) ? Math.max(10, Math.min(45, rawShare)) : 28;
+
+  const selfConsumedKwh = safeAnnualKwh * (simultaneity / 100);
+  const injectedKwh = safeAnnualKwh - selfConsumedKwh;
+  const fioBCostPerKwh = safeTariff * (fioBShare / 100) * rule.multiplier;
+  const annualFioBCost = injectedKwh * fioBCostPerKwh;
+  const grossAnnualSavings = safeAnnualKwh * safeTariff;
+  const netAnnualSavings = Math.max(0, grossAnnualSavings - annualFioBCost);
+
+  const grossPaybackYears = (safeCost > 0 && grossAnnualSavings > 0) ? safeCost / grossAnnualSavings : null;
+  const netPaybackYears = (safeCost > 0 && netAnnualSavings > 0) ? safeCost / netAnnualSavings : null;
+
+  const calcYearPayback = (mult) => {
+    const costY = injectedKwh * safeTariff * (fioBShare / 100) * mult;
+    const netY = Math.max(0, grossAnnualSavings - costY);
+    return (safeCost > 0 && netY > 0) ? safeCost / netY : null;
+  };
+
+  return {
+    ruleKey,
+    ruleLabel: rule.label,
+    fioBMultiplier: rule.multiplier,
+    simultaneityPct: simultaneity,
+    fioBSharePct: fioBShare,
+    selfConsumedKwh,
+    injectedKwh,
+    fioBCostPerKwh,
+    annualFioBCost,
+    grossAnnualSavings,
+    netAnnualSavings,
+    grossPaybackYears,
+    netPaybackYears,
+    escalationPayback: {
+      y2026: calcYearPayback(0.60),
+      y2027: calcYearPayback(0.75),
+      y2028: calcYearPayback(0.90)
+    }
+  };
+}
+
+function normalizeTempCoeffPerC(raw, fallback) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n === 0) return fallback;
+  return Math.abs(n) > 0.05 ? n / 100 : n;
+}
+
+function computeMpptValidation({ panel, panelQty, inverter }) {
+  const qty = Math.max(0, Math.round(Number(panelQty) || 0));
+  if (!panel || qty === 0 || !inverter) {
+    return {
+      status: 'idle',
+      badgeText: 'Sem módulos',
+      summary: 'Configure módulos fotovoltaicos e inversor para validar compatibilidade MPPT / ABNT NBR 16690.',
+      invCount: 0,
+      modulesPerSeries: 0,
+      stringsPerMppt: 0,
+      dcAcRatio: 0,
+      checks: []
+    };
+  }
+
+  const solarKwp = ((Number(panel.watts) || 550) * qty) / 1000;
+  const ratedKw = Number(inverter.ratedKw) || 5;
+  const invCount = Math.max(1, Math.ceil(solarKwp / (ratedKw * 1.25)));
+  const dcAcRatio = solarKwp / (ratedKw * invCount);
+
+  const voc = Number(panel.vocV) || 49.5;
+  const vmp = Number(panel.vmpV) || Number((voc * 0.82).toFixed(1));
+  const isc = Number(panel.iscA) || 13.8;
+  const imp = Number(panel.impA) || Number((isc * 0.94).toFixed(2));
+  const betaVoc = normalizeTempCoeffPerC(panel.tempCoeffVoc ?? panel.tempCoeff, -0.0028);
+  const betaVmp = normalizeTempCoeffPerC(panel.tempCoeffVmp ?? panel.tempCoeff, -0.0034);
+
+  const hasMppt = inverter.mpptMinV != null && inverter.mpptMaxV != null;
+  const mpptMinV = hasMppt ? Number(inverter.mpptMinV) : null;
+  const mpptMaxV = hasMppt ? Number(inverter.mpptMaxV) : null;
+  const maxInputV = inverter.maxInputV != null ? Number(inverter.maxInputV) : null;
+  const maxInputCurrentA = inverter.maxInputCurrentA != null ? Number(inverter.maxInputCurrentA) : null;
+  const maxIscA = inverter.maxShortCircuitCurrentA != null
+    ? Number(inverter.maxShortCircuitCurrentA)
+    : (maxInputCurrentA != null ? Number((maxInputCurrentA * 1.25).toFixed(1)) : null);
+
+  const isMicro = inverter.subtype === 'micro' || (maxInputV != null && maxInputV <= 80);
+  const totalMppts = Math.max(1, invCount * (Number(inverter.mppt) || 1));
+
+  let modulesPerSeries = 1;
+  let stringsPerMppt = 1;
+  if (!isMicro) {
+    modulesPerSeries = Math.max(1, Math.ceil(qty / totalMppts));
+    const vocColdUnit = voc * (1 + (0 - 25) * betaVoc);
+    if (maxInputV && modulesPerSeries * vocColdUnit > maxInputV && maxInputCurrentA && maxInputCurrentA >= imp * 1.9) {
+      stringsPerMppt = 2;
+      modulesPerSeries = Math.max(1, Math.ceil(qty / (totalMppts * stringsPerMppt)));
+    }
+  }
+
+  const vocColdV = voc * (1 + (0 - 25) * betaVoc) * modulesPerSeries;
+  const vmpStcV = vmp * modulesPerSeries;
+  const vmpHotV = vmp * (1 + (65 - 25) * betaVmp) * modulesPerSeries;
+  const arrayImpA = imp * stringsPerMppt;
+  const arrayIscA = isc * stringsPerMppt;
+
+  const checks = [];
+
+  // 1. Voc a frio (0°C) vs maxInputV
+  if (maxInputV != null) {
+    const vocStatus = vocColdV > maxInputV ? 'error' : (vocColdV > maxInputV * 0.95 ? 'warn' : 'ok');
+    checks.push({
+      id: 'voc',
+      label: 'Tensão Voc a frio (0 °C)',
+      status: vocStatus,
+      value: `${fmtDec(vocColdV, 1)} V / máx. ${fmtInt(maxInputV)} V`,
+      detail: vocStatus === 'error'
+        ? `Excede Vmáx do inversor (${fmtInt(maxInputV)} V). Reduza módulos em série ou use inversor de maior tensão.`
+        : (vocStatus === 'warn'
+          ? 'Margem de segurança < 5% em 0 °C (ABNT NBR 16690).'
+          : `Dentro do limite CC com ${modulesPerSeries} mód./série.`)
+    });
+  } else {
+    checks.push({
+      id: 'voc',
+      label: 'Tensão Voc a frio (0 °C)',
+      status: 'warn',
+      value: `${fmtDec(vocColdV, 1)} V`,
+      detail: 'Inversor sem Vmáx CC especificado; confirme no datasheet.'
+    });
+  }
+
+  // 2. Janela MPPT vs String Vmp
+  if (hasMppt) {
+    let mpptStatus = 'ok';
+    let mpptDetail = `Vmp STC ${fmtDec(vmpStcV, 1)} V (65 °C: ${fmtDec(vmpHotV, 1)} V) dentro da janela MPPT.`;
+    if (vmpStcV < mpptMinV || vmpStcV > mpptMaxV) {
+      mpptStatus = 'error';
+      mpptDetail = `Vmp (${fmtDec(vmpStcV, 1)} V) fora da janela MPPT (${fmtInt(mpptMinV)}–${fmtInt(mpptMaxV)} V).`;
+    } else if (vmpHotV < mpptMinV) {
+      mpptStatus = 'warn';
+      mpptDetail = `Em calor (65 °C), Vmp cai para ${fmtDec(vmpHotV, 1)} V (< ${fmtInt(mpptMinV)} V mínimo MPPT).`;
+    }
+    checks.push({
+      id: 'mppt',
+      label: 'Janela MPPT (Vmp string)',
+      status: mpptStatus,
+      value: `${fmtDec(vmpStcV, 1)} V (${fmtInt(mpptMinV)}–${fmtInt(mpptMaxV)} V)`,
+      detail: mpptDetail
+    });
+  } else {
+    checks.push({
+      id: 'mppt',
+      label: 'Janela MPPT (Vmp string)',
+      status: 'warn',
+      value: 'Sem MPPT integrado',
+      detail: 'Inversor off-grid sem MPPT FV integrado; requer controlador MPPT externo.'
+    });
+  }
+
+  // 3. Corrente Imp/Isc vs maxInputCurrentA / maxShortCircuitCurrentA
+  if (maxInputCurrentA != null) {
+    let curStatus = 'ok';
+    let curDetail = `Imp ${fmtDec(arrayImpA, 1)} A / Isc ${fmtDec(arrayIscA, 1)} A dentro do limite por MPPT.`;
+    if (maxIscA != null && arrayIscA > maxIscA) {
+      curStatus = 'error';
+      curDetail = `Isc (${fmtDec(arrayIscA, 1)} A) excede limite de curto-circuito do inversor (${fmtDec(maxIscA, 1)} A).`;
+    } else if (arrayImpA > maxInputCurrentA) {
+      curStatus = 'warn';
+      curDetail = `Imp (${fmtDec(arrayImpA, 1)} A) > Imáx MPPT (${fmtDec(maxInputCurrentA, 1)} A): haverá limitação (clipping) em pico.`;
+    }
+    checks.push({
+      id: 'current',
+      label: 'Corrente por entrada MPPT',
+      status: curStatus,
+      value: `${fmtDec(arrayImpA, 1)} A / máx. ${fmtDec(maxInputCurrentA, 1)} A`,
+      detail: curDetail
+    });
+  } else {
+    checks.push({
+      id: 'current',
+      label: 'Corrente por entrada MPPT',
+      status: 'warn',
+      value: `Imp ${fmtDec(arrayImpA, 1)} A`,
+      detail: 'Corrente máxima por MPPT não informada; valide no datasheet.'
+    });
+  }
+
+  // 4. Oversizing CC/CA (ideal 1.00–1.35x)
+  let ratioStatus = 'ok';
+  let ratioDetail = `Relação CC/CA ideal (1,00–1,35×) para ${invCount}× ${fmtDec(ratedKw, 1)} kW.`;
+  if (dcAcRatio > 1.50) {
+    ratioStatus = 'error';
+    ratioDetail = `Sobredimensionamento elevado (${fmtDec(dcAcRatio, 2)}× > 1,50×): risco de clipping severo.`;
+  } else if (dcAcRatio > 1.35) {
+    ratioStatus = 'warn';
+    ratioDetail = `Acima da faixa ideal (1,00–1,35×): pode haver clipping nos horários de pico.`;
+  } else if (dcAcRatio < 0.80) {
+    ratioStatus = 'warn';
+    ratioDetail = `Inversor subaproveitado (${fmtDec(dcAcRatio, 2)}× < 0,80×); avalie modelo de menor potência.`;
+  }
+  checks.push({
+    id: 'dcac',
+    label: 'Relação CC/CA (Oversizing)',
+    status: ratioStatus,
+    value: `${fmtDec(dcAcRatio, 2)}× (${fmtDec(solarKwp, 2)} kWp / ${fmtDec(ratedKw * invCount, 1)} kW)`,
+    detail: ratioDetail
+  });
+
+  const hasError = checks.some((c) => c.status === 'error');
+  const hasWarn = checks.some((c) => c.status === 'warn');
+  const status = hasError ? 'error' : (hasWarn ? 'warn' : 'ok');
+  const badgeText = hasError ? 'Incompatível' : (hasWarn ? 'Atenção' : 'Conforme NBR 16690');
+  const topoLabel = isMicro
+    ? `Arranjo MLPE (1 módulo/entrada · ${invCount} un.)`
+    : `Arranjo estimado: ${modulesPerSeries} mód./série × ${stringsPerMppt} string/MPPT · ${invCount} inversor(es)`;
+
+  return {
+    status,
+    badgeText,
+    summary: topoLabel,
+    invCount,
+    modulesPerSeries,
+    stringsPerMppt,
+    dcAcRatio,
+    vocColdV,
+    vmpStcV,
+    vmpHotV,
+    arrayImpA,
+    arrayIscA,
+    checks
+  };
+}
+
+const SHARE_PARAM_KEYS = [
+  'lat', 'lon', 'loc', 'ghi', 'wind',
+  'panel', 'pqty', 'turb', 'tqty', 'inv',
+  'cable', 'cdist', 'bat', 'bqty', 'load',
+  'str', 'prot', 'acc', 'tar', 'treg', 'fby', 'sim', 'fbs'
+];
+
+function serializeSimulationParams(state) {
+  const params = new URLSearchParams();
+  if (state.lat != null && Number.isFinite(Number(state.lat))) params.set('lat', Number(state.lat).toFixed(4));
+  if (state.lon != null && Number.isFinite(Number(state.lon))) params.set('lon', Number(state.lon).toFixed(4));
+  if (state.loc) params.set('loc', String(state.loc));
+  if (state.ghi != null && Number.isFinite(Number(state.ghi))) params.set('ghi', Number(state.ghi).toFixed(2));
+  if (state.wind != null && Number.isFinite(Number(state.wind))) params.set('wind', Number(state.wind).toFixed(2));
+  if (state.panel) params.set('panel', String(state.panel));
+  if (state.pqty != null) params.set('pqty', String(state.pqty));
+  if (state.turb != null) params.set('turb', String(state.turb));
+  if (state.tqty != null) params.set('tqty', String(state.tqty));
+  if (state.inv) params.set('inv', String(state.inv));
+  if (state.cable) params.set('cable', String(state.cable));
+  if (state.cdist != null) params.set('cdist', String(state.cdist));
+  if (state.bat != null) params.set('bat', String(state.bat));
+  if (state.bqty != null) params.set('bqty', String(state.bqty));
+  if (state.load != null) params.set('load', String(state.load));
+  if (state.str != null) params.set('str', String(state.str));
+  if (Array.isArray(state.prot)) params.set('prot', state.prot.join(','));
+  if (Array.isArray(state.acc)) params.set('acc', state.acc.join(','));
+  if (state.tar != null) params.set('tar', Number(state.tar).toFixed(2));
+  if (state.treg) params.set('treg', String(state.treg));
+  if (state.fby) params.set('fby', String(state.fby));
+  if (state.sim != null) params.set('sim', String(state.sim));
+  if (state.fbs != null) params.set('fbs', String(state.fbs));
+  return params;
+}
+
+function parseSimulationParams(search) {
+  if (!search) return null;
+  const params = new URLSearchParams(search);
+  const hasKnown = SHARE_PARAM_KEYS.some((k) => params.has(k));
+  if (!hasKnown) return null;
+
+  const numOrNull = (k) => {
+    if (!params.has(k) || params.get(k) === '') return null;
+    const n = Number(params.get(k));
+    return Number.isFinite(n) ? n : null;
+  };
+  const listOrNull = (k) => {
+    if (!params.has(k)) return null;
+    const raw = params.get(k).trim();
+    return raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : [];
+  };
+
+  return {
+    lat: numOrNull('lat'),
+    lon: numOrNull('lon'),
+    loc: params.has('loc') ? params.get('loc') : null,
+    ghi: numOrNull('ghi'),
+    wind: numOrNull('wind'),
+    panel: params.has('panel') ? params.get('panel') : null,
+    pqty: numOrNull('pqty'),
+    turb: params.has('turb') ? params.get('turb') : null,
+    tqty: numOrNull('tqty'),
+    inv: params.has('inv') ? params.get('inv') : null,
+    cable: params.has('cable') ? params.get('cable') : null,
+    cdist: numOrNull('cdist'),
+    bat: params.has('bat') ? params.get('bat') : null,
+    bqty: numOrNull('bqty'),
+    load: numOrNull('load'),
+    str: params.has('str') ? params.get('str') : null,
+    prot: listOrNull('prot'),
+    acc: listOrNull('acc'),
+    tar: numOrNull('tar'),
+    treg: params.has('treg') ? params.get('treg') : null,
+    fby: params.has('fby') ? params.get('fby') : null,
+    sim: numOrNull('sim'),
+    fbs: numOrNull('fbs')
+  };
+}
+
 function readStorageJson(key) {
   try {
     const raw = localStorage.getItem(key);
@@ -279,6 +629,9 @@ function runSimulationMath(input) {
     protections = [],
     accessories = [],
     tariff,
+    fioBYear = '2026',
+    simultaneityPct = 35,
+    fioBSharePct = 28,
     materialIntensity = null
   } = input;
 
@@ -392,8 +745,19 @@ function runSimulationMath(input) {
   }
 
   const totalCostBrl = costItems.reduce((sum, r) => sum + r.subtotal, 0);
-  const annualSavingsBrl = totalAnnualKwh * tariff;
-  const paybackYears = (totalCostBrl > 0 && annualSavingsBrl > 0) ? totalCostBrl / annualSavingsBrl : null;
+  const lei14300 = computeLei14300Metrics({
+    annualKwh: totalAnnualKwh,
+    tariff,
+    totalCostBrl,
+    fioBYear,
+    simultaneityPct,
+    fioBSharePct
+  });
+  const mpptValidation = computeMpptValidation({ panel, panelQty, inverter });
+  const grossAnnualSavingsBrl = lei14300.grossAnnualSavings;
+  const grossPaybackYears = lei14300.grossPaybackYears;
+  const annualSavingsBrl = lei14300.netAnnualSavings;
+  const paybackYears = lei14300.netPaybackYears;
   const co2KgYear = totalAnnualKwh * SIM_CO2_KG_PER_KWH;
   const co2TonsYear = co2KgYear / 1000;
 
@@ -424,8 +788,12 @@ function runSimulationMath(input) {
     autonomyHours,
     costItems,
     totalCostBrl,
+    grossAnnualSavingsBrl,
+    grossPaybackYears,
     annualSavingsBrl,
     paybackYears,
+    lei14300,
+    mpptValidation,
     co2KgYear,
     co2TonsYear,
     monthlySolar,
@@ -466,9 +834,18 @@ function buildCsvContent(sim, sel) {
     ['Perdas', 'Perda energética anual nos cabos', Math.round(sim.solarCableLossKwh), 'kWh/ano'],
     ['Armazenamento', 'Capacidade útil das baterias', sim.batteryUsableKwh.toFixed(2), 'kWh'],
     ['Armazenamento', 'Autonomia estimada', sim.autonomyHours.toFixed(1), 'horas'],
+    ['Financeiro', 'Tarifa de energia', Number(sel.tariff || 0.85).toFixed(2), 'R$/kWh'],
+    ['Financeiro', 'Região tarifária', sel.tariffRegionLabel || 'Personalizada', ''],
+    ['Lei 14.300', 'Regra / Ano Fio B', sim.lei14300 ? sim.lei14300.ruleLabel : 'N/D', ''],
+    ['Lei 14.300', 'Fator de simultaneidade', sim.lei14300 ? sim.lei14300.simultaneityPct.toFixed(0) : '35', '%'],
+    ['Lei 14.300', 'Parcela Fio B na tarifa', sim.lei14300 ? sim.lei14300.fioBSharePct.toFixed(0) : '28', '%'],
+    ['Lei 14.300', 'Custo anual Fio B (energia injetada)', sim.lei14300 ? Math.round(sim.lei14300.annualFioBCost) : 0, 'R$/ano'],
     ['Financeiro', 'Investimento estimado (BoM)', Math.round(sim.totalCostBrl), 'R$'],
-    ['Financeiro', 'Economia anual estimada', Math.round(sim.annualSavingsBrl), 'R$/ano'],
-    ['Financeiro', 'Payback simples estimado', sim.paybackYears ? sim.paybackYears.toFixed(1) : 'N/D', 'anos'],
+    ['Financeiro', 'Economia anual bruta (sem Fio B)', Math.round(sim.grossAnnualSavingsBrl ?? sim.annualSavingsBrl), 'R$/ano'],
+    ['Financeiro', 'Economia anual realista (Lei 14.300)', Math.round(sim.annualSavingsBrl), 'R$/ano'],
+    ['Financeiro', 'Payback bruto (sem Fio B)', sim.grossPaybackYears ? sim.grossPaybackYears.toFixed(1) : 'N/D', 'anos'],
+    ['Financeiro', 'Payback realista (Lei 14.300)', sim.paybackYears ? sim.paybackYears.toFixed(1) : 'N/D', 'anos'],
+    ['NBR 16690', 'Validação elétrica MPPT', sim.mpptValidation ? sim.mpptValidation.badgeText : 'N/D', ''],
     ['Sustentabilidade', 'CO₂ evitado (0,45 kg/kWh)', Math.round(sim.co2KgYear), 'kg/ano']
   ];
 
@@ -499,11 +876,19 @@ function initSimulatorPage() {
   const structureSelect = document.getElementById('sim-structure-select');
   const protectionsContainer = document.getElementById('sim-protections-list');
   const accessoriesContainer = document.getElementById('sim-accessories-list');
+  const tariffRegionSelect = document.getElementById('sim-tariff-region');
   const tariffInput = document.getElementById('sim-tariff');
+  const fioBYearSelect = document.getElementById('sim-fiob-year');
+  const simultaneityInput = document.getElementById('sim-simultaneity');
+  const fioBShareInput = document.getElementById('sim-fiob-share');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
+  const shareBtn = document.getElementById('sim-share-btn');
+  const printBtn = document.getElementById('sim-print-btn');
+  const shareStatusEl = document.getElementById('sim-share-status');
   const resetBtn = document.getElementById('sim-reset-btn');
+  let shareStatusTimer = null;
   const catalogBadge = document.getElementById('sim-catalog-badge');
   const presetBtns = Array.from(document.querySelectorAll('.sim-preset-btn'));
 
@@ -696,21 +1081,93 @@ function initSimulatorPage() {
     }
   }
 
+  function setSelectIfExists(selectEl, value) {
+    if (!selectEl || value == null) return false;
+    const match = Array.from(selectEl.options).some((o) => o.value === value);
+    if (match) selectEl.value = value;
+    return match;
+  }
+
+  function applyParamsFromUrl(urlState) {
+    presetBtns.forEach((b) => b.classList.remove('active'));
+    const nextLoc = { ...DEFAULT_LOCATION };
+    if (urlState.lat != null) nextLoc.lat = urlState.lat;
+    if (urlState.lon != null) nextLoc.lon = urlState.lon;
+    if (urlState.loc) nextLoc.label = urlState.loc;
+    if (urlState.ghi != null && urlState.ghi > 0) {
+      nextLoc.climatologyGhi = urlState.ghi;
+      nextLoc.ghi = urlState.ghi;
+    }
+    if (urlState.wind != null && urlState.wind > 0) {
+      nextLoc.ws50m = urlState.wind;
+      nextLoc.wind = urlState.wind;
+    }
+    activeLocation = nextLoc;
+
+    setSelectIfExists(panelSelect, urlState.panel);
+    if (urlState.pqty != null) panelQtyInput.value = String(Math.max(0, Math.min(500, Math.round(urlState.pqty))));
+    setSelectIfExists(inverterSelect, urlState.inv);
+    if (urlState.turb != null) setSelectIfExists(turbineSelect, urlState.turb);
+    if (urlState.tqty != null) turbineQtyInput.value = String(Math.max(0, Math.min(20, Math.round(urlState.tqty))));
+    setSelectIfExists(cableSelect, urlState.cable);
+    if (urlState.cdist != null) cableMetersInput.value = String(Math.max(1, Math.min(500, Math.round(urlState.cdist))));
+    if (urlState.bat != null) setSelectIfExists(batterySelect, urlState.bat);
+    if (urlState.bqty != null) batteryQtyInput.value = String(Math.max(0, Math.min(50, Math.round(urlState.bqty))));
+    if (urlState.load != null) dailyLoadInput.value = String(Math.max(1, urlState.load));
+    if (urlState.str != null) setSelectIfExists(structureSelect, urlState.str);
+
+    if (urlState.prot !== null) {
+      protectionsContainer.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+        cb.checked = urlState.prot.includes(cb.value);
+      });
+    }
+    if (urlState.acc !== null) {
+      accessoriesContainer.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+        cb.checked = urlState.acc.includes(cb.value);
+      });
+    }
+
+    if (urlState.treg && setSelectIfExists(tariffRegionSelect, urlState.treg)) {
+      if (urlState.treg !== 'custom' && TARIFF_REGION_PRESETS[urlState.treg]) {
+        tariffInput.value = TARIFF_REGION_PRESETS[urlState.treg].tariff.toFixed(2);
+      }
+    }
+    if (urlState.tar != null) {
+      tariffInput.value = Math.max(0.1, Math.min(5, urlState.tar)).toFixed(2);
+      if (!urlState.treg) syncTariffRegionFromInput();
+    }
+    if (urlState.fby) setSelectIfExists(fioBYearSelect, urlState.fby);
+    if (urlState.sim != null) simultaneityInput.value = String(Math.max(0, Math.min(100, urlState.sim)));
+    if (urlState.fbs != null) fioBShareInput.value = String(Math.max(10, Math.min(45, urlState.fbs)));
+
+    setStatus('Simulação carregada via link compartilhado');
+  }
+
+  function syncTariffRegionFromInput() {
+    if (!tariffRegionSelect) return;
+    const val = Number(tariffInput.value);
+    const matched = Object.entries(TARIFF_REGION_PRESETS).find(([, p]) => Math.abs(p.tariff - val) < 0.005);
+    tariffRegionSelect.value = matched ? matched[0] : 'custom';
+  }
+
   // Aplica kit padrão inicial (Residencial 5 kWp On-Grid)
   applyPreset('residencial-5kwp');
 
-  // Carrega localização do localStorage ou pré-carrega referência brasileira
-  const savedLoc = readStorageJson('renewhub_location');
-  if (savedLoc && typeof savedLoc.lat === 'number' && typeof savedLoc.lon === 'number') {
-    activeLocation = { ...DEFAULT_LOCATION, ...savedLoc };
-    setStatus('Região carregada do mapa');
+  // Prioridade 1: URLSearchParams (link compartilhado) -> Prioridade 2: localStorage -> Prioridade 3: São Paulo padrão
+  const urlState = parseSimulationParams(window.location.search);
+  if (urlState) {
+    applyParamsFromUrl(urlState);
   } else {
-    activeLocation = { ...DEFAULT_LOCATION };
-    setStatus('Referência inicial: São Paulo, SP — busque sua cidade ou escolha no mapa');
+    const savedLoc = readStorageJson('renewhub_location');
+    if (savedLoc && typeof savedLoc.lat === 'number' && typeof savedLoc.lon === 'number') {
+      activeLocation = { ...DEFAULT_LOCATION, ...savedLoc };
+      setStatus('Região carregada do mapa');
+    } else {
+      activeLocation = { ...DEFAULT_LOCATION };
+      setStatus('Referência inicial: São Paulo, SP — busque sua cidade ou escolha no mapa');
+    }
+    applySelectedKitFromStorage();
   }
-
-  // Aplica kit pré-selecionado vindo da biblioteca (se houver)
-  applySelectedKitFromStorage();
 
   renderLocationSummary();
   updateSimulation();
@@ -720,11 +1177,24 @@ function initSimulatorPage() {
   });
 
   // Listeners de recálculo ao vivo
+  if (tariffRegionSelect) {
+    tariffRegionSelect.addEventListener('change', () => {
+      const preset = TARIFF_REGION_PRESETS[tariffRegionSelect.value];
+      if (preset) {
+        tariffInput.value = preset.tariff.toFixed(2);
+      }
+      updateSimulation();
+    });
+  }
+
+  tariffInput.addEventListener('input', syncTariffRegionFromInput);
+  tariffInput.addEventListener('change', syncTariffRegionFromInput);
+
   [
     panelSelect, panelQtyInput, inverterSelect,
     turbineSelect, turbineQtyInput, cableSelect, cableMetersInput,
     batterySelect, batteryQtyInput, dailyLoadInput,
-    structureSelect, tariffInput
+    structureSelect, tariffInput, fioBYearSelect, simultaneityInput, fioBShareInput
   ].forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -771,7 +1241,93 @@ function initSimulatorPage() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 
-  resetBtn.addEventListener('click', () => applyPreset('residencial-5kwp'));
+  function showShareStatus(msg) {
+    if (!shareStatusEl) return;
+    shareStatusEl.textContent = msg;
+    if (shareStatusTimer) clearTimeout(shareStatusTimer);
+    shareStatusTimer = setTimeout(() => {
+      shareStatusEl.textContent = '';
+    }, 3000);
+  }
+
+  function copyTextFallback(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {
+      ok = false;
+    }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  if (shareBtn) {
+    shareBtn.addEventListener('click', async () => {
+      const checkedProt = Array.from(protectionsContainer.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value);
+      const checkedAcc = Array.from(accessoriesContainer.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value);
+      const params = serializeSimulationParams({
+        lat: activeLocation.lat,
+        lon: activeLocation.lon,
+        loc: activeLocation.label,
+        ghi: lastSimResult ? lastSimResult.sim.ghiRef : activeLocation.climatologyGhi,
+        wind: lastSimResult ? lastSimResult.sim.windRef : activeLocation.ws50m,
+        panel: panelSelect.value,
+        pqty: panelQtyInput.value,
+        turb: turbineSelect.value,
+        tqty: turbineQtyInput.value,
+        inv: inverterSelect.value,
+        cable: cableSelect.value,
+        cdist: cableMetersInput.value,
+        bat: batterySelect.value,
+        bqty: batteryQtyInput.value,
+        load: dailyLoadInput.value,
+        str: structureSelect.value,
+        prot: checkedProt,
+        acc: checkedAcc,
+        tar: tariffInput.value,
+        treg: tariffRegionSelect ? tariffRegionSelect.value : 'br',
+        fby: fioBYearSelect ? fioBYearSelect.value : '2026',
+        sim: simultaneityInput ? simultaneityInput.value : '35',
+        fbs: fioBShareInput ? fioBShareInput.value : '28'
+      });
+      const shareUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+      if (window.history && typeof window.history.replaceState === 'function') {
+        window.history.replaceState(null, '', shareUrl);
+      }
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(shareUrl);
+          showShareStatus('Link copiado!');
+        } else if (copyTextFallback(shareUrl)) {
+          showShareStatus('Link copiado!');
+        } else {
+          showShareStatus('URL atualizada na barra de endereço');
+        }
+      } catch {
+        showShareStatus(copyTextFallback(shareUrl) ? 'Link copiado!' : 'URL atualizada na barra de endereço');
+      }
+    });
+  }
+
+  if (printBtn) {
+    printBtn.addEventListener('click', () => window.print());
+  }
+
+  resetBtn.addEventListener('click', () => {
+    if (tariffRegionSelect) tariffRegionSelect.value = 'br';
+    tariffInput.value = '0.85';
+    if (fioBYearSelect) fioBYearSelect.value = '2026';
+    if (simultaneityInput) simultaneityInput.value = '35';
+    if (fioBShareInput) fioBShareInput.value = '28';
+    applyPreset('residencial-5kwp');
+  });
 
   function setStatus(msg) {
     const el = document.getElementById('sim-location-status');
@@ -978,6 +1534,13 @@ function initSimulatorPage() {
     const dailyLoadKwh = Math.max(1, Number(dailyLoadInput.value) || 14);
     const structure = cats.structures.find((s) => s.id === structureSelect.value) || null;
     const tariff = Math.max(0.1, Number(tariffInput.value) || 0.85);
+    const tariffRegion = tariffRegionSelect ? tariffRegionSelect.value : 'br';
+    const tariffRegionLabel = TARIFF_REGION_PRESETS[tariffRegion] ? TARIFF_REGION_PRESETS[tariffRegion].label : 'Personalizada';
+    const fioBYear = fioBYearSelect ? fioBYearSelect.value : '2026';
+    const rawSim = simultaneityInput ? Number(simultaneityInput.value) : 35;
+    const simultaneityPct = Number.isFinite(rawSim) ? Math.max(0, Math.min(100, rawSim)) : 35;
+    const rawFbs = fioBShareInput ? Number(fioBShareInput.value) : 28;
+    const fioBSharePct = Number.isFinite(rawFbs) ? Math.max(10, Math.min(45, rawFbs)) : 28;
 
     const checkedProtIds = Array.from(protectionsContainer.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value);
     const protections = cats.protections.filter((m) => checkedProtIds.includes(m.id));
@@ -1014,7 +1577,8 @@ function initSimulatorPage() {
     const sel = {
       panel, panelQty, inverter, turbine, turbineQty,
       cable, cableMeters, battery, batteryQty, dailyLoadKwh,
-      structure, protections, accessories, tariff
+      structure, protections, accessories, tariff,
+      tariffRegion, tariffRegionLabel, fioBYear, simultaneityPct, fioBSharePct
     };
     const sim = runSimulationMath({ location: activeLocation, ...sel, materialIntensity: cats.materialIntensity });
     lastSimResult = { sim, sel };
@@ -1066,8 +1630,57 @@ function initSimulatorPage() {
 
     document.getElementById('res-savings-annual').textContent = `${fmtBrl(sim.annualSavingsBrl)}/ano`;
     document.getElementById('res-payback').textContent = sim.paybackYears
-      ? `Payback simples: ${fmtDec(sim.paybackYears, 1)} anos (BoM ${fmtBrl(sim.totalCostBrl)})`
+      ? `Payback realista: ${fmtDec(sim.paybackYears, 1)} anos (BoM ${fmtBrl(sim.totalCostBrl)})`
       : 'Configure equipamentos para calcular payback';
+
+    // Modelagem financeira Lei 14.300/2022 (Fio B)
+    const lei = sim.lei14300;
+    document.getElementById('res-fiob-rule-badge').textContent = lei.ruleLabel;
+    document.getElementById('res-fiob-gross').textContent = `${fmtBrl(lei.grossAnnualSavings)}/ano`;
+    document.getElementById('res-fiob-gross-payback').textContent = lei.grossPaybackYears
+      ? `Payback bruto: ${fmtDec(lei.grossPaybackYears, 1)} anos`
+      : 'Payback bruto: —';
+    document.getElementById('res-fiob-net').textContent = `${fmtBrl(lei.netAnnualSavings)}/ano`;
+    document.getElementById('res-fiob-net-payback').textContent = lei.netPaybackYears
+      ? `Payback realista: ${fmtDec(lei.netPaybackYears, 1)} anos`
+      : 'Payback realista: —';
+    document.getElementById('res-fiob-cost').textContent = `-${fmtBrl(lei.annualFioBCost)}/ano`;
+    document.getElementById('res-fiob-injected').textContent =
+      `${fmtInt(lei.injectedKwh)} kWh injetados (${Math.round(100 - lei.simultaneityPct)}%) · Fio B ${Math.round(lei.fioBSharePct)}%`;
+    const esc = lei.escalationPayback;
+    document.getElementById('res-fiob-escalation').textContent = esc.y2026
+      ? `${fmtDec(esc.y2026, 1)}a → ${fmtDec(esc.y2027, 1)}a → ${fmtDec(esc.y2028, 1)}a`
+      : '—';
+    document.getElementById('res-fiob-escalation-note').textContent =
+      `2026 (60%) → 2027 (75%) → 2028 (90%) · Simult. ${Math.round(lei.simultaneityPct)}%`;
+
+    // Validação elétrica MPPT / ABNT NBR 16690
+    const mppt = sim.mpptValidation;
+    const mpptBadge = document.getElementById('res-mppt-badge');
+    mpptBadge.textContent = mppt.badgeText;
+    mpptBadge.classList.remove('sim-badge-ok', 'sim-badge-warn', 'sim-badge-error');
+    if (mppt.status === 'ok') mpptBadge.classList.add('sim-badge-ok');
+    else if (mppt.status === 'warn') mpptBadge.classList.add('sim-badge-warn');
+    else if (mppt.status === 'error') mpptBadge.classList.add('sim-badge-error');
+
+    document.getElementById('res-mppt-summary').textContent = mppt.summary;
+    const mpptChecksEl = document.getElementById('res-mppt-checks');
+    mpptChecksEl.innerHTML = '';
+    mppt.checks.forEach((chk) => {
+      const card = document.createElement('div');
+      card.className = `sim-mppt-item ${chk.status}`;
+      const head = document.createElement('div');
+      head.className = 'sim-mppt-item-head';
+      const lbl = document.createElement('span');
+      lbl.textContent = chk.label;
+      const val = document.createElement('span');
+      val.textContent = chk.value;
+      head.append(lbl, val);
+      const p = document.createElement('p');
+      p.textContent = chk.detail;
+      card.append(head, p);
+      mpptChecksEl.appendChild(card);
+    });
 
     document.getElementById('res-co2-kg').textContent = `${fmtInt(sim.co2KgYear)} kg/ano`;
     document.getElementById('res-co2-tons').textContent = `${fmtDec(sim.co2TonsYear, 2)} t CO₂/ano (0,45 kg/kWh)`;
@@ -1224,6 +1837,12 @@ if (typeof module !== 'undefined' && module.exports) {
     resolveCatalogCategories,
     computeCableMetrics,
     computeWindAnnualKwh,
+    TARIFF_REGION_PRESETS,
+    FIOB_RULES,
+    computeLei14300Metrics,
+    computeMpptValidation,
+    serializeSimulationParams,
+    parseSimulationParams,
     runSimulationMath,
     sanitizeCsvCell,
     buildCsvContent
