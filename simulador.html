@@ -13,6 +13,7 @@
   <meta property="og:title" content="RenewHub — Simulador Técnico por Materiais e Região">
   <meta property="og:description" content="Simulador técnico solar, eólico, BESS e financiamento Price/SAC vs. compra à vista com séries NASA POWER, Lei 14.300 (Fio B) e VPL em 25 anos.">
   <meta property="og:url" content="https://andersonsantos221509-source.github.io/renewhub/simulador.html">
+  <meta property="og:image" content="https://andersonsantos221509-source.github.io/renewhub/logo.svg">
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="stylesheet" href="styles.css">
   <style>
@@ -1200,6 +1201,39 @@
       color: #94a3b8;
     }
 
+    /* Módulo opcional Modo Empresarial: Grupo A (Verde vs. Azul) & Mercado Livre ACL */
+    .sim-ga-tariffs-block {
+      margin: 0.75rem 0 0.85rem;
+      padding: 0.7rem 0.85rem;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(15, 23, 42, 0.35);
+    }
+    .sim-ga-tariffs-title {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-secondary, #cbd5e1);
+      margin: 0 0 0.55rem;
+    }
+    .sim-ga-row-best {
+      background: rgba(0, 229, 160, 0.09);
+    }
+    .sim-ga-row-best th,
+    .sim-ga-row-best td {
+      font-weight: 600;
+    }
+    .sim-ga-best-tag {
+      display: inline-block;
+      margin-left: 0.35rem;
+      padding: 0.08rem 0.42rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      border: 1px solid rgba(0, 229, 160, 0.55);
+      background: rgba(0, 229, 160, 0.16);
+      color: #a7f3d0;
+    }
+
     @media print {
       body {
         background: #ffffff !important;
@@ -1212,6 +1246,7 @@
       .sim-actions,
       .sim-compare-actions,
       .sim-fin-presets,
+      .sim-ga-presets,
       .sim-loc-map-chip,
       footer {
         display: none !important;
@@ -1940,6 +1975,160 @@
 
               <p id="res-fin-inactive-note" class="sim-fin-disabled-hint">
                 Ative a opção acima ou escolha um preset editável (CDC Solar, FNE Sol ou Pronaf Eco) para comparar parcelas, saldo mensal da Lei 14.300, payback e VPL em 25 anos.
+              </p>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-groupa-details" aria-label="Modo Empresarial: Grupo A (Verde vs. Azul) e Mercado Livre ACL">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Modo Empresarial: Grupo A (Verde vs. Azul) &amp; Mercado Livre ACL</span>
+              <span id="res-ga-summary-badge" class="sim-cat-count">Opcional · Grupo A / Alta Tensão</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div id="res-ga-disclaimer" class="sim-bess-scope" role="note">
+                <strong>Aviso regulatório (estimativa preliminar):</strong> Cálculo baseado na <strong>REN ANEEL 1000/2021</strong> (Art. 303: tolerância de 5% na demanda contratada; ultrapassagem &gt; 5% sujeita à tarifa de ultrapassagem de 2× a tarifa de demanda sobre a parcela excedente) e na <strong>Portaria MME 50/2022</strong> (abertura do Ambiente de Contratação Livre — ACL para todos os consumidores do Grupo A desde jan/2024). Tarifas preset são referências editáveis sem ICMS/PIS/COFINS específicos por UF — ajuste conforme sua fatura real.
+              </div>
+
+              <div class="sim-fin-toggle-row">
+                <label class="sim-fin-toggle-label" for="sim-ga-enabled">
+                  <input type="checkbox" id="sim-ga-enabled" aria-describedby="res-ga-disclaimer">
+                  Ativar análise empresarial Grupo A / ACL
+                </label>
+                <span id="res-ga-status-badge" class="sim-fin-status-badge" role="status" aria-live="polite">Desativado</span>
+              </div>
+
+              <div class="sim-fin-presets sim-ga-presets" role="group" aria-label="Perfis empresariais editáveis Grupo A">
+                <button type="button" id="sim-ga-preset-comercio" class="sim-btn-secondary sim-ga-preset-btn" data-ga-preset="comercio">Comércio / Galpão 150 kW</button>
+                <button type="button" id="sim-ga-preset-industria" class="sim-btn-secondary sim-ga-preset-btn" data-ga-preset="industria">Indústria Leve 350 kW</button>
+                <button type="button" id="sim-ga-preset-supermercado" class="sim-btn-secondary sim-ga-preset-btn" data-ga-preset="supermercado">Supermercado / Frio 500 kW</button>
+              </div>
+
+              <div class="sim-bess-controls">
+                <div class="sim-field">
+                  <label for="sim-ga-dem-contract">Demanda Contratada (kW)</label>
+                  <input type="number" id="sim-ga-dem-contract" value="150" min="10" max="50000" step="1" aria-describedby="res-ga-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ga-dem-measured">Demanda Máxima Medida (kW)</label>
+                  <input type="number" id="sim-ga-dem-measured" value="162" min="0" max="50000" step="1" aria-describedby="res-ga-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ga-kwh-peak">Consumo Mensal Ponta (kWh/mês)</label>
+                  <input type="number" id="sim-ga-kwh-peak" value="9000" min="0" max="5000000" step="100" aria-describedby="res-ga-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ga-kwh-offpeak">Consumo Mensal Fora-Ponta (kWh/mês)</label>
+                  <input type="number" id="sim-ga-kwh-offpeak" value="36000" min="0" max="5000000" step="100" aria-describedby="res-ga-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ga-acl-disc">Desconto estimado no ACL (% · típico 15–35%)</label>
+                  <input type="number" id="sim-ga-acl-disc" value="25" min="0" max="60" step="0.5" aria-describedby="res-ga-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ga-acl-fee">Taxa mensal gestão / CCEE (R$/mês)</label>
+                  <input type="number" id="sim-ga-acl-fee" value="1200" min="0" max="50000" step="50" aria-describedby="res-ga-disclaimer">
+                </div>
+              </div>
+
+              <div class="sim-ga-tariffs-block">
+                <p class="sim-ga-tariffs-title">Tarifas de referência editáveis (sem ICMS/PIS/COFINS por UF)</p>
+                <div class="sim-bess-controls">
+                  <div class="sim-field">
+                    <label for="sim-ga-t-dem-fp">Demanda Verde / FP (R$/kW)</label>
+                    <input type="number" id="sim-ga-t-dem-fp" value="28.50" min="0" max="500" step="0.10" aria-describedby="res-ga-disclaimer">
+                  </div>
+                  <div class="sim-field">
+                    <label for="sim-ga-t-dem-p">Demanda Azul Ponta (R$/kW)</label>
+                    <input type="number" id="sim-ga-t-dem-p" value="68.00" min="0" max="500" step="0.10" aria-describedby="res-ga-disclaimer">
+                  </div>
+                  <div class="sim-field">
+                    <label for="sim-ga-t-en-vp">Energia Verde Ponta (R$/kWh)</label>
+                    <input type="number" id="sim-ga-t-en-vp" value="1.65" min="0" max="10" step="0.01" aria-describedby="res-ga-disclaimer">
+                  </div>
+                  <div class="sim-field">
+                    <label for="sim-ga-t-en-ap">Energia Azul Ponta (R$/kWh)</label>
+                    <input type="number" id="sim-ga-t-en-ap" value="0.78" min="0" max="10" step="0.01" aria-describedby="res-ga-disclaimer">
+                  </div>
+                  <div class="sim-field">
+                    <label for="sim-ga-t-en-fp">Energia Fora-Ponta (R$/kWh)</label>
+                    <input type="number" id="sim-ga-t-en-fp" value="0.48" min="0" max="10" step="0.01" aria-describedby="res-ga-disclaimer">
+                  </div>
+                </div>
+              </div>
+
+              <div id="res-ga-alerts" class="sim-bess-alerts" role="status" aria-live="polite"></div>
+
+              <div id="res-ga-results" class="hidden">
+                <div class="sim-subgrid-4 sim-bess-kpis">
+                  <div class="sim-metric-box accent-eco">
+                    <span>Recomendação Determinística</span>
+                    <strong id="res-ga-best-option">—</strong>
+                    <small id="res-ga-best-detail">—</small>
+                  </div>
+                  <div class="sim-metric-box">
+                    <span>Economia Anual vs. Melhor Cativo</span>
+                    <strong id="res-ga-annual-savings">—</strong>
+                    <small id="res-ga-savings-detail">—</small>
+                  </div>
+                  <div class="sim-metric-box">
+                    <span>VPL em 25 anos (Melhor Opção)</span>
+                    <strong id="res-ga-best-npv">—</strong>
+                    <small id="res-ga-npv-detail">—</small>
+                  </div>
+                  <div class="sim-metric-box">
+                    <span>Demanda &amp; Ultrapassagem (&gt;5%)</span>
+                    <strong id="res-ga-overrun-val">—</strong>
+                    <small id="res-ga-overrun-detail">—</small>
+                  </div>
+                </div>
+
+                <div class="sim-fin-compare-wrap">
+                  <table class="sim-table" aria-label="Comparativo Grupo A Verde, Azul, Mercado Livre ACL e Geração Própria FV">
+                    <thead>
+                      <tr>
+                        <th scope="col">Cenário</th>
+                        <th scope="col">Custo Mensal</th>
+                        <th scope="col">Custo Anual</th>
+                        <th scope="col">Economia Anual vs. Melhor Cativo</th>
+                        <th scope="col">VPL (25 anos)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr id="res-ga-row-verde">
+                        <th scope="row" id="res-ga-lbl-verde">Cativo — Tarifa Verde</th>
+                        <td id="res-ga-verde-monthly">—</td>
+                        <td id="res-ga-verde-annual">—</td>
+                        <td id="res-ga-verde-savings">—</td>
+                        <td id="res-ga-verde-npv">—</td>
+                      </tr>
+                      <tr id="res-ga-row-azul">
+                        <th scope="row" id="res-ga-lbl-azul">Cativo — Tarifa Azul</th>
+                        <td id="res-ga-azul-monthly">—</td>
+                        <td id="res-ga-azul-annual">—</td>
+                        <td id="res-ga-azul-savings">—</td>
+                        <td id="res-ga-azul-npv">—</td>
+                      </tr>
+                      <tr id="res-ga-row-acl">
+                        <th scope="row" id="res-ga-lbl-acl">Mercado Livre (ACL)</th>
+                        <td id="res-ga-acl-monthly">—</td>
+                        <td id="res-ga-acl-annual">—</td>
+                        <td id="res-ga-acl-savings">—</td>
+                        <td id="res-ga-acl-npv">—</td>
+                      </tr>
+                      <tr id="res-ga-row-fv">
+                        <th scope="row" id="res-ga-lbl-fv">Geração Própria FV (Simulador)</th>
+                        <td id="res-ga-fv-monthly">—</td>
+                        <td id="res-ga-fv-annual">—</td>
+                        <td id="res-ga-fv-savings">—</td>
+                        <td id="res-ga-fv-npv">—</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <p id="res-ga-inactive-note" class="sim-fin-disabled-hint">
+                Ative a opção acima ou escolha um perfil empresarial (150 kW, 350 kW ou 500 kW) para comparar Tarifa Verde vs. Azul, multa de ultrapassagem (&gt;5%), migração ACL (Portaria MME 50/2022) e Geração Própria FV em 25 anos.
               </p>
             </div>
           </details>

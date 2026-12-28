@@ -941,13 +941,309 @@ function computeMpptValidation({ panel, panelQty, inverter }) {
   };
 }
 
+const GROUP_A_DEFAULTS = {
+  contractedKw: 150,
+  measuredKw: 162,
+  kwhPeak: 9000,
+  kwhOffPeak: 36000,
+  tDemFp: 28.50,
+  tDemP: 68.00,
+  tEnVp: 1.65,
+  tEnAp: 0.78,
+  tEnFp: 0.48,
+  aclDiscountPct: 25,
+  aclFeeMonthly: 1200
+};
+
+const GROUP_A_PRESETS = {
+  comercio: {
+    id: 'comercio',
+    label: 'Comércio / Galpão 150 kW',
+    contractedKw: 150,
+    measuredKw: 162,
+    kwhPeak: 9000,
+    kwhOffPeak: 36000,
+    aclDiscountPct: 25,
+    aclFeeMonthly: 1200
+  },
+  industria: {
+    id: 'industria',
+    label: 'Indústria Leve 350 kW',
+    contractedKw: 350,
+    measuredKw: 360,
+    kwhPeak: 35000,
+    kwhOffPeak: 85000,
+    aclDiscountPct: 28,
+    aclFeeMonthly: 1800
+  },
+  supermercado: {
+    id: 'supermercado',
+    label: 'Supermercado / Frio 500 kW',
+    contractedKw: 500,
+    measuredKw: 540,
+    kwhPeak: 60000,
+    kwhOffPeak: 140000,
+    aclDiscountPct: 30,
+    aclFeeMonthly: 2200
+  }
+};
+
+/**
+ * Pure deterministic comparison for Brazil Group A (High Voltage) Enterprise Mode:
+ * - Cativo Tarifa Verde vs. Tarifa Azul (REN ANEEL 1000/2021 Art. 303: >5% overrun = 2x demand tariff on excess)
+ * - Free Market ACL (Portaria MME 50/2022: editable energy discount + monthly CCEE/management fee)
+ * - Own PV Generation (using simulator's CAPEX, annual kWh, degradation, O&M, WACC, tariff escalation)
+ */
+function computeGroupAAclComparison(raw = {}) {
+  const safeClamp = (v, fallback, min, max) => {
+    if (v === null || v === undefined || v === '') return fallback;
+    const n = Number(v);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  };
+
+  const enabled = Boolean(raw && raw.enabled);
+  const contractedKw = safeClamp(raw.contractedKw, GROUP_A_DEFAULTS.contractedKw, 0, 50000);
+  const measuredKw = safeClamp(raw.measuredKw, GROUP_A_DEFAULTS.measuredKw, 0, 50000);
+  const kwhPeak = safeClamp(raw.kwhPeak, GROUP_A_DEFAULTS.kwhPeak, 0, 5000000);
+  const kwhOffPeak = safeClamp(raw.kwhOffPeak, GROUP_A_DEFAULTS.kwhOffPeak, 0, 5000000);
+  const tDemFp = safeClamp(raw.tDemFp, GROUP_A_DEFAULTS.tDemFp, 0, 500);
+  const tDemP = safeClamp(raw.tDemP, GROUP_A_DEFAULTS.tDemP, 0, 500);
+  const tEnVp = safeClamp(raw.tEnVp, GROUP_A_DEFAULTS.tEnVp, 0, 10);
+  const tEnAp = safeClamp(raw.tEnAp, GROUP_A_DEFAULTS.tEnAp, 0, 10);
+  const tEnFp = safeClamp(raw.tEnFp, GROUP_A_DEFAULTS.tEnFp, 0, 10);
+  const aclDiscountPct = safeClamp(raw.aclDiscountPct, GROUP_A_DEFAULTS.aclDiscountPct, 0, 60);
+  const aclFeeMonthly = safeClamp(raw.aclFeeMonthly, GROUP_A_DEFAULTS.aclFeeMonthly, 0, 50000);
+
+  const capexBrl = safeClamp(raw.capexBrl, 0, 0, 1e10);
+  const solarAnnualKwh = safeClamp(raw.solarAnnualKwh, 0, 0, 1e9);
+  const degradationAnnualPct = safeClamp(raw.degradationAnnualPct, 0.5, 0, 5);
+  const omAnnualPct = safeClamp(raw.omAnnualPct, 1.0, 0, 10);
+  const waccPct = safeClamp(raw.waccPct, 8.0, 0.1, 30);
+  const tariffEscalationPct = safeClamp(raw.tariffEscalationPct, 0.0, 0, 20);
+
+  // REN ANEEL 1000/2021 Art. 303: 5% tolerance on contracted demand; overrun >5% penalized at 2x demand tariff on excess
+  const toleranceLimitKw = contractedKw * 1.05;
+  const hasOverrun = contractedKw > 0 && measuredKw > toleranceLimitKw;
+  const excessKw = hasOverrun ? (measuredKw - contractedKw) : 0;
+  const overrunPct = (contractedKw > 0 && measuredKw > contractedKw)
+    ? ((measuredKw - contractedKw) / contractedKw) * 100
+    : 0;
+  const billedDemandKw = Math.max(contractedKw, measuredKw);
+  const recommendedContractKw = hasOverrun ? Math.ceil(measuredKw) : contractedKw;
+
+  const overrunPenaltyMonthlyVerde = excessKw * (2 * tDemFp);
+  // In Tarifa Azul, peak demand overrun penalty applies 2x peak demand tariff (tDemP) on excess kW
+  const overrunPenaltyMonthlyAzul = excessKw * (2 * tDemP);
+
+  // 1) Cativo — Tarifa Verde
+  const verdeDemandMonthly = billedDemandKw * tDemFp;
+  const verdeEnergyMonthly = (kwhPeak * tEnVp) + (kwhOffPeak * tEnFp);
+  const verdeMonthly = verdeDemandMonthly + overrunPenaltyMonthlyVerde + verdeEnergyMonthly;
+  const verdeAnnual = verdeMonthly * 12;
+
+  // 2) Cativo — Tarifa Azul (billed peak + off-peak demand + peak/off-peak energy)
+  const azulDemandMonthly = (billedDemandKw * tDemP) + (billedDemandKw * tDemFp);
+  const azulEnergyMonthly = (kwhPeak * tEnAp) + (kwhOffPeak * tEnFp);
+  const azulMonthly = azulDemandMonthly + overrunPenaltyMonthlyAzul + azulEnergyMonthly;
+  const azulAnnual = azulMonthly * 12;
+
+  const bestCaptiveKey = azulAnnual < verdeAnnual ? 'azul' : 'verde';
+  const bestCaptiveLabel = bestCaptiveKey === 'azul' ? 'Tarifa Azul' : 'Tarifa Verde';
+  const bestCaptiveMonthly = Math.min(verdeMonthly, azulMonthly);
+  const bestCaptiveAnnual = bestCaptiveMonthly * 12;
+  const bestCaptiveDemandAndPenaltyMonthly = bestCaptiveKey === 'azul'
+    ? (azulDemandMonthly + overrunPenaltyMonthlyAzul)
+    : (verdeDemandMonthly + overrunPenaltyMonthlyVerde);
+  const bestCaptiveEnergyMonthly = bestCaptiveKey === 'azul' ? azulEnergyMonthly : verdeEnergyMonthly;
+
+  // 3) Mercado Livre (ACL — Portaria MME 50/2022)
+  // Wire/demand (TUSD) + any overrun penalty remain regulated; energy gets editable ACL discount; plus CCEE/management fee
+  const aclEnergyDiscountMonthly = bestCaptiveEnergyMonthly * (aclDiscountPct / 100);
+  const aclEnergyMonthly = bestCaptiveEnergyMonthly - aclEnergyDiscountMonthly;
+  const aclMonthly = bestCaptiveDemandAndPenaltyMonthly + aclEnergyMonthly + aclFeeMonthly;
+  const aclAnnual = aclMonthly * 12;
+  const aclAnnualSavings = bestCaptiveAnnual - aclAnnual;
+
+  // 4) Geração Própria FV (using current simulator PV system)
+  const totalMonthlyKwh = kwhPeak + kwhOffPeak;
+  const peakSharePct = totalMonthlyKwh > 0 ? (kwhPeak / totalMonthlyKwh) * 100 : 0;
+  const weightedEnergyTariff = totalMonthlyKwh > 0 ? (bestCaptiveEnergyMonthly / totalMonthlyKwh) : 0;
+  const fvHasSystem = solarAnnualKwh > 0;
+  const fvMonthlyGenY1 = solarAnnualKwh / 12;
+  const fvOffsetMonthlyKwhY1 = Math.min(totalMonthlyKwh, fvMonthlyGenY1);
+  const fvEnergyOffsetAnnualY1 = fvOffsetMonthlyKwhY1 * 12 * weightedEnergyTariff;
+  const fvOmAnnual = capexBrl * (omAnnualPct / 100);
+  const fvAnnualSavingsY1 = fvHasSystem ? (fvEnergyOffsetAnnualY1 - fvOmAnnual) : 0;
+  const fvMonthly = fvHasSystem
+    ? Math.max(0, bestCaptiveMonthly - (fvAnnualSavingsY1 / 12))
+    : bestCaptiveMonthly;
+  const fvAnnual = fvMonthly * 12;
+  const fvCoveragePct = totalMonthlyKwh > 0 ? Math.min(100, (fvMonthlyGenY1 / totalMonthlyKwh) * 100) : 0;
+
+  // 25-year NPV vs. Best Captive Baseline (discounted at waccPct with tariffEscalationPct)
+  const waccDec = waccPct / 100;
+  const escDec = tariffEscalationPct / 100;
+  const degDec = degradationAnnualPct / 100;
+
+  let verdeNpv25y = 0;
+  let azulNpv25y = 0;
+  let aclNpv25y = 0;
+  let fvNpv25y = fvHasSystem ? -capexBrl : 0;
+
+  for (let y = 1; y <= 25; y++) {
+    const disc = Math.pow(1 + waccDec, y);
+    const escFactor = Math.pow(1 + escDec, y - 1);
+    const degFactor = Math.pow(1 - degDec, y - 1);
+
+    verdeNpv25y += ((bestCaptiveAnnual - verdeAnnual) * escFactor) / disc;
+    azulNpv25y += ((bestCaptiveAnnual - azulAnnual) * escFactor) / disc;
+
+    const aclYearSavings = (aclEnergyDiscountMonthly * 12 * escFactor) - (aclFeeMonthly * 12);
+    aclNpv25y += aclYearSavings / disc;
+
+    if (fvHasSystem) {
+      const genMonthlyY = (solarAnnualKwh * degFactor) / 12;
+      const offsetMonthlyY = Math.min(totalMonthlyKwh, genMonthlyY);
+      const pvYearSavings = (offsetMonthlyY * 12 * weightedEnergyTariff * escFactor) - fvOmAnnual;
+      fvNpv25y += pvYearSavings / disc;
+    }
+  }
+
+  const scenarios = {
+    verde: {
+      key: 'verde',
+      label: 'Cativo — Tarifa Verde',
+      shortLabel: 'Tarifa Verde',
+      monthlyBrl: verdeMonthly,
+      annualBrl: verdeAnnual,
+      annualSavingsVsCaptiveBrl: bestCaptiveAnnual - verdeAnnual,
+      npv25yBrl: verdeNpv25y
+    },
+    azul: {
+      key: 'azul',
+      label: 'Cativo — Tarifa Azul',
+      shortLabel: 'Tarifa Azul',
+      monthlyBrl: azulMonthly,
+      annualBrl: azulAnnual,
+      annualSavingsVsCaptiveBrl: bestCaptiveAnnual - azulAnnual,
+      npv25yBrl: azulNpv25y
+    },
+    acl: {
+      key: 'acl',
+      label: 'Mercado Livre (ACL)',
+      shortLabel: 'Mercado Livre ACL',
+      monthlyBrl: aclMonthly,
+      annualBrl: aclAnnual,
+      annualSavingsVsCaptiveBrl: aclAnnualSavings,
+      npv25yBrl: aclNpv25y
+    },
+    fv: {
+      key: 'fv',
+      label: 'Geração Própria FV (Simulador)',
+      shortLabel: 'Geração Própria FV',
+      available: fvHasSystem,
+      monthlyBrl: fvMonthly,
+      annualBrl: fvAnnual,
+      annualSavingsVsCaptiveBrl: fvHasSystem ? (bestCaptiveAnnual - fvAnnual) : 0,
+      npv25yBrl: fvNpv25y,
+      coveragePct: fvCoveragePct
+    }
+  };
+
+  // Deterministic recommendation: highest 25-year NPV (tie-break: bestCaptiveKey -> acl -> fv)
+  const candidates = [scenarios[bestCaptiveKey], scenarios.acl];
+  if (fvHasSystem) candidates.push(scenarios.fv);
+  let best = candidates[0];
+  for (let i = 1; i < candidates.length; i++) {
+    if (candidates[i].npv25yBrl > best.npv25yBrl + 1e-6) {
+      best = candidates[i];
+    }
+  }
+
+  const alerts = [];
+  if (hasOverrun) {
+    alerts.push({
+      level: 'warn',
+      text: '⚠ Ultrapassagem >5% (REN ANEEL 1000/2021 Art. 303): demanda medida ' +
+        measuredKw.toFixed(0) + ' kW supera o limite de tolerância de ' + toleranceLimitKw.toFixed(1) +
+        ' kW (+' + overrunPct.toFixed(1) + '%). Multa estimada: ' +
+        fmtBrl(overrunPenaltyMonthlyVerde) + '/mês (Verde) ou ' +
+        fmtBrl(overrunPenaltyMonthlyAzul) + '/mês (Azul). Recomendado ajustar demanda contratada para ' +
+        recommendedContractKw + ' kW.'
+    });
+  }
+  if (totalMonthlyKwh <= 0 && contractedKw <= 0) {
+    alerts.push({
+      level: 'info',
+      text: 'Informe demanda contratada e consumo mensal (Ponta / Fora-Ponta) para comparar os cenários do Grupo A.'
+    });
+  }
+  if (totalMonthlyKwh > 0 && aclAnnualSavings <= 0) {
+    alerts.push({
+      level: 'info',
+      text: 'No ACL, a taxa mensal de gestão/CCEE (' + fmtBrl(aclFeeMonthly) + '/mês) supera o desconto estimado de energia para este consumo.'
+    });
+  }
+  if (!fvHasSystem) {
+    alerts.push({
+      level: 'info',
+      text: 'Configure painéis no simulador principal para avaliar o VPL da Geração Própria FV frente ao Grupo A / ACL.'
+    });
+  }
+
+  const hasLoadOrDemand = totalMonthlyKwh > 0 || contractedKw > 0 || measuredKw > 0;
+  const active = enabled && hasLoadOrDemand;
+  const badgeText = !enabled
+    ? 'Opcional · Grupo A / Alta Tensão'
+    : (active ? ('✓ ' + best.shortLabel + (hasOverrun ? ' · ⚠ Multa >5%' : '')) : 'Ativo · Informe demanda/consumo');
+
+  return {
+    enabled,
+    active,
+    badgeText,
+    inputs: {
+      contractedKw, measuredKw, kwhPeak, kwhOffPeak, totalMonthlyKwh, peakSharePct,
+      tDemFp, tDemP, tEnVp, tEnAp, tEnFp, aclDiscountPct, aclFeeMonthly,
+      capexBrl, solarAnnualKwh, waccPct, tariffEscalationPct
+    },
+    overrun: {
+      toleranceLimitKw,
+      hasOverrun,
+      excessKw,
+      overrunPct,
+      billedDemandKw,
+      recommendedContractKw,
+      penaltyMonthlyVerdeBrl: overrunPenaltyMonthlyVerde,
+      penaltyMonthlyAzulBrl: overrunPenaltyMonthlyAzul
+    },
+    bestCaptiveKey,
+    bestCaptiveLabel,
+    bestCaptiveMonthlyBrl: bestCaptiveMonthly,
+    bestCaptiveAnnualBrl: bestCaptiveAnnual,
+    weightedEnergyTariff,
+    scenarios,
+    recommendation: {
+      key: best.key,
+      label: best.label,
+      shortLabel: best.shortLabel,
+      monthlyBrl: best.monthlyBrl,
+      annualBrl: best.annualBrl,
+      annualSavingsVsCaptiveBrl: best.annualSavingsVsCaptiveBrl,
+      npv25yBrl: best.npv25yBrl
+    },
+    alerts
+  };
+}
+
 const SHARE_PARAM_KEYS = [
   'lat', 'lon', 'loc', 'ghi', 'wind',
   'panel', 'pqty', 'turb', 'tqty', 'inv',
   'cable', 'cdist', 'bat', 'bqty', 'load',
   'str', 'prot', 'acc', 'tar', 'treg', 'fby', 'sim', 'fbs', 'wacc', 'tesc', 'fx', 'om',
   'kwp', 'tilt', 'bprof', 'ckw', 'tbp', 'tbi', 'tbf', 'tbd',
-  'fin', 'fsys', 'fdown', 'fmon', 'frat', 'fgrc'
+  'fin', 'fsys', 'fdown', 'fmon', 'frat', 'fgrc',
+  'ga', 'gadc', 'gadm', 'gakp', 'gakf', 'gadf', 'gadp', 'gavp', 'gaap', 'gafp', 'gaad', 'gaaf'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1003,6 +1299,21 @@ function serializeSimulationParams(state) {
     if (state.frat != null && Number.isFinite(Number(state.frat))) params.set('frat', Math.max(0, Math.min(5, Number(state.frat))).toFixed(2));
     if (state.fgrc != null && Number.isFinite(Number(state.fgrc))) params.set('fgrc', String(Math.max(0, Math.min(24, Math.round(Number(state.fgrc))))));
   }
+  const gaEnabled = state.ga === true || state.ga === 1 || state.ga === '1' || state.ga === 'true';
+  if (gaEnabled) {
+    params.set('ga', '1');
+    if (state.gadc != null && Number.isFinite(Number(state.gadc))) params.set('gadc', String(Math.max(0, Math.min(50000, Math.round(Number(state.gadc))))));
+    if (state.gadm != null && Number.isFinite(Number(state.gadm))) params.set('gadm', String(Math.max(0, Math.min(50000, Math.round(Number(state.gadm))))));
+    if (state.gakp != null && Number.isFinite(Number(state.gakp))) params.set('gakp', String(Math.max(0, Math.min(5000000, Math.round(Number(state.gakp))))));
+    if (state.gakf != null && Number.isFinite(Number(state.gakf))) params.set('gakf', String(Math.max(0, Math.min(5000000, Math.round(Number(state.gakf))))));
+    if (state.gadf != null && Number.isFinite(Number(state.gadf))) params.set('gadf', Math.max(0, Math.min(500, Number(state.gadf))).toFixed(2));
+    if (state.gadp != null && Number.isFinite(Number(state.gadp))) params.set('gadp', Math.max(0, Math.min(500, Number(state.gadp))).toFixed(2));
+    if (state.gavp != null && Number.isFinite(Number(state.gavp))) params.set('gavp', Math.max(0, Math.min(10, Number(state.gavp))).toFixed(2));
+    if (state.gaap != null && Number.isFinite(Number(state.gaap))) params.set('gaap', Math.max(0, Math.min(10, Number(state.gaap))).toFixed(2));
+    if (state.gafp != null && Number.isFinite(Number(state.gafp))) params.set('gafp', Math.max(0, Math.min(10, Number(state.gafp))).toFixed(2));
+    if (state.gaad != null && Number.isFinite(Number(state.gaad))) params.set('gaad', Math.max(0, Math.min(60, Number(state.gaad))).toFixed(1));
+    if (state.gaaf != null && Number.isFinite(Number(state.gaaf))) params.set('gaaf', String(Math.max(0, Math.min(50000, Math.round(Number(state.gaaf))))));
+  }
   return params;
 }
 
@@ -1040,6 +1351,18 @@ function parseSimulationParams(search) {
   const rawFmon = numOrNull('fmon');
   const rawFrat = numOrNull('frat');
   const rawFgrc = numOrNull('fgrc');
+  const rawGa = params.has('ga') ? String(params.get('ga')).toLowerCase().trim() : null;
+  const rawGadc = numOrNull('gadc');
+  const rawGadm = numOrNull('gadm');
+  const rawGakp = numOrNull('gakp');
+  const rawGakf = numOrNull('gakf');
+  const rawGadf = numOrNull('gadf');
+  const rawGadp = numOrNull('gadp');
+  const rawGavp = numOrNull('gavp');
+  const rawGaap = numOrNull('gaap');
+  const rawGafp = numOrNull('gafp');
+  const rawGaad = numOrNull('gaad');
+  const rawGaaf = numOrNull('gaaf');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -1082,7 +1405,19 @@ function parseSimulationParams(search) {
     fdown: rawFdown !== null ? Math.max(0, Math.min(100, rawFdown)) : null,
     fmon: rawFmon !== null ? Math.max(1, Math.min(240, Math.round(rawFmon))) : null,
     frat: rawFrat !== null ? Math.max(0, Math.min(5, rawFrat)) : null,
-    fgrc: rawFgrc !== null ? Math.max(0, Math.min(24, Math.round(rawFgrc))) : null
+    fgrc: rawFgrc !== null ? Math.max(0, Math.min(24, Math.round(rawFgrc))) : null,
+    ga: rawGa === null ? null : (rawGa === '1' || rawGa === 'true'),
+    gadc: rawGadc !== null ? Math.max(0, Math.min(50000, Math.round(rawGadc))) : null,
+    gadm: rawGadm !== null ? Math.max(0, Math.min(50000, Math.round(rawGadm))) : null,
+    gakp: rawGakp !== null ? Math.max(0, Math.min(5000000, Math.round(rawGakp))) : null,
+    gakf: rawGakf !== null ? Math.max(0, Math.min(5000000, Math.round(rawGakf))) : null,
+    gadf: rawGadf !== null ? Math.max(0, Math.min(500, rawGadf)) : null,
+    gadp: rawGadp !== null ? Math.max(0, Math.min(500, rawGadp)) : null,
+    gavp: rawGavp !== null ? Math.max(0, Math.min(10, rawGavp)) : null,
+    gaap: rawGaap !== null ? Math.max(0, Math.min(10, rawGaap)) : null,
+    gafp: rawGafp !== null ? Math.max(0, Math.min(10, rawGafp)) : null,
+    gaad: rawGaad !== null ? Math.max(0, Math.min(60, rawGaad)) : null,
+    gaaf: rawGaaf !== null ? Math.max(0, Math.min(50000, Math.round(rawGaaf))) : null
   };
 }
 
@@ -1283,6 +1618,18 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
       fmtBrl(f.monthlyNetSavingsYear1) + '/mês (' + finBalTag + ') | Payback ' + finPbStr + ' | VPL (25a) ' + fmtBrl(f.npv25yBrl) + ' | TIR (25a) ' + finIrrStr
     );
   }
+  if (sim.groupAAcl && sim.groupAAcl.active) {
+    const g = sim.groupAAcl;
+    const rec = g.recommendation;
+    const ovNote = g.overrun.hasOverrun
+      ? (' | ⚠ Ultrapassagem >5%: multa ' + fmtBrl(g.overrun.penaltyMonthlyVerdeBrl) + '/mês Verde (ajustar p/ ' + g.overrun.recommendedContractKw + ' kW)')
+      : '';
+    lines.push(
+      'Grupo A / ACL (REN ANEEL 1000/2021 · Port. MME 50/2022): Melhor opção ' + rec.shortLabel +
+      ' | Custo ' + fmtBrl(rec.monthlyBrl) + '/mês | Economia vs. ' + g.bestCaptiveLabel + ' ' +
+      fmtBrl(rec.annualSavingsVsCaptiveBrl) + '/ano | VPL (25a) ' + fmtBrl(rec.npv25yBrl) + ovNote
+    );
+  }
   lines.push('ESG: ' + co2Tons + ' tCO₂ evitadas/ano (SIN ' + co2Factor + ' kg/kWh — MCTI/SIRENE 2025)');
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
@@ -1342,6 +1689,18 @@ function buildProjectJsonPayload(state, exportedAt) {
   setNum('fmon', s.fmon, 0);
   setNum('frat', s.frat, 2);
   setNum('fgrc', s.fgrc, 0);
+  params.ga = Boolean(s.ga === true || s.ga === 1 || s.ga === '1' || s.ga === 'true');
+  setNum('gadc', s.gadc, 0);
+  setNum('gadm', s.gadm, 0);
+  setNum('gakp', s.gakp, 0);
+  setNum('gakf', s.gakf, 0);
+  setNum('gadf', s.gadf, 2);
+  setNum('gadp', s.gadp, 2);
+  setNum('gavp', s.gavp, 2);
+  setNum('gaap', s.gaap, 2);
+  setNum('gafp', s.gafp, 2);
+  setNum('gaad', s.gaad, 1);
+  setNum('gaaf', s.gaaf, 0);
   return {
     schema: PROJECT_JSON_SCHEMA,
     exportedAt: exportedAt || new Date().toISOString(),
@@ -1490,7 +1849,21 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     fdown: clampNum('fdown', 0, 100, false),
     fmon: clampNum('fmon', 1, 240, true),
     frat: clampNum('frat', 0, 5, false),
-    fgrc: clampNum('fgrc', 0, 24, true)
+    fgrc: clampNum('fgrc', 0, 24, true),
+    ga: has('ga')
+      ? (source.ga === true || source.ga === 1 || source.ga === '1' || source.ga === 'true')
+      : null,
+    gadc: clampNum('gadc', 0, 50000, true),
+    gadm: clampNum('gadm', 0, 50000, true),
+    gakp: clampNum('gakp', 0, 5000000, true),
+    gakf: clampNum('gakf', 0, 5000000, true),
+    gadf: clampNum('gadf', 0, 500, false),
+    gadp: clampNum('gadp', 0, 500, false),
+    gavp: clampNum('gavp', 0, 10, false),
+    gaap: clampNum('gaap', 0, 10, false),
+    gafp: clampNum('gafp', 0, 10, false),
+    gaad: clampNum('gaad', 0, 60, false),
+    gaaf: clampNum('gaaf', 0, 50000, true)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -2445,6 +2818,26 @@ function runSimulationMath(input) {
     cashflow25y,
     waccPct: cashflow25y.waccPct
   });
+  const groupAAcl = computeGroupAAclComparison({
+    enabled: Boolean(input.gaEnabled),
+    contractedKw: input.gaDemContract,
+    measuredKw: input.gaDemMeasured,
+    kwhPeak: input.gaKwhPeak,
+    kwhOffPeak: input.gaKwhOffPeak,
+    tDemFp: input.gaTDemFp,
+    tDemP: input.gaTDemP,
+    tEnVp: input.gaTEnVp,
+    tEnAp: input.gaTEnAp,
+    tEnFp: input.gaTEnFp,
+    aclDiscountPct: input.gaAclDisc,
+    aclFeeMonthly: input.gaAclFee,
+    capexBrl: totalCostBrl,
+    solarAnnualKwh: totalAnnualKwh,
+    degradationAnnualPct,
+    omAnnualPct: omPct,
+    waccPct: cashflow25y.waccPct,
+    tariffEscalationPct: cashflow25y.tariffEscalationPct
+  });
   const nrelAtb = computeNrelAtbComparison({
     lcoeBrlMwh: cashflow25y.lcoeBrlMwh,
     lcoeUsdMwh: cashflow25y.lcoeUsdMwh,
@@ -2545,6 +2938,7 @@ function runSimulationMath(input) {
     degradationAnnualPct,
     cashflow25y,
     financing,
+    groupAAcl,
     nrelAtb,
     sensitivityMatrix,
     co2KgYear,
@@ -2700,6 +3094,18 @@ function buildCsvContent(sim, sel) {
     rows.push(['Financiamento Solar', 'TIR financiada (25 anos)', finIrrCsv, '% a.a.']);
   }
 
+  if (sim.groupAAcl && sim.groupAAcl.active) {
+    const g = sim.groupAAcl;
+    rows.push(['', '', '', '']);
+    rows.push(['Grupo A / ACL (REN ANEEL 1000/2021)', 'Demanda contratada / medida', `${g.inputs.contractedKw} kW / ${g.inputs.measuredKw} kW`, 'kW']);
+    rows.push(['Grupo A / ACL (REN ANEEL 1000/2021)', 'Ultrapassagem >5% (Art. 303)', g.overrun.hasOverrun ? `SIM (+${g.overrun.overrunPct.toFixed(1)}% · multa Verde R$ ${Math.round(g.overrun.penaltyMonthlyVerdeBrl)}/mês)` : 'Não', '']);
+    rows.push(['Grupo A / ACL (REN ANEEL 1000/2021)', 'Cativo — Tarifa Verde (Anual | VPL 25a)', `${Math.round(g.scenarios.verde.annualBrl)} | ${Math.round(g.scenarios.verde.npv25yBrl)}`, 'R$']);
+    rows.push(['Grupo A / ACL (REN ANEEL 1000/2021)', 'Cativo — Tarifa Azul (Anual | VPL 25a)', `${Math.round(g.scenarios.azul.annualBrl)} | ${Math.round(g.scenarios.azul.npv25yBrl)}`, 'R$']);
+    rows.push(['Grupo A / ACL (Portaria MME 50/2022)', `Mercado Livre ACL (${g.inputs.aclDiscountPct.toFixed(1)}% desc. | Taxa R$ ${Math.round(g.inputs.aclFeeMonthly)}/mês)`, `${Math.round(g.scenarios.acl.annualBrl)} | VPL ${Math.round(g.scenarios.acl.npv25yBrl)}`, 'R$']);
+    rows.push(['Grupo A / ACL (Geração Própria FV)', 'FV Própria (Anual | VPL 25a)', `${Math.round(g.scenarios.fv.annualBrl)} | ${Math.round(g.scenarios.fv.npv25yBrl)}`, 'R$']);
+    rows.push(['Grupo A / ACL (Recomendação)', 'Melhor opção determinística (VPL 25a)', g.recommendation.label, '']);
+  }
+
   rows.push(['', '', '', '']);
   rows.push(['BoM — Categoria', 'Componente', 'Detalhamento', 'Subtotal (R$)']);
   for (const item of sim.costItems) {
@@ -2764,6 +3170,19 @@ function initSimulatorPage() {
   const finRatePctInput = document.getElementById('sim-fin-rate-pct');
   const finGraceMonthsInput = document.getElementById('sim-fin-grace-months');
   const finPresetBtns = Array.from(document.querySelectorAll('.sim-fin-preset-btn[data-fin-preset]'));
+  const gaEnabledInput = document.getElementById('sim-ga-enabled');
+  const gaDemContractInput = document.getElementById('sim-ga-dem-contract');
+  const gaDemMeasuredInput = document.getElementById('sim-ga-dem-measured');
+  const gaKwhPeakInput = document.getElementById('sim-ga-kwh-peak');
+  const gaKwhOffPeakInput = document.getElementById('sim-ga-kwh-offpeak');
+  const gaTDemFpInput = document.getElementById('sim-ga-t-dem-fp');
+  const gaTDemPInput = document.getElementById('sim-ga-t-dem-p');
+  const gaTEnVpInput = document.getElementById('sim-ga-t-en-vp');
+  const gaTEnApInput = document.getElementById('sim-ga-t-en-ap');
+  const gaTEnFpInput = document.getElementById('sim-ga-t-en-fp');
+  const gaAclDiscInput = document.getElementById('sim-ga-acl-disc');
+  const gaAclFeeInput = document.getElementById('sim-ga-acl-fee');
+  const gaPresetBtns = Array.from(document.querySelectorAll('.sim-ga-preset-btn[data-ga-preset]'));
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -3059,6 +3478,19 @@ function initSimulatorPage() {
     if (finRatePctInput && urlState.frat != null) finRatePctInput.value = Math.max(0, Math.min(5, urlState.frat)).toFixed(2);
     if (finGraceMonthsInput && urlState.fgrc != null) finGraceMonthsInput.value = String(Math.max(0, Math.min(24, Math.round(urlState.fgrc))));
     finPresetBtns.forEach((b) => b.classList.remove('active'));
+    if (gaEnabledInput && urlState.ga !== null) gaEnabledInput.checked = Boolean(urlState.ga);
+    if (gaDemContractInput && urlState.gadc != null) gaDemContractInput.value = String(urlState.gadc);
+    if (gaDemMeasuredInput && urlState.gadm != null) gaDemMeasuredInput.value = String(urlState.gadm);
+    if (gaKwhPeakInput && urlState.gakp != null) gaKwhPeakInput.value = String(urlState.gakp);
+    if (gaKwhOffPeakInput && urlState.gakf != null) gaKwhOffPeakInput.value = String(urlState.gakf);
+    if (gaTDemFpInput && urlState.gadf != null) gaTDemFpInput.value = Number(urlState.gadf).toFixed(2);
+    if (gaTDemPInput && urlState.gadp != null) gaTDemPInput.value = Number(urlState.gadp).toFixed(2);
+    if (gaTEnVpInput && urlState.gavp != null) gaTEnVpInput.value = Number(urlState.gavp).toFixed(2);
+    if (gaTEnApInput && urlState.gaap != null) gaTEnApInput.value = Number(urlState.gaap).toFixed(2);
+    if (gaTEnFpInput && urlState.gafp != null) gaTEnFpInput.value = Number(urlState.gafp).toFixed(2);
+    if (gaAclDiscInput && urlState.gaad != null) gaAclDiscInput.value = Number(urlState.gaad).toFixed(1);
+    if (gaAclFeeInput && urlState.gaaf != null) gaAclFeeInput.value = String(urlState.gaaf);
+    gaPresetBtns.forEach((b) => b.classList.remove('active'));
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -3117,7 +3549,9 @@ function initSimulatorPage() {
     structureSelect, tariffInput, fioBYearSelect, simultaneityInput, fioBShareInput,
     waccInput, tariffEscInput, fxInput, omPctInput,
     criticalKwInput, tbPontaInput, tbInterInput, tbForaInput, tbDaysInput,
-    finEnabledInput, finSystemSelect, finDownPctInput, finMonthsInput, finRatePctInput, finGraceMonthsInput
+    finEnabledInput, finSystemSelect, finDownPctInput, finMonthsInput, finRatePctInput, finGraceMonthsInput,
+    gaEnabledInput, gaDemContractInput, gaDemMeasuredInput, gaKwhPeakInput, gaKwhOffPeakInput,
+    gaTDemFpInput, gaTDemPInput, gaTEnVpInput, gaTEnApInput, gaTEnFpInput, gaAclDiscInput, gaAclFeeInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -3135,6 +3569,9 @@ function initSimulatorPage() {
       presetBtns.forEach((b) => b.classList.remove('active'));
       if (el === finSystemSelect || el === finDownPctInput || el === finMonthsInput || el === finRatePctInput || el === finGraceMonthsInput) {
         finPresetBtns.forEach((b) => b.classList.remove('active'));
+      }
+      if (el === gaDemContractInput || el === gaDemMeasuredInput || el === gaKwhPeakInput || el === gaKwhOffPeakInput || el === gaAclDiscInput || el === gaAclFeeInput) {
+        gaPresetBtns.forEach((b) => b.classList.remove('active'));
       }
       updateSimulation();
     });
@@ -3156,6 +3593,23 @@ function initSimulatorPage() {
       if (finRatePctInput) finRatePctInput.value = preset.monthlyRatePct.toFixed(2);
       if (finGraceMonthsInput) finGraceMonthsInput.value = String(preset.graceMonths);
       finPresetBtns.forEach((b) => b.classList.toggle('active', b === btn));
+      updateSimulation();
+    });
+  });
+
+  gaPresetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.getAttribute('data-ga-preset');
+      const preset = GROUP_A_PRESETS[key];
+      if (!preset) return;
+      if (gaEnabledInput) gaEnabledInput.checked = true;
+      if (gaDemContractInput) gaDemContractInput.value = String(preset.contractedKw);
+      if (gaDemMeasuredInput) gaDemMeasuredInput.value = String(preset.measuredKw);
+      if (gaKwhPeakInput) gaKwhPeakInput.value = String(preset.kwhPeak);
+      if (gaKwhOffPeakInput) gaKwhOffPeakInput.value = String(preset.kwhOffPeak);
+      if (gaAclDiscInput) gaAclDiscInput.value = String(preset.aclDiscountPct);
+      if (gaAclFeeInput) gaAclFeeInput.value = String(preset.aclFeeMonthly);
+      gaPresetBtns.forEach((b) => b.classList.toggle('active', b === btn));
       updateSimulation();
     });
   });
@@ -3302,7 +3756,19 @@ function initSimulatorPage() {
       fdown: finDownPctInput ? finDownPctInput.value : '20',
       fmon: finMonthsInput ? finMonthsInput.value : '60',
       frat: finRatePctInput ? finRatePctInput.value : '1.49',
-      fgrc: finGraceMonthsInput ? finGraceMonthsInput.value : '3'
+      fgrc: finGraceMonthsInput ? finGraceMonthsInput.value : '3',
+      ga: gaEnabledInput ? Boolean(gaEnabledInput.checked) : false,
+      gadc: gaDemContractInput ? gaDemContractInput.value : String(GROUP_A_DEFAULTS.contractedKw),
+      gadm: gaDemMeasuredInput ? gaDemMeasuredInput.value : String(GROUP_A_DEFAULTS.measuredKw),
+      gakp: gaKwhPeakInput ? gaKwhPeakInput.value : String(GROUP_A_DEFAULTS.kwhPeak),
+      gakf: gaKwhOffPeakInput ? gaKwhOffPeakInput.value : String(GROUP_A_DEFAULTS.kwhOffPeak),
+      gadf: gaTDemFpInput ? gaTDemFpInput.value : GROUP_A_DEFAULTS.tDemFp.toFixed(2),
+      gadp: gaTDemPInput ? gaTDemPInput.value : GROUP_A_DEFAULTS.tDemP.toFixed(2),
+      gavp: gaTEnVpInput ? gaTEnVpInput.value : GROUP_A_DEFAULTS.tEnVp.toFixed(2),
+      gaap: gaTEnApInput ? gaTEnApInput.value : GROUP_A_DEFAULTS.tEnAp.toFixed(2),
+      gafp: gaTEnFpInput ? gaTEnFpInput.value : GROUP_A_DEFAULTS.tEnFp.toFixed(2),
+      gaad: gaAclDiscInput ? gaAclDiscInput.value : String(GROUP_A_DEFAULTS.aclDiscountPct),
+      gaaf: gaAclFeeInput ? gaAclFeeInput.value : String(GROUP_A_DEFAULTS.aclFeeMonthly)
     };
   }
 
@@ -3456,6 +3922,19 @@ function initSimulatorPage() {
     if (finRatePctInput) finRatePctInput.value = '1.49';
     if (finGraceMonthsInput) finGraceMonthsInput.value = '3';
     finPresetBtns.forEach((b) => b.classList.remove('active'));
+    if (gaEnabledInput) gaEnabledInput.checked = false;
+    if (gaDemContractInput) gaDemContractInput.value = String(GROUP_A_DEFAULTS.contractedKw);
+    if (gaDemMeasuredInput) gaDemMeasuredInput.value = String(GROUP_A_DEFAULTS.measuredKw);
+    if (gaKwhPeakInput) gaKwhPeakInput.value = String(GROUP_A_DEFAULTS.kwhPeak);
+    if (gaKwhOffPeakInput) gaKwhOffPeakInput.value = String(GROUP_A_DEFAULTS.kwhOffPeak);
+    if (gaTDemFpInput) gaTDemFpInput.value = GROUP_A_DEFAULTS.tDemFp.toFixed(2);
+    if (gaTDemPInput) gaTDemPInput.value = GROUP_A_DEFAULTS.tDemP.toFixed(2);
+    if (gaTEnVpInput) gaTEnVpInput.value = GROUP_A_DEFAULTS.tEnVp.toFixed(2);
+    if (gaTEnApInput) gaTEnApInput.value = GROUP_A_DEFAULTS.tEnAp.toFixed(2);
+    if (gaTEnFpInput) gaTEnFpInput.value = GROUP_A_DEFAULTS.tEnFp.toFixed(2);
+    if (gaAclDiscInput) gaAclDiscInput.value = String(GROUP_A_DEFAULTS.aclDiscountPct);
+    if (gaAclFeeInput) gaAclFeeInput.value = String(GROUP_A_DEFAULTS.aclFeeMonthly);
+    gaPresetBtns.forEach((b) => b.classList.remove('active'));
     applyPreset('residencial-5kwp');
   });
 
@@ -3746,6 +4225,20 @@ function initSimulatorPage() {
       ? Math.max(0, Math.min(24, Math.round(Number(finGraceMonthsInput.value))))
       : 3;
 
+    const readGaNum = (el, fallback) => (el && el.value !== '' && Number.isFinite(Number(el.value))) ? Number(el.value) : fallback;
+    const gaEnabled = Boolean(gaEnabledInput && gaEnabledInput.checked);
+    const gaDemContract = readGaNum(gaDemContractInput, GROUP_A_DEFAULTS.contractedKw);
+    const gaDemMeasured = readGaNum(gaDemMeasuredInput, GROUP_A_DEFAULTS.measuredKw);
+    const gaKwhPeak = readGaNum(gaKwhPeakInput, GROUP_A_DEFAULTS.kwhPeak);
+    const gaKwhOffPeak = readGaNum(gaKwhOffPeakInput, GROUP_A_DEFAULTS.kwhOffPeak);
+    const gaTDemFp = readGaNum(gaTDemFpInput, GROUP_A_DEFAULTS.tDemFp);
+    const gaTDemP = readGaNum(gaTDemPInput, GROUP_A_DEFAULTS.tDemP);
+    const gaTEnVp = readGaNum(gaTEnVpInput, GROUP_A_DEFAULTS.tEnVp);
+    const gaTEnAp = readGaNum(gaTEnApInput, GROUP_A_DEFAULTS.tEnAp);
+    const gaTEnFp = readGaNum(gaTEnFpInput, GROUP_A_DEFAULTS.tEnFp);
+    const gaAclDisc = readGaNum(gaAclDiscInput, GROUP_A_DEFAULTS.aclDiscountPct);
+    const gaAclFee = readGaNum(gaAclFeeInput, GROUP_A_DEFAULTS.aclFeeMonthly);
+
     const sel = {
       panel, panelQty, inverter, turbine, turbineQty,
       cable, cableMeters, battery, batteryQty, dailyLoadKwh,
@@ -3753,7 +4246,9 @@ function initSimulatorPage() {
       tariffRegion, tariffRegionLabel, fioBYear, simultaneityPct, fioBSharePct,
       waccPct, tariffEscalationPct, fxBrlUsd, omPct, tiltDeg,
       loadProfileKey, criticalLoadKw, tbPonta, tbInter, tbFora, tbDays,
-      finEnabled, finSystem, finDownPct, finMonths, finRatePct, finGraceMonths
+      finEnabled, finSystem, finDownPct, finMonths, finRatePct, finGraceMonths,
+      gaEnabled, gaDemContract, gaDemMeasured, gaKwhPeak, gaKwhOffPeak,
+      gaTDemFp, gaTDemP, gaTEnVp, gaTEnAp, gaTEnFp, gaAclDisc, gaAclFee
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -3938,6 +4433,7 @@ function initSimulatorPage() {
 
     renderBessSection(sim);
     renderFinancingSection(sim);
+    renderGroupASection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -4578,6 +5074,123 @@ function initSimulatorPage() {
   }
 
 
+  function renderGroupASection(sim) {
+    const g = sim.groupAAcl;
+    if (!g) return;
+    const badgeEl = document.getElementById('res-ga-summary-badge');
+    const statusBadgeEl = document.getElementById('res-ga-status-badge');
+    const alertsEl = document.getElementById('res-ga-alerts');
+    const resultsWrap = document.getElementById('res-ga-results');
+    const inactiveNote = document.getElementById('res-ga-inactive-note');
+
+    if (badgeEl) badgeEl.textContent = g.badgeText;
+
+    if (!g.active) {
+      if (resultsWrap) resultsWrap.classList.add('hidden');
+      if (inactiveNote) inactiveNote.classList.remove('hidden');
+      if (alertsEl) {
+        alertsEl.innerHTML = '';
+        if (g.enabled) {
+          (g.alerts || []).forEach((a) => {
+            const div = document.createElement('div');
+            div.className = 'sim-bess-alert ' + (a.level === 'warn' ? 'warn' : 'info');
+            div.textContent = a.text;
+            alertsEl.appendChild(div);
+          });
+        }
+      }
+      if (statusBadgeEl) {
+        statusBadgeEl.className = 'sim-fin-status-badge';
+        statusBadgeEl.textContent = g.enabled ? 'Informe demanda/consumo' : 'Desativado';
+      }
+      return;
+    }
+
+    if (resultsWrap) resultsWrap.classList.remove('hidden');
+    if (inactiveNote) inactiveNote.classList.add('hidden');
+
+    if (statusBadgeEl) {
+      if (g.overrun.hasOverrun) {
+        statusBadgeEl.className = 'sim-fin-status-badge is-warn';
+        statusBadgeEl.textContent = '⚠ Multa >5% · ✓ Melhor: ' + g.recommendation.shortLabel;
+      } else {
+        statusBadgeEl.className = 'sim-fin-status-badge is-ok';
+        statusBadgeEl.textContent = '✓ Melhor opção: ' + g.recommendation.shortLabel;
+      }
+    }
+
+    if (alertsEl) {
+      alertsEl.innerHTML = '';
+      (g.alerts || []).forEach((a) => {
+        const div = document.createElement('div');
+        div.className = 'sim-bess-alert ' + (a.level === 'warn' ? 'warn' : 'info');
+        div.textContent = a.text;
+        alertsEl.appendChild(div);
+      });
+    }
+
+    const setTxt = (id, txt) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = txt;
+    };
+
+    const rec = g.recommendation;
+    setTxt('res-ga-best-option', '✓ ' + rec.shortLabel);
+    setTxt('res-ga-best-detail', 'Custo est. ' + fmtBrl(rec.monthlyBrl) + '/mês · Melhor cativo: ' + g.bestCaptiveLabel);
+
+    const savSign = rec.annualSavingsVsCaptiveBrl > 0 ? '+' : '';
+    setTxt('res-ga-annual-savings', savSign + fmtBrl(rec.annualSavingsVsCaptiveBrl) + '/ano');
+    setTxt('res-ga-savings-detail', 'Base cativa (' + g.bestCaptiveLabel + '): ' + fmtBrl(g.bestCaptiveAnnualBrl) + '/ano');
+
+    const npvSign = rec.npv25yBrl > 0 ? '+' : '';
+    setTxt('res-ga-best-npv', npvSign + fmtBrl(rec.npv25yBrl));
+    setTxt('res-ga-npv-detail', 'WACC ' + fmtDec(g.inputs.waccPct, 1) + '% · Reajuste ' + fmtDec(g.inputs.tariffEscalationPct, 1) + '%/ano');
+
+    if (g.overrun.hasOverrun) {
+      setTxt('res-ga-overrun-val', '⚠ +' + fmtDec(g.overrun.overrunPct, 1) + '% (Multa 2×)');
+      setTxt('res-ga-overrun-detail', fmtBrl(g.overrun.penaltyMonthlyVerdeBrl) + '/mês (Verde) · Contratar ' + g.overrun.recommendedContractKw + ' kW');
+    } else {
+      setTxt('res-ga-overrun-val', '✓ Dentro da tolerância (≤5%)');
+      setTxt('res-ga-overrun-detail', 'Limite Art. 303: ' + fmtDec(g.overrun.toleranceLimitKw, 1) + ' kW · Faturada: ' + fmtDec(g.overrun.billedDemandKw, 0) + ' kW');
+    }
+
+    const rowMap = [
+      { key: 'verde', sc: g.scenarios.verde, baseLabel: 'Cativo — Tarifa Verde' },
+      { key: 'azul', sc: g.scenarios.azul, baseLabel: 'Cativo — Tarifa Azul' },
+      { key: 'acl', sc: g.scenarios.acl, baseLabel: 'Mercado Livre (ACL)' },
+      { key: 'fv', sc: g.scenarios.fv, baseLabel: 'Geração Própria FV (Simulador)' }
+    ];
+
+    rowMap.forEach(({ key, sc, baseLabel }) => {
+      const isBest = key === rec.key;
+      const tr = document.getElementById('res-ga-row-' + key);
+      if (tr) tr.classList.toggle('sim-ga-row-best', isBest);
+      const lbl = document.getElementById('res-ga-lbl-' + key);
+      if (lbl) {
+        lbl.textContent = isBest ? (baseLabel + ' ') : baseLabel;
+        if (isBest) {
+          const span = document.createElement('span');
+          span.className = 'sim-ga-best-tag';
+          span.textContent = '✓ Melhor';
+          lbl.appendChild(span);
+        }
+      }
+      if (key === 'fv' && !sc.available) {
+        setTxt('res-ga-fv-monthly', '—');
+        setTxt('res-ga-fv-annual', 'Sem FV configurado');
+        setTxt('res-ga-fv-savings', '—');
+        setTxt('res-ga-fv-npv', '—');
+        return;
+      }
+      setTxt('res-ga-' + key + '-monthly', fmtBrl(sc.monthlyBrl));
+      setTxt('res-ga-' + key + '-annual', fmtBrl(sc.annualBrl));
+      const s = sc.annualSavingsVsCaptiveBrl;
+      setTxt('res-ga-' + key + '-savings', (s > 0 ? '+' : '') + fmtBrl(s) + '/ano');
+      const n = sc.npv25yBrl;
+      setTxt('res-ga-' + key + '-npv', (n > 0 ? '+' : '') + fmtBrl(n));
+    });
+  }
+
   function renderFinancingSection(sim) {
     const f = sim.financing;
     if (!f) return;
@@ -4773,6 +5386,9 @@ if (typeof module !== 'undefined' && module.exports) {
     computeCashflow25y,
     SOLAR_FINANCING_PRESETS,
     computeSolarFinancing,
+    GROUP_A_DEFAULTS,
+    GROUP_A_PRESETS,
+    computeGroupAAclComparison,
     computeNrelAtbComparison,
     computeSensitivityMatrix,
     computeMpptValidation,
