@@ -401,6 +401,86 @@
       </div>
     </section>
 
+
+    <section id="analytics-dashboard" class="content-band dash-band" aria-labelledby="analytics-title">
+      <div class="page-wrap">
+        <div class="band-head">
+          <div>
+            <span class="section-kicker">Telemetria &amp; Transição · Benchmarks de Referência</span>
+            <h2 id="analytics-title">Painel Analítico de Transição &amp; Matriz Energética</h2>
+            <p class="band-sub">Compare trajetória renovável (2015–2025), fator de capacidade e LCOE por região — sincronizado com o ponto selecionado no mapa.</p>
+          </div>
+          <span id="dash-region-source" class="dash-source-pill">Ref.: EPE / BEN · ONS (2015–2025)</span>
+        </div>
+
+        <div id="dash-live-telemetry" class="dash-telemetry-bar" aria-live="polite">
+          <span class="dash-dot" aria-hidden="true"></span>
+          <span>Telemetria ao vivo: clique em qualquer ponto no mapa para comparar GHI e Vento 50m com <strong>Brasil (SIN)</strong></span>
+        </div>
+
+        <div class="dash-controls">
+          <div class="dash-pill-group" role="group" aria-label="Selecionar região">
+            <button type="button" class="dash-pill is-active" data-dash-region="brasil" aria-pressed="true">Brasil (SIN)</button>
+            <button type="button" class="dash-pill" data-dash-region="global" aria-pressed="false">Global</button>
+            <button type="button" class="dash-pill" data-dash-region="latam" aria-pressed="false">América Latina</button>
+            <button type="button" class="dash-pill" data-dash-region="europa" aria-pressed="false">Europa</button>
+            <button type="button" class="dash-pill" data-dash-region="na" aria-pressed="false">América do Norte</button>
+          </div>
+          <div class="dash-pill-group dash-metric-group" role="group" aria-label="Métrica comparativa">
+            <button type="button" class="dash-pill is-active" data-dash-metric="mix" aria-pressed="true">Participação na Matriz (%)</button>
+            <button type="button" class="dash-pill" data-dash-metric="cf" aria-pressed="false">Fator de Capacidade (%)</button>
+            <button type="button" class="dash-pill" data-dash-metric="lcoe" aria-pressed="false">LCOE Referência (US$/MWh)</button>
+          </div>
+        </div>
+
+        <div id="dash-kpi-grid" class="dash-kpi-grid">
+          <article class="dash-kpi-card">
+            <span class="dash-kpi-label">Renovável na Matriz</span>
+            <strong id="dash-kpi-ren" class="dash-kpi-val">89,0%</strong>
+            <span id="dash-kpi-ren-delta" class="dash-chip dash-chip-up">+13,5 pp vs 2015</span>
+          </article>
+          <article class="dash-kpi-card">
+            <span class="dash-kpi-label">Solar PV + Eólica</span>
+            <strong id="dash-kpi-sw" class="dash-kpi-val">25,0%</strong>
+            <span id="dash-kpi-sw-status" class="dash-chip dash-chip-cyan">Expansão acelerada</span>
+          </article>
+          <article class="dash-kpi-card">
+            <span class="dash-kpi-label">Intensidade de Emissões</span>
+            <strong id="dash-kpi-co2" class="dash-kpi-val">72 g/kWh</strong>
+            <span id="dash-kpi-co2-status" class="dash-chip dash-chip-up">Muito baixa</span>
+          </article>
+          <article class="dash-kpi-card">
+            <span class="dash-kpi-label">Referência Climática (GHI · Vento 50m)</span>
+            <strong id="dash-kpi-climate" class="dash-kpi-val">5,3 · 6,4 m/s</strong>
+            <span class="dash-chip dash-chip-neutral">Benchmark regional</span>
+          </article>
+        </div>
+
+        <div class="dash-charts-grid">
+          <article class="dash-chart-card">
+            <div class="dash-chart-head">
+              <h3 id="dash-transition-title">Transição Renovável (2015–2025) · Brasil (SIN)</h3>
+              <p>Evolução empilhada da participação elétrica por fonte renovável (% da geração total).</p>
+            </div>
+            <div class="dash-canvas-wrap">
+              <canvas id="dash-transition-chart" aria-label="Gráfico de transição renovável 2015 a 2025"></canvas>
+            </div>
+          </article>
+          <article class="dash-chart-card">
+            <div class="dash-chart-head">
+              <h3 id="dash-source-title">Participação na Matriz Elétrica (%) · Brasil (SIN)</h3>
+              <p id="dash-source-sub">Fatia estimada por fonte na geração elétrica regional (BESS: % equiv. de capacidade despachável).</p>
+            </div>
+            <div class="dash-canvas-wrap">
+              <canvas id="dash-source-chart" aria-label="Gráfico comparativo por fonte energética"></canvas>
+            </div>
+          </article>
+        </div>
+
+        <p class="dash-footnote">Benchmarks de referência consolidados de fontes públicas (EPE/BEN, ONS, IEA, IRENA, Ember 2015–2025) para apoio à análise comparativa; a barra de telemetria exibe dados climatológicos ao vivo da NASA POWER para o ponto selecionado no mapa.</p>
+      </div>
+    </section>
+
     <section class="content-band content-band-alt" aria-labelledby="catalog-showcase-title">
       <div class="page-wrap">
         <div class="band-head">
@@ -605,6 +685,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <script src="app.js"></script>
   <script src="ai-assistant.js"></script>
+  <script defer src="dashboard-analytics.js"></script>
   <script>
     (function () {
       var toggle = document.querySelector(".nav-toggle");
