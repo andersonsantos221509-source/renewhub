@@ -1669,7 +1669,8 @@ const SHARE_PARAM_KEYS = [
   'crte', 'crtm', 'crts',
   'txrg', 'txrt', 'txdp', 'txic',
   'hvit', 'hvpu', 'hvtr', 'hvcp', 'hvhr',
-  'sswg', 'sacx', 'sagn', 'satf'
+  'sswg', 'sacx', 'sagn', 'satf',
+  'eflq', 'eflo', 'efln', 'eflh', 'efmq', 'efmc', 'efml', 'efmo', 'efmn', 'efmh', 'efcx'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1941,6 +1942,39 @@ function serializeSimulationParams(state) {
   if (state.satf != null && state.satf !== '' && Number.isFinite(Number(state.satf))) {
     params.set('satf', String(Math.round(Math.max(0, Math.min(50, Number(state.satf))))));
   }
+  if (state.eflq != null && state.eflq !== '' && Number.isFinite(Number(state.eflq))) {
+    params.set('eflq', String(Math.round(Math.max(0, Math.min(50000, Number(state.eflq))))));
+  }
+  if (state.eflo != null && state.eflo !== '' && Number.isFinite(Number(state.eflo))) {
+    params.set('eflo', String(Math.round(Math.max(0, Math.min(2000, Number(state.eflo))))));
+  }
+  if (state.efln != null && state.efln !== '' && Number.isFinite(Number(state.efln))) {
+    params.set('efln', String(Math.round(Math.max(0, Math.min(2000, Number(state.efln))))));
+  }
+  if (state.eflh != null && state.eflh !== '' && Number.isFinite(Number(state.eflh))) {
+    params.set('eflh', Number(Math.max(0, Math.min(24, Number(state.eflh)))).toFixed(1));
+  }
+  if (state.efmq != null && state.efmq !== '' && Number.isFinite(Number(state.efmq))) {
+    params.set('efmq', String(Math.round(Math.max(0, Math.min(1000, Number(state.efmq))))));
+  }
+  if (state.efmc != null && state.efmc !== '' && Number.isFinite(Number(state.efmc))) {
+    params.set('efmc', Number(Math.max(0, Math.min(2000, Number(state.efmc)))).toFixed(1));
+  }
+  if (state.efml != null && state.efml !== '' && Number.isFinite(Number(state.efml))) {
+    params.set('efml', String(Math.round(Math.max(10, Math.min(100, Number(state.efml))))));
+  }
+  if (state.efmo != null && state.efmo !== '' && Number.isFinite(Number(state.efmo))) {
+    params.set('efmo', Number(Math.max(0.50, Math.min(0.97, Number(state.efmo)))).toFixed(2));
+  }
+  if (state.efmn != null && state.efmn !== '' && Number.isFinite(Number(state.efmn))) {
+    params.set('efmn', Number(Math.max(0.51, Math.min(0.98, Number(state.efmn)))).toFixed(2));
+  }
+  if (state.efmh != null && state.efmh !== '' && Number.isFinite(Number(state.efmh))) {
+    params.set('efmh', Number(Math.max(0, Math.min(24, Number(state.efmh)))).toFixed(1));
+  }
+  if (state.efcx != null && state.efcx !== '' && Number.isFinite(Number(state.efcx))) {
+    params.set('efcx', String(Math.round(Math.max(0, Math.min(10000000, Number(state.efcx))))));
+  }
   return params;
 }
 
@@ -2057,6 +2091,17 @@ function parseSimulationParams(search) {
   const rawSacx = numOrNull('sacx');
   const rawSagn = numOrNull('sagn');
   const rawSatf = numOrNull('satf');
+  const rawEflq = numOrNull('eflq');
+  const rawEflo = numOrNull('eflo');
+  const rawEfln = numOrNull('efln');
+  const rawEflh = numOrNull('eflh');
+  const rawEfmq = numOrNull('efmq');
+  const rawEfmc = numOrNull('efmc');
+  const rawEfml = numOrNull('efml');
+  const rawEfmo = numOrNull('efmo');
+  const rawEfmn = numOrNull('efmn');
+  const rawEfmh = numOrNull('efmh');
+  const rawEfcx = numOrNull('efcx');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -2178,7 +2223,18 @@ function parseSimulationParams(search) {
     sswg: rawSswg !== null ? Math.max(5, Math.min(50, Math.round(rawSswg))) : null,
     sacx: rawSacx !== null ? Math.max(0, Math.min(50, Math.round(rawSacx))) : null,
     sagn: rawSagn !== null ? Math.max(0, Math.min(50, Math.round(rawSagn))) : null,
-    satf: rawSatf !== null ? Math.max(0, Math.min(50, Math.round(rawSatf))) : null
+    satf: rawSatf !== null ? Math.max(0, Math.min(50, Math.round(rawSatf))) : null,
+    eflq: rawEflq !== null ? Math.max(0, Math.min(50000, Math.round(rawEflq))) : null,
+    eflo: rawEflo !== null ? Math.max(0, Math.min(2000, Math.round(rawEflo))) : null,
+    efln: rawEfln !== null ? Math.max(0, Math.min(2000, Math.round(rawEfln))) : null,
+    eflh: rawEflh !== null ? Math.max(0, Math.min(24, rawEflh)) : null,
+    efmq: rawEfmq !== null ? Math.max(0, Math.min(1000, Math.round(rawEfmq))) : null,
+    efmc: rawEfmc !== null ? Math.max(0, Math.min(2000, rawEfmc)) : null,
+    efml: rawEfml !== null ? Math.max(10, Math.min(100, Math.round(rawEfml))) : null,
+    efmo: rawEfmo !== null ? Math.max(0.50, Math.min(0.97, rawEfmo)) : null,
+    efmn: rawEfmn !== null ? Math.max(0.51, Math.min(0.98, rawEfmn)) : null,
+    efmh: rawEfmh !== null ? Math.max(0, Math.min(24, rawEfmh)) : null,
+    efcx: rawEfcx !== null ? Math.max(0, Math.min(10000000, Math.round(rawEfcx))) : null
   };
 }
 
@@ -4767,6 +4823,191 @@ function computeSensitivityStressTest(params) {
   };
 }
 
+const EFFICIENCY_FIRST_CV_TO_KW = 0.7355;
+const EFFICIENCY_FIRST_FALLBACK_KWH_PER_KWP_MONTH = 125;
+const EFFICIENCY_FIRST_DEFAULTS = {
+  ledQty: 40,
+  ledOldW: 80,
+  ledNewW: 32,
+  ledHours: 10,
+  motQty: 2,
+  motCv: 10,
+  motLoadPct: 75,
+  motEtaOld: 0.84,
+  motEtaNew: 0.92,
+  motHours: 12,
+  retrofitCapex: 12000
+};
+
+function computeEnergyEfficiencyFirst(params) {
+  const p = params || {};
+  const safeNum = (v, fb) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fb;
+  };
+
+  const ledQty = Math.max(0, Math.min(50000, Math.round(safeNum(p.ledQty, EFFICIENCY_FIRST_DEFAULTS.ledQty))));
+  const ledOldW = Math.max(0, Math.min(2000, safeNum(p.ledOldW, EFFICIENCY_FIRST_DEFAULTS.ledOldW)));
+  const ledNewW = Math.max(0, Math.min(2000, safeNum(p.ledNewW, EFFICIENCY_FIRST_DEFAULTS.ledNewW)));
+  const ledHours = Math.max(0, Math.min(24, safeNum(p.ledHours, EFFICIENCY_FIRST_DEFAULTS.ledHours)));
+
+  const ledDeltaW = Math.max(0, ledOldW - ledNewW);
+  const ledSavedKw = (ledQty * ledDeltaW) / 1000;
+  const ledMonthlyKwh = ledSavedKw * ledHours * 30;
+  const ledAnnualKwh = ledMonthlyKwh * 12;
+
+  const motQty = Math.max(0, Math.min(1000, Math.round(safeNum(p.motQty, EFFICIENCY_FIRST_DEFAULTS.motQty))));
+  const motCv = Math.max(0, Math.min(2000, safeNum(p.motCv, EFFICIENCY_FIRST_DEFAULTS.motCv)));
+  const motLoadPct = Math.max(10, Math.min(100, safeNum(p.motLoadPct, EFFICIENCY_FIRST_DEFAULTS.motLoadPct)));
+  const motHours = Math.max(0, Math.min(24, safeNum(p.motHours, EFFICIENCY_FIRST_DEFAULTS.motHours)));
+
+  const rawEtaOld = safeNum(p.motEtaOld, EFFICIENCY_FIRST_DEFAULTS.motEtaOld);
+  const rawEtaNew = safeNum(p.motEtaNew, EFFICIENCY_FIRST_DEFAULTS.motEtaNew);
+  let etaOld = Math.max(0.50, Math.min(0.97, rawEtaOld));
+  let etaNew = Math.max(0.51, Math.min(0.98, rawEtaNew));
+  let etaAdjusted = (Math.abs(etaOld - rawEtaOld) > 1e-9) || (Math.abs(etaNew - rawEtaNew) > 1e-9);
+  if (etaNew <= etaOld) {
+    etaAdjusted = true;
+    if (etaOld >= 0.97) {
+      etaOld = 0.97;
+      etaNew = 0.98;
+    } else {
+      etaNew = Math.min(0.98, Number((etaOld + 0.01).toFixed(2)));
+    }
+  }
+
+  const shaftKwPerMotor = motCv * EFFICIENCY_FIRST_CV_TO_KW * (motLoadPct / 100);
+  const motorSavedKw = motQty * shaftKwPerMotor * ((1 / etaOld) - (1 / etaNew));
+  const motorMonthlyKwh = motorSavedKw * motHours * 30;
+  const motorAnnualKwh = motorMonthlyKwh * 12;
+
+  const totalSavedKw = ledSavedKw + motorSavedKw;
+  const totalSavedMonthlyKwh = ledMonthlyKwh + motorMonthlyKwh;
+  const totalSavedAnnualKwh = totalSavedMonthlyKwh * 12;
+
+  const baseKwp = Math.max(0, safeNum(p.baseKwp, 0));
+  const baseMonthlyGenKwh = Math.max(0, safeNum(p.baseMonthlyGenKwh, 0));
+  const baseAnnualGenKwh = baseMonthlyGenKwh * 12;
+  const baseCapex = Math.max(0, safeNum(p.baseCapex, 0));
+  const rawCostPerKwp = safeNum(p.costPerKwp, 0);
+  const costPerKwp = rawCostPerKwp > 0
+    ? rawCostPerKwp
+    : (baseKwp > 0 && baseCapex > 0 ? (baseCapex / baseKwp) : 0);
+  const tariff = Math.max(0, safeNum(p.tariffBrlPerKwh, 0));
+  const retrofitCapex = Math.max(0, Math.min(10000000, safeNum(p.retrofitCapex, EFFICIENCY_FIRST_DEFAULTS.retrofitCapex)));
+
+  const ghiRef = safeNum(p.ghiRef, 0);
+  let kwhPerKwpMonth = EFFICIENCY_FIRST_FALLBACK_KWH_PER_KWP_MONTH;
+  if (baseKwp > 0 && baseMonthlyGenKwh > 0) {
+    kwhPerKwpMonth = baseMonthlyGenKwh / baseKwp;
+  } else if (ghiRef > 0) {
+    kwhPerKwpMonth = ghiRef * 30.4375 * 0.78;
+  }
+  if (!Number.isFinite(kwhPerKwpMonth) || kwhPerKwpMonth <= 0) {
+    kwhPerKwpMonth = EFFICIENCY_FIRST_FALLBACK_KWH_PER_KWP_MONTH;
+  }
+
+  const rawKwpReduced = (baseKwp > 0 && kwhPerKwpMonth > 0) ? (totalSavedMonthlyKwh / kwhPerKwpMonth) : 0;
+  const kwpReduced = Math.max(0, Math.min(baseKwp, rawKwpReduced));
+  const leanKwp = Math.max(0, baseKwp - kwpReduced);
+  const solarCapexAvoided = kwpReduced * costPerKwp;
+  const leanSolarCapex = Math.max(0, baseCapex - solarCapexAvoided);
+  const combinedCapex = leanSolarCapex + retrofitCapex;
+  const netCapexDelta = combinedCapex - baseCapex;
+
+  const ledAnnualSavings = ledAnnualKwh * tariff;
+  const motorAnnualSavings = motorAnnualKwh * tariff;
+  const efficiencyAnnualSavings = totalSavedAnnualKwh * tariff;
+
+  const rawSolarAnnualSavings = safeNum(p.solarAnnualSavingsBrl, NaN);
+  const solarAloneAnnualSavings = (Number.isFinite(rawSolarAnnualSavings) && rawSolarAnnualSavings >= 0)
+    ? rawSolarAnnualSavings
+    : (baseAnnualGenKwh * tariff);
+  const leanSolarFraction = baseKwp > 0 ? Math.max(0, Math.min(1, leanKwp / baseKwp)) : 0;
+  const leanSolarAnnualSavings = solarAloneAnnualSavings * leanSolarFraction;
+  const combinedAnnualSavings = efficiencyAnnualSavings + leanSolarAnnualSavings;
+
+  const solarAlonePaybackYears = (solarAloneAnnualSavings > 0 && baseCapex >= 0)
+    ? (baseCapex / solarAloneAnnualSavings)
+    : null;
+  const retrofitPaybackYears = (efficiencyAnnualSavings > 0 && retrofitCapex >= 0)
+    ? (retrofitCapex / efficiencyAnnualSavings)
+    : null;
+  const combinedPaybackYears = (combinedAnnualSavings > 0 && combinedCapex >= 0)
+    ? (combinedCapex / combinedAnnualSavings)
+    : null;
+  const paybackGainYears = (solarAlonePaybackYears != null && combinedPaybackYears != null)
+    ? (solarAlonePaybackYears - combinedPaybackYears)
+    : null;
+
+  const sinCo2 = resolveSinCo2Factor();
+  const rawCo2 = Number(p.co2FactorKgPerKwh);
+  const fallbackCo2 = (sinCo2 && Number.isFinite(Number(sinCo2.factorKgPerKwh)) && Number(sinCo2.factorKgPerKwh) > 0)
+    ? Number(sinCo2.factorKgPerKwh)
+    : 0.35;
+  const co2FactorKgPerKwh = (Number.isFinite(rawCo2) && rawCo2 > 0) ? rawCo2 : fallbackCo2;
+
+  const ledCo2TonYear = (ledAnnualKwh * co2FactorKgPerKwh) / 1000;
+  const motorCo2TonYear = (motorAnnualKwh * co2FactorKgPerKwh) / 1000;
+  const efficiencyCo2TonYear = (totalSavedAnnualKwh * co2FactorKgPerKwh) / 1000;
+  const solarAloneCo2TonYear = (baseAnnualGenKwh * co2FactorKgPerKwh) / 1000;
+  const combinedCo2TonYear = efficiencyCo2TonYear + (solarAloneCo2TonYear * leanSolarFraction);
+
+  return {
+    ledQty,
+    ledOldW,
+    ledNewW,
+    ledHours,
+    ledDeltaW,
+    ledSavedKw,
+    ledMonthlyKwh,
+    ledAnnualKwh,
+    ledAnnualSavings,
+    ledCo2TonYear,
+    motQty,
+    motCv,
+    motLoadPct,
+    motHours,
+    etaOld,
+    etaNew,
+    etaAdjusted,
+    shaftKwPerMotor,
+    motorSavedKw,
+    motorMonthlyKwh,
+    motorAnnualKwh,
+    motorAnnualSavings,
+    motorCo2TonYear,
+    totalSavedKw,
+    totalSavedMonthlyKwh,
+    totalSavedAnnualKwh,
+    efficiencyAnnualSavings,
+    efficiencyCo2TonYear,
+    baseKwp,
+    baseMonthlyGenKwh,
+    baseCapex,
+    costPerKwp,
+    kwhPerKwpMonth,
+    kwpReduced,
+    leanKwp,
+    solarCapexAvoided,
+    leanSolarCapex,
+    retrofitCapex,
+    combinedCapex,
+    netCapexDelta,
+    solarAloneAnnualSavings,
+    leanSolarAnnualSavings,
+    combinedAnnualSavings,
+    solarAlonePaybackYears,
+    retrofitPaybackYears,
+    combinedPaybackYears,
+    paybackGainYears,
+    co2FactorKgPerKwh,
+    co2Source: (sinCo2 && sinCo2.source) ? sinCo2.source : 'SIN Brasil',
+    solarAloneCo2TonYear,
+    combinedCo2TonYear
+  };
+}
+
 function buildExecutiveSummary(sim, sel, location, shareUrl) {
   if (!sim || !sel) return '';
   const loc = location || { label: 'Localização personalizada', lat: null, lon: null };
@@ -5199,6 +5440,37 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
     'Payback Adverso: ' + sensAdvPbTxt + ' | ' +
     sens.adverse.resilienceLabel
   );
+  const effFirst = sim.efficiencyFirst || computeEnergyEfficiencyFirst({
+    baseKwp: sim.solarKwp || 0,
+    baseMonthlyGenKwh: (sim.solarAnnualKwh || sim.totalAnnualKwh || 0) / 12,
+    baseCapex: sim.totalCostBrl || 0,
+    costPerKwp: (sim.solarKwp > 0 && sim.totalCostBrl > 0) ? (sim.totalCostBrl / sim.solarKwp) : 0,
+    tariffBrlPerKwh: (sel && sel.tariff != null) ? sel.tariff : 0.85,
+    solarAnnualSavingsBrl: sim.annualSavingsBrl || 0,
+    ghiRef: sim.ghiRef || 0,
+    ledQty: (sel && sel.effLedQty != null) ? sel.effLedQty : EFFICIENCY_FIRST_DEFAULTS.ledQty,
+    ledOldW: (sel && sel.effLedOldW != null) ? sel.effLedOldW : EFFICIENCY_FIRST_DEFAULTS.ledOldW,
+    ledNewW: (sel && sel.effLedNewW != null) ? sel.effLedNewW : EFFICIENCY_FIRST_DEFAULTS.ledNewW,
+    ledHours: (sel && sel.effLedHours != null) ? sel.effLedHours : EFFICIENCY_FIRST_DEFAULTS.ledHours,
+    motQty: (sel && sel.effMotQty != null) ? sel.effMotQty : EFFICIENCY_FIRST_DEFAULTS.motQty,
+    motCv: (sel && sel.effMotCv != null) ? sel.effMotCv : EFFICIENCY_FIRST_DEFAULTS.motCv,
+    motLoadPct: (sel && sel.effMotLoadPct != null) ? sel.effMotLoadPct : EFFICIENCY_FIRST_DEFAULTS.motLoadPct,
+    motEtaOld: (sel && sel.effMotEtaOld != null) ? sel.effMotEtaOld : EFFICIENCY_FIRST_DEFAULTS.motEtaOld,
+    motEtaNew: (sel && sel.effMotEtaNew != null) ? sel.effMotEtaNew : EFFICIENCY_FIRST_DEFAULTS.motEtaNew,
+    motHours: (sel && sel.effMotHours != null) ? sel.effMotHours : EFFICIENCY_FIRST_DEFAULTS.motHours,
+    retrofitCapex: (sel && sel.effCapex != null) ? sel.effCapex : EFFICIENCY_FIRST_DEFAULTS.retrofitCapex
+  });
+  const effCombPbTxt = effFirst.combinedPaybackYears != null ? (fmtDec(effFirst.combinedPaybackYears, 1) + ' anos') : 'N/D';
+  const effSolarPbTxt = effFirst.solarAlonePaybackYears != null ? (fmtDec(effFirst.solarAlonePaybackYears, 1) + ' anos') : 'N/D';
+  lines.push(
+    'Eficiência Energética Primeiro (LED + Motores IR3/IR4 — PROCEL/INMETRO/IEA): ' +
+    'Economia ' + fmtInt(effFirst.totalSavedMonthlyKwh) + ' kWh/mês (' + fmtBrl(effFirst.efficiencyAnnualSavings) + '/ano) | ' +
+    'Redução Solar: -' + fmtDec(effFirst.kwpReduced, 2) + ' kWp (enxuto ' + fmtDec(effFirst.leanKwp, 2) + ' kWp) | ' +
+    'CAPEX Solar Evitado: ' + fmtBrl(effFirst.solarCapexAvoided) + ' | ' +
+    'CAPEX Combinado: ' + fmtBrl(effFirst.combinedCapex) + ' | ' +
+    'Payback Combinado: ' + effCombPbTxt + ' vs. Solar Isolado: ' + effSolarPbTxt + ' | ' +
+    'CO₂ Evitado (Eficiência): ' + fmtDec(effFirst.efficiencyCo2TonYear, 2) + ' t/ano'
+  );
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
   }
@@ -5451,6 +5723,39 @@ function buildProjectJsonPayload(state, exportedAt) {
   if (s.satf != null && s.satf !== '' && Number.isFinite(Number(s.satf))) {
     params.satf = Math.round(Math.max(0, Math.min(50, Number(s.satf))));
   }
+  if (s.eflq != null && s.eflq !== '' && Number.isFinite(Number(s.eflq))) {
+    params.eflq = Math.round(Math.max(0, Math.min(50000, Number(s.eflq))));
+  }
+  if (s.eflo != null && s.eflo !== '' && Number.isFinite(Number(s.eflo))) {
+    params.eflo = Math.round(Math.max(0, Math.min(2000, Number(s.eflo))));
+  }
+  if (s.efln != null && s.efln !== '' && Number.isFinite(Number(s.efln))) {
+    params.efln = Math.round(Math.max(0, Math.min(2000, Number(s.efln))));
+  }
+  if (s.eflh != null && s.eflh !== '' && Number.isFinite(Number(s.eflh))) {
+    params.eflh = Number(Math.max(0, Math.min(24, Number(s.eflh))).toFixed(1));
+  }
+  if (s.efmq != null && s.efmq !== '' && Number.isFinite(Number(s.efmq))) {
+    params.efmq = Math.round(Math.max(0, Math.min(1000, Number(s.efmq))));
+  }
+  if (s.efmc != null && s.efmc !== '' && Number.isFinite(Number(s.efmc))) {
+    params.efmc = Number(Math.max(0, Math.min(2000, Number(s.efmc))).toFixed(1));
+  }
+  if (s.efml != null && s.efml !== '' && Number.isFinite(Number(s.efml))) {
+    params.efml = Math.round(Math.max(10, Math.min(100, Number(s.efml))));
+  }
+  if (s.efmo != null && s.efmo !== '' && Number.isFinite(Number(s.efmo))) {
+    params.efmo = Number(Math.max(0.50, Math.min(0.97, Number(s.efmo))).toFixed(2));
+  }
+  if (s.efmn != null && s.efmn !== '' && Number.isFinite(Number(s.efmn))) {
+    params.efmn = Number(Math.max(0.51, Math.min(0.98, Number(s.efmn))).toFixed(2));
+  }
+  if (s.efmh != null && s.efmh !== '' && Number.isFinite(Number(s.efmh))) {
+    params.efmh = Number(Math.max(0, Math.min(24, Number(s.efmh))).toFixed(1));
+  }
+  if (s.efcx != null && s.efcx !== '' && Number.isFinite(Number(s.efcx))) {
+    params.efcx = Math.round(Math.max(0, Math.min(10000000, Number(s.efcx))));
+  }
   return {
     schema: PROJECT_JSON_SCHEMA,
     exportedAt: exportedAt || new Date().toISOString(),
@@ -5695,7 +6000,18 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     sswg: clampNum('sswg', 5, 50, true),
     sacx: clampNum('sacx', 0, 50, true),
     sagn: clampNum('sagn', 0, 50, true),
-    satf: clampNum('satf', 0, 50, true)
+    satf: clampNum('satf', 0, 50, true),
+    eflq: clampNum('eflq', 0, 50000, true),
+    eflo: clampNum('eflo', 0, 2000, true),
+    efln: clampNum('efln', 0, 2000, true),
+    eflh: clampNum('eflh', 0, 24, false),
+    efmq: clampNum('efmq', 0, 1000, true),
+    efmc: clampNum('efmc', 0, 2000, false),
+    efml: clampNum('efml', 10, 100, true),
+    efmo: clampNum('efmo', 0.50, 0.97, false),
+    efmn: clampNum('efmn', 0.51, 0.98, false),
+    efmh: clampNum('efmh', 0, 24, false),
+    efcx: clampNum('efcx', 0, 10000000, true)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -7226,6 +7542,27 @@ function runSimulationMath(input) {
       advGenPct: input.sensAdvGenPct !== undefined ? input.sensAdvGenPct : SENSITIVITY_DEFAULTS.advGenPct,
       advTariffPct: input.sensAdvTariffPct !== undefined ? input.sensAdvTariffPct : SENSITIVITY_DEFAULTS.advTariffPct
     }),
+    efficiencyFirst: computeEnergyEfficiencyFirst({
+      baseKwp: solarKwp,
+      baseMonthlyGenKwh: (solarAnnualKwh > 0 ? solarAnnualKwh : totalAnnualKwh) / 12,
+      baseCapex: totalCostBrl,
+      costPerKwp: (solarKwp > 0 && totalCostBrl > 0) ? (totalCostBrl / solarKwp) : 0,
+      tariffBrlPerKwh: tariff,
+      solarAnnualSavingsBrl: annualSavingsBrl,
+      ghiRef,
+      co2FactorKgPerKwh,
+      ledQty: input.effLedQty !== undefined ? input.effLedQty : EFFICIENCY_FIRST_DEFAULTS.ledQty,
+      ledOldW: input.effLedOldW !== undefined ? input.effLedOldW : EFFICIENCY_FIRST_DEFAULTS.ledOldW,
+      ledNewW: input.effLedNewW !== undefined ? input.effLedNewW : EFFICIENCY_FIRST_DEFAULTS.ledNewW,
+      ledHours: input.effLedHours !== undefined ? input.effLedHours : EFFICIENCY_FIRST_DEFAULTS.ledHours,
+      motQty: input.effMotQty !== undefined ? input.effMotQty : EFFICIENCY_FIRST_DEFAULTS.motQty,
+      motCv: input.effMotCv !== undefined ? input.effMotCv : EFFICIENCY_FIRST_DEFAULTS.motCv,
+      motLoadPct: input.effMotLoadPct !== undefined ? input.effMotLoadPct : EFFICIENCY_FIRST_DEFAULTS.motLoadPct,
+      motEtaOld: input.effMotEtaOld !== undefined ? input.effMotEtaOld : EFFICIENCY_FIRST_DEFAULTS.motEtaOld,
+      motEtaNew: input.effMotEtaNew !== undefined ? input.effMotEtaNew : EFFICIENCY_FIRST_DEFAULTS.motEtaNew,
+      motHours: input.effMotHours !== undefined ? input.effMotHours : EFFICIENCY_FIRST_DEFAULTS.motHours,
+      retrofitCapex: input.effCapex !== undefined ? input.effCapex : EFFICIENCY_FIRST_DEFAULTS.retrofitCapex
+    }),
     monthlySolar,
     monthlyWind,
     monthlyScee,
@@ -7599,6 +7936,17 @@ function initSimulatorPage() {
   const sensAdvCapexInput = document.getElementById('sim-sens-adv-capex');
   const sensAdvGenInput = document.getElementById('sim-sens-adv-gen');
   const sensAdvTariffInput = document.getElementById('sim-sens-adv-tariff');
+  const effLedQtyInput = document.getElementById('sim-eff-led-qty');
+  const effLedOldWInput = document.getElementById('sim-eff-led-old-w');
+  const effLedNewWInput = document.getElementById('sim-eff-led-new-w');
+  const effLedHoursInput = document.getElementById('sim-eff-led-hours');
+  const effMotQtyInput = document.getElementById('sim-eff-mot-qty');
+  const effMotCvInput = document.getElementById('sim-eff-mot-cv');
+  const effMotLoadInput = document.getElementById('sim-eff-mot-load');
+  const effMotEtaOldInput = document.getElementById('sim-eff-mot-eta-old');
+  const effMotEtaNewInput = document.getElementById('sim-eff-mot-eta-new');
+  const effMotHoursInput = document.getElementById('sim-eff-mot-hours');
+  const effCapexInput = document.getElementById('sim-eff-capex');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -7980,6 +8328,17 @@ function initSimulatorPage() {
     if (sensAdvCapexInput && urlState.sacx != null) sensAdvCapexInput.value = String(Math.round(Math.max(0, Math.min(50, Number(urlState.sacx)))));
     if (sensAdvGenInput && urlState.sagn != null) sensAdvGenInput.value = String(Math.round(Math.max(0, Math.min(50, Number(urlState.sagn)))));
     if (sensAdvTariffInput && urlState.satf != null) sensAdvTariffInput.value = String(Math.round(Math.max(0, Math.min(50, Number(urlState.satf)))));
+    if (effLedQtyInput && urlState.eflq != null) effLedQtyInput.value = String(Math.round(Math.max(0, Math.min(50000, Number(urlState.eflq)))));
+    if (effLedOldWInput && urlState.eflo != null) effLedOldWInput.value = String(Math.round(Math.max(0, Math.min(2000, Number(urlState.eflo)))));
+    if (effLedNewWInput && urlState.efln != null) effLedNewWInput.value = String(Math.round(Math.max(0, Math.min(2000, Number(urlState.efln)))));
+    if (effLedHoursInput && urlState.eflh != null) effLedHoursInput.value = Number(Math.max(0, Math.min(24, Number(urlState.eflh)))).toFixed(1);
+    if (effMotQtyInput && urlState.efmq != null) effMotQtyInput.value = String(Math.round(Math.max(0, Math.min(1000, Number(urlState.efmq)))));
+    if (effMotCvInput && urlState.efmc != null) effMotCvInput.value = Number(Math.max(0, Math.min(2000, Number(urlState.efmc)))).toFixed(1);
+    if (effMotLoadInput && urlState.efml != null) effMotLoadInput.value = String(Math.round(Math.max(10, Math.min(100, Number(urlState.efml)))));
+    if (effMotEtaOldInput && urlState.efmo != null) effMotEtaOldInput.value = Number(Math.max(0.50, Math.min(0.97, Number(urlState.efmo)))).toFixed(2);
+    if (effMotEtaNewInput && urlState.efmn != null) effMotEtaNewInput.value = Number(Math.max(0.51, Math.min(0.98, Number(urlState.efmn)))).toFixed(2);
+    if (effMotHoursInput && urlState.efmh != null) effMotHoursInput.value = Number(Math.max(0, Math.min(24, Number(urlState.efmh)))).toFixed(1);
+    if (effCapexInput && urlState.efcx != null) effCapexInput.value = String(Math.round(Math.max(0, Math.min(10000000, Number(urlState.efcx)))));
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -8058,7 +8417,9 @@ function initSimulatorPage() {
     curtExportLimitInput, curtMonthlyCutInput, curtSelfConsInput,
     taxRegimeInput, taxRateInput, taxDepYearsInput, taxIcmsModeInput,
     hvacItKwInput, hvacPueInput, hvacTrInput, hvacCopInput, hvacHoursInput,
-    sensSwingInput, sensAdvCapexInput, sensAdvGenInput, sensAdvTariffInput
+    sensSwingInput, sensAdvCapexInput, sensAdvGenInput, sensAdvTariffInput,
+    effLedQtyInput, effLedOldWInput, effLedNewWInput, effLedHoursInput,
+    effMotQtyInput, effMotCvInput, effMotLoadInput, effMotEtaOldInput, effMotEtaNewInput, effMotHoursInput, effCapexInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -8366,7 +8727,18 @@ function initSimulatorPage() {
       sswg: sensSwingInput ? sensSwingInput.value : String(SENSITIVITY_DEFAULTS.swingPct),
       sacx: sensAdvCapexInput ? sensAdvCapexInput.value : String(SENSITIVITY_DEFAULTS.advCapexPct),
       sagn: sensAdvGenInput ? sensAdvGenInput.value : String(SENSITIVITY_DEFAULTS.advGenPct),
-      satf: sensAdvTariffInput ? sensAdvTariffInput.value : String(SENSITIVITY_DEFAULTS.advTariffPct)
+      satf: sensAdvTariffInput ? sensAdvTariffInput.value : String(SENSITIVITY_DEFAULTS.advTariffPct),
+      eflq: effLedQtyInput ? effLedQtyInput.value : String(EFFICIENCY_FIRST_DEFAULTS.ledQty),
+      eflo: effLedOldWInput ? effLedOldWInput.value : String(EFFICIENCY_FIRST_DEFAULTS.ledOldW),
+      efln: effLedNewWInput ? effLedNewWInput.value : String(EFFICIENCY_FIRST_DEFAULTS.ledNewW),
+      eflh: effLedHoursInput ? effLedHoursInput.value : String(EFFICIENCY_FIRST_DEFAULTS.ledHours),
+      efmq: effMotQtyInput ? effMotQtyInput.value : String(EFFICIENCY_FIRST_DEFAULTS.motQty),
+      efmc: effMotCvInput ? effMotCvInput.value : String(EFFICIENCY_FIRST_DEFAULTS.motCv),
+      efml: effMotLoadInput ? effMotLoadInput.value : String(EFFICIENCY_FIRST_DEFAULTS.motLoadPct),
+      efmo: effMotEtaOldInput ? effMotEtaOldInput.value : String(EFFICIENCY_FIRST_DEFAULTS.motEtaOld),
+      efmn: effMotEtaNewInput ? effMotEtaNewInput.value : String(EFFICIENCY_FIRST_DEFAULTS.motEtaNew),
+      efmh: effMotHoursInput ? effMotHoursInput.value : String(EFFICIENCY_FIRST_DEFAULTS.motHours),
+      efcx: effCapexInput ? effCapexInput.value : String(EFFICIENCY_FIRST_DEFAULTS.retrofitCapex)
     };
   }
 
@@ -8613,6 +8985,17 @@ function initSimulatorPage() {
       if (sensAdvCapexInput) sensAdvCapexInput.value = String(SENSITIVITY_DEFAULTS.advCapexPct);
       if (sensAdvGenInput) sensAdvGenInput.value = String(SENSITIVITY_DEFAULTS.advGenPct);
       if (sensAdvTariffInput) sensAdvTariffInput.value = String(SENSITIVITY_DEFAULTS.advTariffPct);
+      if (effLedQtyInput) effLedQtyInput.value = String(EFFICIENCY_FIRST_DEFAULTS.ledQty);
+      if (effLedOldWInput) effLedOldWInput.value = String(EFFICIENCY_FIRST_DEFAULTS.ledOldW);
+      if (effLedNewWInput) effLedNewWInput.value = String(EFFICIENCY_FIRST_DEFAULTS.ledNewW);
+      if (effLedHoursInput) effLedHoursInput.value = String(EFFICIENCY_FIRST_DEFAULTS.ledHours);
+      if (effMotQtyInput) effMotQtyInput.value = String(EFFICIENCY_FIRST_DEFAULTS.motQty);
+      if (effMotCvInput) effMotCvInput.value = String(EFFICIENCY_FIRST_DEFAULTS.motCv);
+      if (effMotLoadInput) effMotLoadInput.value = String(EFFICIENCY_FIRST_DEFAULTS.motLoadPct);
+      if (effMotEtaOldInput) effMotEtaOldInput.value = String(EFFICIENCY_FIRST_DEFAULTS.motEtaOld);
+      if (effMotEtaNewInput) effMotEtaNewInput.value = String(EFFICIENCY_FIRST_DEFAULTS.motEtaNew);
+      if (effMotHoursInput) effMotHoursInput.value = String(EFFICIENCY_FIRST_DEFAULTS.motHours);
+      if (effCapexInput) effCapexInput.value = String(EFFICIENCY_FIRST_DEFAULTS.retrofitCapex);
     applyPreset('residencial-5kwp');
   });
 
@@ -9131,7 +9514,40 @@ function initSimulatorPage() {
         : SENSITIVITY_DEFAULTS.advGenPct,
       sensAdvTariffPct: (sensAdvTariffInput && sensAdvTariffInput.value !== '' && Number.isFinite(Number(sensAdvTariffInput.value)))
         ? Math.max(0, Math.min(50, Number(sensAdvTariffInput.value)))
-        : SENSITIVITY_DEFAULTS.advTariffPct
+        : SENSITIVITY_DEFAULTS.advTariffPct,
+      effLedQty: (effLedQtyInput && effLedQtyInput.value !== '' && Number.isFinite(Number(effLedQtyInput.value)))
+        ? Math.max(0, Math.min(50000, Math.round(Number(effLedQtyInput.value))))
+        : EFFICIENCY_FIRST_DEFAULTS.ledQty,
+      effLedOldW: (effLedOldWInput && effLedOldWInput.value !== '' && Number.isFinite(Number(effLedOldWInput.value)))
+        ? Math.max(0, Math.min(2000, Number(effLedOldWInput.value)))
+        : EFFICIENCY_FIRST_DEFAULTS.ledOldW,
+      effLedNewW: (effLedNewWInput && effLedNewWInput.value !== '' && Number.isFinite(Number(effLedNewWInput.value)))
+        ? Math.max(0, Math.min(2000, Number(effLedNewWInput.value)))
+        : EFFICIENCY_FIRST_DEFAULTS.ledNewW,
+      effLedHours: (effLedHoursInput && effLedHoursInput.value !== '' && Number.isFinite(Number(effLedHoursInput.value)))
+        ? Math.max(0, Math.min(24, Number(effLedHoursInput.value)))
+        : EFFICIENCY_FIRST_DEFAULTS.ledHours,
+      effMotQty: (effMotQtyInput && effMotQtyInput.value !== '' && Number.isFinite(Number(effMotQtyInput.value)))
+        ? Math.max(0, Math.min(1000, Math.round(Number(effMotQtyInput.value))))
+        : EFFICIENCY_FIRST_DEFAULTS.motQty,
+      effMotCv: (effMotCvInput && effMotCvInput.value !== '' && Number.isFinite(Number(effMotCvInput.value)))
+        ? Math.max(0, Math.min(2000, Number(effMotCvInput.value)))
+        : EFFICIENCY_FIRST_DEFAULTS.motCv,
+      effMotLoadPct: (effMotLoadInput && effMotLoadInput.value !== '' && Number.isFinite(Number(effMotLoadInput.value)))
+        ? Math.max(10, Math.min(100, Number(effMotLoadInput.value)))
+        : EFFICIENCY_FIRST_DEFAULTS.motLoadPct,
+      effMotEtaOld: (effMotEtaOldInput && effMotEtaOldInput.value !== '' && Number.isFinite(Number(effMotEtaOldInput.value)))
+        ? Math.max(0.50, Math.min(0.97, Number(effMotEtaOldInput.value)))
+        : EFFICIENCY_FIRST_DEFAULTS.motEtaOld,
+      effMotEtaNew: (effMotEtaNewInput && effMotEtaNewInput.value !== '' && Number.isFinite(Number(effMotEtaNewInput.value)))
+        ? Math.max(0.51, Math.min(0.98, Number(effMotEtaNewInput.value)))
+        : EFFICIENCY_FIRST_DEFAULTS.motEtaNew,
+      effMotHours: (effMotHoursInput && effMotHoursInput.value !== '' && Number.isFinite(Number(effMotHoursInput.value)))
+        ? Math.max(0, Math.min(24, Number(effMotHoursInput.value)))
+        : EFFICIENCY_FIRST_DEFAULTS.motHours,
+      effCapex: (effCapexInput && effCapexInput.value !== '' && Number.isFinite(Number(effCapexInput.value)))
+        ? Math.max(0, Math.min(10000000, Number(effCapexInput.value)))
+        : EFFICIENCY_FIRST_DEFAULTS.retrofitCapex
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -9334,6 +9750,7 @@ function initSimulatorPage() {
     renderTaxSection(sim);
     renderHvacDcSection(sim);
     renderSensitivitySection(sim);
+    renderEfficiencySection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -12134,6 +12551,147 @@ if (typeof document !== 'undefined') {
     );
   }
 
+
+  function renderEfficiencySection(sim) {
+    const e = (sim && sim.efficiencyFirst) || computeEnergyEfficiencyFirst({
+      baseKwp: sim ? sim.solarKwp : 0,
+      baseMonthlyGenKwh: sim ? ((sim.solarAnnualKwh || sim.totalAnnualKwh || 0) / 12) : 0,
+      baseCapex: sim ? sim.totalCostBrl : 0,
+      costPerKwp: (sim && sim.solarKwp > 0 && sim.totalCostBrl > 0) ? (sim.totalCostBrl / sim.solarKwp) : 0,
+      tariffBrlPerKwh: Number(tariffInput && tariffInput.value) || 0,
+      solarAnnualSavingsBrl: sim ? sim.annualSavingsBrl : 0,
+      ghiRef: sim ? sim.ghiRef : 0,
+      ledQty: (effLedQtyInput && effLedQtyInput.value !== '') ? Number(effLedQtyInput.value) : EFFICIENCY_FIRST_DEFAULTS.ledQty,
+      ledOldW: (effLedOldWInput && effLedOldWInput.value !== '') ? Number(effLedOldWInput.value) : EFFICIENCY_FIRST_DEFAULTS.ledOldW,
+      ledNewW: (effLedNewWInput && effLedNewWInput.value !== '') ? Number(effLedNewWInput.value) : EFFICIENCY_FIRST_DEFAULTS.ledNewW,
+      ledHours: (effLedHoursInput && effLedHoursInput.value !== '') ? Number(effLedHoursInput.value) : EFFICIENCY_FIRST_DEFAULTS.ledHours,
+      motQty: (effMotQtyInput && effMotQtyInput.value !== '') ? Number(effMotQtyInput.value) : EFFICIENCY_FIRST_DEFAULTS.motQty,
+      motCv: (effMotCvInput && effMotCvInput.value !== '') ? Number(effMotCvInput.value) : EFFICIENCY_FIRST_DEFAULTS.motCv,
+      motLoadPct: (effMotLoadInput && effMotLoadInput.value !== '') ? Number(effMotLoadInput.value) : EFFICIENCY_FIRST_DEFAULTS.motLoadPct,
+      motEtaOld: (effMotEtaOldInput && effMotEtaOldInput.value !== '') ? Number(effMotEtaOldInput.value) : EFFICIENCY_FIRST_DEFAULTS.motEtaOld,
+      motEtaNew: (effMotEtaNewInput && effMotEtaNewInput.value !== '') ? Number(effMotEtaNewInput.value) : EFFICIENCY_FIRST_DEFAULTS.motEtaNew,
+      motHours: (effMotHoursInput && effMotHoursInput.value !== '') ? Number(effMotHoursInput.value) : EFFICIENCY_FIRST_DEFAULTS.motHours,
+      retrofitCapex: (effCapexInput && effCapexInput.value !== '') ? Number(effCapexInput.value) : EFFICIENCY_FIRST_DEFAULTS.retrofitCapex
+    });
+
+    const fmtPb = (yrs) => (yrs != null && Number.isFinite(yrs)) ? (fmtDec(yrs, 1) + ' anos') : 'N/D';
+    const fmtSignedBrl = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + fmtBrl(Math.abs(v));
+
+    setTxt(
+      'res-eff-first-badge',
+      '-' + fmtDec(e.kwpReduced, 2) + ' kWp · ' + fmtInt(e.totalSavedMonthlyKwh) + ' kWh/mês'
+    );
+    setTxt('res-eff-energy-kwh', fmtInt(e.totalSavedMonthlyKwh) + ' kWh/mês');
+    setTxt(
+      'res-eff-energy-brl',
+      fmtBrl(e.efficiencyAnnualSavings) + '/ano · ΔP ' + fmtDec(e.totalSavedKw, 2) + ' kW'
+    );
+
+    setTxt('res-eff-kwp-reduced', '−' + fmtDec(e.kwpReduced, 2) + ' kWp');
+    setTxt(
+      'res-eff-kwp-lean',
+      'Solar enxuto: ' + fmtDec(e.leanKwp, 2) + ' kWp (de ' + fmtDec(e.baseKwp, 2) + ' kWp)'
+    );
+
+    setTxt('res-eff-capex-avoided', fmtBrl(e.solarCapexAvoided));
+    setTxt(
+      'res-eff-capex-combined',
+      'Combinado: ' + fmtBrl(e.combinedCapex) + ' (' + fmtSignedBrl(e.netCapexDelta) + ' vs. Solar)'
+    );
+
+    setTxt(
+      'res-eff-payback-combined',
+      fmtPb(e.combinedPaybackYears) + ' (Solar: ' + fmtPb(e.solarAlonePaybackYears) + ')'
+    );
+    setTxt(
+      'res-eff-co2-avoided',
+      fmtDec(e.efficiencyCo2TonYear, 2) + ' tCO₂/ano (Retrofit · ' + e.co2Source + ')'
+    );
+
+    const tbody = document.getElementById('res-eff-table-body');
+    if (tbody) {
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      const rows = [
+        {
+          label: 'Retrofit Iluminação LED (' + fmtInt(e.ledQty) + ' un. · ' + fmtInt(e.ledOldW) + 'W → ' + fmtInt(e.ledNewW) + 'W)',
+          kwh: fmtInt(e.ledMonthlyKwh) + ' kWh/mês',
+          kwp: '—',
+          capex: 'Incluso no retrofit',
+          annualBrl: fmtBrl(e.ledAnnualSavings),
+          payback: '—',
+          co2: fmtDec(e.ledCo2TonYear, 2) + ' t/ano'
+        },
+        {
+          label: 'Retrofit Motores IR3/IR4 (' + fmtInt(e.motQty) + ' × ' + fmtDec(e.motCv, 1) + ' cv · η ' + fmtDec(e.etaOld, 2) + ' → ' + fmtDec(e.etaNew, 2) + ')',
+          kwh: fmtInt(e.motorMonthlyKwh) + ' kWh/mês',
+          kwp: '—',
+          capex: 'Incluso no retrofit',
+          annualBrl: fmtBrl(e.motorAnnualSavings),
+          payback: '—',
+          co2: fmtDec(e.motorCo2TonYear, 2) + ' t/ano'
+        },
+        {
+          label: 'Solar Isolado (Atual)',
+          kwh: fmtInt(e.baseMonthlyGenKwh) + ' kWh/mês',
+          kwp: fmtDec(e.baseKwp, 2) + ' kWp',
+          capex: fmtBrl(e.baseCapex),
+          annualBrl: fmtBrl(e.solarAloneAnnualSavings),
+          payback: fmtPb(e.solarAlonePaybackYears),
+          co2: fmtDec(e.solarAloneCo2TonYear, 2) + ' t/ano'
+        },
+        {
+          label: 'Eficiência + Solar Enxuto (Combinado)',
+          kwh: fmtInt(e.totalSavedMonthlyKwh + (e.baseKwp > 0 ? e.baseMonthlyGenKwh * (e.leanKwp / e.baseKwp) : 0)) + ' kWh/mês',
+          kwp: fmtDec(e.leanKwp, 2) + ' kWp',
+          capex: fmtBrl(e.combinedCapex),
+          annualBrl: fmtBrl(e.combinedAnnualSavings),
+          payback: fmtPb(e.combinedPaybackYears),
+          co2: fmtDec(e.combinedCo2TonYear, 2) + ' t/ano',
+          highlight: true
+        },
+        {
+          label: 'Diferença / Ganho Líquido (Combinado vs. Solar)',
+          kwh: '+' + fmtInt(e.totalSavedMonthlyKwh) + ' kWh/mês (eficiência)',
+          kwp: '−' + fmtDec(e.kwpReduced, 2) + ' kWp',
+          capex: fmtSignedBrl(e.netCapexDelta),
+          annualBrl: fmtSignedBrl(e.combinedAnnualSavings - e.solarAloneAnnualSavings),
+          payback: e.paybackGainYears != null
+            ? ((e.paybackGainYears >= 0 ? '−' : '+') + fmtDec(Math.abs(e.paybackGainYears), 1) + ' anos')
+            : 'N/D',
+          co2: fmtSignedBrl(0).slice(0, 0) + (e.combinedCo2TonYear - e.solarAloneCo2TonYear >= 0 ? '+' : '−') + fmtDec(Math.abs(e.combinedCo2TonYear - e.solarAloneCo2TonYear), 2) + ' t/ano'
+        }
+      ];
+
+      rows.forEach((r) => {
+        const tr = document.createElement('tr');
+        if (r.highlight) tr.className = 'sim-orient-best-row';
+        const th = document.createElement('th');
+        th.setAttribute('scope', 'row');
+        th.textContent = r.label;
+        tr.appendChild(th);
+        [r.kwh, r.kwp, r.capex, r.annualBrl, r.payback, r.co2].forEach((val) => {
+          const td = document.createElement('td');
+          td.textContent = val;
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+
+    const parts = [];
+    if (e.etaAdjusted) {
+      parts.push('Aviso: rendimentos de motor ajustados automaticamente para manter 0,50 ≤ η_antiga (' + fmtDec(e.etaOld, 2) + ') < η_nova (' + fmtDec(e.etaNew, 2) + ') ≤ 0,98.');
+    }
+    if (e.netCapexDelta < 0) {
+      parts.push('O CAPEX combinado (Eficiência + Solar enxuto) é ' + fmtBrl(Math.abs(e.netCapexDelta)) + ' menor que o Solar isolado.');
+    } else if (e.netCapexDelta > 0) {
+      parts.push('O CAPEX combinado exige +' + fmtBrl(e.netCapexDelta) + ' sobre o Solar isolado, com payback isolado do retrofit em ' + fmtPb(e.retrofitPaybackYears) + '.');
+    } else {
+      parts.push('CAPEX combinado equivalente ao Solar isolado.');
+    }
+    setTxt('res-eff-footnote', parts.join(' '));
+  }
+
   function renderSensitivitySection(sim) {
     const s = (sim && sim.sensitivityStressTest) || computeSensitivityStressTest({
       annualKwh: sim ? sim.totalAnnualKwh : 0,
@@ -12386,6 +12944,8 @@ if (typeof module !== 'undefined' && module.exports) {
     computeHvacAndDataCenterSolar,
     SENSITIVITY_DEFAULTS,
     computeSensitivityStressTest,
+    EFFICIENCY_FIRST_DEFAULTS,
+    computeEnergyEfficiencyFirst,
     slugifyProjectName,
     computeTiltFactor,
     computeIrrPct,
