@@ -5,6 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Materiais Essenciais (BoS) — Catálogo Completo — RenewHub</title>
   <meta name="description" content="Visão consolidada de inversores, baterias, estruturas, proteções e acessórios para sistemas renováveis.">
+  <link rel="canonical" href="https://andersonsantos221509-source.github.io/renewhub/materiais.html">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0b0f14">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:site_name" content="RenewHub">
+  <meta property="og:title" content="Materiais Essenciais (BoS) — Catálogo Completo — RenewHub">
+  <meta property="og:description" content="Visão consolidada de inversores, baterias, estruturas, proteções e acessórios para sistemas renováveis.">
+  <meta property="og:url" content="https://andersonsantos221509-source.github.io/renewhub/materiais.html">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Materiais Essenciais (BoS) — Catálogo Completo — RenewHub">
+  <meta name="twitter:description" content="Visão consolidada de inversores, baterias, estruturas, proteções e acessórios para sistemas renováveis.">
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="stylesheet" href="library.css">
   <script src="data/catalog.js" defer></script>
@@ -324,7 +336,7 @@
           }
           return (
             "<tr>" +
-              '<th scope="row">' + fmtNum(row.powerKw, 1, 1) + " kW <small style="display:block;font-weight:400;opacity:.75;">" + escHtml(row.circuitLabel) + "</small></th>" +
+              '<th scope="row">' + fmtNum(row.powerKw, 1, 1) + ' kW <small style="display:block;font-weight:400;opacity:.75;">' + escHtml(row.circuitLabel) + '</small></th>' +
               '<td class="num">' + fmtHours(row.charge20to80Hours) + "</td>" +
               '<td class="num">' + fmtHours(row.fullChargeHours) + "</td>" +
               '<td class="num">' + fmtNum(row.kmPerChargeHour, 0, 1) + " km/h</td>" +
@@ -357,6 +369,13 @@
 
       render();
     });
+  </script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("./sw.js").catch(function () {});
+      });
+    }
   </script>
 </body>
 </html>

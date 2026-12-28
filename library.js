@@ -2801,6 +2801,558 @@
     update();
   }
 
+  // =========================================================================
+  // Shared Solar / Condomínio & Consórcio Calculator (Lei 14.300 / REN 1000)
+  // =========================================================================
+  const SHARED_SOLAR_AVAILABILITY_KWH = { mono: 30, bi: 50, tri: 100 };
+  const SHARED_SOLAR_PHASE_LABELS = { mono: "Monofásica (30 kWh)", bi: "Bifásica (50 kWh)", tri: "Trifásica (100 kWh)" };
+  const SHARED_SOLAR_FIO_B_SCHEDULE = {
+    2023: 15,
+    2024: 30,
+    2025: 45,
+    2026: 60,
+    2027: 75,
+    2028: 90,
+    2029: 100
+  };
+
+  function getFioBTransitionPct(year) {
+    const y = Math.round(Number(year));
+    if (!Number.isFinite(y)) return 60;
+    if (y <= 2023) return 15;
+    if (y >= 2029) return 100;
+    return SHARED_SOLAR_FIO_B_SCHEDULE[y] != null ? SHARED_SOLAR_FIO_B_SCHEDULE[y] : 60;
+  }
+
+  function sanitizeCsvCell(v) {
+    const raw = String(v == null ? "" : v);
+    const safe = /^[\t\r ]*[=+\-@]|^[\t\r]/.test(raw) ? "'" + raw : raw;
+    return /[";,\r\n]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
+  }
+
+  function calculateSharedSolar(input) {
+    if (!input || typeof input !== "object") {
+      return { ok: false, error: "Dados de entrada inválidos." };
+    }
+
+    const generationMonthlyKwh = Number(input.generationMonthlyKwh);
+    const capexTotalBrl = Number(input.capexTotalBrl);
+    const tariffBrlKwh = Number(input.tariffBrlKwh);
+    const fioBSharePct = input.fioBSharePct == null || input.fioBSharePct === "" ? 28 : Number(input.fioBSharePct);
+    const fioBYear = input.fioBYear == null || input.fioBYear === "" ? 2026 : Number(input.fioBYear);
+    const simultaneityPct = input.simultaneityPct == null || input.simultaneityPct === "" ? 20 : Number(input.simultaneityPct);
+    const mode = input.mode === "consumption" ? "consumption" : "percent";
+    const rawUnits = Array.isArray(input.units) ? input.units : [];
+
+    if (!Number.isFinite(generationMonthlyKwh) || generationMonthlyKwh <= 0) {
+      return { ok: false, error: "A geração mensal da usina deve ser maior que 0 kWh." };
+    }
+    if (!Number.isFinite(capexTotalBrl) || capexTotalBrl <= 0) {
+      return { ok: false, error: "O CAPEX total deve ser maior que R$ 0." };
+    }
+    if (!Number.isFinite(tariffBrlKwh) || tariffBrlKwh <= 0) {
+      return { ok: false, error: "A tarifa de energia deve ser maior que R$ 0/kWh." };
+    }
+    if (!Number.isFinite(fioBSharePct) || fioBSharePct < 0 || fioBSharePct > 100) {
+      return { ok: false, error: "A parcela TUSD Fio B deve estar entre 0% e 100%." };
+    }
+    if (!Number.isFinite(fioBYear) || fioBYear < 2023 || fioBYear > 2050) {
+      return { ok: false, error: "O ano de referência Lei 14.300 deve ser >= 2023." };
+    }
+    if (!Number.isFinite(simultaneityPct) || simultaneityPct < 0 || simultaneityPct > 100) {
+      return { ok: false, error: "A simultaneidade deve estar entre 0% e 100%." };
+    }
+    if (rawUnits.length === 0) {
+      return { ok: false, error: "Adicione pelo menos uma Unidade Consumidora (UC)." };
+    }
+
+    const parsedUnits = [];
+    let totalConsumptionKwh = 0;
+    let rawShareSum = 0;
+
+    for (let i = 0; i < rawUnits.length; i++) {
+      const u = rawUnits[i];
+      if (!u || typeof u !== "object") {
+        return { ok: false, error: `Unidade Consumidora #${i + 1} inválida.` };
+      }
+      const name = String(u.name != null && String(u.name).trim() ? u.name : `UC ${i + 1}`).trim();
+      const phase = u.phase === "tri" || u.phase === "bi" || u.phase === "mono" ? u.phase : "mono";
+      const monthlyConsumptionKwh = Number(u.monthlyConsumptionKwh);
+
+      if (!Number.isFinite(monthlyConsumptionKwh) || monthlyConsumptionKwh <= 0) {
+        return { ok: false, error: `Consumo mensal da unidade "${name}" deve ser maior que 0 kWh.` };
+      }
+
+      let sharePct = 0;
+      if (mode === "percent") {
+        sharePct = Number(u.sharePct);
+        if (!Number.isFinite(sharePct) || sharePct <= 0) {
+          return { ok: false, error: `Rateio da unidade "${name}" deve ser maior que 0%.` };
+        }
+        rawShareSum += sharePct;
+      }
+
+      totalConsumptionKwh += monthlyConsumptionKwh;
+      parsedUnits.push({ name, phase, monthlyConsumptionKwh, sharePct });
+    }
+
+    if (mode === "percent" && Math.abs(rawShareSum - 100) > 0.01) {
+      const formattedSum = rawShareSum.toFixed(2).replace(".", ",");
+      return {
+        ok: false,
+        error: `A soma do rateio deve ser exatamente 100% (atual: ${formattedSum}%).`,
+        totalSharePct: Number(rawShareSum.toFixed(4))
+      };
+    }
+
+    const fioBTransitionPct = getFioBTransitionPct(fioBYear);
+    const fioBUnitBrlKwh = tariffBrlKwh * (fioBSharePct / 100) * (fioBTransitionPct / 100);
+
+    const unitsOut = [];
+    let totalSharePct = 0;
+    let totalAllocatedKwh = 0;
+    let totalCompensatedKwh = 0;
+    let totalSurplusKwh = 0;
+    let totalFioBMonthlyBrl = 0;
+    let totalBillBeforeBrl = 0;
+    let totalBillAfterBrl = 0;
+    let totalMonthlySavingsBrl = 0;
+    let totalAnnualSavingsBrl = 0;
+
+    for (let i = 0; i < parsedUnits.length; i++) {
+      const u = parsedUnits[i];
+      const sharePct = mode === "consumption"
+        ? (u.monthlyConsumptionKwh / totalConsumptionKwh) * 100
+        : u.sharePct;
+
+      const availKwh = SHARED_SOLAR_AVAILABILITY_KWH[u.phase];
+      const availabilityCostBrl = availKwh * tariffBrlKwh;
+      const allocatedKwh = generationMonthlyKwh * (sharePct / 100);
+      const compensableLimitKwh = Math.max(0, u.monthlyConsumptionKwh - availKwh);
+      const compensatedKwh = Math.min(allocatedKwh, compensableLimitKwh);
+      const creditSurplusKwh = Math.max(0, allocatedKwh - compensatedKwh);
+      const injectedCompensatedKwh = compensatedKwh * (1 - simultaneityPct / 100);
+      const fioBMonthlyBrl = injectedCompensatedKwh * fioBUnitBrlKwh;
+
+      const billBeforeBrl = Math.max(u.monthlyConsumptionKwh, availKwh) * tariffBrlKwh;
+      const remainingConsumptionKwh = Math.max(0, u.monthlyConsumptionKwh - compensatedKwh);
+      const billAfterBrl = Math.max(remainingConsumptionKwh, availKwh) * tariffBrlKwh + fioBMonthlyBrl;
+
+      const monthlySavingsBrl = Math.max(0, billBeforeBrl - billAfterBrl);
+      const annualSavingsBrl = monthlySavingsBrl * 12;
+      const capexShareBrl = capexTotalBrl * (sharePct / 100);
+      const paybackYears = annualSavingsBrl > 0 ? capexShareBrl / annualSavingsBrl : null;
+
+      totalSharePct += sharePct;
+      totalAllocatedKwh += allocatedKwh;
+      totalCompensatedKwh += compensatedKwh;
+      totalSurplusKwh += creditSurplusKwh;
+      totalFioBMonthlyBrl += fioBMonthlyBrl;
+      totalBillBeforeBrl += billBeforeBrl;
+      totalBillAfterBrl += billAfterBrl;
+      totalMonthlySavingsBrl += monthlySavingsBrl;
+      totalAnnualSavingsBrl += annualSavingsBrl;
+
+      unitsOut.push({
+        name: u.name,
+        phase: u.phase,
+        phaseLabel: SHARED_SOLAR_PHASE_LABELS[u.phase],
+        availKwh,
+        availabilityCostBrl,
+        monthlyConsumptionKwh: u.monthlyConsumptionKwh,
+        sharePct,
+        allocatedKwh,
+        compensableLimitKwh,
+        compensatedKwh,
+        creditSurplusKwh,
+        injectedCompensatedKwh,
+        fioBMonthlyBrl,
+        billBeforeBrl,
+        billAfterBrl,
+        monthlySavingsBrl,
+        annualSavingsBrl,
+        capexShareBrl,
+        paybackYears
+      });
+    }
+
+    const blendedPaybackYears = totalAnnualSavingsBrl > 0 ? capexTotalBrl / totalAnnualSavingsBrl : null;
+
+    return {
+      ok: true,
+      mode,
+      inputs: {
+        generationMonthlyKwh,
+        capexTotalBrl,
+        tariffBrlKwh,
+        fioBSharePct,
+        fioBYear: Math.round(fioBYear),
+        simultaneityPct
+      },
+      fioBTransitionPct,
+      fioBUnitBrlKwh,
+      units: unitsOut,
+      totals: {
+        totalConsumptionKwh,
+        totalSharePct,
+        totalAllocatedKwh,
+        totalCompensatedKwh,
+        totalSurplusKwh,
+        totalFioBMonthlyBrl,
+        totalBillBeforeBrl,
+        totalBillAfterBrl,
+        totalMonthlySavingsBrl,
+        totalAnnualSavingsBrl,
+        capexTotalBrl,
+        blendedPaybackYears
+      }
+    };
+  }
+
+  function buildSharedSolarCsv(result) {
+    if (!result || !result.ok || !Array.isArray(result.units)) return "";
+    const n2 = (v) => (Number.isFinite(v) ? v.toFixed(2).replace(".", ",") : "0,00");
+    const n1 = (v) => (Number.isFinite(v) ? v.toFixed(1).replace(".", ",") : "—");
+    const headers = [
+      "Unidade Consumidora",
+      "Fase",
+      "Disponibilidade (kWh/mes)",
+      "Consumo (kWh/mes)",
+      "Rateio (%)",
+      "Energia Alocada (kWh/mes)",
+      "Compensada (kWh/mes)",
+      "Excedente Creditos (kWh/mes)",
+      "Fio B (R$/mes)",
+      "Fatura Antes (R$/mes)",
+      "Fatura Depois (R$/mes)",
+      "Economia Mensal (R$)",
+      "Economia Anual (R$)",
+      "CAPEX Rateado (R$)",
+      "Payback (anos)"
+    ];
+
+    const rows = [headers];
+    for (const u of result.units) {
+      rows.push([
+        u.name,
+        u.phase.toUpperCase(),
+        String(u.availKwh),
+        n2(u.monthlyConsumptionKwh),
+        n2(u.sharePct),
+        n2(u.allocatedKwh),
+        n2(u.compensatedKwh),
+        n2(u.creditSurplusKwh),
+        n2(u.fioBMonthlyBrl),
+        n2(u.billBeforeBrl),
+        n2(u.billAfterBrl),
+        n2(u.monthlySavingsBrl),
+        n2(u.annualSavingsBrl),
+        n2(u.capexShareBrl),
+        u.paybackYears != null && Number.isFinite(u.paybackYears) ? n1(u.paybackYears) : "N/A"
+      ]);
+    }
+
+    const t = result.totals;
+    rows.push([
+      "TOTAL CONSOLIDADO",
+      "-",
+      "-",
+      n2(t.totalConsumptionKwh),
+      n2(t.totalSharePct),
+      n2(t.totalAllocatedKwh),
+      n2(t.totalCompensatedKwh),
+      n2(t.totalSurplusKwh),
+      n2(t.totalFioBMonthlyBrl),
+      n2(t.totalBillBeforeBrl),
+      n2(t.totalBillAfterBrl),
+      n2(t.totalMonthlySavingsBrl),
+      n2(t.totalAnnualSavingsBrl),
+      n2(t.capexTotalBrl),
+      t.blendedPaybackYears != null && Number.isFinite(t.blendedPaybackYears) ? n1(t.blendedPaybackYears) : "N/A"
+    ]);
+
+    return "\uFEFF" + rows.map((row) => row.map(sanitizeCsvCell).join(";")).join("\r\n");
+  }
+
+  function initSharedSolarCalculator() {
+    const root = document.querySelector("[data-shared-solar-calc]");
+    if (!root) return;
+
+    const form = root.querySelector("#shared-solar-form");
+    const genInput = root.querySelector("#ss-gen");
+    const capexInput = root.querySelector("#ss-capex");
+    const tariffInput = root.querySelector("#ss-tariff");
+    const fioBShareInput = root.querySelector("#ss-fiob-share");
+    const fioBYearSelect = root.querySelector("#ss-fiob-year");
+    const simultInput = root.querySelector("#ss-simult");
+    const modeSelect = root.querySelector("#ss-mode");
+    const unitsContainer = root.querySelector("[data-ss-units]");
+    const addUcBtn = root.querySelector("[data-ss-add-uc]");
+    const normBtn = root.querySelector("[data-ss-normalize]");
+    const csvBtn = root.querySelector("[data-ss-export-csv]");
+
+    const statusEl = root.querySelector("[data-ss-status]");
+    const alertEl = root.querySelector("[data-ss-alert]");
+    const kpiSavingsEl = root.querySelector("[data-ss-kpi-savings]");
+    const kpiAnnualEl = root.querySelector("[data-ss-kpi-annual]");
+    const kpiFioBEl = root.querySelector("[data-ss-kpi-fiob]");
+    const kpiPaybackEl = root.querySelector("[data-ss-kpi-payback]");
+    const tbodyEl = root.querySelector("[data-ss-tbody]");
+    const noteEl = root.querySelector("[data-ss-note]");
+
+    let ucState = [
+      { id: 1, name: "UC 1 — Condomínio / Área Comum", phase: "tri", monthlyConsumptionKwh: 1800, sharePct: 40 },
+      { id: 2, name: "UC 2 — Loja / Bloco A", phase: "bi", monthlyConsumptionKwh: 1350, sharePct: 30 },
+      { id: 3, name: "UC 3 — Unidade B", phase: "mono", monthlyConsumptionKwh: 1350, sharePct: 30 }
+    ];
+    let nextId = 4;
+    let lastValidResult = null;
+
+    const fmtNum = (n, d = 1) => Number.isFinite(n)
+      ? n.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d })
+      : "—";
+    const fmtMoney = (n) => Number.isFinite(n)
+      ? "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : "—";
+
+    function renderUnitRows() {
+      if (!unitsContainer) return;
+      const isConsumptionMode = modeSelect && modeSelect.value === "consumption";
+      unitsContainer.innerHTML = ucState.map((u, idx) => `
+        <div class="calc-match-box" data-uc-row="${u.id}" style="margin-top:0.5rem;padding:0.65rem 0.75rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:0.5rem;align-items:end;">
+          <div class="calc-field" style="margin:0;">
+            <label for="ss-uc-name-${u.id}">Unidade #${idx + 1}</label>
+            <input type="text" id="ss-uc-name-${u.id}" data-uc-field="name" value="${esc(u.name)}" maxlength="80">
+          </div>
+          <div class="calc-field" style="margin:0;">
+            <label for="ss-uc-phase-${u.id}">Fase (Disp.)</label>
+            <select id="ss-uc-phase-${u.id}" data-uc-field="phase">
+              <option value="mono"${u.phase === "mono" ? " selected" : ""}>Mono (30 kWh)</option>
+              <option value="bi"${u.phase === "bi" ? " selected" : ""}>Bi (50 kWh)</option>
+              <option value="tri"${u.phase === "tri" ? " selected" : ""}>Tri (100 kWh)</option>
+            </select>
+          </div>
+          <div class="calc-field" style="margin:0;">
+            <label for="ss-uc-cons-${u.id}">Consumo (kWh/mês)</label>
+            <input type="number" id="ss-uc-cons-${u.id}" data-uc-field="monthlyConsumptionKwh" value="${esc(u.monthlyConsumptionKwh)}" min="1" step="10" inputmode="decimal">
+          </div>
+          <div class="calc-field" style="margin:0;">
+            <label for="ss-uc-share-${u.id}">Rateio (%)</label>
+            <input type="number" id="ss-uc-share-${u.id}" data-uc-field="sharePct" value="${esc(u.sharePct)}" min="0.01" max="100" step="0.5" inputmode="decimal"${isConsumptionMode ? " disabled" : ""}>
+          </div>
+          <div style="display:flex;justify-content:flex-end;">
+            <button type="button" class="btn btn-secondary btn-sm" data-uc-remove="${u.id}" aria-label="Remover ${esc(u.name)}"${ucState.length <= 1 ? " disabled" : ""}>Remover</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function update() {
+      const mode = modeSelect ? modeSelect.value : "percent";
+      const res = calculateSharedSolar({
+        generationMonthlyKwh: genInput ? Number(genInput.value) : 4500,
+        capexTotalBrl: capexInput ? Number(capexInput.value) : 165000,
+        tariffBrlKwh: tariffInput ? Number(tariffInput.value) : 0.95,
+        fioBSharePct: fioBShareInput ? Number(fioBShareInput.value) : 28,
+        fioBYear: fioBYearSelect ? Number(fioBYearSelect.value) : 2026,
+        simultaneityPct: simultInput ? Number(simultInput.value) : 20,
+        mode,
+        units: ucState
+      });
+
+      if (!res.ok) {
+        lastValidResult = null;
+        if (csvBtn) csvBtn.disabled = true;
+        if (statusEl) {
+          statusEl.textContent = "Ação necessária";
+          statusEl.className = "calc-status-badge calc-status-error";
+        }
+        if (alertEl) {
+          alertEl.textContent = res.error;
+          alertEl.classList.remove("hidden");
+        }
+        if (kpiSavingsEl) kpiSavingsEl.textContent = "—";
+        if (kpiAnnualEl) kpiAnnualEl.textContent = "—";
+        if (kpiFioBEl) kpiFioBEl.textContent = "—";
+        if (kpiPaybackEl) kpiPaybackEl.textContent = "—";
+        if (tbodyEl) {
+          tbodyEl.innerHTML = `<tr><td colspan="9">${esc(res.error)}</td></tr>`;
+        }
+        return;
+      }
+
+      lastValidResult = res;
+      if (csvBtn) csvBtn.disabled = false;
+      if (alertEl) {
+        alertEl.textContent = "";
+        alertEl.classList.add("hidden");
+      }
+      if (statusEl) {
+        statusEl.textContent = `Rateio 100% · Lei 14.300 (${res.inputs.fioBYear}: ${res.fioBTransitionPct}% Fio B)`;
+        statusEl.className = "calc-status-badge calc-status-ok";
+      }
+
+      const t = res.totals;
+      if (kpiSavingsEl) kpiSavingsEl.textContent = fmtMoney(t.totalMonthlySavingsBrl) + "/mês";
+      if (kpiAnnualEl) kpiAnnualEl.textContent = fmtMoney(t.totalAnnualSavingsBrl) + "/ano";
+      if (kpiFioBEl) kpiFioBEl.textContent = fmtMoney(t.totalFioBMonthlyBrl) + "/mês";
+      if (kpiPaybackEl) {
+        kpiPaybackEl.textContent = t.blendedPaybackYears != null
+          ? fmtNum(t.blendedPaybackYears, 1) + " anos"
+          : "N/A";
+      }
+
+      if (tbodyEl) {
+        const rowsHtml = res.units.map((u) => `
+          <tr>
+            <th scope="row">${esc(u.name)}</th>
+            <td>${esc(u.phase.toUpperCase())} <small>(${u.availKwh} kWh)</small></td>
+            <td class="num">${fmtNum(u.sharePct, 1)}%</td>
+            <td class="num">${fmtNum(u.allocatedKwh, 0)}</td>
+            <td class="num">${fmtNum(u.compensatedKwh, 0)}</td>
+            <td class="num">${fmtMoney(u.fioBMonthlyBrl)}</td>
+            <td class="num"><strong>${fmtMoney(u.monthlySavingsBrl)}</strong></td>
+            <td class="num">${fmtMoney(u.capexShareBrl)}</td>
+            <td class="num">${u.paybackYears != null ? fmtNum(u.paybackYears, 1) + " a" : "—"}</td>
+          </tr>
+        `).join("");
+
+        const totalRowHtml = `
+          <tr>
+            <th scope="row"><strong>Total (${res.units.length} UCs)</strong></th>
+            <td>—</td>
+            <td class="num"><strong>${fmtNum(t.totalSharePct, 1)}%</strong></td>
+            <td class="num"><strong>${fmtNum(t.totalAllocatedKwh, 0)}</strong></td>
+            <td class="num"><strong>${fmtNum(t.totalCompensatedKwh, 0)}</strong></td>
+            <td class="num"><strong>${fmtMoney(t.totalFioBMonthlyBrl)}</strong></td>
+            <td class="num"><strong>${fmtMoney(t.totalMonthlySavingsBrl)}</strong></td>
+            <td class="num"><strong>${fmtMoney(t.capexTotalBrl)}</strong></td>
+            <td class="num"><strong>${t.blendedPaybackYears != null ? fmtNum(t.blendedPaybackYears, 1) + " a" : "—"}</strong></td>
+          </tr>
+        `;
+        tbodyEl.innerHTML = rowsHtml + totalRowHtml;
+      }
+
+      if (noteEl) {
+        const surplusNote = t.totalSurplusKwh > 0.5
+          ? ` Excedente mensal de ${fmtNum(t.totalSurplusKwh, 0)} kWh convertido em créditos válidos por 60 meses (REN 1000).`
+          : "";
+        noteEl.textContent = `TUSD Fio B efetivo em ${res.inputs.fioBYear}: R$ ${fmtNum(res.fioBUnitBrlKwh, 4)}/kWh injetado (${res.fioBTransitionPct}% de ${fmtNum(res.inputs.fioBSharePct, 0)}% da tarifa), com ${fmtNum(res.inputs.simultaneityPct, 0)}% de simultaneidade.${surplusNote}`;
+      }
+    }
+
+    if (unitsContainer) {
+      unitsContainer.addEventListener("input", (e) => {
+        const row = e.target.closest("[data-uc-row]");
+        if (!row) return;
+        const id = Number(row.getAttribute("data-uc-row"));
+        const field = e.target.getAttribute("data-uc-field");
+        const uc = ucState.find((x) => x.id === id);
+        if (!uc || !field) return;
+        uc[field] = field === "name" || field === "phase" ? e.target.value : Number(e.target.value);
+        update();
+      });
+
+      unitsContainer.addEventListener("change", (e) => {
+        const row = e.target.closest("[data-uc-row]");
+        if (!row) return;
+        const id = Number(row.getAttribute("data-uc-row"));
+        const field = e.target.getAttribute("data-uc-field");
+        const uc = ucState.find((x) => x.id === id);
+        if (!uc || !field) return;
+        uc[field] = field === "name" || field === "phase" ? e.target.value : Number(e.target.value);
+        update();
+      });
+
+      unitsContainer.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-uc-remove]");
+        if (!btn || ucState.length <= 1) return;
+        const id = Number(btn.getAttribute("data-uc-remove"));
+        ucState = ucState.filter((x) => x.id !== id);
+        renderUnitRows();
+        update();
+      });
+    }
+
+    if (addUcBtn) {
+      addUcBtn.addEventListener("click", () => {
+        const idx = ucState.length + 1;
+        ucState.push({
+          id: nextId++,
+          name: `UC ${idx} — Unidade Participante`,
+          phase: "mono",
+          monthlyConsumptionKwh: 500,
+          sharePct: 10
+        });
+        renderUnitRows();
+        update();
+      });
+    }
+
+    if (normBtn) {
+      normBtn.addEventListener("click", () => {
+        const mode = modeSelect ? modeSelect.value : "percent";
+        const weights = ucState.map((u) => {
+          const w = mode === "consumption" ? Number(u.monthlyConsumptionKwh) : Number(u.sharePct);
+          return Number.isFinite(w) && w > 0 ? w : 1;
+        });
+        const sum = weights.reduce((a, b) => a + b, 0);
+        let acc = 0;
+        ucState.forEach((u, i) => {
+          if (i === ucState.length - 1) {
+            u.sharePct = Number(Math.max(0.01, 100 - acc).toFixed(2));
+          } else {
+            const pct = Number(((weights[i] / sum) * 100).toFixed(2));
+            u.sharePct = pct;
+            acc += pct;
+          }
+        });
+        renderUnitRows();
+        update();
+      });
+    }
+
+    if (csvBtn) {
+      csvBtn.addEventListener("click", () => {
+        if (!lastValidResult) return;
+        const csv = buildSharedSolarCsv(lastValidResult);
+        if (!csv) return;
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `renewhub-geracao-compartilhada-lei14300-${lastValidResult.inputs.fioBYear}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+    }
+
+    if (modeSelect) {
+      modeSelect.addEventListener("change", () => {
+        renderUnitRows();
+        update();
+      });
+    }
+
+    if (form) {
+      form.addEventListener("input", (e) => {
+        if (!e.target.closest("[data-uc-row]")) update();
+      });
+      form.addEventListener("change", (e) => {
+        if (!e.target.closest("[data-uc-row]") && e.target !== modeSelect) update();
+      });
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        update();
+      });
+    }
+
+    renderUnitRows();
+    update();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -2809,11 +3361,25 @@
       calculateBatteryBank,
       parsePanelLengthM,
       calculateProtectionSizing,
-      searchCatalogGlobal
+      searchCatalogGlobal,
+      sanitizeCsvCell,
+      calculateSharedSolar,
+      buildSharedSolarCsv
     });
   }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { calculateCableDrop, calculatePanelFaimanDerating, calculatePanelRealPerformance, calculateBatteryBank, parsePanelLengthM, calculateProtectionSizing, searchCatalogGlobal };
+    module.exports = {
+      calculateCableDrop,
+      calculatePanelFaimanDerating,
+      calculatePanelRealPerformance,
+      calculateBatteryBank,
+      parsePanelLengthM,
+      calculateProtectionSizing,
+      searchCatalogGlobal,
+      sanitizeCsvCell,
+      calculateSharedSolar,
+      buildSharedSolarCsv
+    };
   }
 
   if (typeof document !== "undefined") {
@@ -2828,6 +3394,7 @@
       initProtectionCalculator(catalog);
       initGlobalCatalogSearch(catalog);
       initPanelPerformanceCalculator(catalog);
+      initSharedSolarCalculator();
       initEsgMctiTable();
       initComparator(catalog);
     });
