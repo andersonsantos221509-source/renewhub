@@ -52,6 +52,17 @@ let chart = null;
 let activeRequestId = 0;
 let feedbackTimer = null;
 
+const compareState = {
+  active: false,
+  waitingForA: false,
+  waitingForB: false,
+  locationA: null,
+  locationB: null,
+  markerA: null,
+  controlBtn: null,
+  panelEl: null
+};
+
 let currentMetrics = {
   ghi: null,
   ghiMin: null,
@@ -210,6 +221,43 @@ function initMap() {
       collapsed: true
     }
   ).addTo(map);
+
+  injectCompareStyles();
+
+  const CompareControl = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd() {
+      const container = L.DomUtil.create('div', 'leaflet-control map-compare-control');
+      const btn = L.DomUtil.create('button', 'map-compare-btn', container);
+      btn.type = 'button';
+      btn.id = 'map-compare-btn';
+      btn.title = 'Comparar 2 locais lado a lado';
+      btn.setAttribute('aria-pressed', 'false');
+      btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/></svg><span>Comparar 2 locais</span>';
+      L.DomEvent.disableClickPropagation(container);
+      L.DomEvent.on(btn, 'click', (ev) => {
+        L.DomEvent.stop(ev);
+        toggleCompareMode();
+      });
+      compareState.controlBtn = btn;
+      return container;
+    }
+  });
+  new CompareControl().addTo(map);
+
+  const mapContainer = map.getContainer();
+  if (mapContainer) {
+    const comparePanel = document.createElement('div');
+    comparePanel.id = 'map-compare-panel';
+    comparePanel.className = 'map-compare-panel is-hidden';
+    comparePanel.setAttribute('role', 'region');
+    comparePanel.setAttribute('aria-label', 'Comparação de 2 locais');
+    L.DomEvent.disableClickPropagation(comparePanel);
+    L.DomEvent.disableScrollPropagation(comparePanel);
+    comparePanel.addEventListener('click', handleComparePanelClick);
+    mapContainer.appendChild(comparePanel);
+    compareState.panelEl = comparePanel;
+  }
 
   const PowerGridNoticeControl = L.Control.extend({
     options: { position: 'topleft' },
@@ -1008,6 +1056,7 @@ async function fetchLocationData(lat, lon) {
   updateMarkerPopup();
   calculateEconomy();
   emitRenewHubUpdate('renewhub:data-updated');
+  handleCompareLocationLoaded();
 }
 
 function saveLocationToStorage() {
@@ -1699,6 +1748,365 @@ function exportCsv() {
   document.body.removeChild(link);
 
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function injectCompareStyles() {
+  if (document.getElementById('renewhub-map-compare-style')) return;
+  const style = document.createElement('style');
+  style.id = 'renewhub-map-compare-style';
+  style.textContent = `
+    .map-compare-control { margin-top: 8px; }
+    .map-compare-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 11px; border-radius: 8px;
+      border: 1px solid rgba(0, 212, 255, 0.42);
+      background: rgba(7, 11, 20, 0.9); color: #eef4fb;
+      font: 600 12px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer; backdrop-filter: blur(8px);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .map-compare-btn:hover { background: rgba(15, 23, 42, 0.96); border-color: #00d4ff; color: #00d4ff; }
+    .map-compare-btn.is-active {
+      background: rgba(0, 212, 255, 0.18); border-color: #34d399; color: #34d399;
+    }
+    .map-compare-marker-a {
+      display: flex; align-items: center; justify-content: center;
+      width: 26px; height: 26px; border-radius: 999px;
+      background: #070b14; color: #34d399;
+      border: 2px solid #34d399;
+      font: 700 12px/1 system-ui, -apple-system, sans-serif;
+      box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.25), 0 4px 10px rgba(0, 0, 0, 0.45);
+    }
+    .map-compare-panel {
+      position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+      z-index: 650; width: min(460px, calc(100% - 20px)); max-height: 58%;
+      overflow-y: auto; border-radius: 12px;
+      background: rgba(7, 11, 20, 0.94); color: #eef4fb;
+      border: 1px solid rgba(0, 212, 255, 0.38);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(10px);
+      font: 400 12px/1.35 system-ui, -apple-system, sans-serif;
+      padding: 10px 12px;
+    }
+    .map-compare-panel.is-hidden { display: none; }
+    .map-compare-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .map-compare-banner-text { color: #e2e8f0; }
+    .map-compare-banner-text strong { color: #34d399; }
+    .map-compare-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 8px; padding-bottom: 6px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+      flex-wrap: wrap;
+    }
+    .map-compare-title { font-weight: 700; font-size: 12.5px; color: #00d4ff; }
+    .map-compare-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .map-compare-action-btn {
+      padding: 4px 8px; border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      background: rgba(15, 23, 42, 0.85); color: #e2e8f0;
+      font: 600 11px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer; transition: border-color 0.15s ease, color 0.15s ease;
+    }
+    .map-compare-action-btn:hover { border-color: #00d4ff; color: #00d4ff; }
+    .map-compare-action-btn.is-close:hover { border-color: #f87171; color: #f87171; }
+    .map-compare-table {
+      width: 100%; border-collapse: collapse; table-layout: fixed;
+    }
+    .map-compare-table th, .map-compare-table td {
+      padding: 5px 6px; border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      vertical-align: middle; text-align: center;
+    }
+    .map-compare-table tr:last-child td { border-bottom: none; }
+    .map-compare-table th { font-weight: 700; font-size: 11.5px; color: #9fb0c7; }
+    .map-compare-col-metric { width: 32%; text-align: left !important; color: #9fb0c7; font-weight: 600; }
+    .map-compare-loc-name {
+      display: block; color: #eef4fb; font-weight: 700; font-size: 11.5px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .map-compare-loc-coords { display: block; color: #94a3b8; font-size: 10px; font-weight: 400; }
+    .map-compare-badge {
+      display: inline-block; padding: 1px 5px; border-radius: 4px;
+      font-size: 10px; font-weight: 700; margin-right: 4px;
+    }
+    .map-compare-badge.is-a { background: rgba(52, 211, 153, 0.18); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.45); }
+    .map-compare-badge.is-b { background: rgba(0, 212, 255, 0.18); color: #00d4ff; border: 1px solid rgba(0, 212, 255, 0.45); }
+    .map-compare-val { font-weight: 600; color: #e2e8f0; }
+    .map-compare-val.is-winner { color: #34d399; font-weight: 700; }
+    .map-compare-delta {
+      display: inline-block; margin-left: 4px; padding: 1px 4px; border-radius: 4px;
+      font-size: 10px; font-weight: 700;
+      background: rgba(148, 163, 184, 0.16); color: #cbd5e1;
+    }
+    .map-compare-delta.is-pos { background: rgba(52, 211, 153, 0.18); color: #34d399; }
+    .map-compare-delta.is-neg { background: rgba(248, 113, 113, 0.18); color: #fca5a5; }
+    @media (max-width: 640px) {
+      .map-compare-btn span { font-size: 11px; }
+      .map-compare-panel { bottom: 8px; padding: 8px 9px; font-size: 11px; }
+      .map-compare-table th, .map-compare-table td { padding: 4px 3px; }
+      .map-compare-col-metric { width: 30%; }
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+function createCompareAMarkerIcon() {
+  return L.divIcon({
+    className: 'map-compare-marker-a-wrapper',
+    html: '<div class="map-compare-marker-a" title="Local A (referência)">A</div>',
+    iconSize: [26, 26],
+    iconAnchor: [13, 13]
+  });
+}
+
+function captureCurrentLocationSnapshot() {
+  if (currentLat === null || currentLon === null) return null;
+  const ghiAnnual = currentMetrics.climatologyGhi !== null
+    ? currentMetrics.climatologyGhi
+    : currentMetrics.ghi;
+  const ws50m = currentMetrics.ws50m !== null
+    ? currentMetrics.ws50m
+    : currentMetrics.wind;
+  const solarPotential = currentMetrics.solarPotential !== null
+    ? currentMetrics.solarPotential
+    : (ghiAnnual !== null ? Math.round(ghiAnnual * 365 * 0.80) : null);
+
+  return {
+    lat: currentLat,
+    lon: currentLon,
+    label: currentLocationLabel || `${currentLat.toFixed(4)}, ${currentLon.toFixed(4)}`,
+    ghiAnnual,
+    ws50m,
+    score: currentMetrics.score,
+    solarPotential
+  };
+}
+
+function setCompareAMarker(loc) {
+  if (compareState.markerA && map) {
+    map.removeLayer(compareState.markerA);
+    compareState.markerA = null;
+  }
+  if (!loc || !map) return;
+  compareState.markerA = L.marker([loc.lat, loc.lon], {
+    icon: createCompareAMarkerIcon(),
+    interactive: true,
+    zIndexOffset: 500
+  }).addTo(map).bindTooltip(`Local A: ${escapeHtml(loc.label)}`, { direction: 'top', offset: [0, -12] });
+}
+
+function updateCompareButtonState() {
+  if (!compareState.controlBtn) return;
+  compareState.controlBtn.classList.toggle('is-active', compareState.active);
+  compareState.controlBtn.setAttribute('aria-pressed', compareState.active ? 'true' : 'false');
+}
+
+function clearCompareMode() {
+  compareState.active = false;
+  compareState.waitingForA = false;
+  compareState.waitingForB = false;
+  compareState.locationA = null;
+  compareState.locationB = null;
+  setCompareAMarker(null);
+  updateCompareButtonState();
+  if (compareState.panelEl) {
+    compareState.panelEl.classList.add('is-hidden');
+    compareState.panelEl.innerHTML = '';
+  }
+}
+
+function pinCurrentAsLocationA() {
+  const snap = captureCurrentLocationSnapshot();
+  if (!snap) {
+    compareState.active = true;
+    compareState.waitingForA = true;
+    compareState.waitingForB = false;
+    compareState.locationA = null;
+    compareState.locationB = null;
+    setCompareAMarker(null);
+    updateCompareButtonState();
+    renderComparePanel();
+    return;
+  }
+  compareState.active = true;
+  compareState.waitingForA = false;
+  compareState.waitingForB = true;
+  compareState.locationA = snap;
+  compareState.locationB = null;
+  setCompareAMarker(snap);
+  updateCompareButtonState();
+  renderComparePanel();
+}
+
+function toggleCompareMode() {
+  if (compareState.active) {
+    clearCompareMode();
+    return;
+  }
+  pinCurrentAsLocationA();
+}
+
+function handleCompareLocationLoaded() {
+  if (!compareState.active) return;
+  const snap = captureCurrentLocationSnapshot();
+  if (!snap) return;
+
+  if (compareState.waitingForA) {
+    compareState.locationA = snap;
+    compareState.locationB = null;
+    compareState.waitingForA = false;
+    compareState.waitingForB = true;
+    setCompareAMarker(snap);
+    renderComparePanel();
+    return;
+  }
+
+  if (
+    compareState.waitingForB &&
+    compareState.locationA &&
+    Math.abs(compareState.locationA.lat - snap.lat) < 0.0001 &&
+    Math.abs(compareState.locationA.lon - snap.lon) < 0.0001
+  ) {
+    // Atualiza métricas do Local A caso tenha sido fixado antes do término do carregamento
+    compareState.locationA = snap;
+    renderComparePanel();
+    return;
+  }
+
+  compareState.locationB = snap;
+  compareState.waitingForB = false;
+  renderComparePanel();
+}
+
+function formatCompareMetric(value, unit, digits = 2) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  const formatted = digits === 0 ? Math.round(value).toLocaleString('pt-BR') : value.toFixed(digits);
+  return unit ? `${formatted} ${unit}` : formatted;
+}
+
+function compareWinnerSide(valA, valB) {
+  const okA = typeof valA === 'number' && Number.isFinite(valA);
+  const okB = typeof valB === 'number' && Number.isFinite(valB);
+  if (!okA || !okB || valA === valB) return null;
+  return valA > valB ? 'A' : 'B';
+}
+
+function formatDeltaPercent(valA, valB) {
+  if (typeof valA !== 'number' || typeof valB !== 'number' || !Number.isFinite(valA) || !Number.isFinite(valB) || valA <= 0) {
+    return '';
+  }
+  const pct = ((valB - valA) / valA) * 100;
+  const sign = pct > 0 ? '+' : '';
+  const cls = pct > 0.05 ? 'is-pos' : (pct < -0.05 ? 'is-neg' : '');
+  return `<span class="map-compare-delta ${cls}" title="Diferença do Local B em relação ao Local A">${sign}${pct.toFixed(1)}%</span>`;
+}
+
+function renderComparePanel() {
+  const panel = compareState.panelEl;
+  if (!panel) return;
+  if (!compareState.active) {
+    panel.classList.add('is-hidden');
+    panel.innerHTML = '';
+    return;
+  }
+
+  panel.classList.remove('is-hidden');
+
+  if (compareState.waitingForA) {
+    panel.innerHTML = `
+      <div class="map-compare-banner">
+        <div class="map-compare-banner-text"><strong>Comparar 2 locais:</strong> clique primeiro no mapa ou busque um local para definir o <strong>Local A</strong>.</div>
+        <button type="button" class="map-compare-action-btn is-close" data-compare-action="close">Fechar</button>
+      </div>
+    `;
+    return;
+  }
+
+  if (compareState.waitingForB || !compareState.locationB) {
+    const labelA = escapeHtml(compareState.locationA ? compareState.locationA.label : 'Local A');
+    panel.innerHTML = `
+      <div class="map-compare-banner">
+        <div class="map-compare-banner-text"><strong>Local A fixado</strong> (${labelA}) — clique no mapa ou busque o <strong>Local B</strong>.</div>
+        <button type="button" class="map-compare-action-btn is-close" data-compare-action="close">Fechar</button>
+      </div>
+    `;
+    return;
+  }
+
+  const a = compareState.locationA;
+  const b = compareState.locationB;
+  const winGhi = compareWinnerSide(a.ghiAnnual, b.ghiAnnual);
+  const winWind = compareWinnerSide(a.ws50m, b.ws50m);
+  const winScore = compareWinnerSide(a.score, b.score);
+  const winPot = compareWinnerSide(a.solarPotential, b.solarPotential);
+  const potDelta = formatDeltaPercent(a.solarPotential, b.solarPotential);
+
+  panel.innerHTML = `
+    <div class="map-compare-header">
+      <div class="map-compare-title">Comparação de 2 Locais</div>
+      <div class="map-compare-actions">
+        <button type="button" class="map-compare-action-btn" data-compare-action="swap" title="Inverter Local A e Local B">Inverter A/B</button>
+        <button type="button" class="map-compare-action-btn" data-compare-action="new-a" title="Fixar o Local B atual como novo Local A">Novo Local A</button>
+        <button type="button" class="map-compare-action-btn is-close" data-compare-action="close">Fechar</button>
+      </div>
+    </div>
+    <table class="map-compare-table">
+      <thead>
+        <tr>
+          <th class="map-compare-col-metric">Métrica</th>
+          <th>
+            <span class="map-compare-loc-name" title="${escapeHtml(a.label)}"><span class="map-compare-badge is-a">A</span>${escapeHtml(a.label)}</span>
+            <span class="map-compare-loc-coords">${a.lat.toFixed(3)}, ${a.lon.toFixed(3)}</span>
+          </th>
+          <th>
+            <span class="map-compare-loc-name" title="${escapeHtml(b.label)}"><span class="map-compare-badge is-b">B</span>${escapeHtml(b.label)}</span>
+            <span class="map-compare-loc-coords">${b.lat.toFixed(3)}, ${b.lon.toFixed(3)}</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="map-compare-col-metric">GHI anual</td>
+          <td class="map-compare-val ${winGhi === 'A' ? 'is-winner' : ''}">${formatCompareMetric(a.ghiAnnual, 'kWh/m²/d', 2)}</td>
+          <td class="map-compare-val ${winGhi === 'B' ? 'is-winner' : ''}">${formatCompareMetric(b.ghiAnnual, 'kWh/m²/d', 2)}</td>
+        </tr>
+        <tr>
+          <td class="map-compare-col-metric">Vento 50 m</td>
+          <td class="map-compare-val ${winWind === 'A' ? 'is-winner' : ''}">${formatCompareMetric(a.ws50m, 'm/s', 2)}</td>
+          <td class="map-compare-val ${winWind === 'B' ? 'is-winner' : ''}">${formatCompareMetric(b.ws50m, 'm/s', 2)}</td>
+        </tr>
+        <tr>
+          <td class="map-compare-col-metric">Score</td>
+          <td class="map-compare-val ${winScore === 'A' ? 'is-winner' : ''}">${formatCompareMetric(a.score, '/ 100', 0)}</td>
+          <td class="map-compare-val ${winScore === 'B' ? 'is-winner' : ''}">${formatCompareMetric(b.score, '/ 100', 0)}</td>
+        </tr>
+        <tr>
+          <td class="map-compare-col-metric">Potencial solar</td>
+          <td class="map-compare-val ${winPot === 'A' ? 'is-winner' : ''}">${formatCompareMetric(a.solarPotential, 'kWh/kWp/ano', 0)}</td>
+          <td class="map-compare-val ${winPot === 'B' ? 'is-winner' : ''}">${formatCompareMetric(b.solarPotential, 'kWh/kWp/ano', 0)}${potDelta}</td>
+        </tr>
+      </tbody>
+    </table>
+  `;
+}
+
+function handleComparePanelClick(ev) {
+  const btn = ev.target && ev.target.closest ? ev.target.closest('[data-compare-action]') : null;
+  if (!btn) return;
+  const action = btn.getAttribute('data-compare-action');
+  if (action === 'close') {
+    clearCompareMode();
+  } else if (action === 'swap' && compareState.locationA && compareState.locationB) {
+    const prevA = compareState.locationA;
+    compareState.locationA = compareState.locationB;
+    compareState.locationB = prevA;
+    setCompareAMarker(compareState.locationA);
+    renderComparePanel();
+  } else if (action === 'new-a') {
+    pinCurrentAsLocationA();
+  }
 }
 
 function getRenewHubState() {
