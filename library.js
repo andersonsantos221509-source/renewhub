@@ -4698,15 +4698,24 @@
   }
 
 
-  function resolveBrazilCo2AvoidedFactor() {
-    const FALLBACK = 0.2870;
+  function resolveBrazilCo2Factor(mode) {
+    const key = String(mode || "avoided").toLowerCase().trim();
+    const isInventory =
+      key === "inventory" ||
+      key === "average" ||
+      key === "scope2" ||
+      key === "fator_medio" ||
+      key === "medio";
+    const FALLBACK = isInventory ? 0.0461 : 0.2870;
     try {
       const bench =
-        (typeof window !== "undefined" && window.RenewHubBenchmarks) ||
-        (typeof globalThis !== "undefined" && globalThis.RenewHubBenchmarks) ||
+        (typeof window !== "undefined" &&
+          (window.RenewHubBenchmarks || (window.RenewHubCatalog && window.RenewHubCatalog.benchmarks))) ||
+        (typeof globalThis !== "undefined" &&
+          (globalThis.RenewHubBenchmarks || (globalThis.RenewHubCatalog && globalThis.RenewHubCatalog.benchmarks))) ||
         null;
       if (bench && typeof bench.getBrazilCo2Factor === "function") {
-        const raw = bench.getBrazilCo2Factor("avoided");
+        const raw = bench.getBrazilCo2Factor(isInventory ? "inventory" : "avoided");
         if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) return raw;
         if (raw && typeof raw === "object") {
           const candidate =
@@ -4715,10 +4724,19 @@
           if (Number.isFinite(n) && n > 0) return n;
         }
       }
+      if (bench && bench.co2GridBrazil) {
+        const obj = isInventory ? bench.co2GridBrazil.averageFactor : bench.co2GridBrazil.operatingMargin;
+        const n = Number(obj && (obj.kgCO2PerKwh ?? obj.tCO2PerMwh ?? obj.value));
+        if (Number.isFinite(n) && n > 0) return n;
+      }
     } catch (_) {
       // fallback deterministic factor
     }
     return FALLBACK;
+  }
+
+  function resolveBrazilCo2AvoidedFactor() {
+    return resolveBrazilCo2Factor("avoided");
   }
 
   const WATER_SPECIFIC_HEAT_KJ_KG_K = 4.186;
@@ -13518,6 +13536,430 @@
     update();
   }
 
+
+  /* =========================================================================
+   * Rodada 20 — Calculadora de Retorno Energético (EPBT / EROI) & Pegada de
+   * Carbono LCA (IEA PVPS Task 12 / NREL LCA Harmonization) para relatórios ESG
+   * ========================================================================= */
+  const PV_LCA_TECHNOLOGIES = Object.freeze({
+    mono_si: Object.freeze({
+      key: "mono_si",
+      label: "Mono-Si PERC / TOPCon",
+      embodiedElecKwhPerKwp: 1900,
+      embodiedCo2KgPerKwp: 1450,
+      defaultDegradationPctYr: 0.50
+    }),
+    bifacial_gg: Object.freeze({
+      key: "bifacial_gg",
+      label: "Bifacial Vidro-Vidro (N-Type)",
+      embodiedElecKwhPerKwp: 2100,
+      embodiedCo2KgPerKwp: 1550,
+      defaultDegradationPctYr: 0.40
+    }),
+    cdte: Object.freeze({
+      key: "cdte",
+      label: "CdTe Filme Fino",
+      embodiedElecKwhPerKwp: 1050,
+      embodiedCo2KgPerKwp: 720,
+      defaultDegradationPctYr: 0.50
+    })
+  });
+
+  const PV_LCA_DISPLACED_MATRICES = Object.freeze({
+    sin_avoided: Object.freeze({
+      key: "sin_avoided",
+      label: "SIN Brasil — Margem Evitada (MCTI/SIRENE 2025)",
+      source: "MCTI / SIRENE 2025 (benchmarks.js · Margem de Operação)",
+      resolveFactorTonPerMwh: () => resolveBrazilCo2AvoidedFactor()
+    }),
+    sin_inventory: Object.freeze({
+      key: "sin_inventory",
+      label: "SIN Brasil — Fator Médio Inventário (MCTI/SIRENE 2025)",
+      source: "MCTI / SIRENE 2025 (benchmarks.js · Fator Médio Escopo 2)",
+      resolveFactorTonPerMwh: () => resolveBrazilCo2Factor("inventory")
+    }),
+    diesel: Object.freeze({
+      key: "diesel",
+      label: "Gerador Diesel (Off-Grid)",
+      source: "IPCC / EPE (geração estacionária a diesel)",
+      resolveFactorTonPerMwh: () => 0.778
+    }),
+    natural_gas: Object.freeze({
+      key: "natural_gas",
+      label: "Termelétrica Gás Natural (CC)",
+      source: "IPCC AR5/AR6 (ciclo combinado a gás natural)",
+      resolveFactorTonPerMwh: () => 0.490
+    }),
+    coal: Object.freeze({
+      key: "coal",
+      label: "Termelétrica Carvão Mineral",
+      source: "IPCC AR5/AR6 (geração termelétrica a carvão)",
+      resolveFactorTonPerMwh: () => 0.820
+    })
+  });
+
+  const PV_LCA_BENCHMARK_DISCLAIMER =
+    "Benchmarks médios da literatura (IEA PVPS Task 12 / NREL LCA Harmonization, berço-ao-túmulo com BOS). Em relatórios ESG/EPD oficiais, valores reais variam conforme origem do silício/wafer, matriz elétrica da fábrica, transporte e logística de reciclagem.";
+
+  function computeSinglePvLcaScenario(tech, powerKwp, annualYieldKwhPerKwp, lifetimeYears, degradationPctYr, displacedFactorTonPerMwh) {
+    const d = degradationPctYr / 100;
+    const effectiveFullYears = d === 0 ? lifetimeYears : (1 - Math.pow(1 - d, lifetimeYears)) / d;
+    const firstYearGenKwh = powerKwp * annualYieldKwhPerKwp;
+    const lifetimeGenKwh = firstYearGenKwh * effectiveFullYears;
+    const lifetimeGenMwh = lifetimeGenKwh / 1000;
+    const avgAnnualGenKwh = lifetimeGenKwh / lifetimeYears;
+    const totalEmbodiedEnergyKwh = powerKwp * tech.embodiedElecKwhPerKwp;
+    const epbtYears = totalEmbodiedEnergyKwh / avgAnnualGenKwh;
+    const epbtMonths = epbtYears * 12;
+    const eroi = lifetimeGenKwh / totalEmbodiedEnergyKwh;
+    const totalEmbodiedCo2Kg = powerKwp * tech.embodiedCo2KgPerKwp;
+    const embodiedCo2Ton = totalEmbodiedCo2Kg / 1000;
+    const lcaIntensityGco2PerKwh = (totalEmbodiedCo2Kg * 1000) / lifetimeGenKwh;
+    const displacedFactorGco2PerKwh = displacedFactorTonPerMwh * 1000;
+    const grossDisplacedCo2Ton = lifetimeGenMwh * displacedFactorTonPerMwh;
+    const netAvoidedCo2Ton = grossDisplacedCo2Ton - embodiedCo2Ton;
+    const netAvoidedCo2TonPerYear = netAvoidedCo2Ton / lifetimeYears;
+    const carbonPaybackYears =
+      avgAnnualGenKwh > 0 && displacedFactorTonPerMwh > 0
+        ? embodiedCo2Ton / ((avgAnnualGenKwh / 1000) * displacedFactorTonPerMwh)
+        : null;
+
+    return {
+      technology: tech.key,
+      technologyLabel: tech.label,
+      embodiedElecKwhPerKwp: tech.embodiedElecKwhPerKwp,
+      embodiedCo2KgPerKwp: tech.embodiedCo2KgPerKwp,
+      degradationPctYr,
+      effectiveFullYears,
+      firstYearGenKwh,
+      lifetimeGenKwh,
+      lifetimeGenMwh,
+      avgAnnualGenKwh,
+      totalEmbodiedEnergyKwh,
+      epbtYears,
+      epbtMonths,
+      eroi,
+      totalEmbodiedCo2Kg,
+      embodiedCo2Ton,
+      lcaIntensityGco2PerKwh,
+      displacedFactorTonPerMwh,
+      displacedFactorGco2PerKwh,
+      grossDisplacedCo2Ton,
+      netAvoidedCo2Ton,
+      netAvoidedCo2TonPerYear,
+      carbonPaybackYears
+    };
+  }
+
+  function calculatePvEpbtEroiLca(opts) {
+    const src = opts && typeof opts === "object" ? opts : {};
+
+    const techKey = src.technology === undefined ? "mono_si" : String(src.technology).trim();
+    const tech = PV_LCA_TECHNOLOGIES[techKey];
+    if (!tech) {
+      return { error: "Tecnologia FV inválida. Selecione Mono-Si PERC/TOPCon, Bifacial Vidro-Vidro ou CdTe." };
+    }
+
+    const matrixKey = src.displacedMatrix === undefined ? "sin_avoided" : String(src.displacedMatrix).trim();
+    const matrix = PV_LCA_DISPLACED_MATRICES[matrixKey];
+    if (!matrix) {
+      return { error: "Matriz elétrica deslocada inválida. Selecione SIN (Evitada/Inventário), Diesel, Gás Natural ou Carvão." };
+    }
+
+    const parseRequiredNum = (raw, defaultVal) => {
+      if (raw === undefined) return defaultVal;
+      if (raw === null || (typeof raw === "string" && raw.trim() === "")) return NaN;
+      return Number(raw);
+    };
+
+    const powerKwp = parseRequiredNum(src.powerKwp, 100);
+    if (!Number.isFinite(powerKwp) || powerKwp < 1 || powerKwp > 50000) {
+      return { error: "Potência do sistema deve estar entre 1 e 50.000 kWp." };
+    }
+
+    const annualYieldKwhPerKwp = parseRequiredNum(src.annualYieldKwhPerKwp, 1550);
+    if (!Number.isFinite(annualYieldKwhPerKwp) || annualYieldKwhPerKwp < 600 || annualYieldKwhPerKwp > 2600) {
+      return { error: "Produtividade anual (yield) deve estar entre 600 e 2.600 kWh/kWp·ano." };
+    }
+
+    const lifetimeYears = parseRequiredNum(src.lifetimeYears, 25);
+    if (!Number.isFinite(lifetimeYears) || lifetimeYears < 15 || lifetimeYears > 40) {
+      return { error: "Vida útil do projeto deve estar entre 15 e 40 anos." };
+    }
+
+    const rawDeg = src.degradationPctYr;
+    const degradationPctYr =
+      rawDeg === undefined || (typeof rawDeg === "string" && rawDeg.trim() === "")
+        ? tech.defaultDegradationPctYr
+        : rawDeg === null
+          ? NaN
+          : Number(rawDeg);
+    if (!Number.isFinite(degradationPctYr) || degradationPctYr < 0 || degradationPctYr > 1.5) {
+      return { error: "Degradação anual deve estar entre 0% e 1,5%/ano." };
+    }
+
+    const displacedFactorTonPerMwh = Number(matrix.resolveFactorTonPerMwh());
+    if (!Number.isFinite(displacedFactorTonPerMwh) || displacedFactorTonPerMwh <= 0) {
+      return { error: "Fator de emissão da matriz deslocada inválido." };
+    }
+
+    const primary = computeSinglePvLcaScenario(
+      tech,
+      powerKwp,
+      annualYieldKwhPerKwp,
+      lifetimeYears,
+      degradationPctYr,
+      displacedFactorTonPerMwh
+    );
+
+    const technologyComparison = ["mono_si", "bifacial_gg", "cdte"].map((k) => {
+      const t = PV_LCA_TECHNOLOGIES[k];
+      const deg = k === tech.key ? degradationPctYr : t.defaultDegradationPctYr;
+      const row = computeSinglePvLcaScenario(
+        t,
+        powerKwp,
+        annualYieldKwhPerKwp,
+        lifetimeYears,
+        deg,
+        displacedFactorTonPerMwh
+      );
+      return Object.assign(row, { isSelected: k === tech.key });
+    });
+
+    return Object.assign({}, primary, {
+      powerKwp,
+      annualYieldKwhPerKwp,
+      lifetimeYears,
+      displacedMatrix: matrix.key,
+      displacedMatrixLabel: matrix.label,
+      displacedMatrixSource: matrix.source,
+      technologyComparison,
+      benchmarkDisclaimer: PV_LCA_BENCHMARK_DISCLAIMER
+    });
+  }
+
+  function initPvEpbtEroiLcaCalculator() {
+    const root = document.getElementById("rh-pv-lca-calc");
+    if (!root) return;
+    const form = root.querySelector("#pv-lca-form");
+    if (!form) return;
+
+    const statusEl = root.querySelector("[data-lca-status]");
+    const carbonBadgeEl = root.querySelector("[data-lca-carbon-badge]");
+    const alertEl = root.querySelector("[data-lca-alert]");
+    const kpiEpbt = root.querySelector("[data-lca-kpi-epbt]");
+    const kpiEpbtSub = root.querySelector("[data-lca-kpi-epbt-sub]");
+    const kpiEroi = root.querySelector("[data-lca-kpi-eroi]");
+    const kpiEroiSub = root.querySelector("[data-lca-kpi-eroi-sub]");
+    const kpiIntensity = root.querySelector("[data-lca-kpi-intensity]");
+    const kpiIntensitySub = root.querySelector("[data-lca-kpi-intensity-sub]");
+    const kpiNetCo2 = root.querySelector("[data-lca-kpi-net-co2]");
+    const kpiNetCo2Sub = root.querySelector("[data-lca-kpi-net-co2-sub]");
+    const tbodyEl = root.querySelector("[data-lca-tbody]");
+    const disclaimerEl = root.querySelector("[data-lca-disclaimer]");
+
+    const techSelect = form.querySelector("#pv-lca-tech");
+    const degInput = form.querySelector("#pv-lca-degradation");
+
+    const fmtN = (n, d = 1) =>
+      Number.isFinite(n)
+        ? n.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d })
+        : "—";
+
+    function setAlert(msg) {
+      if (!alertEl) return;
+      if (msg) {
+        alertEl.textContent = msg;
+        alertEl.classList.remove("hidden");
+      } else {
+        alertEl.textContent = "";
+        alertEl.classList.add("hidden");
+      }
+    }
+
+    function update() {
+      const getVal = (id) => {
+        const el = form.querySelector("#" + id);
+        return el ? el.value : "";
+      };
+
+      const res = calculatePvEpbtEroiLca({
+        technology: getVal("pv-lca-tech"),
+        powerKwp: getVal("pv-lca-power"),
+        annualYieldKwhPerKwp: getVal("pv-lca-yield"),
+        lifetimeYears: getVal("pv-lca-lifetime"),
+        displacedMatrix: getVal("pv-lca-matrix"),
+        degradationPctYr: getVal("pv-lca-degradation")
+      });
+
+      if (res.error) {
+        setAlert(res.error);
+        if (statusEl) {
+          statusEl.textContent = "Verifique os parâmetros de entrada";
+          statusEl.className = "calc-status-badge calc-status-warn";
+        }
+        if (carbonBadgeEl) {
+          carbonBadgeEl.textContent = "Aguardando dados válidos";
+          carbonBadgeEl.className = "calc-status-badge calc-status-warn";
+        }
+        if (kpiEpbt) kpiEpbt.textContent = "—";
+        if (kpiEpbtSub) kpiEpbtSub.textContent = "";
+        if (kpiEroi) kpiEroi.textContent = "—";
+        if (kpiEroiSub) kpiEroiSub.textContent = "";
+        if (kpiIntensity) kpiIntensity.textContent = "—";
+        if (kpiIntensitySub) kpiIntensitySub.textContent = "";
+        if (kpiNetCo2) kpiNetCo2.textContent = "—";
+        if (kpiNetCo2Sub) kpiNetCo2Sub.textContent = "";
+        if (tbodyEl) {
+          tbodyEl.innerHTML = '<tr><th scope="row">Entrada inválida</th><td colspan="5">' + esc(res.error) + "</td></tr>";
+        }
+        if (disclaimerEl) disclaimerEl.textContent = PV_LCA_BENCHMARK_DISCLAIMER;
+        return;
+      }
+
+      setAlert("");
+
+      if (statusEl) {
+        statusEl.textContent =
+          res.eroi >= 10
+            ? "Retorno energético excelente (" + fmtN(res.eroi, 1) + "×)"
+            : "Retorno energético positivo (" + fmtN(res.eroi, 1) + "×)";
+        statusEl.className = "calc-status-badge calc-status-ok";
+      }
+
+      if (carbonBadgeEl) {
+        if (res.netAvoidedCo2Ton >= 0) {
+          carbonBadgeEl.textContent =
+            "Payback de CO₂: " +
+            (res.carbonPaybackYears !== null ? fmtN(res.carbonPaybackYears, 2) + " anos" : "—");
+          carbonBadgeEl.className = "calc-status-badge calc-status-ok";
+        } else {
+          carbonBadgeEl.textContent = "Balanço de CO₂ negativo na matriz selecionada";
+          carbonBadgeEl.className = "calc-status-badge calc-status-warn";
+        }
+      }
+
+      if (kpiEpbt) kpiEpbt.textContent = fmtN(res.epbtYears, 2) + " anos";
+      if (kpiEpbtSub) {
+        kpiEpbtSub.textContent =
+          fmtN(res.epbtMonths, 1) + " meses · Embutida: " + fmtN(res.totalEmbodiedEnergyKwh / 1000, 1) + " MWh";
+      }
+
+      if (kpiEroi) kpiEroi.textContent = fmtN(res.eroi, 1) + "×";
+      if (kpiEroiSub) {
+        kpiEroiSub.textContent =
+          "Geração total (" + fmtN(res.lifetimeYears, 0) + " anos): " + fmtN(res.lifetimeGenMwh, 1) + " MWh";
+      }
+
+      if (kpiIntensity) kpiIntensity.textContent = fmtN(res.lcaIntensityGco2PerKwh, 1) + " gCO₂eq/kWh";
+      if (kpiIntensitySub) {
+        kpiIntensitySub.textContent =
+          "vs. matriz deslocada: " + fmtN(res.displacedFactorGco2PerKwh, 1) + " gCO₂eq/kWh";
+      }
+
+      if (kpiNetCo2) {
+        const sign = res.netAvoidedCo2Ton >= 0 ? "+" : "";
+        kpiNetCo2.textContent = sign + fmtN(res.netAvoidedCo2Ton, 1) + " tCO₂eq";
+      }
+      if (kpiNetCo2Sub) {
+        kpiNetCo2Sub.textContent =
+          fmtN(res.netAvoidedCo2TonPerYear, 2) +
+          " tCO₂eq/ano · Embutido: " +
+          fmtN(res.embodiedCo2Ton, 1) +
+          " tCO₂eq";
+      }
+
+      if (tbodyEl) {
+        tbodyEl.innerHTML = res.technologyComparison
+          .map((row) => {
+            const label = row.isSelected ? row.technologyLabel + " ★" : row.technologyLabel;
+            const cpb = row.carbonPaybackYears !== null ? fmtN(row.carbonPaybackYears, 2) + " anos" : "—";
+            const netSign = row.netAvoidedCo2Ton >= 0 ? "+" : "";
+            return (
+              "<tr>" +
+              '<th scope="row">' + esc(label) + "</th>" +
+              '<td class="num">' + esc(fmtN(row.epbtYears, 2) + " anos (" + fmtN(row.epbtMonths, 0) + " m)") + "</td>" +
+              '<td class="num">' + esc(fmtN(row.eroi, 1) + "×") + "</td>" +
+              '<td class="num">' + esc(fmtN(row.lcaIntensityGco2PerKwh, 1) + " g/kWh") + "</td>" +
+              '<td class="num">' + esc(cpb) + "</td>" +
+              '<td class="num">' + esc(netSign + fmtN(row.netAvoidedCo2Ton, 1) + " tCO₂eq") + "</td>" +
+              "</tr>"
+            );
+          })
+          .join("");
+      }
+
+      if (disclaimerEl) {
+        disclaimerEl.textContent =
+          "Matriz deslocada: " +
+          res.displacedMatrixLabel +
+          " (" +
+          fmtN(res.displacedFactorGco2PerKwh, 1) +
+          " gCO₂eq/kWh — " +
+          res.displacedMatrixSource +
+          "). " +
+          res.benchmarkDisclaimer;
+      }
+    }
+
+    const PRESETS = {
+      comercial_sin: {
+        tech: "mono_si",
+        power: "100",
+        yieldVal: "1550",
+        lifetime: "25",
+        matrix: "sin_avoided",
+        degradation: "0.50"
+      },
+      usina_bifacial: {
+        tech: "bifacial_gg",
+        power: "5000",
+        yieldVal: "1750",
+        lifetime: "30",
+        matrix: "sin_avoided",
+        degradation: "0.40"
+      },
+      offgrid_diesel: {
+        tech: "mono_si",
+        power: "50",
+        yieldVal: "1650",
+        lifetime: "25",
+        matrix: "diesel",
+        degradation: "0.50"
+      }
+    };
+
+    root.querySelectorAll("[data-lca-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-lca-preset");
+        const p = PRESETS[key];
+        if (!p) return;
+        const setVal = (id, v) => {
+          const el = form.querySelector("#" + id);
+          if (el) el.value = v;
+        };
+        setVal("pv-lca-tech", p.tech);
+        setVal("pv-lca-power", p.power);
+        setVal("pv-lca-yield", p.yieldVal);
+        setVal("pv-lca-lifetime", p.lifetime);
+        setVal("pv-lca-matrix", p.matrix);
+        setVal("pv-lca-degradation", p.degradation);
+        update();
+      });
+    });
+
+    if (techSelect && degInput) {
+      techSelect.addEventListener("change", () => {
+        const t = PV_LCA_TECHNOLOGIES[techSelect.value];
+        if (t) degInput.value = t.defaultDegradationPctYr.toFixed(2);
+      });
+    }
+
+    form.addEventListener("input", update);
+    form.addEventListener("change", update);
+    update();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -13556,7 +13998,8 @@
       calculateSolarStreetLighting,
       calculateSpdaAndGrounding,
       computeWaterThermalDemandKwh,
-      calculateHeatPumpPvElectrification
+      calculateHeatPumpPvElectrification,
+      calculatePvEpbtEroiLca
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -13597,7 +14040,8 @@
       calculateSolarStreetLighting,
       calculateSpdaAndGrounding,
       computeWaterThermalDemandKwh,
-      calculateHeatPumpPvElectrification
+      calculateHeatPumpPvElectrification,
+      calculatePvEpbtEroiLca
     };
   }
 
@@ -13639,6 +14083,7 @@
       initSolarStreetLightingCalculator();
       initSpdaGroundingCalculator();
       initHeatPumpPvCalculator();
+      initPvEpbtEroiLcaCalculator();
       initEsgMctiTable();
       initComparator(catalog);
     });

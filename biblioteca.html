@@ -2434,6 +2434,118 @@
         </details>
       </section>
 
+      <section class="section" aria-labelledby="pv-lca-epbt-title">
+        <details class="rh-tool-collapsible calc-collapsible" id="epbt-eroi-lca-fv" style="border:1px solid rgba(148,163,184,0.22);border-radius:14px;padding:1rem 1.15rem;background:rgba(15,23,42,0.45);">
+          <summary id="pv-lca-epbt-title" style="cursor:pointer;font-size:1.18rem;font-weight:700;list-style-position:outside;">
+            Calculadora de Retorno Energético (EPBT / EROI) &amp; Pegada de Carbono LCA (IEA PVPS Task 12 / NREL LCA)
+          </summary>
+          <p class="section-sub" style="margin-top:0.5rem;">Avaliação de Ciclo de Vida (LCA berço-ao-túmulo) para relatórios ESG: estima o tempo de retorno energético (<code>EPBT</code>), o retorno sobre energia investida (<code>EROI</code>), a intensidade de carbono do ciclo de vida (<code>gCO₂eq/kWh</code>), o payback de carbono e o balanço líquido de emissões evitadas (<code>tCO₂eq</code>) frente à matriz elétrica deslocada (SIN MCTI/SIRENE 2025, Diesel, Gás Natural ou Carvão).</p>
+
+          <div class="cable-calc-grid calc-grid" id="rh-pv-lca-calc" style="margin-top:0.9rem;">
+            <form class="cable-calc-form" id="pv-lca-form" novalidate>
+              <div class="calc-field calc-field-full">
+                <span style="font-size:0.82rem;font-weight:600;display:block;margin-bottom:0.35rem;">Perfis rápidos ESG / LCA (editáveis)</span>
+                <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-lca-preset="comercial_sin">Comercial 100 kWp · SIN</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-lca-preset="usina_bifacial">Usina 5 MWp Bifacial · SIN</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-lca-preset="offgrid_diesel">Off-Grid 50 kWp · Diesel</button>
+                </div>
+              </div>
+
+              <div class="calc-field">
+                <label for="pv-lca-tech">Tecnologia Fotovoltaica</label>
+                <select id="pv-lca-tech" name="technology">
+                  <option value="mono_si" selected>Mono-Si PERC / TOPCon (1.900 kWh/kWp · 1.450 kgCO₂/kWp)</option>
+                  <option value="bifacial_gg">Bifacial Vidro-Vidro N-Type (2.100 kWh/kWp · 1.550 kgCO₂/kWp)</option>
+                  <option value="cdte">CdTe Filme Fino (1.050 kWh/kWp · 720 kgCO₂/kWp)</option>
+                </select>
+              </div>
+              <div class="calc-field">
+                <label for="pv-lca-power">Potência Instalada (1–50.000 kWp)</label>
+                <input type="number" id="pv-lca-power" name="powerKwp" value="100" min="1" max="50000" step="10" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="pv-lca-yield">Produtividade Anual — Yield (600–2.600 kWh/kWp·ano)</label>
+                <input type="number" id="pv-lca-yield" name="annualYieldKwhPerKwp" value="1550" min="600" max="2600" step="25" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="pv-lca-lifetime">Vida Útil do Projeto (15–40 anos)</label>
+                <input type="number" id="pv-lca-lifetime" name="lifetimeYears" value="25" min="15" max="40" step="1" inputmode="numeric">
+              </div>
+
+              <div class="calc-field">
+                <label for="pv-lca-matrix">Matriz Elétrica Deslocada</label>
+                <select id="pv-lca-matrix" name="displacedMatrix">
+                  <option value="sin_avoided" selected>SIN Brasil — Margem Evitada (MCTI/SIRENE 2025)</option>
+                  <option value="sin_inventory">SIN Brasil — Fator Médio Inventário (MCTI/SIRENE 2025)</option>
+                  <option value="diesel">Gerador Diesel Off-Grid (778 gCO₂eq/kWh)</option>
+                  <option value="natural_gas">Termelétrica Gás Natural CC (490 gCO₂eq/kWh)</option>
+                  <option value="coal">Termelétrica Carvão Mineral (820 gCO₂eq/kWh)</option>
+                </select>
+              </div>
+              <div class="calc-field">
+                <label for="pv-lca-degradation">Degradação Anual (0–1,5 %/ano)</label>
+                <input type="number" id="pv-lca-degradation" name="degradationPctYr" value="0.50" min="0" max="1.5" step="0.05" inputmode="decimal">
+              </div>
+            </form>
+
+            <div class="cable-calc-result" id="pv-lca-result" aria-live="polite">
+              <div class="calc-status-row">
+                <span class="calc-status-badge calc-status-ok" data-lca-status>Calculando EPBT / EROI e LCA...</span>
+                <span class="calc-status-badge calc-status-ok" data-lca-carbon-badge>Payback de CO₂</span>
+                <span class="calc-norm-tag">IEA PVPS Task 12 · NREL LCA · MCTI/SIN</span>
+              </div>
+
+              <p class="calc-warn-note hidden" role="alert" data-lca-alert></p>
+
+              <div class="calc-kpi-grid calc-kpi-grid-4">
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>EPBT (Retorno Energético)</span>
+                  <strong data-lca-kpi-epbt>—</strong>
+                  <small data-lca-kpi-epbt-sub></small>
+                </div>
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>EROI (Retorno s/ Energia)</span>
+                  <strong data-lca-kpi-eroi>—</strong>
+                  <small data-lca-kpi-eroi-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>Intensidade LCA</span>
+                  <strong data-lca-kpi-intensity>—</strong>
+                  <small data-lca-kpi-intensity-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>Balanço Líquido de Carbono</span>
+                  <strong data-lca-kpi-net-co2>—</strong>
+                  <small data-lca-kpi-net-co2-sub></small>
+                </div>
+              </div>
+
+              <div class="compare-table-wrap" style="margin-top:0.85rem;">
+                <table class="spec-table compare-table calc-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Tecnologia FV (LCA)</th>
+                      <th scope="col" class="num">EPBT</th>
+                      <th scope="col" class="num">EROI</th>
+                      <th scope="col" class="num">Intensidade LCA</th>
+                      <th scope="col" class="num">Payback CO₂</th>
+                      <th scope="col" class="num">Carbono Líq. Evitado</th>
+                    </tr>
+                  </thead>
+                  <tbody data-lca-tbody>
+                    <tr><th scope="row">Carregando...</th><td colspan="5">—</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <p class="calc-formula-note" data-lca-disclaimer></p>
+            </div>
+          </div>
+        </details>
+      </section>
+
 
       <section class="section" id="normas-certificacoes" aria-labelledby="normas-title">
         <div class="section-head">
