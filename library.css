@@ -2635,13 +2635,22 @@ body.has-compare-bar {
   #clipping-overload-fdi #fdi-calc-form,
   #clipping-overload-fdi [data-fdi-preset],
   #hidrogenio-verde #h2v-form,
-  #hidrogenio-verde [data-h2v-preset] {
+  #hidrogenio-verde [data-h2v-preset],
+  #carga-vento-nbr6123 #wind-nbr-form,
+  #carga-vento-nbr6123 [data-wind-nbr-preset],
+  #biogas-cogeracao #biogas-form,
+  #biogas-cogeracao [data-biogas-preset],
+  #micro-hidro-cgh #micro-hidro-form,
+  #micro-hidro-cgh [data-micro-hidro-preset] {
     display: none !important;
   }
 
   #fdi-calc-result [data-fdi-status],
   #h2v-result [data-h2v-status],
-  #bom-builder-result [data-bom-status] {
+  #bom-builder-result [data-bom-status],
+  #wind-nbr-result [data-wind-nbr-status],
+  #biogas-result [data-biogas-status],
+  #micro-hidro-result [data-micro-hidro-status] {
     background: #f1f5f9 !important;
     color: #0f172a !important;
     border-color: #475569 !important;
@@ -2657,7 +2666,25 @@ body.has-compare-bar {
   #h2v-result .compare-table-wrap,
   #h2v-result .compare-table th,
   #h2v-result .compare-table td,
-  #h2v-result [data-h2v-alert] {
+  #h2v-result [data-h2v-alert],
+  #wind-nbr-result,
+  #wind-nbr-result .calc-kpi,
+  #wind-nbr-result .compare-table-wrap,
+  #wind-nbr-result .compare-table th,
+  #wind-nbr-result .compare-table td,
+  #wind-nbr-result [data-wind-nbr-alert],
+  #biogas-result,
+  #biogas-result .calc-kpi,
+  #biogas-result .compare-table-wrap,
+  #biogas-result .compare-table th,
+  #biogas-result .compare-table td,
+  #biogas-result [data-biogas-alert],
+  #micro-hidro-result,
+  #micro-hidro-result .calc-kpi,
+  #micro-hidro-result .compare-table-wrap,
+  #micro-hidro-result .compare-table th,
+  #micro-hidro-result .compare-table td,
+  #micro-hidro-result [data-micro-hidro-alert] {
     background: #ffffff !important;
     background-image: none !important;
     color: #0f172a !important;
@@ -5069,6 +5096,142 @@ body.has-compare-bar {
   }
 }
 
+/* =====================================================================
+   Rodada 10–11: Carga de Vento NBR 6123 (estruturas.html) &
+   Biogás / Cogeração Agroindustrial (biblioteca.html)
+   ===================================================================== */
+#carga-vento-nbr6123 [data-wind-nbr-preset],
+#biogas-cogeracao [data-biogas-preset],
+#micro-hidro-cgh [data-micro-hidro-preset] {
+  min-height: 40px;
+  font-weight: 600;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+#carga-vento-nbr6123 [data-wind-nbr-preset]:focus-visible,
+#wind-nbr-form input:focus-visible,
+#wind-nbr-form select:focus-visible,
+#wind-nbr-result .compare-table-wrap:focus-visible,
+#biogas-cogeracao [data-biogas-preset]:focus-visible,
+#biogas-form input:focus-visible,
+#biogas-form select:focus-visible,
+#biogas-result .compare-table-wrap:focus-visible,
+#micro-hidro-cgh [data-micro-hidro-preset]:focus-visible,
+#micro-hidro-form input:focus-visible,
+#micro-hidro-form select:focus-visible,
+#micro-hidro-result .compare-table-wrap:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#carga-vento-nbr6123 [data-wind-nbr-preset][aria-pressed="true"],
+#biogas-cogeracao [data-biogas-preset][aria-pressed="true"],
+#micro-hidro-cgh [data-micro-hidro-preset][aria-pressed="true"] {
+  border-color: #22d3ee;
+  background: rgba(6, 182, 212, 0.16);
+  color: #67e8f9;
+}
+
+#wind-nbr-result .calc-kpi strong,
+#wind-nbr-result .calc-kpi small,
+#wind-nbr-result .compare-table td.num,
+#wind-nbr-result .compare-table th.num,
+#biogas-result .calc-kpi strong,
+#biogas-result .calc-kpi small,
+#biogas-result .compare-table td.num,
+#biogas-result .compare-table th.num,
+#micro-hidro-result .calc-kpi strong,
+#micro-hidro-result .calc-kpi small,
+#micro-hidro-result .compare-table td.num,
+#micro-hidro-result .compare-table th.num {
+  font-variant-numeric: tabular-nums;
+}
+
+#wind-nbr-result .compare-table td.num,
+#wind-nbr-result .compare-table th.num,
+#biogas-result .compare-table td.num,
+#biogas-result .compare-table th.num,
+#micro-hidro-result .compare-table td.num,
+#micro-hidro-result .compare-table th.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+#wind-nbr-result [data-wind-nbr-status],
+#biogas-result [data-biogas-status],
+#micro-hidro-result [data-micro-hidro-status] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+#wind-nbr-result [data-wind-nbr-status].calc-status-ok::before,
+#biogas-result [data-biogas-status].calc-status-ok::before,
+#micro-hidro-result [data-micro-hidro-status].calc-status-ok::before {
+  content: "✓";
+  font-weight: 700;
+}
+
+#wind-nbr-result [data-wind-nbr-status].calc-status-warn::before,
+#biogas-result [data-biogas-status].calc-status-warn::before,
+#micro-hidro-result [data-micro-hidro-status].calc-status-warn::before {
+  content: "⚠";
+  font-weight: 700;
+}
+
+#wind-nbr-result [data-wind-nbr-status].calc-status-error::before,
+#biogas-result [data-biogas-status].calc-status-error::before,
+#micro-hidro-result [data-micro-hidro-status].calc-status-error::before {
+  content: "✕";
+  font-weight: 700;
+}
+
+@media (max-width: 768px) {
+  #wind-nbr-result .compare-table-wrap,
+  #biogas-result .compare-table-wrap,
+  #micro-hidro-result .compare-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background-image:
+      linear-gradient(to right, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to left, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to right, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0)),
+      linear-gradient(to left, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0));
+    background-position: left center, right center, left center, right center;
+    background-repeat: no-repeat;
+    background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%;
+    background-attachment: local, local, scroll, scroll;
+  }
+
+  #wind-nbr-form input,
+  #wind-nbr-form select,
+  #carga-vento-nbr6123 [data-wind-nbr-preset],
+  #biogas-form input,
+  #biogas-form select,
+  #biogas-cogeracao [data-biogas-preset],
+  #micro-hidro-form input,
+  #micro-hidro-form select,
+  #micro-hidro-cgh [data-micro-hidro-preset] {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  #wind-nbr-result .calc-kpi-grid-4,
+  #biogas-result .calc-kpi-grid-4,
+  #micro-hidro-result .calc-kpi-grid-4 {
+    grid-template-columns: 1fr;
+  }
+
+  #wind-nbr-result .calc-status-row,
+  #biogas-result .calc-status-row,
+  #micro-hidro-result .calc-status-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+}
+
 /* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
 @media (prefers-contrast: more) {
   :root {
@@ -5136,6 +5299,15 @@ body.has-compare-bar {
   #h2v-form,
   #h2v-result,
   #hidrogenio-verde [data-h2v-preset],
+  #wind-nbr-form,
+  #wind-nbr-result,
+  #carga-vento-nbr6123 [data-wind-nbr-preset],
+  #biogas-form,
+  #biogas-result,
+  #biogas-cogeracao [data-biogas-preset],
+  #micro-hidro-form,
+  #micro-hidro-result,
+  #micro-hidro-cgh [data-micro-hidro-preset],
   #kit-bar {
     border-color: #94a3b8 !important;
   }

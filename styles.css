@@ -8177,6 +8177,272 @@ details#sim-proposal-details {
   }
 }
 
+/* =====================================================================
+   Rodada 10–11: Expansão 2 Fases, Economia Circular PNRS,
+   Triagem Crédito Verde BR & Calendário de Limpeza FV / Estresse Térmico
+   ===================================================================== */
+#sim-expansion-details,
+#sim-circular-details,
+#sim-fleet-details {
+  border-color: rgba(6, 182, 212, 0.28);
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.94) 0%, rgba(11, 17, 32, 0.98) 100%);
+}
+
+#sim-expansion-details[open],
+#sim-circular-details[open],
+#sim-fleet-details[open] {
+  border-color: rgba(16, 185, 129, 0.42);
+}
+
+#sim-expansion-details .sim-exp-inputs-grid,
+#sim-circular-details .sim-circ-inputs-grid,
+#sim-fleet-details .sim-fleet-inputs-grid {
+  margin-top: 0.75rem;
+}
+
+#sim-expansion-details .sim-exp-inputs-grid input,
+#sim-circular-details .sim-circ-inputs-grid input,
+#sim-fleet-details .sim-fleet-inputs-grid input {
+  font-variant-numeric: tabular-nums;
+}
+
+#sim-expansion-details .sim-exp-inputs-grid input:focus-visible,
+#sim-circular-details .sim-circ-inputs-grid input:focus-visible,
+#sim-fleet-details .sim-fleet-inputs-grid input:focus-visible,
+#sim-expansion-details .sim-bess-summary:focus-visible,
+#sim-circular-details .sim-bess-summary:focus-visible,
+#sim-fleet-details .sim-bess-summary:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#sim-expansion-details .sim-metric-box strong,
+#sim-expansion-details .sim-metric-box small,
+#sim-circular-details .sim-metric-box strong,
+#sim-circular-details .sim-metric-box small,
+#res-exp-table th,
+#res-exp-table td,
+#res-circ-materials-table th,
+#res-circ-materials-table td,
+#res-circ-repower-table th,
+#res-circ-repower-table td,
+#sim-fleet-details .sim-metric-box strong,
+#sim-fleet-details .sim-metric-box small,
+#res-fleet-table th,
+#res-fleet-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+#res-exp-rec-note,
+#res-circ-rec-note,
+#res-fleet-rec-note {
+  border-left: 3px solid #10b981;
+  background: rgba(16, 185, 129, 0.08);
+  color: #e2e8f0;
+}
+
+#res-circ-footnote,
+#res-fleet-footnote {
+  color: #cbd5e1;
+  font-size: 0.82rem;
+  margin-top: 0.65rem;
+}
+
+/* AI Drawer — Triagem Crédito Verde BR (#ai-credit-triage) */
+#ai-credit-triage {
+  border: 1px solid rgba(16, 185, 129, 0.42);
+  background: rgba(11, 17, 32, 0.96);
+  color: #e2e8f0;
+  border-radius: 10px;
+}
+
+#ai-credit-triage .ai-credit-triage-head {
+  color: #6ee7b7;
+  font-weight: 700;
+}
+
+#ai-credit-triage .ai-credit-triage-field {
+  color: #cbd5e1;
+}
+
+#ai-credit-triage .ai-credit-triage-field input,
+#ai-credit-triage .ai-credit-triage-field select {
+  background: #0f172a;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+
+#ai-credit-triage .ai-credit-triage-field input:focus-visible,
+#ai-credit-triage .ai-credit-triage-field select:focus-visible,
+#ai-credit-toggle-btn:focus-visible,
+#ai-credit-submit-btn:focus-visible,
+#ai-credit-sim-link:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#ai-credit-sim-link {
+  border-color: rgba(6, 182, 212, 0.5);
+  color: #67e8f9;
+  background: rgba(6, 182, 212, 0.1);
+}
+
+#ai-credit-sim-link:hover {
+  background: rgba(6, 182, 212, 0.2);
+  color: #f8fafc;
+}
+
+#ai-credit-error {
+  color: #fda4af;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+/* Map Popup — Calendário de Limpeza FV & Estresse Térmico (>35°C) */
+.map-popup-pv-maint {
+  background: rgba(11, 17, 32, 0.94);
+  border: 1px solid rgba(6, 182, 212, 0.34);
+  border-radius: 10px;
+  color: #e2e8f0;
+}
+
+.map-popup-pv-title {
+  color: #67e8f9;
+  font-weight: 700;
+}
+
+.map-popup-pv-val,
+.map-popup-pv-s {
+  font-variant-numeric: tabular-nums;
+}
+
+.map-popup-pv-tag {
+  border: 1px solid transparent;
+  font-weight: 700;
+}
+
+.map-popup-pv-tag.is-dry {
+  border-color: rgba(251, 191, 36, 0.65);
+  border-style: dashed;
+}
+
+.map-popup-pv-tag.is-hot {
+  border-color: rgba(253, 164, 175, 0.7);
+}
+
+.map-popup-pv-tag.is-ok {
+  border-color: rgba(52, 211, 153, 0.55);
+}
+
+.map-popup-pv-cell.is-dry {
+  border-style: dashed;
+}
+
+.map-popup-pv-cell.is-clean {
+  border-width: 2px;
+}
+
+.map-popup-pv-b.is-muted {
+  color: #cbd5e1;
+}
+
+/* Map Popup — Complementaridade Solar x Eólica (CV% & Mix Sugerido) */
+.map-popup-season-cv {
+  font-variant-numeric: tabular-nums;
+  color: #e2e8f0;
+}
+
+.map-popup-season-delta {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  padding: 0.08rem 0.35rem;
+  border-radius: 4px;
+  border: 1px solid transparent;
+}
+
+.map-popup-season-delta.is-gain {
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.5);
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.map-popup-season-delta.is-increase {
+  color: #fda4af;
+  border-color: rgba(244, 63, 94, 0.55);
+  background: rgba(244, 63, 94, 0.16);
+}
+
+.map-popup-season-delta.is-neutral {
+  color: #cbd5e1;
+  border-color: rgba(148, 163, 184, 0.45);
+}
+
+.map-popup-season-mix {
+  color: #cbd5e1;
+  border-left: 3px solid #06b6d4;
+  padding-left: 0.45rem;
+}
+
+@media (max-width: 768px) {
+  #sim-expansion-details .sim-table-wrap,
+  #sim-circular-details .sim-table-wrap,
+  #sim-fleet-details .sim-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background-image:
+      linear-gradient(to right, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to left, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to right, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0)),
+      linear-gradient(to left, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0));
+    background-position: left center, right center, left center, right center;
+    background-repeat: no-repeat;
+    background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%;
+    background-attachment: local, local, scroll, scroll;
+  }
+
+  #sim-expansion-details .sim-exp-inputs-grid input,
+  #sim-circular-details .sim-circ-inputs-grid input,
+  #sim-fleet-details .sim-fleet-inputs-grid input,
+  #ai-credit-toggle-btn,
+  #ai-credit-triage .ai-credit-triage-field input,
+  #ai-credit-triage .ai-credit-triage-field select,
+  #ai-credit-submit-btn,
+  #ai-credit-sim-link {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 640px) {
+  #sim-expansion-details .sim-exp-inputs-grid,
+  #sim-circular-details .sim-circ-inputs-grid,
+  #sim-fleet-details .sim-fleet-inputs-grid,
+  #sim-fleet-details .sim-fleet-inputs-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  #ai-credit-triage .ai-credit-triage-grid {
+    grid-template-columns: 1fr;
+  }
+
+  #ai-credit-triage .ai-credit-triage-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  #ai-credit-submit-btn,
+  #ai-credit-sim-link {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .map-popup-pv-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 /* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
 @media (prefers-contrast: more) {
   :root {
@@ -8279,6 +8545,24 @@ details#sim-proposal-details {
   #sim-subscription-details #res-sub-rec-note,
   #map #map-compare-panel,
   #map #map-compare-panel .map-compare-table-wrap,
+  #sim-expansion-details,
+  #sim-expansion-details .sim-metric-box,
+  #sim-expansion-details .sim-table-wrap,
+  #res-exp-rec-note,
+  #sim-circular-details,
+  #sim-circular-details .sim-metric-box,
+  #sim-circular-details .sim-table-wrap,
+  #res-circ-rec-note,
+  #ai-credit-triage,
+  #ai-credit-sim-link,
+  .map-popup-pv-maint,
+  #sim-fleet-details,
+  #sim-fleet-details .sim-metric-box,
+  #sim-fleet-details .sim-table-wrap,
+  #res-fleet-rec-note,
+  .map-popup-pv-cell,
+  .map-popup-season-delta,
+  .map-popup-season-mix,
   #map #map-compare-panel .map-compare-action-btn {
     border-color: #94a3b8 !important;
     background: #04070d !important;
@@ -9212,8 +9496,67 @@ details#sim-proposal-details {
     color: #047857 !important;
   }
 
+  #sim-expansion-details .sim-exp-inputs-grid,
+  #sim-circular-details .sim-circ-inputs-grid,
+  #ai-credit-toggle-btn,
+  #ai-credit-triage {
+    display: none !important;
+  }
+
+  #sim-expansion-details,
+  #sim-expansion-details .sim-metric-box,
+  #sim-expansion-details .sim-table-wrap,
+  #res-exp-rec-note,
+  #res-exp-table,
+  #res-exp-table th,
+  #res-exp-table td,
+  #sim-circular-details,
+  #sim-circular-details .sim-metric-box,
+  #sim-circular-details .sim-table-wrap,
+  #res-circ-rec-note,
+  #res-circ-materials-table,
+  #res-circ-materials-table th,
+  #res-circ-materials-table td,
+  #res-circ-repower-table,
+  #res-circ-repower-table th,
+  #res-circ-repower-table td,
+  .map-popup-pv-maint,
+  .map-popup-pv-alert,
+  .map-popup-pv-cell,
+  #sim-fleet-details,
+  #sim-fleet-details .sim-metric-box,
+  #sim-fleet-details .sim-table-wrap,
+  #res-fleet-rec-note,
+  #res-fleet-table,
+  #res-fleet-table th,
+  #res-fleet-table td,
+  .map-popup-pv-tag,
+  .map-popup-season-cv,
+  .map-popup-season-delta,
+  .map-popup-season-mix,
+  .map-popup-season-badge {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .map-popup-pv-title,
+  .map-popup-pv-val,
+  .map-popup-pv-m,
+  .map-popup-pv-s,
+  .map-popup-pv-b {
+    color: #0f172a !important;
+  }
+
   #res-esg-footnote,
   #res-sub-footnote,
+  #res-circ-footnote,
+  #res-fleet-footnote,
+  .map-popup-pv-b.is-muted,
   #map #map-compare-panel .map-compare-loc-coords,
   #map #map-compare-panel .map-compare-sub {
     color: #334155 !important;
