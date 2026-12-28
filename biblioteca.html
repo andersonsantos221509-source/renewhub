@@ -108,6 +108,42 @@
         </aside>
       </section>
 
+      <section class="section global-search-section" aria-labelledby="global-search-title">
+        <div class="section-head">
+          <h2 id="global-search-title">Busca instantânea no catálogo completo</h2>
+          <p class="section-sub">Pesquise nos 131+ equipamentos das 8 categorias por marca, modelo, potência, norma ou tecnologia.</p>
+        </div>
+        <div class="global-search-box" role="search" aria-label="Busca global no catálogo técnico">
+          <div class="gs-input-row">
+            <label for="global-catalog-search" class="sr-only">Buscar equipamento por marca, modelo, categoria, potência ou tecnologia</label>
+            <input id="global-catalog-search" type="search" class="search-input gs-input" placeholder="Ex: TOPCon 720, Deye, eólica, NBR 16612, LiFePO4, Clamper, microinversor..." autocomplete="off">
+            <button id="global-search-clear" type="button" class="btn btn-secondary btn-sm hidden" aria-label="Limpar busca">Limpar</button>
+          </div>
+          <div class="gs-pills" role="group" aria-label="Filtrar busca global por categoria">
+            <button type="button" class="filter-btn active" data-global-cat="all" aria-pressed="true">Todas (8)</button>
+            <button type="button" class="filter-btn" data-global-cat="panels" aria-pressed="false">Placas</button>
+            <button type="button" class="filter-btn" data-global-cat="turbines" aria-pressed="false">Eólicos</button>
+            <button type="button" class="filter-btn" data-global-cat="cables" aria-pressed="false">Cabos</button>
+            <button type="button" class="filter-btn" data-global-cat="inverters" aria-pressed="false">Inversores</button>
+            <button type="button" class="filter-btn" data-global-cat="batteries" aria-pressed="false">Baterias</button>
+            <button type="button" class="filter-btn" data-global-cat="structures" aria-pressed="false">Estruturas</button>
+            <button type="button" class="filter-btn" data-global-cat="protections" aria-pressed="false">Proteções</button>
+            <button type="button" class="filter-btn" data-global-cat="accessories" aria-pressed="false">Acessórios</button>
+          </div>
+          <div class="gs-quick-chips" aria-label="Sugestões rápidas de busca">
+            <span class="gs-quick-label">Sugestões:</span>
+            <button type="button" class="gs-chip" data-global-chip="TOPCon">TOPCon</button>
+            <button type="button" class="gs-chip" data-global-chip="Deye">Deye</button>
+            <button type="button" class="gs-chip" data-global-chip="eólica">eólica</button>
+            <button type="button" class="gs-chip" data-global-chip="LiFePO4">LiFePO4</button>
+            <button type="button" class="gs-chip" data-global-chip="NBR 16612">NBR 16612</button>
+            <button type="button" class="gs-chip" data-global-chip="Clamper">Clamper</button>
+          </div>
+          <p id="global-search-status" class="gs-status" aria-live="polite">Pronto para buscar nos 131 equipamentos técnicos (8 categorias).</p>
+          <div id="global-search-results" class="gs-results hidden" aria-live="polite"></div>
+        </div>
+      </section>
+
       <section class="section" aria-labelledby="cats-title">
         <div class="section-head">
           <h2 id="cats-title">Guias por categoria</h2>

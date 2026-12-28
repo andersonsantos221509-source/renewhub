@@ -51,6 +51,61 @@
         </aside>
       </section>
 
+      <section class="section" id="protection-calc" aria-labelledby="pc-title">
+        <div class="section-head">
+          <h2 id="pc-title">Calculadora de Proteções / String-Box (NBR 16690 / NBR 5410)</h2>
+          <p class="section-sub">Dimensione fusível gPV (1,56×Isc), DPS CC (≥ 1,15×Voc frio), seccionadora CC, disjuntor CA e DPS CA com correspondência direta no catálogo.</p>
+        </div>
+
+        <div class="pc-panel">
+          <div class="pc-presets" role="group" aria-label="Cenários rápidos de dimensionamento">
+            <span class="pc-presets-label">Cenários rápidos:</span>
+            <button type="button" class="filter-btn active" data-pc-preset="residencial">Residencial 5 kW 1F</button>
+            <button type="button" class="filter-btn" data-pc-preset="comercial">Comercial 15 kW 3F</button>
+            <button type="button" class="filter-btn" data-pc-preset="usina">Usina 75 kW 3F 1500V</button>
+          </div>
+
+          <form class="pc-form" onsubmit="return false" aria-label="Parâmetros elétricos para dimensionamento de proteções">
+            <div class="pc-field">
+              <label for="pc-voc">Voc frio da string (V CC)</label>
+              <input id="pc-voc" type="number" min="50" max="1600" step="10" value="500" inputmode="decimal">
+            </div>
+            <div class="pc-field">
+              <label for="pc-isc">Isc do módulo (A)</label>
+              <input id="pc-isc" type="number" min="1" max="50" step="0.1" value="13.9" inputmode="decimal">
+            </div>
+            <div class="pc-field">
+              <label for="pc-strings">Strings em paralelo / MPPT</label>
+              <input id="pc-strings" type="number" min="1" max="24" step="1" value="2" inputmode="numeric">
+            </div>
+            <div class="pc-field">
+              <label for="pc-kw">Potência nominal CA (kW)</label>
+              <input id="pc-kw" type="number" min="0.5" max="500" step="0.5" value="5" inputmode="decimal">
+            </div>
+            <div class="pc-field">
+              <label for="pc-phase">Rede CA (fase / tensão)</label>
+              <select id="pc-phase">
+                <option value="1f_220" selected>Monofásico / Bifásico 220V (2P)</option>
+                <option value="3f_220">Trifásico 220V (3P)</option>
+                <option value="3f_380">Trifásico 380V (3P)</option>
+              </select>
+            </div>
+            <div class="pc-field">
+              <label for="pc-pf">Fator de potência (cos φ)</label>
+              <input id="pc-pf" type="number" min="0.8" max="1" step="0.01" value="0.98" inputmode="decimal">
+            </div>
+          </form>
+
+          <div id="pc-results" aria-live="polite"></div>
+          <ul id="pc-warnings" class="rs-warnings hidden" aria-live="polite"></ul>
+
+          <div class="pc-matches-wrap">
+            <h3 class="pc-matches-title">Itens compatíveis no catálogo RenewHub</h3>
+            <div id="pc-matches" class="pc-matches-grid" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
       <section class="section">
         <div class="section-head">
           <h2>Catálogo de estruturas, proteções e acessórios</h2>

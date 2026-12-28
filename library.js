@@ -1822,16 +1822,674 @@
     }).join("");
   }
 
+
+  // ==========================================================
+  // Protection / String-Box Sizing Calculator (NBR 16690 / NBR 5410)
+  // ==========================================================
+  const PHASE_CONFIGS = {
+    "1f_220": {
+      code: "1f_220",
+      label: "Monofásico / Bifásico 220V",
+      defaultV: 220,
+      factor: 1,
+      breakerPoles: "2P",
+      dpsPoles: "2P",
+      dpsUc: "275 V CA"
+    },
+    "3f_220": {
+      code: "3f_220",
+      label: "Trifásico 220V",
+      defaultV: 220,
+      factor: Math.sqrt(3),
+      breakerPoles: "3P",
+      dpsPoles: "4P (3F+N)",
+      dpsUc: "275 V CA"
+    },
+    "3f_380": {
+      code: "3f_380",
+      label: "Trifásico 380V",
+      defaultV: 380,
+      factor: Math.sqrt(3),
+      breakerPoles: "3P",
+      dpsPoles: "4P (3F+N)",
+      dpsUc: "275 V (F-N) / 440 V (F-F)"
+    }
+  };
+
+  function pickStandardRating(minVal, standards) {
+    for (let i = 0; i < standards.length; i++) {
+      if (standards[i] >= minVal) return standards[i];
+    }
+    return null;
+  }
+
+  function round2(n) {
+    return Math.round(n * 100) / 100;
+  }
+
+  function matchProtectionCatalogItems(sizing, protectionsList) {
+    const list = Array.isArray(protectionsList) ? protectionsList : [];
+    if (!list.length) return [];
+    const seen = new Set();
+    const matched = [];
+    const pushItem = (role, item, note) => {
+      if (!item || seen.has(item.id)) return;
+      seen.add(item.id);
+      matched.push({ role, item, note });
+    };
+
+    const byId = new Map(list.map((p) => [p.id, p]));
+    const voc = sizing.inputs.vocColdV;
+    const strings = sizing.inputs.stringsPerMppt;
+    const is3F = sizing.inputs.phase !== "1f_220";
+    const reqBreaker = sizing.acBreaker.recommendedA || sizing.acBreaker.minAcBreakerA;
+
+    // 1. String Box CC (up to 1040V CC)
+    if (voc <= 1040) {
+      const sb = strings >= 2 ? (byId.get("mat-stringbox-dps") || byId.get("prot-clamper-sb-1e1s")) : (byId.get("prot-clamper-sb-1e1s") || byId.get("mat-stringbox-dps"));
+      if (sb) pushItem("String Box CC", sb, "Compatível com " + Math.round(voc) + " V CC");
+    }
+
+    // 2. DPS CC
+    if (sizing.dpsDc.recommendedUcV != null && sizing.dpsDc.recommendedUcV <= 1040) {
+      const dpsCc = byId.get("prot-clamper-dps-cc-1000v") || byId.get("prot-weg-spw02-cc");
+      if (dpsCc) pushItem("DPS CC Classe II", dpsCc, "Uc 1000V CC · 40 kA");
+      const dpsT1 = byId.get("prot-phoenix-dps-t1t2");
+      if (dpsT1) pushItem("DPS CC Classe I+II (SPDA)", dpsT1, "Indicado se houver para-raios (NBR 5419)");
+    }
+
+    // 3. Fusível gPV
+    if (voc <= 1000) {
+      const fuse = byId.get("prot-eti-fusivel-gpv");
+      if (fuse) {
+        const fuseNote = sizing.fuseGpv.fuseRequired
+          ? "Obrigatório (" + strings + " strings/MPPT) — selecionar cartucho " + (sizing.fuseGpv.recommendedA ? sizing.fuseGpv.recommendedA + " A" : "> 32 A")
+          : "Opcional para " + strings + " string(s) conforme I_rev_max";
+        pushItem("Fusível gPV", fuse, fuseNote);
+      }
+    }
+
+    // 4. Seccionadora CC
+    if (voc <= 1200) {
+      const sw = voc <= 1000 ? (byId.get("prot-abb-otdc32") || byId.get("prot-abb-s804pv")) : byId.get("prot-abb-s804pv");
+      if (sw) {
+        const swNote = sizing.dcSwitch.minDcSwitchA <= 32
+          ? "Atende " + sizing.dcSwitch.minDcSwitchA + " A / " + Math.round(voc) + " V CC"
+          : "Ref. catálogo 32 A (para " + sizing.dcSwitch.minDcSwitchA + " A, usar seccionadora " + (sizing.dcSwitch.recommendedA ? sizing.dcSwitch.recommendedA + " A" : "> 125 A") + ")";
+        pushItem("Seccionadora CC", sw, swNote);
+      }
+    }
+
+    // 5. Disjuntor CA
+    let acBreakerItem = null;
+    if (is3F) {
+      acBreakerItem = byId.get("prot-siemens-5sy-63a");
+    } else if (reqBreaker <= 32) {
+      acBreakerItem = byId.get("prot-weg-mdw-c32") || byId.get("prot-schneider-ic60n-40a");
+    } else {
+      acBreakerItem = byId.get("prot-schneider-ic60n-40a") || byId.get("prot-weg-mdw-c32");
+    }
+    if (acBreakerItem) {
+      const cap = acBreakerItem.id.includes("63a") ? 63 : acBreakerItem.id.includes("40a") ? 40 : 32;
+      const bNote = cap >= reqBreaker
+        ? "Compatível (" + sizing.acBreaker.poles + " · " + sizing.acBreaker.ratingLabel + ")"
+        : "Ref. catálogo " + cap + " A (projeto exige " + sizing.acBreaker.ratingLabel + ")";
+      pushItem("Disjuntor CA", acBreakerItem, bNote);
+    }
+
+    // 6. DPS CA + IDR Tipo A
+    const dpsCa = byId.get("prot-clamper-dps-ca-275v");
+    if (dpsCa) pushItem("DPS CA Classe II", dpsCa, "Usar " + sizing.dpsAc.poles + " · " + sizing.dpsAc.ucLabel);
+    const idr = byId.get("prot-schneider-idr-tipoa");
+    if (idr) pushItem("IDR Tipo A 30 mA", idr, "Proteção diferencial complementar (NBR 5410)");
+
+    return matched;
+  }
+
+  function calculateProtectionSizing(params) {
+    const p = params && typeof params === "object" ? params : {};
+    const vocColdV = Number(p.vocColdV);
+    const iscA = Number(p.iscA);
+    const rawStrings = p.stringsPerMppt === undefined || p.stringsPerMppt === null || p.stringsPerMppt === "" ? 1 : Number(p.stringsPerMppt);
+    const acPowerKw = p.acPowerKw === undefined || p.acPowerKw === null || p.acPowerKw === "" ? 5 : Number(p.acPowerKw);
+    const phaseKey = PHASE_CONFIGS[p.phase] ? p.phase : "1f_220";
+    const phaseCfg = PHASE_CONFIGS[phaseKey];
+    const rawAcV = p.acVoltageV === undefined || p.acVoltageV === null || p.acVoltageV === "" ? phaseCfg.defaultV : Number(p.acVoltageV);
+    const rawPf = p.powerFactor === undefined || p.powerFactor === null || p.powerFactor === "" ? 0.98 : Number(p.powerFactor);
+
+    if (
+      !Number.isFinite(vocColdV) || vocColdV <= 0 ||
+      !Number.isFinite(iscA) || iscA <= 0 ||
+      !Number.isFinite(rawStrings) || rawStrings < 1 ||
+      !Number.isFinite(acPowerKw) || acPowerKw <= 0 ||
+      !Number.isFinite(rawAcV) || rawAcV <= 0 ||
+      !Number.isFinite(rawPf) || rawPf <= 0
+    ) {
+      return {
+        valid: false,
+        error: "Informe valores numéricos positivos válidos para Voc frio (V), Isc (A), nº de strings e potência CA (kW).",
+        warnings: [],
+        matchedItems: []
+      };
+    }
+
+    const stringsPerMppt = Math.max(1, Math.round(rawStrings));
+    const powerFactor = Math.min(1, Math.max(0.5, rawPf));
+    const acVoltageV = rawAcV;
+    const warnings = [];
+
+    if (vocColdV > 1500) {
+      warnings.push("Voc frio acima de 1500 V CC excede o limite normativo de módulos/inversores FV (ABNT NBR 16690). Reduza o nº de módulos por string.");
+    }
+
+    // 1. Fusível gPV (ABNT NBR 16690)
+    const minFuseA = round2(1.56 * iscA);
+    const fuseStd = pickStandardRating(minFuseA, [10, 12, 15, 16, 20, 25, 30, 32]);
+    const fuseVoltageV = vocColdV > 1000 ? 1500 : 1000;
+    const fuseRequired = stringsPerMppt >= 3;
+    const fuseGpv = {
+      minFuseA,
+      recommendedA: fuseStd,
+      customRating: fuseStd === null,
+      ratingLabel: fuseStd !== null ? fuseStd + " A gPV" : "> 32 A (fusível NH gPV)",
+      voltageV: fuseVoltageV,
+      fuseRequired,
+      statusLabel: fuseRequired
+        ? "Obrigatório (≥ 3 strings em paralelo/MPPT)"
+        : "Opcional / verificar I_rev_max do módulo (1–2 strings)",
+      norm: "ABNT NBR 16690 / IEC 60269-6"
+    };
+    if (fuseStd === null) {
+      warnings.push("Corrente mínima do fusível gPV (" + minFuseA + " A) excede cartucho 10×38 mm (32 A). Especificar porta-fusível NH gPV.");
+    }
+
+    // 2. DPS CC (ABNT NBR 16690 / IEC 61643-31)
+    const minDpsDcV = round2(1.15 * vocColdV);
+    const dpsDcUcV = pickStandardRating(minDpsDcV, [600, 1000, 1040, 1500]);
+    const dpsDc = {
+      minDpsDcV,
+      recommendedUcV: dpsDcUcV,
+      exceeds1500V: dpsDcUcV === null,
+      ucLabel: dpsDcUcV !== null ? dpsDcUcV + " V CC" : "> 1500 V CC (acima do limite comercial)",
+      recommendedClass: "Classe II (In ≥ 20 kA · Imax ≥ 40 kA) ou Classe I+II com SPDA",
+      norm: "ABNT NBR 16690 / IEC 61643-31"
+    };
+    if (dpsDcUcV === null) {
+      warnings.push("Tensão mínima do DPS CC (" + minDpsDcV + " V CC) ultrapassa 1500 V CC comerciais.");
+    }
+
+    // 3. Seccionadora CC (DC-21B)
+    const minDcSwitchA = round2(1.25 * iscA * stringsPerMppt);
+    const dcSwitchStd = pickStandardRating(minDcSwitchA, [16, 25, 32, 40, 50, 63, 80, 100, 125]);
+    const dcSwitch = {
+      minDcSwitchA,
+      recommendedA: dcSwitchStd,
+      customRating: dcSwitchStd === null,
+      ratingLabel: dcSwitchStd !== null ? dcSwitchStd + " A DC-21B" : "> 125 A (seccionadora industrial DC-21B)",
+      voltageV: fuseVoltageV,
+      norm: "ABNT NBR 16690 / IEC 60947-3"
+    };
+
+    // 4. Disjuntor CA (ABNT NBR 5410)
+    const acCurrentA = round2((acPowerKw * 1000) / (acVoltageV * phaseCfg.factor * powerFactor));
+    const minAcBreakerA = round2(1.25 * acCurrentA);
+    const acBreakerStd = pickStandardRating(minAcBreakerA, [10, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400]);
+    const acBreaker = {
+      acCurrentA,
+      minAcBreakerA,
+      recommendedA: acBreakerStd,
+      customRating: acBreakerStd === null,
+      poles: phaseCfg.breakerPoles,
+      curve: "Curva C",
+      ratingLabel: acBreakerStd !== null ? acBreakerStd + " A " + phaseCfg.breakerPoles + " Curva C" : "> 400 A (Disjuntor Caixa Moldada)",
+      norm: "ABNT NBR 5410 / NBR NM 60898"
+    };
+
+    // 5. DPS CA (ABNT NBR 5410)
+    const dpsAc = {
+      ucLabel: phaseCfg.dpsUc,
+      poles: phaseCfg.dpsPoles,
+      recommendedClass: "Classe II (20–45 kA)",
+      norm: "ABNT NBR 5410 / IEC 61643-11"
+    };
+
+    const result = {
+      valid: true,
+      inputs: {
+        vocColdV: round2(vocColdV),
+        iscA: round2(iscA),
+        stringsPerMppt,
+        acPowerKw: round2(acPowerKw),
+        phase: phaseKey,
+        phaseLabel: phaseCfg.label,
+        acVoltageV: round2(acVoltageV),
+        powerFactor: round2(powerFactor)
+      },
+      fuseGpv,
+      dpsDc,
+      dcSwitch,
+      acBreaker,
+      dpsAc,
+      warnings,
+      matchedItems: []
+    };
+
+    const protectionsList = Array.isArray(p.protections)
+      ? p.protections
+      : (typeof window !== "undefined" && window.RenewHubCatalog && Array.isArray(window.RenewHubCatalog.protections)
+        ? getCatalog().protections
+        : []);
+    result.matchedItems = matchProtectionCatalogItems(result, protectionsList);
+
+    return result;
+  }
+
+  function initProtectionCalculator(catalog) {
+    const root = document.getElementById("protection-calc");
+    if (!root) return;
+
+    const vocInput = document.getElementById("pc-voc");
+    const iscInput = document.getElementById("pc-isc");
+    const stringsInput = document.getElementById("pc-strings");
+    const kwInput = document.getElementById("pc-kw");
+    const phaseSelect = document.getElementById("pc-phase");
+    const pfInput = document.getElementById("pc-pf");
+    const outputEl = document.getElementById("pc-results");
+    const warningsEl = document.getElementById("pc-warnings");
+    const matchesEl = document.getElementById("pc-matches");
+    const presetBtns = Array.from(root.querySelectorAll("[data-pc-preset]"));
+
+    const PRESETS = {
+      residencial: { voc: 500, isc: 13.9, strings: 2, kw: 5, phase: "1f_220", pf: 0.98 },
+      comercial: { voc: 850, isc: 15.0, strings: 3, kw: 15, phase: "3f_220", pf: 0.98 },
+      usina: { voc: 1300, isc: 18.5, strings: 4, kw: 75, phase: "3f_380", pf: 0.98 }
+    };
+
+    function render() {
+      const res = calculateProtectionSizing({
+        vocColdV: vocInput ? vocInput.value : 500,
+        iscA: iscInput ? iscInput.value : 13.9,
+        stringsPerMppt: stringsInput ? stringsInput.value : 2,
+        acPowerKw: kwInput ? kwInput.value : 5,
+        phase: phaseSelect ? phaseSelect.value : "1f_220",
+        powerFactor: pfInput ? pfInput.value : 0.98,
+        protections: catalog ? catalog.protections : []
+      });
+
+      if (!res.valid) {
+        if (outputEl) {
+          outputEl.innerHTML = '<div class="pc-error" role="alert">' + esc(res.error) + "</div>";
+        }
+        if (warningsEl) {
+          warningsEl.innerHTML = "";
+          warningsEl.classList.add("hidden");
+        }
+        if (matchesEl) matchesEl.innerHTML = "";
+        return;
+      }
+
+      if (outputEl) {
+        const fuseBadge = res.fuseGpv.fuseRequired
+          ? '<span class="pc-badge pc-badge-warn">Obrigatório</span>'
+          : '<span class="pc-badge pc-badge-ok">Opcional (1–2 strings)</span>';
+
+        outputEl.innerHTML =
+          '<div class="pc-kpi-grid">' +
+            '<article class="pc-kpi">' +
+              '<div class="pc-kpi-head"><span class="pc-kpi-label">Fusível gPV (CC)</span>' + fuseBadge + '</div>' +
+              '<strong class="pc-kpi-val">' + esc(res.fuseGpv.ratingLabel) + ' · ' + res.fuseGpv.voltageV + ' V CC</strong>' +
+              '<p class="pc-kpi-meta">Mín. 1,56×Isc = ' + res.fuseGpv.minFuseA.toLocaleString("pt-BR") + ' A · ' + esc(res.fuseGpv.norm) + '</p>' +
+            '</article>' +
+            '<article class="pc-kpi">' +
+              '<div class="pc-kpi-head"><span class="pc-kpi-label">DPS CC (Surtos FV)</span><span class="pc-badge">Classe II</span></div>' +
+              '<strong class="pc-kpi-val">' + esc(res.dpsDc.ucLabel) + '</strong>' +
+              '<p class="pc-kpi-meta">Mín. 1,15×Voc = ' + res.dpsDc.minDpsDcV.toLocaleString("pt-BR") + ' V · ' + esc(res.dpsDc.recommendedClass) + '</p>' +
+            '</article>' +
+            '<article class="pc-kpi">' +
+              '<div class="pc-kpi-head"><span class="pc-kpi-label">Seccionadora CC</span><span class="pc-badge">DC-21B</span></div>' +
+              '<strong class="pc-kpi-val">' + esc(res.dcSwitch.ratingLabel) + ' · ' + res.dcSwitch.voltageV + ' V CC</strong>' +
+              '<p class="pc-kpi-meta">Mín. 1,25×Isc×N = ' + res.dcSwitch.minDcSwitchA.toLocaleString("pt-BR") + ' A (' + res.inputs.stringsPerMppt + ' string' + (res.inputs.stringsPerMppt > 1 ? 's' : '') + ')</p>' +
+            '</article>' +
+            '<article class="pc-kpi pc-kpi-em">' +
+              '<div class="pc-kpi-head"><span class="pc-kpi-label">Disjuntor CA</span><span class="pc-badge pc-badge-ok">' + esc(res.acBreaker.poles) + '</span></div>' +
+              '<strong class="pc-kpi-val">' + esc(res.acBreaker.ratingLabel) + '</strong>' +
+              '<p class="pc-kpi-meta">I_CA = ' + res.acBreaker.acCurrentA.toLocaleString("pt-BR") + ' A · 1,25×I = ' + res.acBreaker.minAcBreakerA.toLocaleString("pt-BR") + ' A (' + esc(res.inputs.phaseLabel) + ')</p>' +
+            '</article>' +
+            '<article class="pc-kpi pc-kpi-em">' +
+              '<div class="pc-kpi-head"><span class="pc-kpi-label">DPS CA (QGD)</span><span class="pc-badge pc-badge-ok">' + esc(res.dpsAc.poles) + '</span></div>' +
+              '<strong class="pc-kpi-val">' + esc(res.dpsAc.ucLabel) + '</strong>' +
+              '<p class="pc-kpi-meta">' + esc(res.dpsAc.recommendedClass) + ' · ' + esc(res.dpsAc.norm) + '</p>' +
+            '</article>' +
+          '</div>';
+      }
+
+      if (warningsEl) {
+        if (res.warnings.length) {
+          warningsEl.innerHTML = res.warnings.map((w) => "<li>" + esc(w) + "</li>").join("");
+          warningsEl.classList.remove("hidden");
+        } else {
+          warningsEl.innerHTML = "";
+          warningsEl.classList.add("hidden");
+        }
+      }
+
+      if (matchesEl) {
+        if (!res.matchedItems.length) {
+          matchesEl.innerHTML = '<p class="pc-empty">Nenhum item de proteção compatível encontrado para essa faixa de tensão no catálogo atual.</p>';
+        } else {
+          matchesEl.innerHTML = res.matchedItems.map((m) => {
+            const it = m.item;
+            return (
+              '<article class="pc-match-card">' +
+                '<div class="pc-match-top">' +
+                  '<span class="pc-match-role">' + esc(m.role) + '</span>' +
+                  '<span class="pc-match-price">' + esc(fmtBrl(it.priceBrl)) + '</span>' +
+                '</div>' +
+                '<h4 class="pc-match-name">' + esc(it.name) + '</h4>' +
+                '<p class="pc-match-note">' + esc(m.note) + '</p>' +
+                '<div class="pc-match-actions">' +
+                  '<button type="button" class="btn btn-secondary btn-sm" data-view-spec="' + esc(it.id) + '">Ficha</button>' +
+                  '<button type="button" class="btn btn-primary btn-sm" data-use-kit="' + esc(it.id) + '">Usar no Simulador</button>' +
+                '</div>' +
+              '</article>'
+            );
+          }).join("");
+        }
+      }
+    }
+
+    [vocInput, iscInput, stringsInput, kwInput, phaseSelect, pfInput].forEach((el) => {
+      if (!el) return;
+      el.addEventListener("input", render);
+      el.addEventListener("change", render);
+    });
+
+    presetBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-pc-preset");
+        const pr = PRESETS[key];
+        if (!pr) return;
+        presetBtns.forEach((b) => b.classList.toggle("active", b === btn));
+        if (vocInput) vocInput.value = String(pr.voc);
+        if (iscInput) iscInput.value = String(pr.isc);
+        if (stringsInput) stringsInput.value = String(pr.strings);
+        if (kwInput) kwInput.value = String(pr.kw);
+        if (phaseSelect) phaseSelect.value = pr.phase;
+        if (pfInput) pfInput.value = String(pr.pf);
+        render();
+      });
+    });
+
+    render();
+  }
+
+  // ==========================================================
+  // Instant Global Catalog Search (all 8 canonical categories)
+  // ==========================================================
+  const CANONICAL_CATEGORIES = [
+    "panels",
+    "turbines",
+    "cables",
+    "inverters",
+    "batteries",
+    "structures",
+    "protections",
+    "accessories"
+  ];
+
+  const CATEGORY_PAGE_MAP = {
+    panels: "placas-solares.html",
+    turbines: "geradores-eolicos.html",
+    cables: "fios-cabos.html",
+    inverters: "inversores.html",
+    batteries: "baterias.html",
+    structures: "estruturas.html",
+    protections: "estruturas-protecoes.html",
+    accessories: "materiais.html"
+  };
+
+  function normalizeSearchText(str) {
+    return String(str ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+  }
+
+  function buildItemMainSpec(item, group) {
+    if (group === "panels") {
+      const w = item.watts || item.powerW;
+      return [w ? w + " Wp" : null, item.efficiency ? item.efficiency + "%" : null, item.technology || item._subtype].filter(Boolean).join(" · ");
+    }
+    if (group === "turbines") {
+      const kw = item.ratedKw || item.powerKw;
+      return [kw ? kw + " kW" : null, item.rotorM ? "Rotor " + item.rotorM + " m" : null, item.cutInMs ? "Cut-in " + item.cutInMs + " m/s" : null].filter(Boolean).join(" · ");
+    }
+    if (group === "cables") {
+      const mm = item.gaugeMm2 || item.sectionMm2;
+      return [mm ? mm + " mm²" : null, item.maxCurrentA ? item.maxCurrentA + " A" : null, item.norm || item.standards].filter(Boolean).join(" · ");
+    }
+    if (group === "inverters") {
+      const kw = item.ratedKw || item.powerKw;
+      return [kw ? kw + " kW" : null, item.efficiency ? item.efficiency + "%" : null, item.mpptMinV && item.mpptMaxV ? "MPPT " + item.mpptMinV + "–" + item.mpptMaxV + "V" : null].filter(Boolean).join(" · ");
+    }
+    if (group === "batteries") {
+      return [item.capacityKwh ? item.capacityKwh + " kWh" : null, item.voltageV ? item.voltageV + " V" : null, item.cycles ? item.cycles + " ciclos" : null].filter(Boolean).join(" · ");
+    }
+    return [item.norm || item.standards || null, item.specs ? String(item.specs).slice(0, 72) : null].filter(Boolean).join(" · ") || "Especificação técnica";
+  }
+
+  function searchCatalogGlobal(query, options) {
+    const opts = options && typeof options === "object" ? options : {};
+    const category = opts.category && opts.category !== "all" && CANONICAL_CATEGORIES.includes(opts.category) ? opts.category : "all";
+    const rawLimit = opts.limit === undefined || opts.limit === null ? 24 : Number(opts.limit);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(200, Math.floor(rawLimit)) : 24;
+    const catalog = opts.catalog && typeof opts.catalog === "object" ? opts.catalog : getCatalog();
+
+    const seen = new Set();
+    const allItems = [];
+    CANONICAL_CATEGORIES.forEach((grp) => {
+      const arr = Array.isArray(catalog[grp]) ? catalog[grp] : [];
+      arr.forEach((raw) => {
+        if (!raw || !raw.id || seen.has(raw.id)) return;
+        seen.add(raw.id);
+        const item = raw._group ? raw : normalizeItem(raw, grp);
+        const meta = GROUP_META[grp] || { label: grp, accent: "cyan" };
+        allItems.push({
+          item,
+          category: grp,
+          categoryLabel: meta.label,
+          accent: meta.accent,
+          pageUrl: CATEGORY_PAGE_MAP[grp] || "biblioteca.html",
+          mainSpec: buildItemMainSpec(item, grp)
+        });
+      });
+    });
+
+    const pool = category === "all" ? allItems : allItems.filter((e) => e.category === category);
+    const normQuery = normalizeSearchText(query);
+    if (!normQuery) {
+      return {
+        query: "",
+        category,
+        totalMatches: pool.length,
+        totalCatalog: allItems.length,
+        items: pool.slice(0, limit)
+      };
+    }
+
+    const tokens = normQuery.split(/\s+/).filter(Boolean);
+    const scored = [];
+    pool.forEach((entry) => {
+      const it = entry.item;
+      const watts = it.watts || it.powerW || "";
+      const kw = it.ratedKw || it.powerKw || "";
+      const kwh = it.capacityKwh || "";
+      const mm2 = it.gaugeMm2 || it.sectionMm2 || "";
+      const haystack = normalizeSearchText([
+        it.id,
+        it.name,
+        it.brand,
+        it.manufacturer,
+        it.model,
+        entry.category,
+        entry.categoryLabel,
+        it.category,
+        it._subtype,
+        it.subtype,
+        it.type,
+        it.technology,
+        it.tech,
+        it.standards,
+        it.norm,
+        watts,
+        watts ? watts + "w" : "",
+        watts ? watts + "wp" : "",
+        kw,
+        kw ? kw + "kw" : "",
+        kwh,
+        kwh ? kwh + "kwh" : "",
+        mm2,
+        mm2 ? mm2 + "mm2" : "",
+        mm2 ? mm2 + "mm" : "",
+        it.specs,
+        it.description,
+        it.useCase
+      ].filter(Boolean).join(" "));
+
+      for (let i = 0; i < tokens.length; i++) {
+        if (!haystack.includes(tokens[i])) return;
+      }
+
+      const nameNorm = normalizeSearchText(it.name);
+      const brandNorm = normalizeSearchText(it.brand || it.manufacturer || "");
+      let score = 1;
+      if (nameNorm.includes(normQuery)) score += 6;
+      if (brandNorm && tokens.some((t) => brandNorm.includes(t))) score += 3;
+      if (nameNorm.startsWith(tokens[0])) score += 2;
+      scored.push({ entry, score });
+    });
+
+    scored.sort((a, b) => b.score - a.score || String(a.entry.item.name).localeCompare(String(b.entry.item.name), "pt-BR"));
+    return {
+      query: String(query ?? "").trim(),
+      category,
+      totalMatches: scored.length,
+      totalCatalog: allItems.length,
+      items: scored.slice(0, limit).map((s) => s.entry)
+    };
+  }
+
+  function initGlobalCatalogSearch(catalog) {
+    const input = document.getElementById("global-catalog-search");
+    const resultsEl = document.getElementById("global-search-results");
+    const statusEl = document.getElementById("global-search-status");
+    const clearBtn = document.getElementById("global-search-clear");
+    if (!input || !resultsEl || !statusEl) return;
+
+    const catBtns = Array.from(document.querySelectorAll("[data-global-cat]"));
+    const chipBtns = Array.from(document.querySelectorAll("[data-global-chip]"));
+    let activeCategory = "all";
+
+    function render() {
+      const q = input.value || "";
+      const hasQuery = q.trim().length > 0;
+      if (clearBtn) clearBtn.classList.toggle("hidden", !hasQuery);
+
+      const res = searchCatalogGlobal(q, { category: activeCategory, limit: 24, catalog });
+
+      if (!hasQuery && activeCategory === "all") {
+        statusEl.textContent = "Pronto para buscar nos " + res.totalCatalog + " equipamentos técnicos (8 categorias).";
+        resultsEl.innerHTML = "";
+        resultsEl.classList.add("hidden");
+        return;
+      }
+
+      resultsEl.classList.remove("hidden");
+      if (res.totalMatches === 0) {
+        statusEl.textContent = "Nenhum equipamento encontrado para \"" + q.trim() + "\".";
+        resultsEl.innerHTML = '<div class="gs-empty">Nenhum item encontrado. Tente outro termo (ex: TOPCon, Deye, eólica, NBR 16612, LiFePO4, Clamper).</div>';
+        return;
+      }
+
+      const shown = res.items.length;
+      statusEl.textContent = res.totalMatches === 1
+        ? "1 equipamento encontrado (de " + res.totalCatalog + ")."
+        : (res.totalMatches > shown
+          ? "Mostrando " + shown + " de " + res.totalMatches + " equipamentos encontrados (catálogo total: " + res.totalCatalog + ")."
+          : res.totalMatches + " equipamentos encontrados (de " + res.totalCatalog + ").");
+
+      resultsEl.innerHTML = res.items.map((entry) => {
+        const it = entry.item;
+        const price = it.pricePerMBrl != null ? fmtBrl(it.pricePerMBrl, "/m") : fmtBrl(it.priceBrl);
+        const badgeCls = entry.accent === "emerald" ? "gs-cat-badge gs-cat-em" : "gs-cat-badge";
+        return (
+          '<article class="gs-row">' +
+            '<div class="gs-row-main">' +
+              '<div class="gs-row-top">' +
+                '<span class="' + badgeCls + '">' + esc(entry.categoryLabel) + '</span>' +
+                (it.brand ? '<span class="gs-brand">' + esc(it.brand) + '</span>' : '') +
+                '<span class="gs-price">' + esc(price) + '</span>' +
+              '</div>' +
+              '<h3 class="gs-name">' + esc(it.name) + '</h3>' +
+              '<p class="gs-spec">' + esc(entry.mainSpec) + '</p>' +
+            '</div>' +
+            '<div class="gs-row-actions">' +
+              '<button type="button" class="btn btn-secondary btn-sm" data-view-spec="' + esc(it.id) + '">Ficha técnica</button>' +
+              '<a class="btn btn-ghost btn-sm" href="' + esc(entry.pageUrl) + '">Abrir categoria</a>' +
+              '<button type="button" class="btn btn-primary btn-sm" data-use-kit="' + esc(it.id) + '">Usar no Simulador</button>' +
+            '</div>' +
+          '</article>'
+        );
+      }).join("");
+    }
+
+    input.addEventListener("input", render);
+    input.addEventListener("search", render);
+
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => {
+        input.value = "";
+        input.focus();
+        render();
+      });
+    }
+
+    catBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeCategory = btn.getAttribute("data-global-cat") || "all";
+        catBtns.forEach((b) => {
+          const isAct = b === btn;
+          b.classList.toggle("active", isAct);
+          b.setAttribute("aria-pressed", isAct ? "true" : "false");
+        });
+        render();
+      });
+    });
+
+    chipBtns.forEach((chip) => {
+      chip.addEventListener("click", () => {
+        input.value = chip.getAttribute("data-global-chip") || "";
+        input.focus();
+        render();
+      });
+    });
+
+    render();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
       calculatePanelFaimanDerating,
       calculateBatteryBank,
-      parsePanelLengthM
+      parsePanelLengthM,
+      calculateProtectionSizing,
+      searchCatalogGlobal
     });
   }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { calculateCableDrop, calculatePanelFaimanDerating, calculateBatteryBank, parsePanelLengthM };
+    module.exports = { calculateCableDrop, calculatePanelFaimanDerating, calculateBatteryBank, parsePanelLengthM, calculateProtectionSizing, searchCatalogGlobal };
   }
 
   if (typeof document !== "undefined") {
@@ -1843,6 +2501,8 @@
       initBatteryCalculator(catalog);
       initStringMpptChecker(catalog);
       initRowSpacingCalculator(catalog);
+      initProtectionCalculator(catalog);
+      initGlobalCatalogSearch(catalog);
       initEsgMctiTable();
       initComparator(catalog);
     });

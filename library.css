@@ -2883,6 +2883,80 @@ body.has-compare-bar {
   list-style: none;
   margin: 0;
   padding: 0;
+
+/* ==========================================================
+   Protection / String-Box Calculator (estruturas-protecoes.html)
+   ========================================================== */
+.pc-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+}
+
+.pc-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.pc-presets-label {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-right: 0.25rem;
+}
+
+.pc-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.85rem;
+  margin-bottom: 1.15rem;
+}
+
+.pc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.pc-field label {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.pc-field input,
+.pc-field select {
+  background: var(--bg, #0b0f14);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.55rem 0.7rem;
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+}
+
+.pc-field input:focus,
+.pc-field select:focus {
+  outline: 2px solid var(--cyan, #06b6d4);
+  outline-offset: 1px;
+  border-color: var(--cyan, #06b6d4);
+}
+
+.pc-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 0.85rem;
+}
+
+.pc-kpi {
+  background: var(--surface-alt, #161d27);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.9rem 1rem;
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
@@ -3232,4 +3306,192 @@ body.has-compare-bar {
   .ai-fab.has-mascot .rh-mascot-svg {
     transition: none !important;
   }
+
+.pc-kpi-em {
+  border-color: rgba(16, 185, 129, 0.35);
 }
+
+.pc-kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.pc-kpi-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.pc-kpi-val {
+  font-family: var(--font-mono);
+  font-size: 1.02rem;
+  color: var(--cyan, #06b6d4);
+}
+
+.pc-kpi-em .pc-kpi-val {
+  color: var(--emerald, #10b981);
+}
+
+.pc-kpi-meta {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.pc-badge {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(6, 182, 212, 0.14);
+  color: var(--cyan, #06b6d4);
+  border: 1px solid rgba(6, 182, 212, 0.3);
+}
+
+.pc-badge-ok {
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--emerald, #10b981);
+  border-color: rgba(16, 185, 129, 0.32);
+}
+
+.pc-badge-warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.38);
+}
+
+.pc-error {
+  padding: 0.8rem 1rem;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+  font-size: 0.86rem;
+}
+
+.pc-matches-wrap {
+  margin-top: 1.2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.pc-matches-title {
+  font-size: 0.92rem;
+  margin: 0 0 0.75rem;
+  color: var(--text);
+}
+
+.pc-matches-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
+  gap: 0.8rem;
+}
+
+.pc-match-card {
+  background: var(--bg, #0b0f14);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.85rem 0.95rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.pc-match-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pc-match-role {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--cyan, #06b6d4);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.pc-match-price {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--emerald, #10b981);
+  font-weight: 600;
+}
+
+.pc-match-name {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.pc-match-note {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+  flex: 1;
+}
+
+.pc-match-actions {
+  display: flex;
+  gap: 0.45rem;
+  margin-top: 0.35rem;
+  flex-wrap: wrap;
+}
+
+/* ==========================================================
+   Instant Global Catalog Search (biblioteca.html)
+   ========================================================== */
+.global-search-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.15rem 1.25rem;
+}
+
+.gs-input-row {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.gs-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.gs-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.65rem;
+}
+
+.gs-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.7rem;
+}
+
+.gs-quick-label {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.gs-chip {
+  background: var(--bg, #0b0f14);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.18rem 0.6rem;
