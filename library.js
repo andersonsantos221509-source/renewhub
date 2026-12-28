@@ -447,6 +447,7 @@
       '<div class="item-footer">' +
       '<div class="item-price"><span>Referência de mercado</span><strong>' + esc(priceText) + "</strong></div>" +
       '<div class="item-actions">' +
+      '<button type="button" class="btn btn-compare btn-sm" data-compare-toggle="' + esc(item.id) + '" aria-pressed="false">Comparar</button>' +
       '<button type="button" class="btn btn-secondary btn-sm" data-view-spec="' + esc(item.id) + '">Ficha</button>' +
       '<button type="button" class="btn btn-primary btn-sm" data-use-kit="' + esc(item.id) + '">Usar no Simulador</button>' +
       "</div></div></article>";
@@ -868,13 +869,371 @@
     update();
   }
 
+
+  function toFiniteNum(v) {
+    if (v === null || v === undefined || v === "" || typeof v === "boolean") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function calculatePanelFaimanDerating(panel, opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const tAmbC = toFiniteNum(o.tAmbC) ?? 30;
+    const irradianceWm2 = toFiniteNum(o.irradianceWm2) ?? 1000;
+    const windMs = Math.max(0, toFiniteNum(o.windMs) ?? 1.5);
+    const years = Math.max(0, toFiniteNum(o.years) ?? 25);
+    const u0 = 25.0;
+    const u1 = 6.84;
+    const denom = u0 + u1 * windMs;
+    const round = (n, d) => (n == null || !Number.isFinite(n) ? null : Number(n.toFixed(d)));
+
+    const tCellC = denom > 0 && irradianceWm2 >= 0 ? round(tAmbC + irradianceWm2 / denom, 2) : null;
+
+    if (!panel || typeof panel !== "object") {
+      return {
+        tAmbC,
+        irradianceWm2,
+        windMs,
+        years,
+        tCellC,
+        powerW: null,
+        betaPctPerC: null,
+        deltaPct: null,
+        realPowerW: null,
+        degradationAnnualPct: null,
+        retentionPct: null,
+        powerAtYearsW: null
+      };
+    }
+
+    const rawPower = toFiniteNum(panel.watts ?? panel.powerW);
+    const powerW = rawPower != null && rawPower > 0 ? rawPower : null;
+
+    const rawTempCoeff = toFiniteNum(panel.tempCoeff);
+    // Support both %/°C (e.g. -0.29) and fractional 1/°C (e.g. -0.0029)
+    const betaPerC = rawTempCoeff != null
+      ? (Math.abs(rawTempCoeff) > 0.05 ? rawTempCoeff / 100 : rawTempCoeff)
+      : null;
+    const betaPctPerC = betaPerC != null ? round(betaPerC * 100, 3) : null;
+
+    let deltaPct = null;
+    let realPowerW = null;
+    if (powerW != null && betaPerC != null && tCellC != null) {
+      const deltaT = tCellC - 25;
+      deltaPct = round(deltaT * betaPerC * 100, 2);
+      const factor = Math.max(0, 1 + deltaT * betaPerC);
+      realPowerW = round(powerW * factor, 1);
+    }
+
+    const rawDeg = toFiniteNum(panel.degradationAnnualPct);
+    const degradationAnnualPct = rawDeg != null && rawDeg >= 0 && rawDeg < 100 ? rawDeg : null;
+    const retentionPct = degradationAnnualPct != null
+      ? round(Math.max(0, Math.min(100, 100 - years * degradationAnnualPct)), 2)
+      : null;
+    const powerAtYearsW = (powerW != null && retentionPct != null)
+      ? round(powerW * (retentionPct / 100), 1)
+      : null;
+
+    return {
+      tAmbC,
+      irradianceWm2,
+      windMs,
+      years,
+      tCellC,
+      powerW,
+      betaPctPerC,
+      deltaPct,
+      realPowerW,
+      degradationAnnualPct,
+      retentionPct,
+      powerAtYearsW
+    };
+  }
+
+  const COMPARE_KEY = "renewhub_compare_ids";
+  const MAX_COMPARE = 3;
+
+  function initComparator(catalog) {
+    if (!document.querySelector("[data-catalog-mount]")) return;
+
+    const allGroups = Object.keys(GROUP_META);
+    const allItems = allGroups.flatMap((g) => catalog[g] || []);
+    const byId = new Map(allItems.map((it) => [it.id, it]));
+
+    let selectedIds = [];
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(COMPARE_KEY) || "[]");
+      if (Array.isArray(saved)) {
+        selectedIds = saved.filter((id) => byId.has(id)).slice(0, MAX_COMPARE);
+      }
+    } catch {}
+
+    let feedbackMsg = "";
+    let feedbackTimer = null;
+    let lastCompareTrigger = null;
+
+    function persist() {
+      try { sessionStorage.setItem(COMPARE_KEY, JSON.stringify(selectedIds)); } catch {}
+    }
+
+    function ensureCompareBar() {
+      let bar = document.getElementById("rh-compare-bar");
+      if (bar) return bar;
+      bar = document.createElement("div");
+      bar.id = "rh-compare-bar";
+      bar.className = "compare-bar hidden";
+      bar.setAttribute("role", "region");
+      bar.setAttribute("aria-label", "Comparação rápida de equipamentos");
+      document.body.appendChild(bar);
+      return bar;
+    }
+
+    function ensureCompareModal() {
+      let modal = document.getElementById("rh-compare-modal");
+      if (modal) return modal;
+      modal = document.createElement("div");
+      modal.id = "rh-compare-modal";
+      modal.className = "spec-modal compare-modal hidden";
+      modal.setAttribute("role", "dialog");
+      modal.setAttribute("aria-modal", "true");
+      modal.setAttribute("aria-labelledby", "rh-compare-modal-title");
+      modal.innerHTML =
+        '<div class="spec-modal-backdrop" data-compare-close></div>' +
+        '<div class="spec-modal-panel compare-modal-panel" tabindex="-1">' +
+        '<div class="spec-modal-head">' +
+        '<div><span class="item-badge">Comparação técnica</span>' +
+        '<h2 id="rh-compare-modal-title" class="spec-modal-title">Comparação lado a lado</h2></div>' +
+        '<button type="button" class="spec-modal-close" data-compare-close aria-label="Fechar comparação">×</button>' +
+        '</div>' +
+        '<div class="spec-modal-body compare-modal-body" id="rh-compare-modal-body"></div>' +
+        '<div class="spec-modal-foot">' +
+        '<span class="compare-foot-hint" id="rh-compare-modal-hint"></span>' +
+        '<div class="spec-modal-actions">' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-compare-close>Fechar</button>' +
+        '</div></div></div>';
+      document.body.appendChild(modal);
+      modal.addEventListener("click", (e) => {
+        if (e.target.closest("[data-compare-close]")) closeCompareModal();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !modal.classList.contains("hidden")) closeCompareModal();
+      });
+      return modal;
+    }
+
+    function closeCompareModal() {
+      const modal = document.getElementById("rh-compare-modal");
+      if (modal) modal.classList.add("hidden");
+      const trigger = lastCompareTrigger;
+      lastCompareTrigger = null;
+      if (trigger && document.contains(trigger) && typeof trigger.focus === "function") {
+        trigger.focus();
+      }
+    }
+
+    function openCompareModal(triggerEl) {
+      const items = selectedIds.map((id) => byId.get(id)).filter(Boolean);
+      if (items.length < 2) return;
+      lastCompareTrigger = (triggerEl && typeof triggerEl.focus === "function")
+        ? triggerEl
+        : (document.activeElement && typeof document.activeElement.focus === "function" ? document.activeElement : null);
+
+      const modal = ensureCompareModal();
+      const bodyEl = document.getElementById("rh-compare-modal-body");
+      const hintEl = document.getElementById("rh-compare-modal-hint");
+
+      const hasPanels = items.some((it) => it._group === "panels" || it.watts != null || it.powerW != null);
+      const faimanByItem = new Map();
+      if (hasPanels) {
+        items.forEach((it) => {
+          const isPanel = it._group === "panels" || it.watts != null || it.powerW != null;
+          faimanByItem.set(it.id, isPanel ? calculatePanelFaimanDerating(it) : null);
+        });
+      }
+
+      // Collect ordered union of all spec keys
+      const specLabels = [];
+      const specMaps = items.map((it) => {
+        const m = new Map();
+        fullSpecsForModal(it).forEach(([k, v]) => {
+          if (!m.has(k)) m.set(k, v);
+          if (!specLabels.includes(k)) specLabels.push(k);
+        });
+        return m;
+      });
+
+      const headerCols = items.map((it) => {
+        const priceText = it.priceLabel || (it.pricePerMBrl != null ? fmtBrl(it.pricePerMBrl, "/ m") : fmtBrl(it.priceBrl ?? it.costBrl, ""));
+        return '<th scope="col">' +
+          '<span class="compare-col-badge">' + esc(it._badge) + '</span>' +
+          '<div class="compare-col-name">' + esc(it.name) + '</div>' +
+          '<div class="compare-col-price">' + esc(priceText) + '</div>' +
+          '</th>';
+      }).join("");
+
+      const rows = [];
+
+      if (hasPanels) {
+        const faimanCells = items.map((it) => {
+          const f = faimanByItem.get(it.id);
+          if (!f || f.realPowerW == null || f.deltaPct == null) return '<td class="num">—</td>';
+          const sign = f.deltaPct > 0 ? "+" : "";
+          return '<td class="num tag-cyan"><strong>' +
+            f.realPowerW.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' W</strong> ' +
+            '<span class="compare-subval">(' + sign + f.deltaPct.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%)</span></td>';
+        }).join("");
+        rows.push('<tr><th scope="row">Potência real Faiman (T<sub>cél</sub> 58,4 °C)</th>' + faimanCells + '</tr>');
+
+        const retCells = items.map((it) => {
+          const f = faimanByItem.get(it.id);
+          if (!f || f.retentionPct == null) return '<td class="num">—</td>';
+          const wStr = f.powerAtYearsW != null
+            ? ' <span class="compare-subval">(' + f.powerAtYearsW.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' W)</span>'
+            : "";
+          return '<td class="num tag-ok"><strong>' +
+            f.retentionPct.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + '%</strong>' + wStr + '</td>';
+        }).join("");
+        rows.push('<tr><th scope="row">Retenção estimada (25 anos)</th>' + retCells + '</tr>');
+      }
+
+      specLabels.forEach((label) => {
+        const cells = specMaps.map((m) => '<td>' + esc(m.get(label) || "—") + '</td>').join("");
+        rows.push('<tr><th scope="row">' + esc(label) + '</th>' + cells + '</tr>');
+      });
+
+      const actionCells = items.map((it) =>
+        '<td><div class="compare-cell-actions">' +
+        '<button type="button" class="btn btn-primary btn-sm" data-use-kit="' + esc(it.id) + '">Usar no Simulador</button>' +
+        '</div></td>'
+      ).join("");
+      rows.push('<tr class="compare-action-row"><th scope="row">Simulador</th>' + actionCells + '</tr>');
+
+      const faimanNote = hasPanels
+        ? '<p class="compare-model-note"><strong>Modelo Faiman (PVLIB):</strong> T<sub>cél</sub> = 30 + 1000 / (25,0 + 6,84 × 1,5) = 58,36 °C · P<sub>real</sub> = P<sub>STC</sub> × [1 + (T<sub>cél</sub> − 25) × β] · Retenção 25 anos = 100 − 25 × degradação anual.</p>'
+        : "";
+
+      bodyEl.innerHTML =
+        faimanNote +
+        '<div class="table-wrap compare-table-wrap">' +
+        '<table class="spec-table compare-table">' +
+        '<thead><tr><th scope="col">Especificação</th>' + headerCols + '</tr></thead>' +
+        '<tbody>' + rows.join("") + '</tbody>' +
+        '</table></div>';
+
+      hintEl.textContent = items.length + " modelos selecionados";
+      modal.classList.remove("hidden");
+      const focusTarget = modal.querySelector(".spec-modal-close") || modal.querySelector(".compare-modal-panel");
+      if (focusTarget && typeof focusTarget.focus === "function") focusTarget.focus();
+    }
+
+    function syncCardButtons() {
+      document.querySelectorAll("[data-compare-toggle]").forEach((btn) => {
+        const id = btn.getAttribute("data-compare-toggle");
+        const active = selectedIds.includes(id);
+        btn.setAttribute("aria-pressed", String(active));
+        btn.classList.toggle("is-selected", active);
+        btn.textContent = active ? "✓ Comparar" : "Comparar";
+      });
+    }
+
+    function renderCompareBar() {
+      const bar = ensureCompareBar();
+      syncCardButtons();
+      if (!selectedIds.length) {
+        bar.classList.add("hidden");
+        document.body.classList.remove("has-compare-bar");
+        return;
+      }
+      document.body.classList.add("has-compare-bar");
+      bar.classList.remove("hidden");
+
+      const chips = selectedIds.map((id) => {
+        const it = byId.get(id);
+        if (!it) return "";
+        return '<span class="compare-chip">' +
+          '<span>' + esc(it.name) + '</span>' +
+          '<button type="button" class="compare-chip-remove" data-compare-remove="' + esc(id) + '" aria-label="Remover ' + esc(it.name) + ' da comparação">×</button>' +
+          '</span>';
+      }).join("");
+
+      const canCompare = selectedIds.length >= 2;
+      bar.innerHTML =
+        '<div class="container compare-bar-inner">' +
+        '<div class="compare-bar-left">' +
+        '<span class="compare-count">' + selectedIds.length + '/' + MAX_COMPARE + '</span>' +
+        '<div class="compare-chips">' + chips + '</div>' +
+        (feedbackMsg ? '<span class="compare-feedback" role="status" aria-live="polite">' + esc(feedbackMsg) + '</span>' : '') +
+        '</div>' +
+        '<div class="compare-bar-actions">' +
+        '<button type="button" class="btn btn-primary btn-sm" id="rh-compare-open-btn"' + (canCompare ? '' : ' disabled') + '>Comparar agora</button>' +
+        '<button type="button" class="btn btn-secondary btn-sm" id="rh-compare-clear-btn">Limpar</button>' +
+        '</div></div>';
+
+      const openBtn = document.getElementById("rh-compare-open-btn");
+      if (openBtn) openBtn.addEventListener("click", () => openCompareModal(openBtn));
+      const clearBtn = document.getElementById("rh-compare-clear-btn");
+      if (clearBtn) {
+        clearBtn.addEventListener("click", () => {
+          selectedIds = [];
+          feedbackMsg = "";
+          persist();
+          renderCompareBar();
+        });
+      }
+    }
+
+    function showFeedback(msg) {
+      feedbackMsg = msg;
+      renderCompareBar();
+      if (feedbackTimer) clearTimeout(feedbackTimer);
+      feedbackTimer = setTimeout(() => {
+        feedbackMsg = "";
+        renderCompareBar();
+      }, 3500);
+    }
+
+    document.addEventListener("click", (e) => {
+      const toggleBtn = e.target.closest("[data-compare-toggle]");
+      if (toggleBtn) {
+        const id = toggleBtn.getAttribute("data-compare-toggle");
+        if (!byId.has(id)) return;
+        const idx = selectedIds.indexOf(id);
+        if (idx >= 0) {
+          selectedIds.splice(idx, 1);
+          feedbackMsg = "";
+        } else if (selectedIds.length >= MAX_COMPARE) {
+          showFeedback("Máximo de " + MAX_COMPARE + " modelos — remova um para adicionar outro.");
+          return;
+        } else {
+          selectedIds.push(id);
+          feedbackMsg = "";
+        }
+        persist();
+        renderCompareBar();
+        return;
+      }
+
+      const remBtn = e.target.closest("[data-compare-remove]");
+      if (remBtn) {
+        const id = remBtn.getAttribute("data-compare-remove");
+        selectedIds = selectedIds.filter((x) => x !== id);
+        feedbackMsg = "";
+        persist();
+        renderCompareBar();
+      }
+    });
+
+    renderCompareBar();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
-      calculateCableDrop
+      calculateCableDrop,
+      calculatePanelFaimanDerating
     });
   }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { calculateCableDrop };
+    module.exports = { calculateCableDrop, calculatePanelFaimanDerating };
   }
 
   if (typeof document !== "undefined") {
@@ -883,6 +1242,7 @@
       renderKitBar();
       const catalog = initCatalogAndFilters();
       initCableCalculator(catalog);
+      initComparator(catalog);
     });
   }
 })();
