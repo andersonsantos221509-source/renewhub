@@ -708,6 +708,139 @@
         </div>
       </section>
 
+      <section class="section" id="bombeamento-solar" aria-labelledby="solar-pumping-title">
+        <div class="section-head">
+          <h2 id="solar-pumping-title">Calculadora de Bombeamento Solar Off-Grid vs. Diesel (Agronegócio &amp; Rural)</h2>
+          <p class="section-sub">Dimensione bombeamento fotovoltaico sem baterias (armazenamento em reservatório) pela física hidráulica (<code>E_h = Q·AMT / 367</code>) e compare CAPEX, economia anual, payback e emissões evitadas (IPCC/MCTI 2,68 kgCO₂/L) frente a motobomba diesel.</p>
+        </div>
+
+        <div class="cable-calc-grid" data-solar-pumping-calc>
+          <form class="cable-calc-form" id="solar-pumping-form" novalidate>
+            <div class="calc-field calc-field-full">
+              <span style="font-size:0.82rem;font-weight:600;display:block;margin-bottom:0.35rem;">Cenários rurais rápidos</span>
+              <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                <button type="button" class="btn btn-secondary btn-sm" data-swp-preset data-flow="20" data-head="40" data-autonomy="2.5">Pecuária / Bebedouro (20 m³ · 40 m)</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-swp-preset data-flow="40" data-head="50" data-autonomy="2.5">Irrigação Gotejamento (40 m³ · 50 m)</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-swp-preset data-flow="80" data-head="80" data-autonomy="3">Poço Profundo / Pivô Aux. (80 m³ · 80 m)</button>
+              </div>
+            </div>
+
+            <div class="calc-field">
+              <label for="swp-flow">Vazão diária — Q (m³/dia)</label>
+              <input type="number" id="swp-flow" name="dailyFlowM3" value="40" min="0.5" step="1" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="swp-head">Altura Manométrica Total — AMT (m)</label>
+              <input type="number" id="swp-head" name="totalHeadM" value="50" min="1" step="1" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="swp-hsp">HSP — Horas de Sol Pleno (h/dia)</label>
+              <input type="number" id="swp-hsp" name="hspHoursDay" value="5.4" min="1" max="9" step="0.1" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="swp-eff">Eficiência motobomba — η (0,25 a 0,85)</label>
+              <input type="number" id="swp-eff" name="pumpEfficiency" value="0.55" min="0.25" max="0.85" step="0.05" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="swp-loss">Perdas térmicas / derating FV (%)</label>
+              <input type="number" id="swp-loss" name="pvLossPct" value="22" min="0" max="60" step="1" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="swp-autonomy">Autonomia do reservatório (dias)</label>
+              <input type="number" id="swp-autonomy" name="autonomyDays" value="2.5" min="0.5" max="10" step="0.5" inputmode="decimal">
+              <div style="display:flex;gap:0.35rem;margin-top:0.3rem;">
+                <button type="button" class="btn btn-secondary btn-sm" data-swp-autonomy-btn="2">2 dias</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-swp-autonomy-btn="3">3 dias</button>
+              </div>
+            </div>
+
+            <div class="calc-field">
+              <label for="swp-days">Dias de operação/ano</label>
+              <input type="number" id="swp-days" name="operatingDaysYear" value="365" min="1" max="366" step="5" inputmode="numeric">
+            </div>
+
+            <div class="calc-field">
+              <label for="swp-diesel-price">Preço do diesel rural (R$/L)</label>
+              <input type="number" id="swp-diesel-price" name="dieselPriceBrlL" value="6.20" min="0.1" step="0.10" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="swp-diesel-cons">Consumo motobomba diesel (L/kWh)</label>
+              <input type="number" id="swp-diesel-cons" name="dieselLitersPerKwh" value="0.38" min="0.05" step="0.02" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="swp-diesel-maint">Manutenção anual diesel (R$/ano)</label>
+              <input type="number" id="swp-diesel-maint" name="dieselMaintBrlYear" value="1800" min="0" step="100" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="swp-solar-capex">CAPEX bombeamento solar (R$/kWp)</label>
+              <input type="number" id="swp-solar-capex" name="solarCapexBrlPerKwp" value="6200" min="100" step="100" inputmode="decimal">
+            </div>
+
+            <div class="calc-field">
+              <label for="swp-solar-om">O&amp;M solar anual (% do CAPEX)</label>
+              <input type="number" id="swp-solar-om" name="solarOmPctYear" value="1.5" min="0" max="20" step="0.5" inputmode="decimal">
+            </div>
+          </form>
+
+          <div class="cable-calc-result" id="solar-pumping-result" aria-live="polite">
+            <div class="calc-status-row">
+              <span class="calc-status-badge calc-status-ok" data-swp-status>Calculando...</span>
+              <span class="calc-norm-tag">Off-Grid · IPCC/MCTI 2,68 kgCO₂/L</span>
+            </div>
+
+            <p class="calc-warn-note hidden" role="alert" data-swp-alert></p>
+
+            <div class="calc-kpi-grid calc-kpi-grid-4">
+              <div class="calc-kpi calc-kpi-primary">
+                <span>Potência FV &amp; Energia Hidráulica</span>
+                <strong data-swp-kpi-pv>—</strong>
+                <small data-swp-kpi-pv-sub></small>
+              </div>
+              <div class="calc-kpi">
+                <span>Reservatório Recomendado</span>
+                <strong data-swp-kpi-reservoir>—</strong>
+                <small data-swp-kpi-reservoir-sub></small>
+              </div>
+              <div class="calc-kpi">
+                <span>Economia &amp; Payback vs. Diesel</span>
+                <strong data-swp-kpi-savings>—</strong>
+                <small data-swp-kpi-savings-sub></small>
+              </div>
+              <div class="calc-kpi">
+                <span>Diesel &amp; CO₂ Evitados</span>
+                <strong data-swp-kpi-co2>—</strong>
+                <small data-swp-kpi-co2-sub></small>
+              </div>
+            </div>
+
+            <div class="compare-table-wrap" style="margin-top:0.85rem;">
+              <table class="spec-table compare-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Indicador Técnico-Econômico</th>
+                    <th scope="col" class="num">Bombeamento Solar Off-Grid</th>
+                    <th scope="col" class="num">Motobomba Diesel</th>
+                  </tr>
+                </thead>
+                <tbody data-swp-tbody>
+                  <tr><th scope="row">Carregando...</th><td colspan="2">—</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p class="calc-formula-note" data-swp-note></p>
+          </div>
+        </div>
+      </section>
+
       <section class="section" id="normas-certificacoes" aria-labelledby="normas-title">
         <div class="section-head">
           <h2 id="normas-title">Normas e Certificações Aplicáveis</h2>

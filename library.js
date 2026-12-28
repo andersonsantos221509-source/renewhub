@@ -4381,6 +4381,322 @@
     syncOffline();
   }
 
+  // =========================================================================
+  // Calculadora de Bombeamento Solar Off-Grid vs. Diesel (Agronegócio & Rural)
+  // =========================================================================
+  function calculateSolarWaterPumping(input) {
+    const src = input && typeof input === "object" ? input : {};
+    function parseStrict(val, fallback) {
+      if (val === undefined) return fallback;
+      if (val === null || val === "" || typeof val === "boolean") return NaN;
+      const n = Number(val);
+      return Number.isFinite(n) ? n : NaN;
+    }
+
+    const dailyFlowM3 = parseStrict(src.dailyFlowM3, 40);
+    const totalHeadM = parseStrict(src.totalHeadM, 50);
+    const hspHoursDay = parseStrict(src.hspHoursDay, 5.4);
+    const pumpEfficiency = parseStrict(src.pumpEfficiency, 0.55);
+
+    let pvDeratingFactor;
+    let pvLossPct;
+    if (src.pvDeratingFactor !== undefined) {
+      pvDeratingFactor = parseStrict(src.pvDeratingFactor, 0.78);
+      pvLossPct = Number.isFinite(pvDeratingFactor) ? (1 - pvDeratingFactor) * 100 : NaN;
+    } else if (src.pvLossPct !== undefined) {
+      pvLossPct = parseStrict(src.pvLossPct, 22);
+      pvDeratingFactor = Number.isFinite(pvLossPct) ? 1 - pvLossPct / 100 : NaN;
+    } else {
+      pvDeratingFactor = 0.78;
+      pvLossPct = 22;
+    }
+
+    const autonomyDays = parseStrict(src.autonomyDays, 2.5);
+    const operatingDaysYear = parseStrict(src.operatingDaysYear, 365);
+    const dieselPriceBrlL = parseStrict(src.dieselPriceBrlL, 6.20);
+    const dieselLitersPerKwh = parseStrict(src.dieselLitersPerKwh, 0.38);
+    const dieselMaintBrlYear = parseStrict(src.dieselMaintBrlYear, 1800);
+    const solarCapexBrlPerKwp = parseStrict(src.solarCapexBrlPerKwp, 6200);
+    const solarOmPctYear = parseStrict(src.solarOmPctYear, 1.5);
+    const dieselCo2KgPerLiter = parseStrict(src.dieselCo2KgPerLiter, 2.68);
+
+    if (!Number.isFinite(dailyFlowM3) || dailyFlowM3 <= 0) {
+      return { ok: false, error: "Vazão diária (Q) deve ser maior que 0 m³/dia." };
+    }
+    if (!Number.isFinite(totalHeadM) || totalHeadM <= 0) {
+      return { ok: false, error: "Altura Manométrica Total (AMT) deve ser maior que 0 m." };
+    }
+    if (!Number.isFinite(hspHoursDay) || hspHoursDay <= 0) {
+      return { ok: false, error: "HSP deve ser maior que 0 h/dia." };
+    }
+    if (!Number.isFinite(pumpEfficiency) || pumpEfficiency < 0.25 || pumpEfficiency > 0.85) {
+      return { ok: false, error: "Eficiência do conjunto motobomba (η) deve estar entre 0,25 e 0,85." };
+    }
+    if (!Number.isFinite(pvDeratingFactor) || pvDeratingFactor <= 0 || pvDeratingFactor > 1) {
+      return { ok: false, error: "Fator de desempenho FV (PR) deve estar em (0, 1] (perdas < 100%)." };
+    }
+    if (!Number.isFinite(autonomyDays) || autonomyDays <= 0) {
+      return { ok: false, error: "Autonomia do reservatório deve ser maior que 0 dias." };
+    }
+    if (!Number.isFinite(operatingDaysYear) || operatingDaysYear <= 0 || operatingDaysYear > 366) {
+      return { ok: false, error: "Dias de operação/ano deve estar entre 1 e 366." };
+    }
+    if (!Number.isFinite(dieselPriceBrlL) || dieselPriceBrlL <= 0) {
+      return { ok: false, error: "Preço do diesel deve ser maior que 0 R$/L." };
+    }
+    if (!Number.isFinite(dieselLitersPerKwh) || dieselLitersPerKwh <= 0) {
+      return { ok: false, error: "Consumo específico do diesel deve ser maior que 0 L/kWh." };
+    }
+    if (!Number.isFinite(dieselMaintBrlYear) || dieselMaintBrlYear < 0) {
+      return { ok: false, error: "Manutenção anual do diesel deve ser >= 0 R$/ano." };
+    }
+    if (!Number.isFinite(solarCapexBrlPerKwp) || solarCapexBrlPerKwp <= 0) {
+      return { ok: false, error: "CAPEX solar deve ser maior que 0 R$/kWp." };
+    }
+    if (!Number.isFinite(solarOmPctYear) || solarOmPctYear < 0) {
+      return { ok: false, error: "O&M solar anual deve ser >= 0%." };
+    }
+    if (!Number.isFinite(dieselCo2KgPerLiter) || dieselCo2KgPerLiter <= 0) {
+      return { ok: false, error: "Fator de emissão CO₂ do diesel deve ser maior que 0 kgCO₂/L." };
+    }
+
+    // Física hidráulica e dimensionamento FV
+    const hydraulicEnergyKwhDay = (dailyFlowM3 * totalHeadM) / 367;
+    const electricalEnergyKwhDay = hydraulicEnergyKwhDay / pumpEfficiency;
+    const recommendedPvKwp = electricalEnergyKwhDay / (hspHoursDay * pvDeratingFactor);
+    const reservoirVolumeM3 = dailyFlowM3 * autonomyDays;
+    const reservoirLiters = reservoirVolumeM3 * 1000;
+    const recommendedPumpPowerKw = electricalEnergyKwhDay / hspHoursDay;
+    const annualHydraulicKwh = hydraulicEnergyKwhDay * operatingDaysYear;
+    const annualElectricalKwh = electricalEnergyKwhDay * operatingDaysYear;
+
+    // Comparativo determinístico vs. Motobomba Diesel
+    const dieselLitersYear = annualElectricalKwh * dieselLitersPerKwh;
+    const dieselFuelCostBrlYear = dieselLitersYear * dieselPriceBrlL;
+    const dieselTotalCostBrlYear = dieselFuelCostBrlYear + dieselMaintBrlYear;
+    const solarCapexBrl = recommendedPvKwp * solarCapexBrlPerKwp;
+    const solarOmBrlYear = solarCapexBrl * (solarOmPctYear / 100);
+    const annualSavingsBrl = dieselTotalCostBrlYear - solarOmBrlYear;
+    const paybackYears = annualSavingsBrl > 0 ? solarCapexBrl / annualSavingsBrl : null;
+    const co2AvoidedTonsYear = (dieselLitersYear * dieselCo2KgPerLiter) / 1000;
+    const savings10YearsBrl = annualSavingsBrl * 10 - solarCapexBrl;
+    const dieselTotal10YearsBrl = dieselTotalCostBrlYear * 10;
+    const solarTotal10YearsBrl = solarCapexBrl + solarOmBrlYear * 10;
+
+    // Sugestão de módulos do catálogo (preferência 550W–600W)
+    const catalogPanels = Array.isArray(src.panels)
+      ? src.panels
+      : (typeof window !== "undefined" && window.RenewHubCatalog && Array.isArray(window.RenewHubCatalog.panels)
+          ? window.RenewHubCatalog.panels
+          : []);
+    let refPanel = null;
+    if (catalogPanels.length > 0) {
+      const candidates = catalogPanels.filter((p) => p && Number.isFinite(Number(p.watts)) && Number(p.watts) >= 540 && Number(p.watts) <= 620);
+      refPanel = candidates.find((p) => Number(p.watts) === 550) || candidates[0] || catalogPanels[0];
+    }
+    const panelWatts = refPanel && Number(refPanel.watts) > 0 ? Number(refPanel.watts) : 550;
+    const suggestedPanelCount = Math.max(1, Math.ceil((recommendedPvKwp * 1000) / panelWatts));
+    const suggestedArrayKwp = (suggestedPanelCount * panelWatts) / 1000;
+    const suggestedPanelName = refPanel && refPanel.name ? refPanel.name : ("Módulo FV " + panelWatts + "W");
+
+    return {
+      ok: true,
+      inputs: {
+        dailyFlowM3,
+        totalHeadM,
+        hspHoursDay,
+        pumpEfficiency,
+        pvDeratingFactor,
+        pvLossPct,
+        autonomyDays,
+        operatingDaysYear,
+        dieselPriceBrlL,
+        dieselLitersPerKwh,
+        dieselMaintBrlYear,
+        solarCapexBrlPerKwp,
+        solarOmPctYear,
+        dieselCo2KgPerLiter
+      },
+      hydraulicEnergyKwhDay,
+      electricalEnergyKwhDay,
+      recommendedPvKwp,
+      reservoirVolumeM3,
+      reservoirLiters,
+      recommendedPumpPowerKw,
+      annualHydraulicKwh,
+      annualElectricalKwh,
+      dieselLitersYear,
+      dieselFuelCostBrlYear,
+      dieselTotalCostBrlYear,
+      solarCapexBrl,
+      solarOmBrlYear,
+      annualSavingsBrl,
+      paybackYears,
+      co2AvoidedTonsYear,
+      savings10YearsBrl,
+      dieselTotal10YearsBrl,
+      solarTotal10YearsBrl,
+      suggestedPanelWatts: panelWatts,
+      suggestedPanelCount,
+      suggestedArrayKwp,
+      suggestedPanelName
+    };
+  }
+
+  function initSolarWaterPumpingCalculator(catalog) {
+    const root = document.querySelector("[data-solar-pumping-calc]");
+    if (!root) return;
+    const form = root.querySelector("#solar-pumping-form");
+    if (!form) return;
+
+    const statusEl = root.querySelector("[data-swp-status]");
+    const alertEl = root.querySelector("[data-swp-alert]");
+    const kpiPvEl = root.querySelector("[data-swp-kpi-pv]");
+    const kpiPvSubEl = root.querySelector("[data-swp-kpi-pv-sub]");
+    const kpiResEl = root.querySelector("[data-swp-kpi-reservoir]");
+    const kpiResSubEl = root.querySelector("[data-swp-kpi-reservoir-sub]");
+    const kpiSavEl = root.querySelector("[data-swp-kpi-savings]");
+    const kpiSavSubEl = root.querySelector("[data-swp-kpi-savings-sub]");
+    const kpiCo2El = root.querySelector("[data-swp-kpi-co2]");
+    const kpiCo2SubEl = root.querySelector("[data-swp-kpi-co2-sub]");
+    const tbodyEl = root.querySelector("[data-swp-tbody]");
+    const noteEl = root.querySelector("[data-swp-note]");
+
+    function getVal(id) {
+      const el = form.querySelector("#" + id);
+      return el ? el.value : "";
+    }
+    function setVal(id, v) {
+      const el = form.querySelector("#" + id);
+      if (el) el.value = String(v);
+    }
+
+    function fmtMoney(v) {
+      if (!Number.isFinite(v)) return "—";
+      return "R$ " + Math.round(v).toLocaleString("pt-BR");
+    }
+
+    function render() {
+      const res = calculateSolarWaterPumping({
+        dailyFlowM3: getVal("swp-flow"),
+        totalHeadM: getVal("swp-head"),
+        hspHoursDay: getVal("swp-hsp"),
+        pumpEfficiency: getVal("swp-eff"),
+        pvLossPct: getVal("swp-loss"),
+        autonomyDays: getVal("swp-autonomy"),
+        operatingDaysYear: getVal("swp-days"),
+        dieselPriceBrlL: getVal("swp-diesel-price"),
+        dieselLitersPerKwh: getVal("swp-diesel-cons"),
+        dieselMaintBrlYear: getVal("swp-diesel-maint"),
+        solarCapexBrlPerKwp: getVal("swp-solar-capex"),
+        solarOmPctYear: getVal("swp-solar-om"),
+        panels: catalog && Array.isArray(catalog.panels) ? catalog.panels : undefined
+      });
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Verifique os parâmetros";
+          statusEl.className = "calc-status-badge calc-status-warn";
+        }
+        if (alertEl) {
+          alertEl.textContent = res.error;
+          alertEl.classList.remove("hidden");
+        }
+        if (kpiPvEl) kpiPvEl.textContent = "—";
+        if (kpiPvSubEl) kpiPvSubEl.textContent = "";
+        if (kpiResEl) kpiResEl.textContent = "—";
+        if (kpiResSubEl) kpiResSubEl.textContent = "";
+        if (kpiSavEl) kpiSavEl.textContent = "—";
+        if (kpiSavSubEl) kpiSavSubEl.textContent = "";
+        if (kpiCo2El) kpiCo2El.textContent = "—";
+        if (kpiCo2SubEl) kpiCo2SubEl.textContent = "";
+        if (tbodyEl) {
+          tbodyEl.innerHTML = '<tr><th scope="row">Entrada inválida</th><td colspan="2">' + res.error + "</td></tr>";
+        }
+        return;
+      }
+
+      if (alertEl) {
+        alertEl.textContent = "";
+        alertEl.classList.add("hidden");
+      }
+      if (statusEl) {
+        statusEl.textContent = res.paybackYears !== null
+          ? "Viável · Payback " + fmtNumBr(res.paybackYears, 1) + " anos"
+          : "Dimensionado (sem payback positivo)";
+        statusEl.className = res.paybackYears !== null && res.paybackYears <= 6
+          ? "calc-status-badge calc-status-ok"
+          : "calc-status-badge calc-status-warn";
+      }
+
+      if (kpiPvEl) kpiPvEl.textContent = fmtNumBr(res.recommendedPvKwp, 2) + " kWp";
+      if (kpiPvSubEl) {
+        kpiPvSubEl.textContent = "E_h " + fmtNumBr(res.hydraulicEnergyKwhDay, 2) + " kWh/dia · "
+          + res.suggestedPanelCount + "× " + res.suggestedPanelWatts + "W (" + fmtNumBr(res.suggestedArrayKwp, 2) + " kWp)";
+      }
+
+      if (kpiResEl) kpiResEl.textContent = fmtNumBr(res.reservoirVolumeM3, 1) + " m³";
+      if (kpiResSubEl) {
+        kpiResSubEl.textContent = Math.round(res.reservoirLiters).toLocaleString("pt-BR") + " L ("
+          + fmtNumBr(res.inputs.autonomyDays, 1) + " dias · bomba ~" + fmtNumBr(res.recommendedPumpPowerKw, 2) + " kW)";
+      }
+
+      if (kpiSavEl) kpiSavEl.textContent = fmtMoney(res.annualSavingsBrl) + "/ano";
+      if (kpiSavSubEl) {
+        kpiSavSubEl.textContent = res.paybackYears !== null
+          ? "Payback simples: " + fmtNumBr(res.paybackYears, 1) + " anos"
+          : "Economia anual não positiva";
+      }
+
+      if (kpiCo2El) kpiCo2El.textContent = Math.round(res.dieselLitersYear).toLocaleString("pt-BR") + " L/ano";
+      if (kpiCo2SubEl) {
+        kpiCo2SubEl.textContent = fmtNumBr(res.co2AvoidedTonsYear, 2) + " tCO₂/ano evitados (2,68 kg/L)";
+      }
+
+      if (tbodyEl) {
+        tbodyEl.innerHTML = [
+          '<tr><th scope="row">Energia / Combustível anual</th><td class="num">' + fmtNumBr(res.annualElectricalKwh, 0) + ' kWh/ano (solar)</td><td class="num">' + Math.round(res.dieselLitersYear).toLocaleString("pt-BR") + ' L diesel/ano</td></tr>',
+          '<tr><th scope="row">Custo operacional anual</th><td class="num">' + fmtMoney(res.solarOmBrlYear) + '/ano (O&amp;M ' + fmtNumBr(res.inputs.solarOmPctYear, 1) + '%)</td><td class="num">' + fmtMoney(res.dieselTotalCostBrlYear) + '/ano (comb. + manut.)</td></tr>',
+          '<tr><th scope="row">Investimento inicial (CAPEX)</th><td class="num">' + fmtMoney(res.solarCapexBrl) + ' (' + res.suggestedPanelCount + '× ' + res.suggestedPanelWatts + 'W)</td><td class="num">Base existente / R$ 0 adicional</td></tr>',
+          '<tr><th scope="row">Emissões CO₂/ano (IPCC/MCTI)</th><td class="num">0,00 tCO₂/ano</td><td class="num">' + fmtNumBr(res.co2AvoidedTonsYear, 2) + ' tCO₂/ano</td></tr>',
+          '<tr><th scope="row">Custo acumulado em 10 anos</th><td class="num">' + fmtMoney(res.solarTotal10YearsBrl) + ' (saldo ' + (res.savings10YearsBrl >= 0 ? "+" : "") + fmtMoney(res.savings10YearsBrl) + ')</td><td class="num">' + fmtMoney(res.dieselTotal10YearsBrl) + '</td></tr>'
+        ].join("");
+      }
+
+      if (noteEl) {
+        noteEl.textContent = "Fórmula hidráulica: E_h = (Q × AMT) / 367 = " + fmtNumBr(res.hydraulicEnergyKwhDay, 2)
+          + " kWh/dia · E_el = E_h / η = " + fmtNumBr(res.electricalEnergyKwhDay, 2)
+          + " kWh/dia · Arranjo sugerido: " + res.suggestedPanelCount + "× " + res.suggestedPanelName
+          + " · Diesel: R$ " + fmtNumBr(res.inputs.dieselPriceBrlL, 2) + "/L, " + fmtNumBr(res.inputs.dieselLitersPerKwh, 2)
+          + " L/kWh, fator IPCC/MCTI 2,68 kgCO₂/L.";
+      }
+    }
+
+    root.querySelectorAll("[data-swp-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const q = btn.getAttribute("data-flow");
+        const h = btn.getAttribute("data-head");
+        const a = btn.getAttribute("data-autonomy");
+        if (q) setVal("swp-flow", q);
+        if (h) setVal("swp-head", h);
+        if (a) setVal("swp-autonomy", a);
+        render();
+      });
+    });
+
+    root.querySelectorAll("[data-swp-autonomy-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const a = btn.getAttribute("data-swp-autonomy-btn");
+        if (a) setVal("swp-autonomy", a);
+        render();
+      });
+    });
+
+    form.addEventListener("input", render);
+    form.addEventListener("change", render);
+    render();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -4396,7 +4712,8 @@
       checkHybridBatteryCompatibility,
       gammaFn,
       calculateWindWeibullAep,
-      calculateWindGeneration
+      calculateWindGeneration,
+      calculateSolarWaterPumping
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -4414,7 +4731,8 @@
       checkHybridBatteryCompatibility,
       gammaFn,
       calculateWindWeibullAep,
-      calculateWindGeneration
+      calculateWindGeneration,
+      calculateSolarWaterPumping
     };
   }
 
@@ -4434,6 +4752,7 @@
       initSharedSolarCalculator();
       initHybridBatteryVerifier(catalog);
       initWindWeibullCalculator(catalog);
+      initSolarWaterPumpingCalculator(catalog);
       initEsgMctiTable();
       initComparator(catalog);
     });
