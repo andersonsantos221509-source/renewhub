@@ -48,6 +48,10 @@ const SITE_VIABILITY_WEIGHTS = Object.freeze({
   grid: 0.15,
   horizon: 0.10
 });
+const SITE_RANKING_STORAGE_KEY = 'renewhub_site_ranking';
+const SITE_RANKING_MAX_ITEMS = 5;
+const SITE_RANKING_DEDUP_DEG = 0.01;
+const SITE_RANKING_SOLAR_PR = 0.85;
 const NASA_MONTH_KEYS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const MONTHLY_LABELS_PT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 const SEASONALITY_MONTH_CODES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
@@ -183,6 +187,17 @@ const savedLocationsState = {
   saveBtn: null,
   panelEl: null,
   notice: ''
+};
+
+const siteRankingState = {
+  open: false,
+  items: [],
+  sortKey: 'viabilityScore',
+  sortDir: 'desc',
+  controlBtn: null,
+  panelEl: null,
+  notice: '',
+  noticeTone: 'info'
 };
 
 const WIND_PROFILE_HUB_HEIGHTS = [18, 50, 80, 100];
@@ -485,6 +500,32 @@ function initMap() {
   });
   new SavedLocationsControl().addTo(map);
 
+  siteRankingState.items = loadSiteRanking();
+
+  const SiteRankingControl = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd() {
+      const container = L.DomUtil.create('div', 'leaflet-control map-ranking-control');
+      const btn = L.DomUtil.create('button', 'map-ranking-btn', container);
+      btn.type = 'button';
+      btn.id = 'map-ranking-btn';
+      btn.title = 'Abrir Ranking Comparativo Multi-Sítios (até 5 locais)';
+      btn.setAttribute('aria-pressed', 'false');
+      btn.setAttribute('aria-expanded', 'false');
+      btn.setAttribute('aria-controls', 'map-ranking-panel');
+      btn.textContent = `Ranking (${siteRankingState.items.length}/${SITE_RANKING_MAX_ITEMS})`;
+      L.DomEvent.disableClickPropagation(container);
+      L.DomEvent.on(btn, 'click', (ev) => {
+        L.DomEvent.stop(ev);
+        toggleSiteRankingPanel();
+      });
+      siteRankingState.controlBtn = btn;
+      updateSiteRankingControlState();
+      return container;
+    }
+  });
+  new SiteRankingControl().addTo(map);
+
   const mapContainer = map.getContainer();
   if (mapContainer) {
     const comparePanel = document.createElement('div');
@@ -549,6 +590,18 @@ function initMap() {
     favsPanel.addEventListener('click', handleSavedLocationsPanelClick);
     mapContainer.appendChild(favsPanel);
     savedLocationsState.panelEl = favsPanel;
+
+    const rankingPanel = document.createElement('div');
+    rankingPanel.id = 'map-ranking-panel';
+    rankingPanel.className = 'map-ranking-panel is-hidden';
+    rankingPanel.setAttribute('role', 'region');
+    rankingPanel.setAttribute('aria-label', 'Ranking comparativo multi-sítios');
+    rankingPanel.setAttribute('tabindex', '-1');
+    L.DomEvent.disableClickPropagation(rankingPanel);
+    L.DomEvent.disableScrollPropagation(rankingPanel);
+    rankingPanel.addEventListener('click', handleSiteRankingPanelClick);
+    mapContainer.appendChild(rankingPanel);
+    siteRankingState.panelEl = rankingPanel;
   }
 
   document.addEventListener('keydown', handleAreaMeasureGlobalKeydown);
@@ -723,6 +776,13 @@ function initMap() {
         ev.preventDefault();
         ev.stopPropagation();
         analyzeCurrentLocationHorizon();
+        return;
+      }
+      const rankingBtn = ev.target && ev.target.closest ? ev.target.closest('[data-add-site-ranking]') : null;
+      if (rankingBtn) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        addCurrentLocationToSiteRanking(rankingBtn);
         return;
       }
       const btn = ev.target && ev.target.closest ? ev.target.closest('[data-copy-point-link]') : null;
@@ -1370,7 +1430,16 @@ async function fetchEnvLayerForCurrentView() {
     }
     if (!envLayerActive || envLayerAbortController !== controller) return;
 
-    const elements = Array.isArray(data?.elements) ? data.elements.slice(0, ENV_LAYER_MAX_ELEMENTS) : [];
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      !Array.isArray(data.elements) ||
+      (typeof data.remark === 'string' && data.remark.trim() !== '')
+    ) {
+      showEnvLayerNotice('Overpass API retornou aviso ou resposta incompleta (triagem ambiental). Aproxime o mapa e tente novamente.', 'warn');
+      return;
+    }
+    const elements = data.elements.slice(0, ENV_LAYER_MAX_ELEMENTS);
     setCachedEnvLayerData(bboxKey, elements);
     const counts = renderEnvLayerElements(elements);
     envLayerLastBboxKey = bboxKey;
@@ -4193,8 +4262,10 @@ function updateMarkerPopup() {
     ${astroHtml}
     ${horizonHtml}
     <div class="map-popup-actions">
+      <button type="button" class="map-popup-ranking-btn" data-add-site-ranking aria-label="Adicionar este local ao ranking comparativo">${getPopupRankingButtonLabel()}</button>
       <button type="button" class="map-popup-copy-link-btn" data-copy-point-link aria-label="Copiar link deste ponto no mapa">Copiar link</button>
     </div>
+    <div class="map-popup-ranking-status" data-ranking-popup-status role="status" aria-live="polite"></div>
   </div>`;
 
   marker.setPopupContent(html);
@@ -5624,33 +5695,37 @@ function injectMapCoreStyles() {
       background: rgba(245, 158, 11, 0.1);
     }
     .map-env-notice {
-      max-width: 310px;
+      max-width: min(310px, calc(100% - 24px));
     }
     .env-popup {
       font-family: inherit;
       font-size: 11.5px;
-      color: #0f172a;
+      color: #edf2f7;
       line-height: 1.4;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 8px;
+      padding: 8px 9px;
     }
     .env-popup-title {
       font-weight: 700;
       font-size: 12.5px;
       margin-bottom: 4px;
-      color: #0f172a;
+      color: #f8fafc;
     }
     .env-popup-meta {
       margin-bottom: 2px;
-      color: #334155;
+      color: #cbd5e1;
     }
     .env-popup-meta b {
-      color: #0f172a;
+      color: #f8fafc;
     }
     .env-popup-disclaimer {
       margin-top: 6px;
       padding-top: 5px;
-      border-top: 1px solid rgba(15, 23, 42, 0.14);
+      border-top: 1px solid rgba(148, 163, 184, 0.28);
       font-size: 10px;
-      color: #92400e;
+      color: #fbbf24;
       font-weight: 600;
       line-height: 1.35;
     }
@@ -5658,8 +5733,9 @@ function injectMapCoreStyles() {
       margin-top: 8px;
       padding: 7px 8px;
       border-radius: 8px;
-      background: rgba(15, 23, 42, 0.05);
-      border: 1px solid rgba(15, 23, 42, 0.12);
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      color: #edf2f7;
     }
     .map-popup-viability-header {
       display: flex;
@@ -5671,7 +5747,7 @@ function injectMapCoreStyles() {
     .map-popup-viability-title {
       font-size: 11px;
       font-weight: 700;
-      color: #0f172a;
+      color: #f8fafc;
     }
     .map-popup-viability-badge {
       font-size: 10px;
@@ -5681,22 +5757,26 @@ function injectMapCoreStyles() {
       white-space: nowrap;
     }
     .map-popup-viability-badge.is-high {
-      background: rgba(16, 185, 129, 0.16);
-      color: #047857;
+      background: rgba(16, 185, 129, 0.22);
+      color: #34d399;
+      border: 1px solid rgba(52, 211, 153, 0.35);
     }
     .map-popup-viability-badge.is-moderate {
-      background: rgba(245, 158, 11, 0.18);
-      color: #b45309;
+      background: rgba(245, 158, 11, 0.22);
+      color: #fbbf24;
+      border: 1px solid rgba(251, 191, 36, 0.35);
     }
     .map-popup-viability-badge.is-low {
-      background: rgba(239, 68, 68, 0.15);
-      color: #b91c1c;
+      background: rgba(239, 68, 68, 0.22);
+      color: #f87171;
+      border: 1px solid rgba(248, 113, 113, 0.35);
     }
     .map-popup-viability-bar {
       width: 100%;
       height: 6px;
       border-radius: 999px;
-      background: rgba(148, 163, 184, 0.3);
+      background: rgba(30, 41, 59, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.22);
       overflow: hidden;
       margin-bottom: 5px;
     }
@@ -5707,32 +5787,259 @@ function injectMapCoreStyles() {
       transition: width 0.2s ease;
     }
     .map-popup-viability-fill.is-high {
-      background: #10b981;
+      background: #34d399;
     }
     .map-popup-viability-fill.is-moderate {
-      background: #f59e0b;
+      background: #fbbf24;
     }
     .map-popup-viability-fill.is-low {
-      background: #ef4444;
+      background: #f87171;
     }
     .map-popup-viability-weights {
       font-size: 10px;
-      color: #334155;
+      color: #cbd5e1;
       line-height: 1.35;
     }
     .map-popup-viability-pending {
       margin-top: 3px;
       font-size: 9.5px;
-      color: #64748b;
+      color: #fbbf24;
       line-height: 1.3;
     }
     .map-popup-viability-disclaimer {
       margin-top: 4px;
       padding-top: 4px;
-      border-top: 1px dashed rgba(15, 23, 42, 0.14);
+      border-top: 1px dashed rgba(148, 163, 184, 0.28);
       font-size: 9.5px;
-      color: #92400e;
+      color: #fbbf24;
       line-height: 1.3;
+    }
+    .map-popup-ranking-btn {
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: rgba(15, 23, 42, 0.88);
+      color: #38bdf8;
+      font: 600 11px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+    }
+    .map-popup-ranking-btn:hover {
+      background: rgba(56, 189, 248, 0.16);
+      color: #edf2f7;
+    }
+    .map-popup-ranking-status {
+      margin-top: 4px;
+      font-size: 10.5px;
+      color: #34d399;
+      min-height: 0;
+    }
+    .map-popup-ranking-status.is-warn {
+      color: #fbbf24;
+    }
+    .map-ranking-control {
+      margin-top: 6px;
+    }
+    .map-ranking-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      background: rgba(7, 11, 20, 0.92);
+      color: #edf2f7;
+      font: 600 12px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .map-ranking-btn:hover {
+      background: rgba(15, 23, 42, 0.96);
+      border-color: #38bdf8;
+      color: #38bdf8;
+    }
+    .map-ranking-btn.is-active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: #34d399;
+      color: #34d399;
+    }
+    .map-ranking-panel {
+      position: absolute;
+      left: 12px;
+      bottom: 44px;
+      z-index: 660;
+      width: min(640px, calc(100% - 24px));
+      max-height: min(68vh, 430px);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      color: #edf2f7;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(10px);
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .map-ranking-panel.is-hidden {
+      display: none;
+    }
+    .map-ranking-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .map-ranking-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .map-ranking-close-btn,
+    .map-ranking-action-btn {
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      background: rgba(30, 41, 59, 0.85);
+      color: #edf2f7;
+      font: 600 11px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+    }
+    .map-ranking-close-btn:hover,
+    .map-ranking-action-btn:hover:not(:disabled) {
+      border-color: #38bdf8;
+      color: #38bdf8;
+    }
+    .map-ranking-action-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .map-ranking-action-btn.is-primary {
+      border-color: rgba(52, 211, 153, 0.45);
+      color: #34d399;
+    }
+    .map-ranking-action-btn.is-danger {
+      border-color: rgba(248, 113, 113, 0.4);
+      color: #f87171;
+    }
+    .map-ranking-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .map-ranking-notice {
+      font-size: 11px;
+      color: #34d399;
+      background: rgba(30, 41, 59, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 6px;
+      padding: 5px 8px;
+    }
+    .map-ranking-notice.is-warn {
+      color: #fbbf24;
+      border-color: rgba(251, 191, 36, 0.35);
+    }
+    .map-ranking-table-wrap {
+      overflow: auto;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      background: rgba(15, 23, 42, 0.88);
+    }
+    .map-ranking-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11.5px;
+      color: #edf2f7;
+    }
+    .map-ranking-table th,
+    .map-ranking-table td {
+      padding: 6px 7px;
+      text-align: left;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      white-space: nowrap;
+    }
+    .map-ranking-table thead th {
+      background: rgba(30, 41, 59, 0.92);
+      color: #cbd5e1;
+      font-weight: 700;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    .map-ranking-sort-btn {
+      background: transparent;
+      border: none;
+      color: #cbd5e1;
+      font: 700 11px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .map-ranking-sort-btn:hover,
+    .map-ranking-sort-btn.is-active {
+      color: #38bdf8;
+    }
+    .map-ranking-table tbody tr.is-top-rank {
+      background: rgba(16, 185, 129, 0.14);
+    }
+    .map-ranking-rank-badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      background: rgba(30, 41, 59, 0.85);
+      color: #cbd5e1;
+    }
+    .map-ranking-rank-badge.is-top {
+      background: rgba(16, 185, 129, 0.25);
+      color: #34d399;
+      border: 1px solid rgba(52, 211, 153, 0.4);
+    }
+    .map-ranking-site-btn {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: #38bdf8;
+      font: 600 11.5px/1.25 system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+      text-align: left;
+      max-width: 170px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: inline-block;
+      vertical-align: middle;
+    }
+    .map-ranking-site-btn:hover {
+      text-decoration: underline;
+      color: #edf2f7;
+    }
+    .map-ranking-remove-btn {
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      background: rgba(30, 41, 59, 0.72);
+      color: #f87171;
+      font: 600 10.5px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+    }
+    .map-ranking-remove-btn:hover {
+      background: rgba(239, 68, 68, 0.2);
+      color: #edf2f7;
+    }
+    .map-ranking-empty {
+      padding: 12px 10px;
+      font-size: 11.5px;
+      color: #cbd5e1;
+      background: rgba(30, 41, 59, 0.55);
+      border-radius: 8px;
+      border: 1px dashed rgba(148, 163, 184, 0.28);
     }
     @media (max-width: 640px) {
       .map-popup-viability-header {
@@ -5812,6 +6119,24 @@ function injectMapCoreStyles() {
       .map-popup-horizon-legend {
         font-size: 9px;
         gap: 6px;
+      }
+      .map-ranking-panel {
+        left: 8px;
+        bottom: 44px;
+        width: calc(100% - 16px);
+        padding: 8px 9px;
+      }
+      .map-ranking-btn {
+        font-size: 11px;
+        padding: 5px 8px;
+      }
+      .map-ranking-table th,
+      .map-ranking-table td {
+        padding: 5px 5px;
+        font-size: 10.5px;
+      }
+      .map-ranking-site-btn {
+        max-width: 120px;
       }
     }
   `;
@@ -6056,6 +6381,12 @@ function toggleCompareMode() {
   }
   if (distanceMeasureState.active) {
     exitDistanceMeasureMode();
+  }
+  if (savedLocationsState.open) {
+    closeSavedLocationsPanel();
+  }
+  if (siteRankingState.open) {
+    closeSiteRankingPanel();
   }
   pinCurrentAsLocationA();
 }
@@ -6741,10 +7072,23 @@ function cancelAreaTerrainWork() {
   areaMeasureState.terrainRequestSeq += 1;
 }
 
+function refreshCurrentSiteViabilitySync() {
+  const computed = buildCurrentSiteViabilityScore();
+  currentMetrics.viabilityScore = computed && computed.available ? computed : null;
+  if (typeof updateMarkerPopup === 'function' && marker) {
+    updateMarkerPopup();
+  }
+  emitRenewHubUpdate('renewhub:data-updated');
+}
+
 function resetAreaTerrainState() {
+  const hadTerrain = areaMeasureState.terrainData !== null;
   cancelAreaTerrainWork();
   areaMeasureState.terrainStatus = 'idle';
   areaMeasureState.terrainData = null;
+  if (hadTerrain) {
+    refreshCurrentSiteViabilitySync();
+  }
 }
 
 function scheduleAreaTerrainFetch() {
@@ -6767,6 +7111,7 @@ function scheduleAreaTerrainFetch() {
   if (cached) {
     areaMeasureState.terrainStatus = 'ready';
     areaMeasureState.terrainData = cached;
+    refreshCurrentSiteViabilitySync();
     return;
   }
 
@@ -6803,6 +7148,7 @@ function scheduleAreaTerrainFetch() {
         setCachedAreaElevation(cacheKey, screening);
         areaMeasureState.terrainStatus = 'ready';
         areaMeasureState.terrainData = screening;
+        refreshCurrentSiteViabilitySync();
       } else {
         areaMeasureState.terrainStatus = 'unavailable';
         areaMeasureState.terrainData = null;
@@ -7538,6 +7884,12 @@ function enterAreaMeasureMode() {
   if (distanceMeasureState.active) {
     exitDistanceMeasureMode();
   }
+  if (savedLocationsState.open) {
+    closeSavedLocationsPanel();
+  }
+  if (siteRankingState.open) {
+    closeSiteRankingPanel();
+  }
   areaMeasureState.active = true;
   updateAreaMeasureButtonState();
   renderAreaMeasureGeometry();
@@ -7608,7 +7960,18 @@ function handleAreaMeasureGlobalKeydown(ev) {
     return;
   }
   const resultsPanel = document.getElementById('results-panel');
-  if (resultsPanel && resultsPanel.getAttribute('aria-hidden') === 'false' && !resultsPanel.classList.contains('hidden')) {
+  if (
+    resultsPanel &&
+    !resultsPanel.classList.contains('hidden') &&
+    !resultsPanel.classList.contains('is-hidden') &&
+    resultsPanel.getAttribute('aria-hidden') !== 'true'
+  ) {
+    return;
+  }
+  if (siteRankingState.open) {
+    ev.preventDefault();
+    closeSiteRankingPanel();
+    if (siteRankingState.controlBtn) siteRankingState.controlBtn.focus();
     return;
   }
   if (savedLocationsState.open) {
@@ -8404,15 +8767,20 @@ function addDistanceMeasurePoint(lat, lon) {
   distanceMeasureState.points.push({ lat: coords.lat, lon: coords.lon });
   renderDistanceMeasureGeometry();
   renderDistanceMeasurePanel();
+  refreshCurrentSiteViabilitySync();
 }
 
 function clearDistanceMeasurePath() {
+  const hadPoints = distanceMeasureState.points.length > 0;
   cancelRouteElevationWork(true);
   distanceMeasureState.points = [];
   if (distanceMeasureState.layerGroup) {
     distanceMeasureState.layerGroup.clearLayers();
   }
   renderDistanceMeasurePanel();
+  if (hadPoints) {
+    refreshCurrentSiteViabilitySync();
+  }
 }
 
 function enterDistanceMeasureMode() {
@@ -8425,6 +8793,9 @@ function enterDistanceMeasureMode() {
   if (savedLocationsState.open) {
     closeSavedLocationsPanel();
   }
+  if (siteRankingState.open) {
+    closeSiteRankingPanel();
+  }
   distanceMeasureState.active = true;
   updateDistanceMeasureButtonState();
   renderDistanceMeasureGeometry();
@@ -8432,6 +8803,7 @@ function enterDistanceMeasureMode() {
 }
 
 function exitDistanceMeasureMode() {
+  const hadPoints = distanceMeasureState.points.length > 0;
   cancelRouteElevationWork(true);
   distanceMeasureState.active = false;
   distanceMeasureState.points = [];
@@ -8440,6 +8812,9 @@ function exitDistanceMeasureMode() {
   }
   updateDistanceMeasureButtonState();
   renderDistanceMeasurePanel();
+  if (hadPoints) {
+    refreshCurrentSiteViabilitySync();
+  }
 }
 
 function toggleDistanceMeasureMode() {
@@ -8462,6 +8837,7 @@ function handleDistancePanelClick(ev) {
       distanceMeasureState.points = [{ lat: coords.lat, lon: coords.lon }];
       renderDistanceMeasureGeometry();
       renderDistanceMeasurePanel();
+      refreshCurrentSiteViabilitySync();
     }
   } else if (action === 'elevation-profile') {
     requestRouteElevationProfile();
@@ -8493,6 +8869,7 @@ function handleDistancePanelClick(ev) {
       distanceMeasureState.points.pop();
       renderDistanceMeasureGeometry();
       renderDistanceMeasurePanel();
+      refreshCurrentSiteViabilitySync();
     }
   } else if (action === 'clear') {
     clearDistanceMeasurePath();
@@ -8580,11 +8957,17 @@ function closeSavedLocationsPanel() {
 }
 
 function openSavedLocationsPanel() {
+  if (compareState.active) {
+    clearCompareMode();
+  }
   if (areaMeasureState.active) {
     exitAreaMeasureMode();
   }
   if (distanceMeasureState.active) {
     exitDistanceMeasureMode();
+  }
+  if (siteRankingState.open) {
+    closeSiteRankingPanel();
   }
   savedLocationsState.open = true;
   updateSavedLocationsControlState();
@@ -8852,6 +9235,677 @@ function handleSavedLocationsPanelClick(ev) {
     loadFavoriteIntoCompare(item, 'B');
   } else if (action === 'remove') {
     removeSavedLocationByIndex(idx);
+  }
+}
+
+
+function sanitizeSiteRankingNumber(value, min = -Infinity, max = Infinity) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < min || n > max) return null;
+  return n;
+}
+
+function normalizeSiteRankingEntry(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const lat = sanitizeSiteRankingNumber(raw.lat, -90, 90);
+  const lon = sanitizeSiteRankingNumber(raw.lon, -180, 180);
+  if (lat === null || lon === null) return null;
+
+  const cleanLat = Math.round(lat * 100000) / 100000;
+  const cleanLon = Math.round(normalizeLon180(lon) * 100000) / 100000;
+  const rawName = typeof raw.name === 'string' ? raw.name.trim().slice(0, 120) : '';
+  const name = rawName || `${cleanLat.toFixed(4)}, ${cleanLon.toFixed(4)}`;
+
+  const ghi = sanitizeSiteRankingNumber(raw.ghi, 0, 25);
+  const wind80m = sanitizeSiteRankingNumber(raw.wind80m, 0, 120);
+  const slopePct = sanitizeSiteRankingNumber(raw.slopePct, 0, 500);
+  const viabilityScore = sanitizeSiteRankingNumber(raw.viabilityScore, 0, 100);
+  const co2Factor = sanitizeSiteRankingNumber(raw.co2FactorKgPerKwh, 0.0001, 10) ?? getCo2FactorKgPerKwh();
+  let co2Avoided = sanitizeSiteRankingNumber(raw.co2AvoidedTPerKwpYear, 0, 1000);
+  if (co2Avoided === null && ghi !== null) {
+    co2Avoided = Math.round(((ghi * 365 * SITE_RANKING_SOLAR_PR * co2Factor) / 1000) * 1000) / 1000;
+  }
+
+  const updatedAt = typeof raw.updatedAt === 'string' && raw.updatedAt.length > 0 && raw.updatedAt.length <= 40
+    ? raw.updatedAt
+    : new Date().toISOString();
+  const id = typeof raw.id === 'string' && raw.id.length > 0 && raw.id.length <= 64
+    ? raw.id
+    : `rank_${cleanLat.toFixed(4)}_${cleanLon.toFixed(4)}`;
+
+  return {
+    id,
+    name,
+    lat: cleanLat,
+    lon: cleanLon,
+    ghi: ghi !== null ? Math.round(ghi * 100) / 100 : null,
+    wind80m: wind80m !== null ? Math.round(wind80m * 100) / 100 : null,
+    slopePct: slopePct !== null ? Math.round(slopePct * 10) / 10 : null,
+    viabilityScore: viabilityScore !== null ? Math.round(viabilityScore) : null,
+    co2FactorKgPerKwh: Math.round(co2Factor * 10000) / 10000,
+    co2AvoidedTPerKwpYear: co2Avoided !== null ? Math.round(co2Avoided * 1000) / 1000 : null,
+    updatedAt
+  };
+}
+
+function findSiteRankingIndexByCoords(list, lat, lon) {
+  if (!Array.isArray(list) || !Number.isFinite(lat) || !Number.isFinite(lon)) return -1;
+  return list.findIndex(
+    (item) =>
+      item &&
+      Number.isFinite(item.lat) &&
+      Number.isFinite(item.lon) &&
+      Math.abs(item.lat - lat) < SITE_RANKING_DEDUP_DEG &&
+      Math.abs(item.lon - lon) < SITE_RANKING_DEDUP_DEG
+  );
+}
+
+function loadSiteRanking() {
+  try {
+    const raw = localStorage.getItem(SITE_RANKING_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const list = [];
+    for (const item of parsed) {
+      const normalized = normalizeSiteRankingEntry(item);
+      if (!normalized) continue;
+      if (findSiteRankingIndexByCoords(list, normalized.lat, normalized.lon) !== -1) continue;
+      list.push(normalized);
+      if (list.length >= SITE_RANKING_MAX_ITEMS) break;
+    }
+    return list;
+  } catch (_) {
+    return [];
+  }
+}
+
+function saveSiteRanking(list) {
+  const safe = [];
+  if (Array.isArray(list)) {
+    for (const item of list) {
+      const normalized = normalizeSiteRankingEntry(item);
+      if (!normalized) continue;
+      if (findSiteRankingIndexByCoords(safe, normalized.lat, normalized.lon) !== -1) continue;
+      safe.push(normalized);
+      if (safe.length >= SITE_RANKING_MAX_ITEMS) break;
+    }
+  }
+  try {
+    localStorage.setItem(SITE_RANKING_STORAGE_KEY, JSON.stringify(safe));
+    return { ok: true, count: safe.length };
+  } catch (err) {
+    return { ok: false, count: safe.length, error: err };
+  }
+}
+
+function upsertSiteRankingEntry(list, entry) {
+  const next = [];
+  if (Array.isArray(list)) {
+    for (const item of list) {
+      const norm = normalizeSiteRankingEntry(item);
+      if (!norm) continue;
+      if (findSiteRankingIndexByCoords(next, norm.lat, norm.lon) !== -1) continue;
+      next.push(norm);
+      if (next.length >= SITE_RANKING_MAX_ITEMS) break;
+    }
+  }
+
+  const candidate = normalizeSiteRankingEntry(entry);
+  if (!candidate) {
+    return {
+      ok: false,
+      action: 'invalid',
+      limitReached: false,
+      items: next,
+      message: 'Selecione um local válido no mapa antes de adicionar ao ranking.'
+    };
+  }
+
+  const existingIdx = findSiteRankingIndexByCoords(next, candidate.lat, candidate.lon);
+  if (existingIdx !== -1) {
+    const updated = { ...candidate, id: next[existingIdx].id };
+    next[existingIdx] = updated;
+    return {
+      ok: true,
+      action: 'updated',
+      index: existingIdx,
+      limitReached: false,
+      items: next,
+      entry: updated,
+      message: 'Local já presente no ranking — dados atualizados.'
+    };
+  }
+
+  if (next.length >= SITE_RANKING_MAX_ITEMS) {
+    return {
+      ok: false,
+      action: 'limit',
+      limitReached: true,
+      items: next,
+      message: `Limite de ${SITE_RANKING_MAX_ITEMS} locais no ranking atingido. Remova um sítio antes de adicionar outro.`
+    };
+  }
+
+  next.push(candidate);
+  return {
+    ok: true,
+    action: 'added',
+    index: next.length - 1,
+    limitReached: false,
+    items: next,
+    entry: candidate,
+    message: `Local adicionado ao ranking (${next.length}/${SITE_RANKING_MAX_ITEMS}).`
+  };
+}
+
+function sortSiteRankingEntries(entries, sortKey = 'viabilityScore', sortDir = 'desc') {
+  if (!Array.isArray(entries)) return [];
+  const allowedKeys = new Set(['viabilityScore', 'ghi', 'wind80m', 'slopePct', 'co2AvoidedTPerKwpYear', 'name']);
+  const key = allowedKeys.has(sortKey) ? sortKey : 'viabilityScore';
+  const dir = sortDir === 'asc' ? 1 : -1;
+
+  const indexed = entries.map((item, idx) => ({ item, idx }));
+  indexed.sort((a, b) => {
+    if (key === 'name') {
+      const aStr = typeof a.item?.name === 'string' ? a.item.name.trim() : '';
+      const bStr = typeof b.item?.name === 'string' ? b.item.name.trim() : '';
+      if (!aStr && !bStr) return a.idx - b.idx;
+      if (!aStr) return 1;
+      if (!bStr) return -1;
+      const cmp = aStr.localeCompare(bStr, 'pt-BR', { sensitivity: 'base' });
+      return cmp !== 0 ? cmp * dir : a.idx - b.idx;
+    }
+
+    const aRaw = a.item ? a.item[key] : null;
+    const bRaw = b.item ? b.item[key] : null;
+    const aValid = typeof aRaw === 'number' && Number.isFinite(aRaw);
+    const bValid = typeof bRaw === 'number' && Number.isFinite(bRaw);
+    if (!aValid && !bValid) return a.idx - b.idx;
+    if (!aValid) return 1;
+    if (!bValid) return -1;
+
+    const diff = (aRaw - bRaw) * dir;
+    if (diff !== 0) return diff;
+    return a.idx - b.idx;
+  });
+
+  return indexed.map((entry) => entry.item);
+}
+
+function sanitizeCsvCellForFormulaInjection(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? String(value) : '';
+  }
+  let str = String(value);
+  if (/^[\s\u0000-\u001f]*[=+\-@\t\r]/.test(str) || /^[=+\-@\t\r]/.test(str)) {
+    str = "'" + str;
+  }
+  if (/[",\n\r]/.test(str)) {
+    return '"' + str.replace(/"/g, '""') + '"';
+  }
+  return str;
+}
+
+function buildSiteRankingCsv(entries, sortKey = 'viabilityScore', sortDir = 'desc') {
+  const sorted = sortSiteRankingEntries(entries, sortKey, sortDir);
+  const rows = [
+    [
+      'Posicao',
+      'Local',
+      'Latitude',
+      'Longitude',
+      'Score_Viabilidade_0_100',
+      'GHI_kWh_m2_dia',
+      'Vento_80m_m_s',
+      'Declividade_pct',
+      'Fator_CO2_kg_kWh',
+      'CO2_Evitado_t_kWp_ano',
+      'Atualizado_UTC'
+    ],
+    ...sorted.map((item, idx) => [
+      idx + 1,
+      String(item.name || ''),
+      item.lat,
+      item.lon,
+      item.viabilityScore !== null ? item.viabilityScore : '',
+      item.ghi !== null ? item.ghi : '',
+      item.wind80m !== null ? item.wind80m : '',
+      item.slopePct !== null ? item.slopePct : '',
+      item.co2FactorKgPerKwh !== null ? item.co2FactorKgPerKwh : '',
+      item.co2AvoidedTPerKwpYear !== null ? item.co2AvoidedTPerKwpYear : '',
+      String(item.updatedAt || '')
+    ])
+  ];
+  const body = rows
+    .map((row) => row.map((cell) => sanitizeCsvCellForFormulaInjection(cell)).join(','))
+    .join('\r\n');
+  return '\uFEFF' + body;
+}
+
+function buildSiteRankingJson(entries, sortKey = 'viabilityScore', sortDir = 'desc') {
+  const sorted = sortSiteRankingEntries(entries, sortKey, sortDir);
+  return JSON.stringify(
+    {
+      exportedAt: new Date().toISOString(),
+      count: sorted.length,
+      maxItems: SITE_RANKING_MAX_ITEMS,
+      sortKey,
+      sortDir,
+      items: sorted
+    },
+    null,
+    2
+  );
+}
+
+function buildCurrentSiteRankingEntry() {
+  if (
+    currentLat === null ||
+    currentLon === null ||
+    !Number.isFinite(currentLat) ||
+    !Number.isFinite(currentLon)
+  ) {
+    return null;
+  }
+
+  const ghi = sanitizeSiteRankingNumber(currentMetrics.climatologyGhi, 0, 25)
+    ?? sanitizeSiteRankingNumber(currentMetrics.ghi, 0, 25);
+  const wind80m = sanitizeSiteRankingNumber(currentMetrics.windSpeed80mAvg, 0, 120)
+    ?? sanitizeSiteRankingNumber(currentMetrics.ws50m, 0, 120)
+    ?? sanitizeSiteRankingNumber(currentMetrics.wind, 0, 120);
+  const slopePct = (
+    areaMeasureState &&
+    areaMeasureState.terrainStatus === 'ready' &&
+    areaMeasureState.terrainData
+  ) ? sanitizeSiteRankingNumber(areaMeasureState.terrainData.slopePct, 0, 500) : null;
+
+  const viabilityObj = currentMetrics.viabilityScore && currentMetrics.viabilityScore.available
+    ? currentMetrics.viabilityScore
+    : buildCurrentSiteViabilityScore();
+  const viabilityScore = viabilityObj && viabilityObj.available
+    ? sanitizeSiteRankingNumber(viabilityObj.score, 0, 100)
+    : null;
+
+  const co2Factor = getCo2FactorKgPerKwh();
+  const co2Avoided = ghi !== null
+    ? Math.round(((ghi * 365 * SITE_RANKING_SOLAR_PR * co2Factor) / 1000) * 1000) / 1000
+    : null;
+
+  return normalizeSiteRankingEntry({
+    name: currentLocationLabel || `${currentLat.toFixed(4)}, ${currentLon.toFixed(4)}`,
+    lat: currentLat,
+    lon: currentLon,
+    ghi,
+    wind80m,
+    slopePct,
+    viabilityScore,
+    co2FactorKgPerKwh: co2Factor,
+    co2AvoidedTPerKwpYear: co2Avoided,
+    updatedAt: new Date().toISOString()
+  });
+}
+
+function getPopupRankingButtonLabel() {
+  const count = siteRankingState.items.length;
+  const exists = currentLat !== null && currentLon !== null &&
+    findSiteRankingIndexByCoords(siteRankingState.items, currentLat, currentLon) !== -1;
+  if (exists) {
+    return `Atualizar no Ranking (${count}/${SITE_RANKING_MAX_ITEMS})`;
+  }
+  return `+ Adicionar ao Ranking (máx. ${SITE_RANKING_MAX_ITEMS})`;
+}
+
+function updateSiteRankingControlState() {
+  if (!siteRankingState.controlBtn) return;
+  const count = siteRankingState.items.length;
+  siteRankingState.controlBtn.textContent = `Ranking (${count}/${SITE_RANKING_MAX_ITEMS})`;
+  siteRankingState.controlBtn.classList.toggle('is-active', siteRankingState.open);
+  siteRankingState.controlBtn.setAttribute('aria-pressed', siteRankingState.open ? 'true' : 'false');
+  siteRankingState.controlBtn.setAttribute('aria-expanded', siteRankingState.open ? 'true' : 'false');
+}
+
+function closeSiteRankingPanel() {
+  siteRankingState.open = false;
+  siteRankingState.notice = '';
+  siteRankingState.noticeTone = 'info';
+  updateSiteRankingControlState();
+  if (siteRankingState.panelEl) {
+    siteRankingState.panelEl.classList.add('is-hidden');
+    siteRankingState.panelEl.textContent = '';
+  }
+}
+
+function openSiteRankingPanel() {
+  if (compareState.active) {
+    clearCompareMode();
+  }
+  if (areaMeasureState.active) {
+    exitAreaMeasureMode();
+  }
+  if (distanceMeasureState.active) {
+    exitDistanceMeasureMode();
+  }
+  if (savedLocationsState.open) {
+    closeSavedLocationsPanel();
+  }
+  siteRankingState.open = true;
+  updateSiteRankingControlState();
+  renderSiteRankingPanel();
+  if (siteRankingState.panelEl) {
+    siteRankingState.panelEl.focus({ preventScroll: true });
+  }
+}
+
+function toggleSiteRankingPanel() {
+  if (siteRankingState.open) {
+    closeSiteRankingPanel();
+  } else {
+    openSiteRankingPanel();
+  }
+}
+
+function addCurrentLocationToSiteRanking(triggerBtn) {
+  const entry = buildCurrentSiteRankingEntry();
+  const res = upsertSiteRankingEntry(siteRankingState.items, entry);
+  let msg = res.message;
+  let isWarn = !res.ok;
+
+  if (res.ok) {
+    siteRankingState.items = res.items;
+    const saved = saveSiteRanking(siteRankingState.items);
+    if (!saved.ok) {
+      msg = `${res.message} (salvo apenas nesta sessão — localStorage indisponível).`;
+    }
+  }
+
+  siteRankingState.notice = msg;
+  siteRankingState.noticeTone = isWarn ? 'warn' : 'info';
+  updateSiteRankingControlState();
+
+  if (triggerBtn) {
+    triggerBtn.textContent = getPopupRankingButtonLabel();
+    const popupRoot = triggerBtn.closest ? triggerBtn.closest('.map-popup') : null;
+    const statusEl = popupRoot ? popupRoot.querySelector('[data-ranking-popup-status]') : null;
+    if (statusEl) {
+      statusEl.textContent = msg;
+      statusEl.classList.toggle('is-warn', isWarn);
+    }
+  }
+
+  if (siteRankingState.open) {
+    renderSiteRankingPanel();
+  }
+}
+
+function renderSiteRankingPanel() {
+  const panel = siteRankingState.panelEl;
+  if (!panel) return;
+  if (!siteRankingState.open) {
+    panel.classList.add('is-hidden');
+    panel.textContent = '';
+    return;
+  }
+
+  panel.classList.remove('is-hidden');
+  panel.textContent = '';
+
+  const header = document.createElement('div');
+  header.className = 'map-ranking-header';
+  const title = document.createElement('h3');
+  title.className = 'map-ranking-title';
+  title.textContent = `Ranking Comparativo Multi-Sítios (${siteRankingState.items.length}/${SITE_RANKING_MAX_ITEMS})`;
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'map-ranking-close-btn';
+  closeBtn.setAttribute('data-ranking-action', 'close');
+  closeBtn.setAttribute('aria-label', 'Fechar ranking comparativo');
+  closeBtn.textContent = 'Fechar';
+  header.appendChild(title);
+  header.appendChild(closeBtn);
+  panel.appendChild(header);
+
+  const toolbar = document.createElement('div');
+  toolbar.className = 'map-ranking-toolbar';
+
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.className = 'map-ranking-action-btn is-primary';
+  addBtn.setAttribute('data-ranking-action', 'add-current');
+  addBtn.textContent = '+ Adicionar pin atual';
+  toolbar.appendChild(addBtn);
+
+  const hasItems = siteRankingState.items.length > 0;
+
+  const csvBtn = document.createElement('button');
+  csvBtn.type = 'button';
+  csvBtn.className = 'map-ranking-action-btn';
+  csvBtn.setAttribute('data-ranking-action', 'export-csv');
+  csvBtn.disabled = !hasItems;
+  csvBtn.textContent = 'Exportar CSV';
+  toolbar.appendChild(csvBtn);
+
+  const jsonBtn = document.createElement('button');
+  jsonBtn.type = 'button';
+  jsonBtn.className = 'map-ranking-action-btn';
+  jsonBtn.setAttribute('data-ranking-action', 'export-json');
+  jsonBtn.disabled = !hasItems;
+  jsonBtn.textContent = 'Exportar JSON';
+  toolbar.appendChild(jsonBtn);
+
+  const clearBtn = document.createElement('button');
+  clearBtn.type = 'button';
+  clearBtn.className = 'map-ranking-action-btn is-danger';
+  clearBtn.setAttribute('data-ranking-action', 'clear');
+  clearBtn.disabled = !hasItems;
+  clearBtn.textContent = 'Limpar';
+  toolbar.appendChild(clearBtn);
+
+  panel.appendChild(toolbar);
+
+  if (siteRankingState.notice) {
+    const noticeEl = document.createElement('div');
+    noticeEl.className = siteRankingState.noticeTone === 'warn'
+      ? 'map-ranking-notice is-warn'
+      : 'map-ranking-notice';
+    noticeEl.setAttribute('role', 'status');
+    noticeEl.setAttribute('aria-live', 'polite');
+    noticeEl.textContent = siteRankingState.notice;
+    panel.appendChild(noticeEl);
+  }
+
+  if (!hasItems) {
+    const emptyEl = document.createElement('div');
+    emptyEl.className = 'map-ranking-empty';
+    emptyEl.textContent = 'Nenhum sítio adicionado ainda. Selecione locais no mapa e clique em "+ Adicionar ao Ranking (máx. 5)" para comparar.';
+    panel.appendChild(emptyEl);
+    return;
+  }
+
+  const sorted = sortSiteRankingEntries(
+    siteRankingState.items,
+    siteRankingState.sortKey,
+    siteRankingState.sortDir
+  );
+
+  const tableWrap = document.createElement('div');
+  tableWrap.className = 'map-ranking-table-wrap';
+  const table = document.createElement('table');
+  table.className = 'map-ranking-table';
+
+  const thead = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  const columns = [
+    { key: null, label: '#' },
+    { key: 'name', label: 'Local' },
+    { key: 'viabilityScore', label: 'Score' },
+    { key: 'ghi', label: 'GHI' },
+    { key: 'wind80m', label: 'Vento 80m' },
+    { key: 'slopePct', label: 'Decliv.' },
+    { key: 'co2AvoidedTPerKwpYear', label: 'CO₂' },
+    { key: null, label: 'Ações' }
+  ];
+
+  for (const col of columns) {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    if (col.key) {
+      const isActive = siteRankingState.sortKey === col.key;
+      th.setAttribute('aria-sort', isActive ? (siteRankingState.sortDir === 'asc' ? 'ascending' : 'descending') : 'none');
+      const sortBtn = document.createElement('button');
+      sortBtn.type = 'button';
+      sortBtn.className = isActive ? 'map-ranking-sort-btn is-active' : 'map-ranking-sort-btn';
+      sortBtn.setAttribute('data-ranking-sort', col.key);
+      const arrow = isActive ? (siteRankingState.sortDir === 'asc' ? ' ↑' : ' ↓') : '';
+      sortBtn.textContent = col.label + arrow;
+      th.appendChild(sortBtn);
+    } else {
+      th.textContent = col.label;
+    }
+    headRow.appendChild(th);
+  }
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+  sorted.forEach((item, idx) => {
+    const tr = document.createElement('tr');
+    if (idx === 0) {
+      tr.className = 'is-top-rank';
+    }
+
+    const tdRank = document.createElement('td');
+    const badge = document.createElement('span');
+    badge.className = idx === 0 ? 'map-ranking-rank-badge is-top' : 'map-ranking-rank-badge';
+    badge.textContent = `#${idx + 1}`;
+    tdRank.appendChild(badge);
+    tr.appendChild(tdRank);
+
+    const tdName = document.createElement('td');
+    const siteBtn = document.createElement('button');
+    siteBtn.type = 'button';
+    siteBtn.className = 'map-ranking-site-btn';
+    siteBtn.setAttribute('data-ranking-action', 'fly');
+    siteBtn.setAttribute('data-ranking-id', item.id);
+    siteBtn.title = item.name;
+    siteBtn.textContent = item.name;
+    tdName.appendChild(siteBtn);
+    tr.appendChild(tdName);
+
+    const tdScore = document.createElement('td');
+    tdScore.textContent = item.viabilityScore !== null ? `${item.viabilityScore}/100` : '—';
+    tr.appendChild(tdScore);
+
+    const tdGhi = document.createElement('td');
+    tdGhi.textContent = item.ghi !== null ? `${item.ghi.toFixed(2)} kWh/m²` : '—';
+    tr.appendChild(tdGhi);
+
+    const tdWind = document.createElement('td');
+    tdWind.textContent = item.wind80m !== null ? `${item.wind80m.toFixed(1)} m/s` : '—';
+    tr.appendChild(tdWind);
+
+    const tdSlope = document.createElement('td');
+    tdSlope.textContent = item.slopePct !== null ? `${item.slopePct.toFixed(1)}%` : '—';
+    tr.appendChild(tdSlope);
+
+    const tdCo2 = document.createElement('td');
+    tdCo2.textContent = item.co2AvoidedTPerKwpYear !== null ? `${item.co2AvoidedTPerKwpYear.toFixed(2)} t/kWp` : '—';
+    tr.appendChild(tdCo2);
+
+    const tdAct = document.createElement('td');
+    const rmBtn = document.createElement('button');
+    rmBtn.type = 'button';
+    rmBtn.className = 'map-ranking-remove-btn';
+    rmBtn.setAttribute('data-ranking-action', 'remove');
+    rmBtn.setAttribute('data-ranking-id', item.id);
+    rmBtn.setAttribute('aria-label', `Remover ${item.name} do ranking`);
+    rmBtn.textContent = 'Remover';
+    tdAct.appendChild(rmBtn);
+    tr.appendChild(tdAct);
+
+    tbody.appendChild(tr);
+  });
+
+  table.appendChild(tbody);
+  tableWrap.appendChild(table);
+  panel.appendChild(tableWrap);
+}
+
+function handleSiteRankingPanelClick(ev) {
+  const sortBtn = ev.target && ev.target.closest ? ev.target.closest('[data-ranking-sort]') : null;
+  if (sortBtn) {
+    const key = sortBtn.getAttribute('data-ranking-sort');
+    if (key) {
+      if (siteRankingState.sortKey === key) {
+        siteRankingState.sortDir = siteRankingState.sortDir === 'desc' ? 'asc' : 'desc';
+      } else {
+        siteRankingState.sortKey = key;
+        siteRankingState.sortDir = key === 'name' || key === 'slopePct' ? 'asc' : 'desc';
+      }
+      renderSiteRankingPanel();
+    }
+    return;
+  }
+
+  const actionBtn = ev.target && ev.target.closest ? ev.target.closest('[data-ranking-action]') : null;
+  if (!actionBtn) return;
+  const action = actionBtn.getAttribute('data-ranking-action');
+
+  if (action === 'close') {
+    closeSiteRankingPanel();
+    if (siteRankingState.controlBtn) siteRankingState.controlBtn.focus();
+    return;
+  }
+  if (action === 'add-current') {
+    addCurrentLocationToSiteRanking(null);
+    return;
+  }
+  if (action === 'export-csv') {
+    if (siteRankingState.items.length === 0) return;
+    const csv = buildSiteRankingCsv(siteRankingState.items, siteRankingState.sortKey, siteRankingState.sortDir);
+    triggerFileDownload(csv, 'text/csv;charset=utf-8;', 'renewhub-ranking-sitios.csv');
+    siteRankingState.notice = 'CSV do ranking exportado.';
+    siteRankingState.noticeTone = 'info';
+    renderSiteRankingPanel();
+    return;
+  }
+  if (action === 'export-json') {
+    if (siteRankingState.items.length === 0) return;
+    const json = buildSiteRankingJson(siteRankingState.items, siteRankingState.sortKey, siteRankingState.sortDir);
+    triggerFileDownload(json, 'application/json;charset=utf-8;', 'renewhub-ranking-sitios.json');
+    siteRankingState.notice = 'JSON do ranking exportado.';
+    siteRankingState.noticeTone = 'info';
+    renderSiteRankingPanel();
+    return;
+  }
+  if (action === 'clear') {
+    siteRankingState.items = [];
+    saveSiteRanking([]);
+    siteRankingState.notice = 'Ranking limpo.';
+    siteRankingState.noticeTone = 'info';
+    updateSiteRankingControlState();
+    renderSiteRankingPanel();
+    return;
+  }
+
+  const itemId = actionBtn.getAttribute('data-ranking-id');
+  if (!itemId) return;
+  const idx = siteRankingState.items.findIndex((item) => item.id === itemId);
+  if (idx === -1) return;
+  const item = siteRankingState.items[idx];
+
+  if (action === 'fly') {
+    closeSiteRankingPanel();
+    setLocation(item.lat, item.lon, item.name, { fly: true });
+  } else if (action === 'remove') {
+    siteRankingState.items.splice(idx, 1);
+    saveSiteRanking(siteRankingState.items);
+    siteRankingState.notice = 'Local removido do ranking.';
+    siteRankingState.noticeTone = 'info';
+    updateSiteRankingControlState();
+    renderSiteRankingPanel();
   }
 }
 
