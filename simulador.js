@@ -1670,7 +1670,8 @@ const SHARE_PARAM_KEYS = [
   'txrg', 'txrt', 'txdp', 'txic',
   'hvit', 'hvpu', 'hvtr', 'hvcp', 'hvhr',
   'sswg', 'sacx', 'sagn', 'satf',
-  'eflq', 'eflo', 'efln', 'eflh', 'efmq', 'efmc', 'efml', 'efmo', 'efmn', 'efmh', 'efcx'
+  'eflq', 'eflo', 'efln', 'eflh', 'efmq', 'efmc', 'efml', 'efmo', 'efmn', 'efmh', 'efcx',
+  'cpsp', 'cpar', 'cppr', 'cpeq', 'cpep'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1975,6 +1976,21 @@ function serializeSimulationParams(state) {
   if (state.efcx != null && state.efcx !== '' && Number.isFinite(Number(state.efcx))) {
     params.set('efcx', String(Math.round(Math.max(0, Math.min(10000000, Number(state.efcx))))));
   }
+  if (state.cpsp != null && state.cpsp !== '' && Number.isFinite(Number(state.cpsp))) {
+    params.set('cpsp', String(Math.round(Math.max(1, Math.min(5000, Number(state.cpsp))))));
+  }
+  if (state.cpar != null && state.cpar !== '' && Number.isFinite(Number(state.cpar))) {
+    params.set('cpar', Number(Math.max(10, Math.min(25, Number(state.cpar)))).toFixed(1));
+  }
+  if (state.cppr != null && state.cppr !== '' && Number.isFinite(Number(state.cppr))) {
+    params.set('cppr', String(Math.round(Math.max(0, Math.min(100, Number(state.cppr))))));
+  }
+  if (state.cpeq != null && state.cpeq !== '' && Number.isFinite(Number(state.cpeq))) {
+    params.set('cpeq', Number(Math.max(0, Math.min(100, Number(state.cpeq)))).toFixed(1));
+  }
+  if (state.cpep != null && state.cpep !== '' && Number.isFinite(Number(state.cpep))) {
+    params.set('cpep', Number(Math.max(0, Math.min(10, Number(state.cpep)))).toFixed(2));
+  }
   return params;
 }
 
@@ -2102,6 +2118,11 @@ function parseSimulationParams(search) {
   const rawEfmn = numOrNull('efmn');
   const rawEfmh = numOrNull('efmh');
   const rawEfcx = numOrNull('efcx');
+  const rawCpsp = numOrNull('cpsp');
+  const rawCpar = numOrNull('cpar');
+  const rawCppr = numOrNull('cppr');
+  const rawCpeq = numOrNull('cpeq');
+  const rawCpep = numOrNull('cpep');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -2234,7 +2255,12 @@ function parseSimulationParams(search) {
     efmo: rawEfmo !== null ? Math.max(0.50, Math.min(0.97, rawEfmo)) : null,
     efmn: rawEfmn !== null ? Math.max(0.51, Math.min(0.98, rawEfmn)) : null,
     efmh: rawEfmh !== null ? Math.max(0, Math.min(24, rawEfmh)) : null,
-    efcx: rawEfcx !== null ? Math.max(0, Math.min(10000000, Math.round(rawEfcx))) : null
+    efcx: rawEfcx !== null ? Math.max(0, Math.min(10000000, Math.round(rawEfcx))) : null,
+    cpsp: rawCpsp !== null ? Math.max(1, Math.min(5000, Math.round(rawCpsp))) : null,
+    cpar: rawCpar !== null ? Math.max(10, Math.min(25, rawCpar)) : null,
+    cppr: rawCppr !== null ? Math.max(0, Math.min(100, Math.round(rawCppr))) : null,
+    cpeq: rawCpeq !== null ? Math.max(0, Math.min(100, rawCpeq)) : null,
+    cpep: rawCpep !== null ? Math.max(0, Math.min(10, rawCpep)) : null
   };
 }
 
@@ -5008,6 +5034,135 @@ function computeEnergyEfficiencyFirst(params) {
   };
 }
 
+const CARPORT_FALLBACK_M2_PER_KWP = 5.2;
+const CARPORT_FALLBACK_KWH_PER_KWP_YEAR = 1500;
+const CARPORT_DEFAULTS = {
+  spaces: 40,
+  areaPerSpaceM2: 12.5,
+  structuralPremiumPct: 25,
+  evKwhPerSpaceDay: 4,
+  evPricePerKwh: 1.80
+};
+
+function computeSolarCarport(params) {
+  const p = params || {};
+  const safeNum = (v, fb) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fb;
+  };
+
+  const spaces = Math.max(1, Math.min(5000, Math.round(safeNum(p.spaces, CARPORT_DEFAULTS.spaces))));
+  const areaPerSpaceM2 = Math.max(10, Math.min(25, safeNum(p.areaPerSpaceM2, CARPORT_DEFAULTS.areaPerSpaceM2)));
+  const structuralPremiumPct = Math.max(0, Math.min(100, safeNum(p.structuralPremiumPct, CARPORT_DEFAULTS.structuralPremiumPct)));
+  const evKwhPerSpaceDay = Math.max(0, Math.min(100, safeNum(p.evKwhPerSpaceDay, CARPORT_DEFAULTS.evKwhPerSpaceDay)));
+  const evPricePerKwh = Math.max(0, Math.min(10, safeNum(p.evPricePerKwh, CARPORT_DEFAULTS.evPricePerKwh)));
+
+  const shadedAreaM2 = spaces * areaPerSpaceM2;
+  const rawM2PerKwp = safeNum(p.m2PerKwp, 0);
+  const m2PerKwp = rawM2PerKwp > 0
+    ? Math.max(3.0, Math.min(12.0, rawM2PerKwp))
+    : CARPORT_FALLBACK_M2_PER_KWP;
+  const carportKwp = shadedAreaM2 / m2PerKwp;
+
+  const baseKwp = Math.max(0, safeNum(p.baseKwp, 0));
+  const baseAnnualGenKwh = Math.max(0, safeNum(p.baseAnnualGenKwh, 0));
+  const baseCapex = Math.max(0, safeNum(p.baseCapex, 0));
+  const ghiRef = Math.max(0, safeNum(p.ghiRef, 0));
+
+  const rawYield = safeNum(p.kwhPerKwpYear, 0);
+  let kwhPerKwpYear = CARPORT_FALLBACK_KWH_PER_KWP_YEAR;
+  if (rawYield > 0) {
+    kwhPerKwpYear = rawYield;
+  } else if (baseKwp > 0 && baseAnnualGenKwh > 0) {
+    kwhPerKwpYear = baseAnnualGenKwh / baseKwp;
+  } else if (ghiRef > 0) {
+    kwhPerKwpYear = ghiRef * 365 * SIM_BASE_SOLAR_DERATE;
+  }
+
+  const annualGenKwh = carportKwp * kwhPerKwpYear;
+  const annualGenMwh = annualGenKwh / 1000;
+
+  const rawCostPerKwp = safeNum(p.costPerKwp, 0);
+  const costPerKwp = rawCostPerKwp > 0
+    ? rawCostPerKwp
+    : (baseKwp > 0 && baseCapex > 0 ? (baseCapex / baseKwp) : 0);
+  const gridTariff = Math.max(0, safeNum(p.gridTariff !== undefined ? p.gridTariff : p.tariffBrlPerKwh, 0));
+
+  const roofCapex = carportKwp * costPerKwp;
+  const carportCapex = roofCapex * (1 + structuralPremiumPct / 100);
+  const structuralPremiumBrl = carportCapex - roofCapex;
+
+  const evAnnualDemandKwh = spaces * evKwhPerSpaceDay * 365;
+  const evSolarSuppliedKwh = Math.min(evAnnualDemandKwh, annualGenKwh);
+  const surplusPvKwh = Math.max(0, annualGenKwh - evAnnualDemandKwh);
+  const evGridImportKwh = Math.max(0, evAnnualDemandKwh - annualGenKwh);
+  const evExceedsPv = evGridImportKwh > 0;
+
+  const evGrossRevenueYear = evAnnualDemandKwh * evPricePerKwh;
+  const evGridImportCostYear = evGridImportKwh * gridTariff;
+  const surplusEnergySavingsYear = surplusPvKwh * gridTariff;
+  const carportWithEvNetAnnualCash = evGrossRevenueYear - evGridImportCostYear + surplusEnergySavingsYear;
+  const carportNoEvAnnualCash = annualGenKwh * gridTariff;
+  const roofAnnualCash = annualGenKwh * gridTariff;
+
+  const roofPaybackYears = (roofCapex > 0 && roofAnnualCash > 0)
+    ? (roofCapex / roofAnnualCash)
+    : null;
+  const carportNoEvPaybackYears = (carportCapex > 0 && carportNoEvAnnualCash > 0)
+    ? (carportCapex / carportNoEvAnnualCash)
+    : null;
+  const carportWithEvPaybackYears = (carportCapex > 0 && carportWithEvNetAnnualCash > 0)
+    ? (carportCapex / carportWithEvNetAnnualCash)
+    : null;
+  const paybackDeltaVsRoofYears = (carportWithEvPaybackYears !== null && roofPaybackYears !== null)
+    ? (carportWithEvPaybackYears - roofPaybackYears)
+    : null;
+
+  const sinCo2 = resolveSinCo2Factor();
+  const rawCo2 = Number(p.co2FactorKgPerKwh);
+  const fallbackCo2 = (sinCo2 && Number.isFinite(Number(sinCo2.factorKgPerKwh)) && Number(sinCo2.factorKgPerKwh) > 0)
+    ? Number(sinCo2.factorKgPerKwh)
+    : 0.35;
+  const co2FactorKgPerKwh = (Number.isFinite(rawCo2) && rawCo2 > 0) ? rawCo2 : fallbackCo2;
+  const co2AvoidedTonYear = annualGenMwh * co2FactorKgPerKwh;
+
+  return {
+    spaces,
+    areaPerSpaceM2,
+    structuralPremiumPct,
+    evKwhPerSpaceDay,
+    evPricePerKwh,
+    shadedAreaM2,
+    m2PerKwp,
+    carportKwp,
+    kwhPerKwpYear,
+    annualGenKwh,
+    annualGenMwh,
+    costPerKwp,
+    gridTariff,
+    roofCapex,
+    carportCapex,
+    structuralPremiumBrl,
+    evAnnualDemandKwh,
+    evSolarSuppliedKwh,
+    surplusPvKwh,
+    evGridImportKwh,
+    evExceedsPv,
+    evGrossRevenueYear,
+    evGridImportCostYear,
+    surplusEnergySavingsYear,
+    carportWithEvNetAnnualCash,
+    carportNoEvAnnualCash,
+    roofAnnualCash,
+    roofPaybackYears,
+    carportNoEvPaybackYears,
+    carportWithEvPaybackYears,
+    paybackDeltaVsRoofYears,
+    co2FactorKgPerKwh,
+    co2AvoidedTonYear
+  };
+}
+
 function buildExecutiveSummary(sim, sel, location, shareUrl) {
   if (!sim || !sel) return '';
   const loc = location || { label: 'Localização personalizada', lat: null, lon: null };
@@ -5471,6 +5626,33 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
     'Payback Combinado: ' + effCombPbTxt + ' vs. Solar Isolado: ' + effSolarPbTxt + ' | ' +
     'CO₂ Evitado (Eficiência): ' + fmtDec(effFirst.efficiencyCo2TonYear, 2) + ' t/ano'
   );
+  const carport = sim.solarCarport || computeSolarCarport({
+    baseKwp: sim.solarKwp || 0,
+    baseAnnualGenKwh: sim.solarAnnualKwh || sim.totalAnnualKwh || 0,
+    baseCapex: sim.totalCostBrl || 0,
+    costPerKwp: (sim.solarKwp > 0 && sim.totalCostBrl > 0) ? (sim.totalCostBrl / sim.solarKwp) : 0,
+    m2PerKwp: (sim.solarKwp > 0 && sim.totalAreaM2 > 0) ? (sim.totalAreaM2 / sim.solarKwp) : CARPORT_FALLBACK_M2_PER_KWP,
+    gridTariff: (sel && sel.tariff != null) ? sel.tariff : 0.85,
+    ghiRef: sim.ghiRef || 0,
+    co2FactorKgPerKwh: sim.co2FactorKgPerKwh,
+    spaces: (sel && sel.carportSpaces != null) ? sel.carportSpaces : CARPORT_DEFAULTS.spaces,
+    areaPerSpaceM2: (sel && sel.carportAreaPerSpaceM2 != null) ? sel.carportAreaPerSpaceM2 : CARPORT_DEFAULTS.areaPerSpaceM2,
+    structuralPremiumPct: (sel && sel.carportPremiumPct != null) ? sel.carportPremiumPct : CARPORT_DEFAULTS.structuralPremiumPct,
+    evKwhPerSpaceDay: (sel && sel.carportEvKwhPerSpaceDay != null) ? sel.carportEvKwhPerSpaceDay : CARPORT_DEFAULTS.evKwhPerSpaceDay,
+    evPricePerKwh: (sel && sel.carportEvPricePerKwh != null) ? sel.carportEvPricePerKwh : CARPORT_DEFAULTS.evPricePerKwh
+  });
+  const cpPbTxt = carport.carportWithEvPaybackYears != null ? (fmtDec(carport.carportWithEvPaybackYears, 1) + ' anos') : 'N/D';
+  const cpRoofPbTxt = carport.roofPaybackYears != null ? (fmtDec(carport.roofPaybackYears, 1) + ' anos') : 'N/D';
+  lines.push(
+    'Estacionamento Solar (Carport FV + Recarga EV — NREL): ' +
+    fmtInt(carport.spaces) + ' vagas (' + fmtDec(carport.shadedAreaM2, 0) + ' m²) | ' +
+    fmtDec(carport.carportKwp, 1) + ' kWp | ' +
+    fmtDec(carport.annualGenMwh, 1) + ' MWh/ano | ' +
+    'Fluxo Líquido Anual: ' + fmtBrl(carport.carportWithEvNetAnnualCash) + '/ano' +
+    (carport.evExceedsPv ? (' (inclui desconto rede: −' + fmtBrl(carport.evGridImportCostYear) + '/ano)') : '') + ' | ' +
+    'Payback Carport+EV: ' + cpPbTxt + ' vs. Telhado: ' + cpRoofPbTxt + ' | ' +
+    'CO₂ SIN: ' + fmtDec(carport.co2AvoidedTonYear, 2) + ' t/ano'
+  );
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
   }
@@ -5756,6 +5938,21 @@ function buildProjectJsonPayload(state, exportedAt) {
   if (s.efcx != null && s.efcx !== '' && Number.isFinite(Number(s.efcx))) {
     params.efcx = Math.round(Math.max(0, Math.min(10000000, Number(s.efcx))));
   }
+  if (s.cpsp != null && s.cpsp !== '' && Number.isFinite(Number(s.cpsp))) {
+    params.cpsp = Math.round(Math.max(1, Math.min(5000, Number(s.cpsp))));
+  }
+  if (s.cpar != null && s.cpar !== '' && Number.isFinite(Number(s.cpar))) {
+    params.cpar = Number(Math.max(10, Math.min(25, Number(s.cpar))).toFixed(1));
+  }
+  if (s.cppr != null && s.cppr !== '' && Number.isFinite(Number(s.cppr))) {
+    params.cppr = Math.round(Math.max(0, Math.min(100, Number(s.cppr))));
+  }
+  if (s.cpeq != null && s.cpeq !== '' && Number.isFinite(Number(s.cpeq))) {
+    params.cpeq = Number(Math.max(0, Math.min(100, Number(s.cpeq))).toFixed(1));
+  }
+  if (s.cpep != null && s.cpep !== '' && Number.isFinite(Number(s.cpep))) {
+    params.cpep = Number(Math.max(0, Math.min(10, Number(s.cpep))).toFixed(2));
+  }
   return {
     schema: PROJECT_JSON_SCHEMA,
     exportedAt: exportedAt || new Date().toISOString(),
@@ -6011,7 +6208,12 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     efmo: clampNum('efmo', 0.50, 0.97, false),
     efmn: clampNum('efmn', 0.51, 0.98, false),
     efmh: clampNum('efmh', 0, 24, false),
-    efcx: clampNum('efcx', 0, 10000000, true)
+    efcx: clampNum('efcx', 0, 10000000, true),
+    cpsp: clampNum('cpsp', 1, 5000, true),
+    cpar: clampNum('cpar', 10, 25, false),
+    cppr: clampNum('cppr', 0, 100, true),
+    cpeq: clampNum('cpeq', 0, 100, false),
+    cpep: clampNum('cpep', 0, 10, false)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -7563,6 +7765,21 @@ function runSimulationMath(input) {
       motHours: input.effMotHours !== undefined ? input.effMotHours : EFFICIENCY_FIRST_DEFAULTS.motHours,
       retrofitCapex: input.effCapex !== undefined ? input.effCapex : EFFICIENCY_FIRST_DEFAULTS.retrofitCapex
     }),
+    solarCarport: computeSolarCarport({
+      baseKwp: solarKwp,
+      baseAnnualGenKwh: solarAnnualKwh > 0 ? solarAnnualKwh : totalAnnualKwh,
+      baseCapex: totalCostBrl,
+      costPerKwp: (solarKwp > 0 && totalCostBrl > 0) ? (totalCostBrl / solarKwp) : 0,
+      m2PerKwp: (solarKwp > 0 && totalAreaM2 > 0) ? (totalAreaM2 / solarKwp) : CARPORT_FALLBACK_M2_PER_KWP,
+      gridTariff: tariff,
+      ghiRef,
+      co2FactorKgPerKwh,
+      spaces: input.carportSpaces !== undefined ? input.carportSpaces : CARPORT_DEFAULTS.spaces,
+      areaPerSpaceM2: input.carportAreaPerSpaceM2 !== undefined ? input.carportAreaPerSpaceM2 : CARPORT_DEFAULTS.areaPerSpaceM2,
+      structuralPremiumPct: input.carportPremiumPct !== undefined ? input.carportPremiumPct : CARPORT_DEFAULTS.structuralPremiumPct,
+      evKwhPerSpaceDay: input.carportEvKwhPerSpaceDay !== undefined ? input.carportEvKwhPerSpaceDay : CARPORT_DEFAULTS.evKwhPerSpaceDay,
+      evPricePerKwh: input.carportEvPricePerKwh !== undefined ? input.carportEvPricePerKwh : CARPORT_DEFAULTS.evPricePerKwh
+    }),
     monthlySolar,
     monthlyWind,
     monthlyScee,
@@ -7947,6 +8164,11 @@ function initSimulatorPage() {
   const effMotEtaNewInput = document.getElementById('sim-eff-mot-eta-new');
   const effMotHoursInput = document.getElementById('sim-eff-mot-hours');
   const effCapexInput = document.getElementById('sim-eff-capex');
+  const carportSpacesInput = document.getElementById('sim-carport-spaces');
+  const carportAreaInput = document.getElementById('sim-carport-area-per-space');
+  const carportPremiumInput = document.getElementById('sim-carport-premium-pct');
+  const carportEvKwhInput = document.getElementById('sim-carport-ev-kwh');
+  const carportEvPriceInput = document.getElementById('sim-carport-ev-price');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -8339,6 +8561,11 @@ function initSimulatorPage() {
     if (effMotEtaNewInput && urlState.efmn != null) effMotEtaNewInput.value = Number(Math.max(0.51, Math.min(0.98, Number(urlState.efmn)))).toFixed(2);
     if (effMotHoursInput && urlState.efmh != null) effMotHoursInput.value = Number(Math.max(0, Math.min(24, Number(urlState.efmh)))).toFixed(1);
     if (effCapexInput && urlState.efcx != null) effCapexInput.value = String(Math.round(Math.max(0, Math.min(10000000, Number(urlState.efcx)))));
+    if (carportSpacesInput && urlState.cpsp != null) carportSpacesInput.value = String(Math.round(Math.max(1, Math.min(5000, Number(urlState.cpsp)))));
+    if (carportAreaInput && urlState.cpar != null) carportAreaInput.value = Number(Math.max(10, Math.min(25, Number(urlState.cpar)))).toFixed(1);
+    if (carportPremiumInput && urlState.cppr != null) carportPremiumInput.value = String(Math.round(Math.max(0, Math.min(100, Number(urlState.cppr)))));
+    if (carportEvKwhInput && urlState.cpeq != null) carportEvKwhInput.value = Number(Math.max(0, Math.min(100, Number(urlState.cpeq)))).toFixed(1);
+    if (carportEvPriceInput && urlState.cpep != null) carportEvPriceInput.value = Number(Math.max(0, Math.min(10, Number(urlState.cpep)))).toFixed(2);
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -8419,7 +8646,8 @@ function initSimulatorPage() {
     hvacItKwInput, hvacPueInput, hvacTrInput, hvacCopInput, hvacHoursInput,
     sensSwingInput, sensAdvCapexInput, sensAdvGenInput, sensAdvTariffInput,
     effLedQtyInput, effLedOldWInput, effLedNewWInput, effLedHoursInput,
-    effMotQtyInput, effMotCvInput, effMotLoadInput, effMotEtaOldInput, effMotEtaNewInput, effMotHoursInput, effCapexInput
+    effMotQtyInput, effMotCvInput, effMotLoadInput, effMotEtaOldInput, effMotEtaNewInput, effMotHoursInput, effCapexInput,
+    carportSpacesInput, carportAreaInput, carportPremiumInput, carportEvKwhInput, carportEvPriceInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -8738,7 +8966,12 @@ function initSimulatorPage() {
       efmo: effMotEtaOldInput ? effMotEtaOldInput.value : String(EFFICIENCY_FIRST_DEFAULTS.motEtaOld),
       efmn: effMotEtaNewInput ? effMotEtaNewInput.value : String(EFFICIENCY_FIRST_DEFAULTS.motEtaNew),
       efmh: effMotHoursInput ? effMotHoursInput.value : String(EFFICIENCY_FIRST_DEFAULTS.motHours),
-      efcx: effCapexInput ? effCapexInput.value : String(EFFICIENCY_FIRST_DEFAULTS.retrofitCapex)
+      efcx: effCapexInput ? effCapexInput.value : String(EFFICIENCY_FIRST_DEFAULTS.retrofitCapex),
+      cpsp: carportSpacesInput ? carportSpacesInput.value : String(CARPORT_DEFAULTS.spaces),
+      cpar: carportAreaInput ? carportAreaInput.value : String(CARPORT_DEFAULTS.areaPerSpaceM2),
+      cppr: carportPremiumInput ? carportPremiumInput.value : String(CARPORT_DEFAULTS.structuralPremiumPct),
+      cpeq: carportEvKwhInput ? carportEvKwhInput.value : String(CARPORT_DEFAULTS.evKwhPerSpaceDay),
+      cpep: carportEvPriceInput ? carportEvPriceInput.value : String(CARPORT_DEFAULTS.evPricePerKwh)
     };
   }
 
@@ -8996,6 +9229,11 @@ function initSimulatorPage() {
       if (effMotEtaNewInput) effMotEtaNewInput.value = String(EFFICIENCY_FIRST_DEFAULTS.motEtaNew);
       if (effMotHoursInput) effMotHoursInput.value = String(EFFICIENCY_FIRST_DEFAULTS.motHours);
       if (effCapexInput) effCapexInput.value = String(EFFICIENCY_FIRST_DEFAULTS.retrofitCapex);
+      if (carportSpacesInput) carportSpacesInput.value = String(CARPORT_DEFAULTS.spaces);
+      if (carportAreaInput) carportAreaInput.value = String(CARPORT_DEFAULTS.areaPerSpaceM2);
+      if (carportPremiumInput) carportPremiumInput.value = String(CARPORT_DEFAULTS.structuralPremiumPct);
+      if (carportEvKwhInput) carportEvKwhInput.value = String(CARPORT_DEFAULTS.evKwhPerSpaceDay);
+      if (carportEvPriceInput) carportEvPriceInput.value = String(CARPORT_DEFAULTS.evPricePerKwh);
     applyPreset('residencial-5kwp');
   });
 
@@ -9547,7 +9785,22 @@ function initSimulatorPage() {
         : EFFICIENCY_FIRST_DEFAULTS.motHours,
       effCapex: (effCapexInput && effCapexInput.value !== '' && Number.isFinite(Number(effCapexInput.value)))
         ? Math.max(0, Math.min(10000000, Number(effCapexInput.value)))
-        : EFFICIENCY_FIRST_DEFAULTS.retrofitCapex
+        : EFFICIENCY_FIRST_DEFAULTS.retrofitCapex,
+      carportSpaces: (carportSpacesInput && carportSpacesInput.value !== '' && Number.isFinite(Number(carportSpacesInput.value)))
+        ? Math.max(1, Math.min(5000, Math.round(Number(carportSpacesInput.value))))
+        : CARPORT_DEFAULTS.spaces,
+      carportAreaPerSpaceM2: (carportAreaInput && carportAreaInput.value !== '' && Number.isFinite(Number(carportAreaInput.value)))
+        ? Math.max(10, Math.min(25, Number(carportAreaInput.value)))
+        : CARPORT_DEFAULTS.areaPerSpaceM2,
+      carportPremiumPct: (carportPremiumInput && carportPremiumInput.value !== '' && Number.isFinite(Number(carportPremiumInput.value)))
+        ? Math.max(0, Math.min(100, Number(carportPremiumInput.value)))
+        : CARPORT_DEFAULTS.structuralPremiumPct,
+      carportEvKwhPerSpaceDay: (carportEvKwhInput && carportEvKwhInput.value !== '' && Number.isFinite(Number(carportEvKwhInput.value)))
+        ? Math.max(0, Math.min(100, Number(carportEvKwhInput.value)))
+        : CARPORT_DEFAULTS.evKwhPerSpaceDay,
+      carportEvPricePerKwh: (carportEvPriceInput && carportEvPriceInput.value !== '' && Number.isFinite(Number(carportEvPriceInput.value)))
+        ? Math.max(0, Math.min(10, Number(carportEvPriceInput.value)))
+        : CARPORT_DEFAULTS.evPricePerKwh
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -9751,6 +10004,7 @@ function initSimulatorPage() {
     renderHvacDcSection(sim);
     renderSensitivitySection(sim);
     renderEfficiencySection(sim);
+    renderCarportSection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -12692,6 +12946,126 @@ if (typeof document !== 'undefined') {
     setTxt('res-eff-footnote', parts.join(' '));
   }
 
+  function renderCarportSection(sim) {
+    const c = (sim && sim.solarCarport) || computeSolarCarport({
+      baseKwp: sim ? sim.solarKwp : 0,
+      baseAnnualGenKwh: sim ? (sim.solarAnnualKwh || sim.totalAnnualKwh || 0) : 0,
+      baseCapex: sim ? sim.totalCostBrl : 0,
+      costPerKwp: (sim && sim.solarKwp > 0 && sim.totalCostBrl > 0) ? (sim.totalCostBrl / sim.solarKwp) : 0,
+      m2PerKwp: (sim && sim.solarKwp > 0 && sim.totalAreaM2 > 0) ? (sim.totalAreaM2 / sim.solarKwp) : CARPORT_FALLBACK_M2_PER_KWP,
+      gridTariff: tariffInput ? Number(tariffInput.value) : 0.85,
+      ghiRef: sim ? sim.ghiRef : 0,
+      co2FactorKgPerKwh: sim ? sim.co2FactorKgPerKwh : undefined,
+      spaces: (carportSpacesInput && carportSpacesInput.value !== '') ? Number(carportSpacesInput.value) : CARPORT_DEFAULTS.spaces,
+      areaPerSpaceM2: (carportAreaInput && carportAreaInput.value !== '') ? Number(carportAreaInput.value) : CARPORT_DEFAULTS.areaPerSpaceM2,
+      structuralPremiumPct: (carportPremiumInput && carportPremiumInput.value !== '') ? Number(carportPremiumInput.value) : CARPORT_DEFAULTS.structuralPremiumPct,
+      evKwhPerSpaceDay: (carportEvKwhInput && carportEvKwhInput.value !== '') ? Number(carportEvKwhInput.value) : CARPORT_DEFAULTS.evKwhPerSpaceDay,
+      evPricePerKwh: (carportEvPriceInput && carportEvPriceInput.value !== '') ? Number(carportEvPriceInput.value) : CARPORT_DEFAULTS.evPricePerKwh
+    });
+
+    const fmtPb = (y) => (y != null && Number.isFinite(y)) ? (fmtDec(y, 1) + ' anos') : 'N/D';
+    setTxt(
+      'res-carport-badge',
+      fmtDec(c.carportKwp, 1) + ' kWp · ' + fmtInt(c.spaces) + ' vagas · ' + fmtPb(c.carportWithEvPaybackYears)
+    );
+    setTxt('res-carport-kwp', fmtDec(c.carportKwp, 1) + ' kWp');
+    setTxt(
+      'res-carport-area',
+      fmtDec(c.shadedAreaM2, 0) + ' m² sombreados (' + fmtDec(c.m2PerKwp, 2) + ' m²/kWp)'
+    );
+    setTxt('res-carport-mwh', fmtDec(c.annualGenMwh, 1) + ' MWh/ano');
+    setTxt(
+      'res-carport-co2',
+      fmtDec(c.co2AvoidedTonYear, 2) + ' tCO₂/ano evitadas (SIN · ' + fmtDec(c.co2FactorKgPerKwh, 3) + ' kg/kWh)'
+    );
+    setTxt('res-carport-net-cash', fmtBrl(c.carportWithEvNetAnnualCash) + '/ano');
+    setTxt(
+      'res-carport-ev-balance',
+      c.evExceedsPv
+        ? ('Receita EV ' + fmtBrl(c.evGrossRevenueYear) + ' − Rede ' + fmtBrl(c.evGridImportCostYear))
+        : ('Receita EV ' + fmtBrl(c.evGrossRevenueYear) + ' + Excedente ' + fmtBrl(c.surplusEnergySavingsYear))
+    );
+    setTxt(
+      'res-carport-payback',
+      fmtPb(c.carportWithEvPaybackYears) + ' vs. ' + fmtPb(c.roofPaybackYears)
+    );
+    if (c.paybackDeltaVsRoofYears != null) {
+      const faster = c.paybackDeltaVsRoofYears <= 0;
+      setTxt(
+        'res-carport-payback-diff',
+        faster
+          ? ('Carport+EV ' + fmtDec(Math.abs(c.paybackDeltaVsRoofYears), 1) + ' anos mais rápido que telhado')
+          : ('Carport+EV +' + fmtDec(c.paybackDeltaVsRoofYears, 1) + ' anos vs. telhado (sem EV: ' + fmtPb(c.carportNoEvPaybackYears) + ')')
+      );
+    } else {
+      setTxt('res-carport-payback-diff', 'Sem EV: ' + fmtPb(c.carportNoEvPaybackYears));
+    }
+
+    const tbody = document.getElementById('res-carport-table-body');
+    if (tbody) {
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      const rows = [
+        {
+          label: 'Telhado Equivalente (sem sobrepreço nem EV)',
+          energy: fmtDec(c.carportKwp, 1) + ' kWp · ' + fmtDec(c.annualGenMwh, 1) + ' MWh/ano',
+          capex: fmtBrl(c.roofCapex),
+          annualCash: fmtBrl(c.roofAnnualCash) + '/ano',
+          payback: fmtPb(c.roofPaybackYears),
+          co2: fmtDec(c.co2AvoidedTonYear, 2) + ' t/ano'
+        },
+        {
+          label: 'Carport FV (sem receita EV · +' + fmtInt(c.structuralPremiumPct) + '% estrutura)',
+          energy: fmtDec(c.carportKwp, 1) + ' kWp · ' + fmtDec(c.annualGenMwh, 1) + ' MWh/ano',
+          capex: fmtBrl(c.carportCapex),
+          annualCash: fmtBrl(c.carportNoEvAnnualCash) + '/ano',
+          payback: fmtPb(c.carportNoEvPaybackYears),
+          co2: fmtDec(c.co2AvoidedTonYear, 2) + ' t/ano'
+        },
+        {
+          label: 'Carport FV + Recarga EV (Líquido)',
+          energy: 'EV ' + fmtDec(c.evAnnualDemandKwh / 1000, 1) + ' MWh/ano · R$ ' + fmtDec(c.evPricePerKwh, 2) + '/kWh',
+          capex: fmtBrl(c.carportCapex),
+          annualCash: fmtBrl(c.carportWithEvNetAnnualCash) + '/ano',
+          payback: fmtPb(c.carportWithEvPaybackYears),
+          co2: fmtDec(c.co2AvoidedTonYear, 2) + ' t/ano',
+          highlight: true
+        },
+        {
+          label: 'Detalhamento Energético EV (FV → EV · Excedente · Rede)',
+          energy: 'FV→EV: ' + fmtInt(Math.round(c.evSolarSuppliedKwh)) + ' kWh · Exc.: ' + fmtInt(Math.round(c.surplusPvKwh)) + ' kWh · Rede: ' + fmtInt(Math.round(c.evGridImportKwh)) + ' kWh/ano',
+          capex: 'Sobrepreço: +' + fmtBrl(c.structuralPremiumBrl),
+          annualCash: c.evExceedsPv
+            ? ('Custo rede descontado: −' + fmtBrl(c.evGridImportCostYear) + '/ano')
+            : ('Crédito excedente: +' + fmtBrl(c.surplusEnergySavingsYear) + '/ano'),
+          payback: c.evExceedsPv ? 'Déficit FV → Rede' : '100% EV coberto por FV',
+          co2: '—'
+        }
+      ];
+
+      rows.forEach((r) => {
+        const tr = document.createElement('tr');
+        if (r.highlight) tr.className = 'sim-orient-best-row';
+        const th = document.createElement('th');
+        th.setAttribute('scope', 'row');
+        th.textContent = r.label;
+        tr.appendChild(th);
+        [r.energy, r.capex, r.annualCash, r.payback, r.co2].forEach((val) => {
+          const td = document.createElement('td');
+          td.textContent = val;
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+
+    const footnote = c.evExceedsPv
+      ? ('Atenção: a demanda anual de recarga EV (' + fmtInt(Math.round(c.evAnnualDemandKwh)) + ' kWh/ano) supera a geração FV do carport (' + fmtInt(Math.round(c.annualGenKwh)) + ' kWh/ano); foram descontados ' + fmtInt(Math.round(c.evGridImportKwh)) + ' kWh/ano comprados da rede (' + fmtBrl(c.evGridImportCostYear) + '/ano à tarifa de R$ ' + fmtDec(c.gridTariff, 2) + '/kWh) do fluxo líquido anual.')
+      : (c.evAnnualDemandKwh > 0
+        ? ('A geração FV do carport supre 100% da recarga EV (' + fmtInt(Math.round(c.evSolarSuppliedKwh)) + ' kWh/ano) e ainda compensa ' + fmtInt(Math.round(c.surplusPvKwh)) + ' kWh/ano de excedente na conta de energia (+' + fmtBrl(c.surplusEnergySavingsYear) + '/ano).')
+        : ('Recarga EV desativada (0 kWh/vaga·dia): toda a geração (' + fmtInt(Math.round(c.annualGenKwh)) + ' kWh/ano) é compensada na conta de energia, resultando em payback equivalente ao Carport FV sem EV (' + fmtPb(c.carportNoEvPaybackYears) + ').'));
+    setTxt('res-carport-footnote', footnote);
+  }
+
   function renderSensitivitySection(sim) {
     const s = (sim && sim.sensitivityStressTest) || computeSensitivityStressTest({
       annualKwh: sim ? sim.totalAnnualKwh : 0,
@@ -12946,6 +13320,8 @@ if (typeof module !== 'undefined' && module.exports) {
     computeSensitivityStressTest,
     EFFICIENCY_FIRST_DEFAULTS,
     computeEnergyEfficiencyFirst,
+    CARPORT_DEFAULTS,
+    computeSolarCarport,
     slugifyProjectName,
     computeTiltFactor,
     computeIrrPct,

@@ -1444,7 +1444,8 @@
       #sim-tax-details,
       #sim-hvac-dc-details,
       #sim-sensitivity-details,
-      #sim-efficiency-details {
+      #sim-efficiency-details,
+      #sim-carport-details {
         break-inside: avoid;
         page-break-inside: avoid;
       }
@@ -1461,7 +1462,8 @@
       .sim-tax-inputs-grid,
       .sim-hvac-inputs-grid,
       .sim-sens-inputs-grid,
-      .sim-eff-inputs-grid {
+      .sim-eff-inputs-grid,
+      .sim-carport-inputs-grid {
         display: none !important;
       }
     }
@@ -4054,6 +4056,88 @@
               </div>
 
               <p id="res-eff-footnote" class="sim-prop-tier-note"></p>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-carport-details" aria-label="Estacionamento Solar (Carport FV + Recarga EV — NREL Carport Benchmark)">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Estacionamento Solar (Carport FV + Recarga EV — NREL Carport Benchmark)</span>
+              <span id="res-carport-badge" class="sim-cat-count">—</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div class="sim-bess-scope" role="note">
+                <strong>Aplicação comercial e institucional:</strong>
+                dimensione coberturas fotovoltaicas para estacionamentos de <strong>supermercados, hospitais, universidades e shoppings</strong> (NREL Carport Benchmark), combinando sombreamento de vagas, geração solar no local e receita opcional com recarga de veículos elétricos (EV).
+              </div>
+
+              <div class="sim-fin-inputs-grid sim-carport-inputs-grid">
+                <div class="sim-field">
+                  <label for="sim-carport-spaces">Nº de vagas cobertas (un.)</label>
+                  <input type="number" id="sim-carport-spaces" min="1" max="5000" step="1" value="40" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-carport-area-per-space">Área sombreada por vaga (m²)</label>
+                  <input type="number" id="sim-carport-area-per-space" min="10" max="25" step="0.5" value="12.5" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-carport-premium-pct">Sobrepreço estrutural Carport vs. Telhado (%)</label>
+                  <input type="number" id="sim-carport-premium-pct" min="0" max="100" step="1" value="25" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-carport-ev-kwh">Recarga EV vendida por vaga/dia (kWh/vaga·dia)</label>
+                  <input type="number" id="sim-carport-ev-kwh" min="0" max="100" step="0.5" value="4" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-carport-ev-price">Tarifa de recarga EV cobrada (R$/kWh)</label>
+                  <input type="number" id="sim-carport-ev-price" min="0" max="10" step="0.05" value="1.80" />
+                </div>
+              </div>
+
+              <div class="sim-subgrid-4" style="margin-bottom: 0.85rem;">
+                <div class="sim-metric-box accent-eco">
+                  <span>Potência &amp; Área Sombreada</span>
+                  <strong id="res-carport-kwp">—</strong>
+                  <small id="res-carport-area">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Geração Anual &amp; Emissões SIN</span>
+                  <strong id="res-carport-mwh">—</strong>
+                  <small id="res-carport-co2">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Receita Líquida EV + Economia Anual</span>
+                  <strong id="res-carport-net-cash">—</strong>
+                  <small id="res-carport-ev-balance">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Payback Carport vs. Telhado</span>
+                  <strong id="res-carport-payback">—</strong>
+                  <small id="res-carport-payback-diff">—</small>
+                </div>
+              </div>
+
+              <div class="sim-table-wrap" style="margin-bottom: 0.75rem;">
+                <table class="sim-table" id="sim-carport-table" aria-label="Comparativo técnico-financeiro de Estacionamento Solar (Carport FV + Recarga EV) versus Telhado Equivalente">
+                  <thead>
+                    <tr>
+                      <th scope="col">Cenário / Balanço</th>
+                      <th scope="col">Potência / Energia</th>
+                      <th scope="col">CAPEX (R$)</th>
+                      <th scope="col">Fluxo Líquido Anual (R$/ano)</th>
+                      <th scope="col">Payback Simples</th>
+                      <th scope="col">CO₂ Evitado (t/ano)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="res-carport-table-body"></tbody>
+                </table>
+              </div>
+
+              <div class="sim-bess-scope" role="note" id="res-carport-tech-note">
+                <strong>Nota Técnica (NREL Carport Benchmark):</strong>
+                estruturas de carport fotovoltaico apresentam tipicamente <code>+15% a +35%</code> de sobrepreço estrutural frente a telhado equivalente e densidade útil de <code>~5,0–5,5 m²/kWp</code> (ou a densidade do módulo selecionado no simulador). Quando a demanda anual de recarga EV excede a geração FV do carport, o custo da energia comprada da rede (<code>tarifa × déficit EV</code>) é descontado integralmente do fluxo líquido anual. Emissões evitadas calculadas pelo fator oficial do SIN (MCTI/SIRENE).
+              </div>
+
+              <p id="res-carport-footnote" class="sim-prop-tier-note"></p>
             </div>
           </details>
 
