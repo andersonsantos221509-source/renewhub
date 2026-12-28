@@ -1431,6 +1431,13 @@
       .sim-prop-tier-note {
         color: #334155 !important;
       }
+      #sim-esg-details {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      .sim-esg-inputs-grid {
+        display: none !important;
+      }
     }
     .sim-wf-bars {
       display: grid;
@@ -2833,6 +2840,67 @@
 
               <h3 class="sim-losses-subtitle">Checklist Documental para Homologação</h3>
               <ul id="res-prop-checklist" class="sim-prop-checklist"></ul>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-esg-details" aria-label="Painel ESG Corporativo (GHG Protocol Escopo 2) e Certificados I-REC">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Painel ESG Corporativo (GHG Protocol Escopo 2) &amp; Certificados I-REC</span>
+              <span id="res-esg-summary-badge" class="sim-cat-count">—</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div class="sim-bess-scope" role="note">
+                <strong>Diferença metodológica (MCTI/SIRENE 2025):</strong>
+                <strong>Inventário GHG Protocol Escopo 2</strong> usa o fator médio anual do SIN (<code>0,0461 kg CO₂e/kWh</code>) para relatórios corporativos de sustentabilidade.
+                <strong>Emissões Evitadas (Margem de Operação)</strong> usa o fator marginal (<code>0,2870 kg CO₂e/kWh</code>) para estimar o deslocamento de geração termelétrica no grid.
+              </div>
+
+              <div class="sim-fin-inputs-grid sim-esg-inputs-grid">
+                <div class="sim-field">
+                  <label for="sim-esg-irec-price">Preço I-REC (R$/MWh — referência de mercado)</label>
+                  <input type="number" id="sim-esg-irec-price" min="0" max="500" step="0.5" value="8" />
+                </div>
+              </div>
+
+              <div class="sim-fin-kpi-grid" aria-label="Indicadores principais ESG e I-REC">
+                <div class="sim-metric-box">
+                  <span>Escopo 2 (GHG Protocol)</span>
+                  <strong id="res-esg-inv-y1">—</strong>
+                  <small id="res-esg-inv-25y">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Emissões Evitadas (Margem SIN)</span>
+                  <strong id="res-esg-av-y1">—</strong>
+                  <small id="res-esg-av-25y">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>I-RECs Elegíveis (1 MWh inteiro)</span>
+                  <strong id="res-esg-irec-qty">—</strong>
+                  <small id="res-esg-irec-mwh">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Receita I-REC Estimada</span>
+                  <strong id="res-esg-irec-rev-y1">—</strong>
+                  <small id="res-esg-irec-rev-25y">—</small>
+                </div>
+              </div>
+
+              <div class="sim-table-wrap">
+                <table class="sim-table" id="res-esg-table">
+                  <caption>Balanço ESG (GHG Protocol Escopo 2 vs. Emissões Evitadas), I-REC e Equivalências Auditáveis</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Indicador</th>
+                      <th scope="col">Critério / Fator</th>
+                      <th scope="col">Ano 1</th>
+                      <th scope="col">Acumulado 25 anos</th>
+                    </tr>
+                  </thead>
+                  <tbody id="res-esg-table-body"></tbody>
+                </table>
+              </div>
+
+              <p id="res-esg-footnote" class="sim-prop-tier-note"></p>
             </div>
           </details>
 

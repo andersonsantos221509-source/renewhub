@@ -1656,7 +1656,8 @@ const SHARE_PARAM_KEYS = [
   'p90s', 'p90l', 'irep', 'irepy', 'irepp',
   'lshd', 'lsoil', 'lunav', 'trkc',
   'mg', 'mgld', 'mgau', 'mgdp', 'mgsf', 'mgod',
-  'pcl', 'pct', 'put', 'pen', 'pval'
+  'pcl', 'pct', 'put', 'pen', 'pval',
+  'irec'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1838,6 +1839,7 @@ function parseSimulationParams(search) {
   const rawMgdp = numOrNull('mgdp');
   const rawMgsf = numOrNull('mgsf');
   const rawMgod = numOrNull('mgod');
+  const rawIrec = numOrNull('irec');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -1907,7 +1909,8 @@ function parseSimulationParams(search) {
     mgau: rawMgau !== null ? Math.max(1, Math.min(5, rawMgau)) : null,
     mgdp: rawMgdp !== null ? Math.max(1, Math.min(30, rawMgdp)) : null,
     mgsf: rawMgsf !== null ? Math.max(0.20, Math.min(0.60, rawMgsf)) : null,
-    mgod: rawMgod !== null ? Math.max(1, Math.min(365, Math.round(rawMgod))) : null
+    mgod: rawMgod !== null ? Math.max(1, Math.min(365, Math.round(rawMgod))) : null,
+    irec: rawIrec !== null ? Math.max(0, Math.min(500, rawIrec)) : null
   };
 }
 
@@ -1944,6 +1947,109 @@ function sanitizeProposalText(value, maxLen = 120) {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, limit);
+}
+
+const ESG_DEFAULTS = {
+  years: 25,
+  irecPriceBrlPerMwh: 8,
+  avoidedFactorKgPerKwh: 0.2870,
+  inventoryFactorKgPerKwh: 0.0461,
+  kgCo2PerTreeYear: 22,
+  kgCo2PerKmGasoline: 0.192
+};
+
+function computeEsgAndCarbonCredits(params) {
+  const p = (params && typeof params === 'object') ? params : {};
+  const rawKwh = Number(p.annualKwh);
+  const annualKwh = (Number.isFinite(rawKwh) && rawKwh > 0) ? rawKwh : 0;
+
+  const rawDeg = Number(p.annualDegradationPct);
+  const annualDegradationPct = Number.isFinite(rawDeg) ? Math.max(0, Math.min(10, rawDeg)) : 0.5;
+
+  const rawYears = Number(p.years);
+  const years = Number.isFinite(rawYears)
+    ? Math.max(1, Math.min(40, Math.round(rawYears)))
+    : ESG_DEFAULTS.years;
+
+  const rawIrecPrice = Number(p.irecPriceBrlPerMwh);
+  const irecPriceBrlPerMwh = Number.isFinite(rawIrecPrice)
+    ? Math.max(0, Math.min(500, rawIrecPrice))
+    : ESG_DEFAULTS.irecPriceBrlPerMwh;
+
+  const rawAvoided = Number(p.avoidedFactorKgPerKwh);
+  const avoidedFactorKgPerKwh = (Number.isFinite(rawAvoided) && rawAvoided > 0)
+    ? rawAvoided
+    : ESG_DEFAULTS.avoidedFactorKgPerKwh;
+
+  const rawInventory = Number(p.inventoryFactorKgPerKwh);
+  const inventoryFactorKgPerKwh = (Number.isFinite(rawInventory) && rawInventory > 0)
+    ? rawInventory
+    : ESG_DEFAULTS.inventoryFactorKgPerKwh;
+
+  const annualMwh = annualKwh / 1000;
+  const degRate = annualDegradationPct / 100;
+  let totalKwh25y = 0;
+  for (let y = 0; y < years; y += 1) {
+    totalKwh25y += annualKwh * Math.pow(1 - degRate, y);
+  }
+  const totalMwh25y = totalKwh25y / 1000;
+
+  const avoidedTco2eYear1 = (annualKwh * avoidedFactorKgPerKwh) / 1000;
+  const avoidedTco2e25y = (totalKwh25y * avoidedFactorKgPerKwh) / 1000;
+  const inventoryTco2eYear1 = (annualKwh * inventoryFactorKgPerKwh) / 1000;
+  const inventoryTco2e25y = (totalKwh25y * inventoryFactorKgPerKwh) / 1000;
+
+  const irecEligibleYear1 = Math.floor(annualMwh);
+  const irecEligible25y = Math.floor(totalMwh25y);
+  const irecRevenueYear1 = irecEligibleYear1 * irecPriceBrlPerMwh;
+  const irecRevenue25y = irecEligible25y * irecPriceBrlPerMwh;
+
+  const kgPerTree = ESG_DEFAULTS.kgCo2PerTreeYear;
+  const kgPerKm = ESG_DEFAULTS.kgCo2PerKmGasoline;
+
+  const treesAvoidedYear1 = (avoidedTco2eYear1 * 1000) / kgPerTree;
+  const treesAvoided25y = (avoidedTco2e25y * 1000) / kgPerTree;
+  const treesInventoryYear1 = (inventoryTco2eYear1 * 1000) / kgPerTree;
+  const treesInventory25y = (inventoryTco2e25y * 1000) / kgPerTree;
+
+  const kmGasolineAvoidedYear1 = (avoidedTco2eYear1 * 1000) / kgPerKm;
+  const kmGasolineAvoided25y = (avoidedTco2e25y * 1000) / kgPerKm;
+  const kmGasolineInventoryYear1 = (inventoryTco2eYear1 * 1000) / kgPerKm;
+  const kmGasolineInventory25y = (inventoryTco2e25y * 1000) / kgPerKm;
+
+  return {
+    years,
+    annualKwh,
+    annualMwh,
+    totalKwh25y,
+    totalMwh25y,
+    annualDegradationPct,
+    irecPriceBrlPerMwh,
+    avoidedFactorKgPerKwh,
+    inventoryFactorKgPerKwh,
+    avoidedTco2eYear1,
+    avoidedTco2e25y,
+    inventoryTco2eYear1,
+    inventoryTco2e25y,
+    irecEligibleYear1,
+    irecEligible25y,
+    irecRevenueYear1,
+    irecRevenue25y,
+    treesAvoidedYear1,
+    treesAvoided25y,
+    treesInventoryYear1,
+    treesInventory25y,
+    kmGasolineAvoidedYear1,
+    kmGasolineAvoided25y,
+    kmGasolineInventoryYear1,
+    kmGasolineInventory25y,
+    factors: {
+      avoidedFactorKgPerKwh,
+      inventoryFactorKgPerKwh,
+      kgCo2PerTreeYear: kgPerTree,
+      kgCo2PerKmGasoline: kgPerKm
+    }
+  };
 }
 
 function computeAneelHomologationSchedule(kwp) {
@@ -2311,7 +2417,22 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
       ' | Prazo estimado ' + propSched.totalLabel + ' (' + propSched.stages.length + ' etapas)'
     );
   }
-  lines.push('ESG: ' + co2Tons + ' tCO₂ evitadas/ano (SIN ' + co2Factor + ' kg/kWh — MCTI/SIRENE 2025)');
+  const esg = sim.esgCarbon || computeEsgAndCarbonCredits({
+    annualKwh: Number(sim.totalAnnualKwh) || 0,
+    annualDegradationPct: Number(sim.degradationAnnualPct),
+    years: 25,
+    irecPriceBrlPerMwh: sel && sel.irecPriceBrlPerMwh != null ? sel.irecPriceBrlPerMwh : ESG_DEFAULTS.irecPriceBrlPerMwh,
+    avoidedFactorKgPerKwh: sim.co2FactorKgPerKwh,
+    inventoryFactorKgPerKwh: sim.co2InventoryFactorKgPerKwh
+  });
+  lines.push(
+    'ESG & I-REC (MCTI/SIRENE 2025): Escopo 2 ' + fmtDec(esg.inventoryTco2eYear1, 2) +
+    ' tCO₂e/ano (' + fmtDec(esg.inventoryTco2e25y, 1) + ' tCO₂e em 25a) | Evitadas ' +
+    fmtDec(esg.avoidedTco2eYear1, 2) + ' tCO₂e/ano (' + fmtDec(esg.avoidedTco2e25y, 1) +
+    ' tCO₂e em 25a) | I-REC: ' + fmtInt(esg.irecEligibleYear1) + '/ano (' +
+    fmtInt(esg.irecEligible25y) + ' em 25a, receita est. ' + fmtBrl(esg.irecRevenue25y) +
+    ' a ' + fmtBrl(esg.irecPriceBrlPerMwh) + '/MWh)'
+  );
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
   }
@@ -2407,6 +2528,9 @@ function buildProjectJsonPayload(state, exportedAt) {
   if (penClean) params.pen = penClean;
   if (s.pval != null && s.pval !== '' && Number.isFinite(Number(s.pval))) {
     params.pval = Math.max(1, Math.min(180, Math.round(Number(s.pval))));
+  }
+  if (s.irec != null && s.irec !== '' && Number.isFinite(Number(s.irec))) {
+    params.irec = Number(Math.max(0, Math.min(500, Number(s.irec))).toFixed(2));
   }
   return {
     schema: PROJECT_JSON_SCHEMA,
@@ -2594,7 +2718,8 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     pct: has('pct') && typeof source.pct === 'string' ? sanitizeProposalText(source.pct, 120) : null,
     put: has('put') && typeof source.put === 'string' ? sanitizeProposalText(source.put, 120) : null,
     pen: has('pen') && typeof source.pen === 'string' ? sanitizeProposalText(source.pen, 120) : null,
-    pval: clampNum('pval', 1, 180, true)
+    pval: clampNum('pval', 1, 180, true),
+    irec: clampNum('irec', 0, 500, false)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -3976,6 +4101,14 @@ function runSimulationMath(input) {
     bessWhiteTariff,
     hybridMicrogrid,
     proposalSchedule: computeAneelHomologationSchedule(solarKwp),
+    esgCarbon: computeEsgAndCarbonCredits({
+      annualKwh: totalAnnualKwh,
+      annualDegradationPct: degradationAnnualPct,
+      years: 25,
+      irecPriceBrlPerMwh: input.irecPriceBrlPerMwh !== undefined ? input.irecPriceBrlPerMwh : ESG_DEFAULTS.irecPriceBrlPerMwh,
+      avoidedFactorKgPerKwh: co2FactorKgPerKwh,
+      inventoryFactorKgPerKwh: co2InventoryFactorKgPerKwh
+    }),
     monthlySolar,
     monthlyWind,
     monthlyScee,
@@ -4297,6 +4430,7 @@ function initSimulatorPage() {
   const propEngineerInput = document.getElementById('sim-prop-engineer');
   const propValidityInput = document.getElementById('sim-prop-validity');
   const propPrintBtn = document.getElementById('sim-prop-print-btn');
+  const esgIrecPriceInput = document.getElementById('sim-esg-irec-price');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -4626,6 +4760,7 @@ function initSimulatorPage() {
     if (propUtilityInput && urlState.put != null) propUtilityInput.value = sanitizeProposalText(urlState.put, 120);
     if (propEngineerInput && urlState.pen != null) propEngineerInput.value = sanitizeProposalText(urlState.pen, 120);
     if (propValidityInput && urlState.pval != null) propValidityInput.value = String(Math.max(1, Math.min(180, Math.round(Number(urlState.pval)))));
+    if (esgIrecPriceInput && urlState.irec != null) esgIrecPriceInput.value = String(Math.max(0, Math.min(500, Number(urlState.irec))));
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -4690,7 +4825,8 @@ function initSimulatorPage() {
     p90SigmaInput, p90LidInput, invRepEnabledInput, invRepYearInput, invRepPctInput,
     lossShadingInput, lossSoilingInput, lossUnavailInput, trackerCapexPctInput,
     mgEnabledInput, mgLoadKwhInput, mgAutonomyDaysInput, mgDieselPriceInput, mgDieselSfcInput, mgOpDaysInput,
-    propClientInput, propCityInput, propUtilityInput, propEngineerInput, propValidityInput
+    propClientInput, propCityInput, propUtilityInput, propEngineerInput, propValidityInput,
+    esgIrecPriceInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -4946,7 +5082,8 @@ function initSimulatorPage() {
       pct: propCityInput ? sanitizeProposalText(propCityInput.value, 120) : '',
       put: propUtilityInput ? sanitizeProposalText(propUtilityInput.value, 120) : '',
       pen: propEngineerInput ? sanitizeProposalText(propEngineerInput.value, 120) : '',
-      pval: propValidityInput ? propValidityInput.value : String(PROPOSAL_DEFAULTS.validityDays)
+      pval: propValidityInput ? propValidityInput.value : String(PROPOSAL_DEFAULTS.validityDays),
+      irec: esgIrecPriceInput ? esgIrecPriceInput.value : String(ESG_DEFAULTS.irecPriceBrlPerMwh)
     };
   }
 
@@ -5141,6 +5278,7 @@ function initSimulatorPage() {
     if (propUtilityInput) propUtilityInput.value = '';
     if (propEngineerInput) propEngineerInput.value = '';
     if (propValidityInput) propValidityInput.value = String(PROPOSAL_DEFAULTS.validityDays);
+    if (esgIrecPriceInput) esgIrecPriceInput.value = String(ESG_DEFAULTS.irecPriceBrlPerMwh);
     applyPreset('residencial-5kwp');
   });
 
@@ -5505,7 +5643,10 @@ function initSimulatorPage() {
         utility: propUtilityInput ? sanitizeProposalText(propUtilityInput.value, 120) : '',
         engineer: propEngineerInput ? sanitizeProposalText(propEngineerInput.value, 120) : '',
         validityDays: Math.max(1, Math.min(180, Math.round(Number(propValidityInput && propValidityInput.value) || PROPOSAL_DEFAULTS.validityDays)))
-      }
+      },
+      irecPriceBrlPerMwh: (esgIrecPriceInput && esgIrecPriceInput.value !== '' && Number.isFinite(Number(esgIrecPriceInput.value)))
+        ? Math.max(0, Math.min(500, Number(esgIrecPriceInput.value)))
+        : ESG_DEFAULTS.irecPriceBrlPerMwh
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -5695,6 +5836,7 @@ function initSimulatorPage() {
     renderLossesAndOrientationSection(sim);
     renderMicrogridSection(sim);
     renderProposalSection(sim, sel);
+    renderEsgSection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -6673,6 +6815,129 @@ function initSimulatorPage() {
     }
   }
 
+  function renderEsgSection(sim) {
+    const bench = (typeof window !== 'undefined' && (window.RenewHubBenchmarks || window.RENEWHUB_BENCHMARKS)) || null;
+    const avoidedLive = (bench && typeof bench.getBrazilCo2Factor === 'function')
+      ? Number(bench.getBrazilCo2Factor('avoided'))
+      : NaN;
+    const inventoryLive = (bench && typeof bench.getBrazilCo2Factor === 'function')
+      ? Number(bench.getBrazilCo2Factor('inventory'))
+      : NaN;
+
+    const esg = (sim && sim.esgCarbon) || computeEsgAndCarbonCredits({
+      annualKwh: sim ? sim.totalAnnualKwh : 0,
+      annualDegradationPct: sim ? sim.degradationAnnualPct : 0.5,
+      years: 25,
+      irecPriceBrlPerMwh: (esgIrecPriceInput && esgIrecPriceInput.value !== '')
+        ? Number(esgIrecPriceInput.value)
+        : ESG_DEFAULTS.irecPriceBrlPerMwh,
+      avoidedFactorKgPerKwh: Number.isFinite(avoidedLive) && avoidedLive > 0 ? avoidedLive : (sim ? sim.co2FactorKgPerKwh : ESG_DEFAULTS.avoidedFactorKgPerKwh),
+      inventoryFactorKgPerKwh: Number.isFinite(inventoryLive) && inventoryLive > 0 ? inventoryLive : (sim ? sim.co2InventoryFactorKgPerKwh : ESG_DEFAULTS.inventoryFactorKgPerKwh)
+    });
+
+    const setTxt = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    };
+
+    setTxt(
+      'res-esg-summary-badge',
+      fmtDec(esg.inventoryTco2eYear1, 2) + ' tCO₂e/ano (Escopo 2) · ' + fmtInt(esg.irecEligibleYear1) + ' I-RECs/ano'
+    );
+    setTxt('res-esg-inv-y1', fmtDec(esg.inventoryTco2eYear1, 2) + ' tCO₂e/ano');
+    setTxt('res-esg-inv-25y', '25 anos: ' + fmtDec(esg.inventoryTco2e25y, 1) + ' tCO₂e (' + fmtDec(esg.inventoryFactorKgPerKwh, 4) + ' kg/kWh)');
+    setTxt('res-esg-av-y1', fmtDec(esg.avoidedTco2eYear1, 2) + ' tCO₂e/ano');
+    setTxt('res-esg-av-25y', '25 anos: ' + fmtDec(esg.avoidedTco2e25y, 1) + ' tCO₂e (' + fmtDec(esg.avoidedFactorKgPerKwh, 4) + ' kg/kWh)');
+    setTxt('res-esg-irec-qty', fmtInt(esg.irecEligibleYear1) + ' I-RECs/ano');
+    setTxt('res-esg-irec-mwh', '25 anos: ' + fmtInt(esg.irecEligible25y) + ' I-RECs (' + fmtDec(esg.totalMwh25y, 1) + ' MWh)');
+    setTxt('res-esg-irec-rev-y1', fmtBrl(esg.irecRevenueYear1) + '/ano');
+    setTxt('res-esg-irec-rev-25y', '25 anos: ' + fmtBrl(esg.irecRevenue25y) + ' (' + fmtBrl(esg.irecPriceBrlPerMwh) + '/MWh)');
+
+    const tbody = document.getElementById('res-esg-table-body');
+    if (tbody) {
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      const rows = [
+        {
+          label: 'Geração renovável',
+          criterion: 'Degradação ' + fmtDec(esg.annualDegradationPct, 2) + '%/ano',
+          y1: fmtDec(esg.annualMwh, 2) + ' MWh',
+          y25: fmtDec(esg.totalMwh25y, 1) + ' MWh'
+        },
+        {
+          label: 'GHG Protocol Escopo 2 (Inventário)',
+          criterion: 'Fator médio SIN (' + fmtDec(esg.inventoryFactorKgPerKwh, 4) + ' kg CO₂e/kWh)',
+          y1: fmtDec(esg.inventoryTco2eYear1, 2) + ' tCO₂e',
+          y25: fmtDec(esg.inventoryTco2e25y, 1) + ' tCO₂e'
+        },
+        {
+          label: 'Emissões Evitadas (Margem SIN)',
+          criterion: 'Margem de Operação (' + fmtDec(esg.avoidedFactorKgPerKwh, 4) + ' kg CO₂e/kWh)',
+          y1: fmtDec(esg.avoidedTco2eYear1, 2) + ' tCO₂e',
+          y25: fmtDec(esg.avoidedTco2e25y, 1) + ' tCO₂e'
+        },
+        {
+          label: 'Certificados I-REC elegíveis',
+          criterion: '1 I-REC = 1 MWh inteiro',
+          y1: fmtInt(esg.irecEligibleYear1) + ' I-RECs',
+          y25: fmtInt(esg.irecEligible25y) + ' I-RECs'
+        },
+        {
+          label: 'Receita adicional I-REC (ref. mercado)',
+          criterion: fmtBrl(esg.irecPriceBrlPerMwh) + '/MWh',
+          y1: fmtBrl(esg.irecRevenueYear1),
+          y25: fmtBrl(esg.irecRevenue25y)
+        },
+        {
+          label: 'Equivalência: Árvores maduras (Evitadas)',
+          criterion: '22 kg CO₂/árvore·ano (EPA/Embrapa)',
+          y1: fmtInt(Math.round(esg.treesAvoidedYear1)) + ' árvores·ano',
+          y25: fmtInt(Math.round(esg.treesAvoided25y)) + ' árvores·ano'
+        },
+        {
+          label: 'Equivalência: Árvores maduras (Escopo 2)',
+          criterion: '22 kg CO₂/árvore·ano (EPA/Embrapa)',
+          y1: fmtInt(Math.round(esg.treesInventoryYear1)) + ' árvores·ano',
+          y25: fmtInt(Math.round(esg.treesInventory25y)) + ' árvores·ano'
+        },
+        {
+          label: 'Equivalência: Carro a gasolina evitado (Evitadas)',
+          criterion: '0,192 kg CO₂/km (DEFRA/EPA)',
+          y1: fmtInt(Math.round(esg.kmGasolineAvoidedYear1)) + ' km',
+          y25: fmtInt(Math.round(esg.kmGasolineAvoided25y)) + ' km'
+        },
+        {
+          label: 'Equivalência: Carro a gasolina evitado (Escopo 2)',
+          criterion: '0,192 kg CO₂/km (DEFRA/EPA)',
+          y1: fmtInt(Math.round(esg.kmGasolineInventoryYear1)) + ' km',
+          y25: fmtInt(Math.round(esg.kmGasolineInventory25y)) + ' km'
+        }
+      ];
+
+      rows.forEach((r) => {
+        const tr = document.createElement('tr');
+        const th = document.createElement('th');
+        th.setAttribute('scope', 'row');
+        th.textContent = r.label;
+        tr.appendChild(th);
+
+        [r.criterion, r.y1, r.y25].forEach((val) => {
+          const td = document.createElement('td');
+          td.textContent = val;
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+
+    setTxt(
+      'res-esg-footnote',
+      'Fontes auditáveis: Fatores SIN MCTI/SIRENE 2025 (Escopo 2 médio ' +
+      fmtDec(esg.inventoryFactorKgPerKwh, 4) + ' kg CO₂e/kWh; Margem de Operação ' +
+      fmtDec(esg.avoidedFactorKgPerKwh, 4) + ' kg CO₂e/kWh) · Árvores: 22 kg CO₂/árvore·ano (EPA/Embrapa) · ' +
+      'Automóvel a gasolina: 0,192 kg CO₂/km (DEFRA/EPA) · I-REC: emissão em MWh inteiros (preço meramente referencial; elegibilidade sujeita a registro em plataforma credenciada).'
+    );
+  }
+
   function renderMicrogridSection(sim) {
     const mg = sim.hybridMicrogrid;
     if (!mg) return;
@@ -7001,6 +7266,8 @@ if (typeof module !== 'undefined' && module.exports) {
     PROPOSAL_DEFAULTS,
     sanitizeProposalText,
     computeAneelHomologationSchedule,
+    ESG_DEFAULTS,
+    computeEsgAndCarbonCredits,
     slugifyProjectName,
     computeTiltFactor,
     computeIrrPct,
