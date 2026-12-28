@@ -5,16 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Biblioteca Técnica de Materiais — RenewHub</title>
   <meta name="description" content="Catálogo técnico completo com 8 categorias de equipamentos solares e eólicos para residências e empresas.">
+  <meta name="theme-color" content="#0b0f14">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:title" content="Biblioteca Técnica de Materiais — RenewHub">
+  <meta property="og:description" content="Catálogo técnico completo com 8 categorias de equipamentos solares e eólicos para residências e empresas.">
   <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="library.css">
   <script src="data/catalog.js" defer></script>
   <script src="library.js" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Pular para o conteúdo principal</a>
   <header class="site-header">
     <div class="container nav-inner">
       <a class="brand-link" href="index.html" aria-label="RenewHub — Página inicial">
-        <img src="logo.svg" alt="RenewHub" class="site-logo" width="116" height="40">
+        <img src="logo.svg" alt="RenewHub" class="site-logo" width="116" height="40" decoding="async" fetchpriority="high">
       </a>
       <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav">Menu</button>
       <nav id="primary-nav" class="site-nav" aria-label="Navegação principal">
@@ -33,7 +42,7 @@
 
   <div id="kit-bar" class="kit-bar hidden" aria-live="polite"></div>
 
-  <main class="page-main">
+  <main id="main-content" class="page-main" tabindex="-1">
     <div class="container">
       <section class="page-head page-head-rich">
         <div>

@@ -12,11 +12,11 @@
   --cyan-tint: rgba(6, 182, 212, 0.12);
   --emerald: #10b981;
   --emerald-tint: rgba(16, 185, 129, 0.12);
-  --text: #e2e8f0;
-  --text-muted: #94a3b8;
-  --text-dim: #64748b;
-  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text: #edf2f7;
+  --text-muted: #a2b3cc;
+  --text-dim: #8496ae;
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --radius: 6px;
   --transition: 140ms ease;
 }
@@ -197,35 +197,6 @@ a:hover {
 .kit-chip strong {
   color: var(--emerald);
   font-weight: 600;
-}
-
-.kit-compat {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.2rem 0.6rem;
-  border-radius: 4px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  border: 1px solid var(--border);
-}
-
-.kit-compat-ok {
-  background: rgba(16, 185, 129, 0.14);
-  border-color: rgba(16, 185, 129, 0.45);
-  color: #34d399;
-}
-
-.kit-compat-warn {
-  background: rgba(245, 158, 11, 0.14);
-  border-color: rgba(245, 158, 11, 0.45);
-  color: #fbbf24;
-}
-
-.kit-compat-error {
-  background: rgba(239, 68, 68, 0.14);
-  border-color: rgba(239, 68, 68, 0.45);
-  color: #f87171;
 }
 
 .kit-bar-actions {
@@ -1341,4 +1312,49 @@ a:hover {
 .spec-modal-actions {
   display: flex;
   gap: 0.5rem;
+}
+
+
+/* Front-End Checklist accessibility & touch targets */
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 1rem;
+  z-index: 2000;
+  padding: 0.65rem 1rem;
+  background: var(--cyan);
+  color: #04131c;
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 4px;
+  transition: top var(--transition);
+}
+
+.skip-link:focus-visible {
+  top: 0.75rem;
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+main:focus {
+  outline: none;
+}
+
+@media (max-width: 900px) {
+  .site-header .nav-toggle,
+  .site-header .nav-link {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
