@@ -790,21 +790,54 @@
     </svg>`;
   }
 
+  const MASCOT_STYLE_ID = 'rh-ai-mascot-styles';
+
+  function injectMascotStyles() {
+    if (typeof document === 'undefined' || !document.head || document.getElementById(MASCOT_STYLE_ID)) {
+      return;
+    }
+    const style = document.createElement('style');
+    style.id = MASCOT_STYLE_ID;
+    style.textContent =
+      '.rh-mascot-typing{display:inline-flex;align-items:center;gap:0.55rem;font-style:normal;}' +
+      '.rh-typing-avatar,.ai-typing-mascot{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex-shrink:0;animation:rh-mascot-bob 1.8s ease-in-out infinite;}' +
+      '.rh-typing-avatar svg,.ai-typing-mascot svg,.rh-mascot-badge svg{display:block;width:28px;height:28px;}' +
+      '.rh-mascot-badge{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;flex-shrink:0;}' +
+      '.rh-mascot-eyes{transform-box:fill-box;transform-origin:center;animation:rh-mascot-blink 3.4s ease-in-out infinite;}' +
+      '.rh-mascot-spark{animation:rh-mascot-spark 1.8s ease-in-out infinite;}' +
+      '.rh-typing-content,.ai-typing-wrap{display:inline-flex;align-items:center;gap:0.45rem;line-height:1.2;}' +
+      '.rh-typing-label,.ai-typing-label{font-size:0.78rem;color:var(--text-muted,#8b9bb4);letter-spacing:0.01em;}' +
+      '.rh-typing-dots,.ai-typing-dots{display:inline-flex;align-items:center;gap:0.22rem;}' +
+      '.rh-typing-dots span,.ai-typing-dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:#06b6d4;opacity:0.45;animation:rh-typing-bounce 1.05s ease-in-out infinite;}' +
+      '.rh-typing-dots span:nth-child(1),.ai-typing-dot:nth-child(1){animation-delay:0s;}' +
+      '.rh-typing-dots span:nth-child(2),.ai-typing-dot:nth-child(2){animation-delay:0.16s;}' +
+      '.rh-typing-dots span:nth-child(3),.ai-typing-dot:nth-child(3){animation-delay:0.32s;}' +
+      '.ai-fab.has-mascot .rh-mascot-svg{width:22px;height:22px;margin-right:0.3rem;vertical-align:middle;}' +
+      '.rh-logo-loader.is-hidden{display:none;}' +
+      '@keyframes rh-mascot-bob{0%,100%{transform:translateY(0);}50%{transform:translateY(-2.5px);}}' +
+      '@keyframes rh-mascot-blink{0%,44%,50%,100%{transform:scaleY(1);}47%{transform:scaleY(0.14);}}' +
+      '@keyframes rh-mascot-spark{0%,100%{opacity:0.65;}50%{opacity:1;}}' +
+      '@keyframes rh-typing-bounce{0%,60%,100%{transform:translateY(0);opacity:0.4;}30%{transform:translateY(-3.5px);opacity:1;background:#10b981;}}' +
+      '@media (prefers-reduced-motion: reduce){.rh-typing-avatar,.ai-typing-mascot,.rh-mascot-eyes,.rh-mascot-spark,.rh-typing-dots span,.ai-typing-dot{animation:none;}.rh-typing-dots span,.ai-typing-dot{opacity:0.85;}}';
+    document.head.appendChild(style);
+  }
+
   function createTypingIndicator(label) {
-    const safeLabel = escapeHtml(label || 'Consultor analisando...');
+    const safeLabel = escapeHtml(label || 'Digitando');
     const item = document.createElement('div');
-    item.className = 'ai-msg ai-msg-bot ai-msg-loading rh-mascot-typing';
+    item.className = 'ai-msg ai-msg-bot bot ai-msg-loading rh-mascot-typing';
     item.setAttribute('role', 'status');
     item.setAttribute('aria-live', 'polite');
-    item.innerHTML = `
-      <span class="rh-typing-avatar">${getMascotSvg('thinking')}</span>
-      <span class="rh-typing-content">
-        <span class="rh-typing-row">
-          <span class="rh-typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
-        </span>
-        <span class="rh-typing-label">${safeLabel}</span>
-      </span>
-    `;
+    item.innerHTML =
+      '<span class="rh-typing-avatar ai-typing-mascot">' + getMascotSvg('thinking') + '</span>' +
+      '<span class="rh-typing-content ai-typing-wrap">' +
+        '<span class="rh-typing-label ai-typing-label">' + safeLabel + '</span>' +
+        '<span class="rh-typing-dots ai-typing-dots" aria-hidden="true">' +
+          '<span class="ai-typing-dot"></span>' +
+          '<span class="ai-typing-dot"></span>' +
+          '<span class="ai-typing-dot"></span>' +
+        '</span>' +
+      '</span>';
     return item;
   }
 
@@ -907,52 +940,54 @@
       : null;
 
     const thinkingStart = Date.now();
-    const thinkingEl = appendMessage('bot', 'Consultor analisando dados...', '', true);
+    const thinkingEl = appendMessage('bot', 'Digitando', '', true);
 
     let reply = null;
     let meta = '';
 
-    // 1. Tenta proxy serverless seguro (/api/ai-chat) primeiro
-    reply = await callServerProxy(prompt, snapshot, ragChunks);
-    if (reply) {
-      meta = 'Gemini · /api/ai-chat';
-    }
+    try {
+      // 1. Tenta proxy serverless seguro (/api/ai-chat) primeiro
+      reply = await callServerProxy(prompt, snapshot, ragChunks);
+      if (reply) {
+        meta = 'Gemini · /api/ai-chat';
+      }
 
-    // 2. Se sem proxy, tenta chave dev temporária (sessionStorage) se o usuário informou
-    if (!reply) {
-      const devKey = getDevSessionKey();
-      if (devKey) {
-        try {
-          reply = await callDevBrowserGemini(prompt, snapshot, ragChunks, devKey);
-          meta = 'Gemini (dev)';
-        } catch {
-          meta = 'Fallback local (erro na chave Gemini)';
+      // 2. Se sem proxy, tenta chave dev temporária (sessionStorage) se o usuário informou
+      if (!reply) {
+        const devKey = getDevSessionKey();
+        if (devKey) {
+          try {
+            reply = await callDevBrowserGemini(prompt, snapshot, ragChunks, devKey);
+            meta = 'Gemini (dev)';
+          } catch {
+            meta = 'Fallback local (erro na chave Gemini)';
+          }
         }
       }
+
+      // 3. Fallback local estático (motor técnico RenewHub + orientação para Gemini em temas gerais)
+      if (!reply) {
+        setModeBadge('Modo local', false);
+        reply = generateLocalResponse(prompt, state, ragChunks);
+        if (!meta) meta = ragChunks.length ? `Modo local · ${ragChunks.length} ref.` : 'Modo local';
+      }
+
+      const elapsed = Date.now() - thinkingStart;
+      if (elapsed < 240) {
+        await new Promise((r) => setTimeout(r, 240 - elapsed));
+      }
+    } finally {
+      if (thinkingEl && thinkingEl.parentNode) {
+        thinkingEl.parentNode.removeChild(thinkingEl);
+      }
+      if (sendBtn) sendBtn.disabled = false;
     }
 
-    // 3. Fallback local estático (motor técnico RenewHub + orientação para Gemini em temas gerais)
-    if (!reply) {
-      setModeBadge('Modo local', false);
-      reply = generateLocalResponse(prompt, state, ragChunks);
-      if (!meta) meta = ragChunks.length ? `Modo local · ${ragChunks.length} ref.` : 'Modo local';
+    if (reply) {
+      appendMessage('bot', reply, meta);
+      pushHistory('user', prompt);
+      pushHistory('model', reply);
     }
-
-    const elapsed = Date.now() - thinkingStart;
-    if (elapsed < 220) {
-      await new Promise((r) => setTimeout(r, 220 - elapsed));
-    }
-
-    if (thinkingEl) {
-      thinkingEl.classList.remove('ai-msg-loading', 'rh-mascot-typing');
-      thinkingEl.removeAttribute('role');
-      thinkingEl.removeAttribute('aria-live');
-      thinkingEl.innerHTML = formatSafeMarkdown(reply) + (meta ? `<span class="ai-msg-meta">${escapeHtml(meta)}</span>` : '');
-    }
-    pushHistory('user', prompt);
-    pushHistory('model', reply);
-
-    if (sendBtn) sendBtn.disabled = false;
     const box = document.getElementById('ai-messages');
     if (box) box.scrollTop = box.scrollHeight;
   }
@@ -979,6 +1014,7 @@
   }
 
   function initAssistant() {
+    injectMascotStyles();
     mountMascotBadges();
     const initialLoader = document.getElementById('rh-logo-loader');
     if (initialLoader && initialLoader.getAttribute('data-auto-dismiss') === 'true') {
