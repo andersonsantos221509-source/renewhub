@@ -1528,6 +1528,70 @@
             </div>
           </div>
 
+          <div id="sim-24h-card" class="sim-card sim-24h-card" aria-label="Perfil Horário 24h — Geração Solar versus Carga e BESS">
+            <div class="sim-24h-head">
+              <div class="sim-24h-title-wrap">
+                <h2>Perfil Horário 24h (Solar × Carga × BESS)</h2>
+                <p class="sim-24h-sub">Curva diária típica (estilo duck curve) com perfis brasileiros EPE/ANEEL/NREL.</p>
+              </div>
+              <div class="sim-24h-tabs" role="tablist" aria-label="Perfil de carga 24 horas">
+                <button type="button" class="sim-24h-tab is-active" role="tab" aria-selected="true" data-profile="residential">Residencial</button>
+                <button type="button" class="sim-24h-tab" role="tab" aria-selected="false" data-profile="commercial">Comercial</button>
+                <button type="button" class="sim-24h-tab" role="tab" aria-selected="false" data-profile="rural">Rural</button>
+              </div>
+            </div>
+
+            <div class="sim-24h-kpis" aria-label="Indicadores do perfil horário de 24 horas">
+              <div class="sim-24h-kpi">
+                <span class="sim-24h-kpi-label">Autoconsumo solar diário</span>
+                <strong id="res-24h-self" class="sim-24h-kpi-val">—</strong>
+              </div>
+              <div class="sim-24h-kpi">
+                <span class="sim-24h-kpi-label">Pico líquido da rede</span>
+                <strong id="res-24h-peak" class="sim-24h-kpi-val">—</strong>
+              </div>
+              <div class="sim-24h-kpi">
+                <span class="sim-24h-kpi-label">Excedente injetado / armazenado</span>
+                <strong id="res-24h-surplus" class="sim-24h-kpi-val">—</strong>
+              </div>
+            </div>
+
+            <div id="sim-24h-legend" class="sim-24h-legend" role="list" aria-label="Legenda acessível do gráfico de 24 horas">
+              <span class="sim-24h-legend-item" role="listitem">
+                <span class="sim-24h-swatch is-solar" aria-hidden="true"></span>
+                <span class="sim-24h-symbol" aria-hidden="true">●</span>
+                <span>Geração Solar (linha contínua, kW)</span>
+              </span>
+              <span class="sim-24h-legend-item" role="listitem">
+                <span class="sim-24h-swatch is-load" aria-hidden="true"></span>
+                <span class="sim-24h-symbol" aria-hidden="true">▲</span>
+                <span>Curva de Carga (tracejada, kW)</span>
+              </span>
+              <span id="sim-24h-legend-bess" class="sim-24h-legend-item hidden" role="listitem">
+                <span class="sim-24h-swatch is-bess" aria-hidden="true"></span>
+                <span class="sim-24h-symbol" aria-hidden="true">■</span>
+                <span>BESS (+Descarga / −Recarga, kW)</span>
+              </span>
+            </div>
+
+            <div id="sim-24h-chart-wrap" class="sim-24h-chart-wrap">
+              <canvas id="sim-24h-chart" aria-label="Gráfico interativo de perfil horário de 24 horas: geração solar, curva de carga e bateria"></canvas>
+            </div>
+
+            <p id="sim-24h-bess-note" class="sim-24h-bess-note" role="status" aria-live="polite">
+              BESS desativado — exibindo geração solar vs carga líquida.
+            </p>
+
+            <div id="sim-24h-empty" class="sim-24h-empty hidden" role="status">
+              <p><strong>Sem dados de geração ou consumo para plotar o perfil 24h.</strong></p>
+              <p>Configure a quantidade de módulos solares ou o consumo diário (kWh/dia) para visualizar a curva horária.</p>
+              <div class="sim-24h-empty-actions">
+                <button type="button" id="sim-24h-focus-inputs" class="sim-btn-accent">Ajustar entradas</button>
+                <button type="button" id="sim-24h-load-preset" class="sim-btn-secondary">Carregar kit residencial 5 kWp</button>
+              </div>
+            </div>
+          </div>
+
           <div id="sim-lei14300-card" class="sim-card" aria-label="Modelagem financeira Lei 14.300/2022 (Fio B)">
             <h2>
               Modelagem Financeira — Lei 14.300/2022 (Fio B)
@@ -1938,6 +2002,7 @@
   <script src="data/catalog.js"></script>
   <script src="data/benchmarks.js"></script>
   <script src="simulador.js"></script>
+  <script src="simulador-24h.js"></script>
   <script src="ai-assistant.js" defer></script>
   <script>
     (function () {
