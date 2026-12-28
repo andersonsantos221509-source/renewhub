@@ -1050,6 +1050,10 @@
       efficiency: 98.4,
       mppt: 2,
       maxInputV: 600,
+      mpptMinV: 90,
+      mpptMaxV: 560,
+      maxInputCurrentA: 12.5,
+      maxShortCircuitCurrentA: 18,
       voltageV: '220V Mono',
       ipRating: 'IP65',
       norm: 'IEC 62109 / ABNT NBR 16149 / INMETRO 140',
@@ -1068,6 +1072,10 @@
       efficiency: 97.0,
       mppt: 3,
       maxInputV: 600,
+      mpptMinV: 175,
+      mpptMaxV: 500,
+      maxInputCurrentA: 15,
+      maxShortCircuitCurrentA: 18,
       voltageV: '220V Mono',
       ipRating: 'IP65',
       norm: 'IEC 62109-1/2 / UL 1741 / NBR 16149',
@@ -1086,6 +1094,10 @@
       efficiency: 97.7,
       mppt: 2,
       maxInputV: 600,
+      mpptMinV: 80,
+      mpptMaxV: 550,
+      maxInputCurrentA: 16,
+      maxShortCircuitCurrentA: 20,
       voltageV: '220V Mono',
       ipRating: 'IP65',
       norm: 'ABNT NBR 16149 / NBR 16150 / INMETRO',
@@ -1104,6 +1116,10 @@
       efficiency: 98.4,
       mppt: 2,
       maxInputV: 550,
+      mpptMinV: 80,
+      mpptMaxV: 550,
+      maxInputCurrentA: 13.5,
+      maxShortCircuitCurrentA: 16.9,
       voltageV: '220V Mono',
       ipRating: 'IP65',
       norm: 'IEC 62109 / ABNT NBR 16149 / INMETRO',
@@ -1122,6 +1138,10 @@
       efficiency: 98.6,
       mppt: 2,
       maxInputV: 1100,
+      mpptMinV: 140,
+      mpptMaxV: 1000,
+      maxInputCurrentA: 32,
+      maxShortCircuitCurrentA: 40,
       voltageV: '380V Tri',
       ipRating: 'IP66',
       norm: 'IEC 62109 / ABNT NBR 16149 / INMETRO',
@@ -1140,6 +1160,10 @@
       efficiency: 98.5,
       mppt: 2,
       maxInputV: 1100,
+      mpptMinV: 160,
+      mpptMaxV: 1000,
+      maxInputCurrentA: 32,
+      maxShortCircuitCurrentA: 40,
       voltageV: '380V Tri',
       ipRating: 'IP65',
       norm: 'IEC 62109 / NBR 16149 / PID Recovery',
@@ -1158,6 +1182,10 @@
       efficiency: 98.1,
       mppt: 6,
       maxInputV: 1000,
+      mpptMinV: 500,
+      mpptMaxV: 800,
+      maxInputCurrentA: 20,
+      maxShortCircuitCurrentA: 30,
       voltageV: '380/400V Tri',
       ipRating: 'IP65',
       norm: 'IEC 62109 / UL 1741 SA / VDE-AR-N 4105',
@@ -1176,6 +1204,10 @@
       efficiency: 98.7,
       mppt: 6,
       maxInputV: 1100,
+      mpptMinV: 200,
+      mpptMaxV: 1000,
+      maxInputCurrentA: 22,
+      maxShortCircuitCurrentA: 30,
       voltageV: '380V Tri',
       ipRating: 'IP66',
       norm: 'IEC 62109 / ABNT NBR 16149 / INMETRO',
@@ -1194,6 +1226,10 @@
       efficiency: 98.8,
       mppt: 10,
       maxInputV: 1100,
+      mpptMinV: 200,
+      mpptMaxV: 1000,
+      maxInputCurrentA: 30,
+      maxShortCircuitCurrentA: 40,
       voltageV: '380/400V Tri',
       ipRating: 'IP66',
       norm: 'IEC 62109 / EN 50549 / NBR 16149',
@@ -1212,6 +1248,10 @@
       efficiency: 98.5,
       mppt: 1,
       maxInputV: 1000,
+      mpptMinV: 580,
+      mpptMaxV: 930,
+      maxInputCurrentA: 175,
+      maxShortCircuitCurrentA: 277.5,
       voltageV: '400V Tri',
       ipRating: 'IP65',
       norm: 'IEC 62109 / VDE-AR-N 4110',
@@ -1230,6 +1270,10 @@
       efficiency: 99.0,
       mppt: 12,
       maxInputV: 1500,
+      mpptMinV: 500,
+      mpptMaxV: 1500,
+      maxInputCurrentA: 30,
+      maxShortCircuitCurrentA: 50,
       voltageV: '800V Tri',
       ipRating: 'IP66',
       norm: 'IEC 62109 / IEC 61727 / IEC 62116',
@@ -1248,6 +1292,10 @@
       efficiency: 96.7,
       mppt: 4,
       maxInputV: 65,
+      mpptMinV: 16,
+      mpptMaxV: 60,
+      maxInputCurrentA: 16,
+      maxShortCircuitCurrentA: 25,
       voltageV: '220V Mono',
       ipRating: 'IP67',
       norm: 'IEC 62109 / ABNT NBR 16149 / INMETRO / NEC Rapid Shutdown',
@@ -1266,6 +1314,10 @@
       efficiency: 97.3,
       mppt: 1,
       maxInputV: 65,
+      mpptMinV: 36,
+      mpptMaxV: 55,
+      maxInputCurrentA: 14,
+      maxShortCircuitCurrentA: 25,
       voltageV: '220/240V',
       ipRating: 'IP67 (NEMA 6)',
       norm: 'UL 1741 SA/SB / IEEE 1547 / IEC 62109',
@@ -1284,6 +1336,10 @@
       efficiency: 97.6,
       mppt: 2,
       maxInputV: 600,
+      mpptMinV: 65,
+      mpptMaxV: 480,
+      maxInputCurrentA: 22,
+      maxShortCircuitCurrentA: 41.25,
       voltageV: '220V Mono',
       ipRating: 'IP66',
       norm: 'IEC 62109 / NBR 16149 / Compatível BYD HVS/HVM',
@@ -1302,6 +1358,10 @@
       efficiency: 97.6,
       mppt: 2,
       maxInputV: 500,
+      mpptMinV: 150,
+      mpptMaxV: 425,
+      maxInputCurrentA: 26,
+      maxShortCircuitCurrentA: 34,
       voltageV: '220V Mono',
       ipRating: 'IP65',
       norm: 'IEC 62109 / ABNT NBR 16149 / INMETRO',
@@ -1320,6 +1380,10 @@
       efficiency: 97.6,
       mppt: 2,
       maxInputV: 800,
+      mpptMinV: 200,
+      mpptMaxV: 650,
+      maxInputCurrentA: 26,
+      maxShortCircuitCurrentA: 34,
       voltageV: '380V Tri',
       ipRating: 'IP65',
       norm: 'IEC 62109 / EN 50549 / NBR 16149',
@@ -1338,6 +1402,10 @@
       efficiency: 96.0,
       mppt: 0,
       maxInputV: 66,
+      mpptMinV: null,
+      mpptMaxV: null,
+      maxInputCurrentA: null,
+      maxShortCircuitCurrentA: null,
       voltageV: '230V Mono (48V CC)',
       ipRating: 'IP22',
       norm: 'IEC 62109-1 / EN-IEC 60335-1 / VDE-AR-N 4105',
@@ -1356,6 +1424,10 @@
       efficiency: 99.0,
       mppt: 1,
       maxInputV: 1500,
+      mpptMinV: 875,
+      mpptMaxV: 1300,
+      maxInputCurrentA: 3997,
+      maxShortCircuitCurrentA: 4500,
       voltageV: '13,8 / 34,5 kV MT',
       ipRating: 'IP65 (eletrônica)',
       norm: 'IEC 62109 / IEEE 1547 / ONS Procedimentos de Rede',
@@ -2125,6 +2197,278 @@
     ...accessories
   ];
 
+
+  function round2(n) {
+    return Math.round(n * 100) / 100;
+  }
+
+  function normalizeTempCoeff(val, fallbackDecimal) {
+    if (val == null || Number.isNaN(Number(val))) return fallbackDecimal;
+    const n = Number(val);
+    return Math.abs(n) > 0.05 ? n / 100 : n;
+  }
+
+  /**
+   * Validador elétrico determinístico string/inversor conforme ABNT NBR 16690.
+   * Verifica Voc a frio vs maxInputV, janela MPPT (Vmp quente/frio) e correntes Imp/Isc por MPPT.
+   */
+  function validateStringInverter(opts) {
+    const {
+      panel,
+      inverter,
+      modulesPerSeries = 1,
+      stringsPerMppt = 1,
+      tMinC = 0,
+      tMaxC = 65
+    } = opts || {};
+
+    const p = typeof panel === 'string' ? panels.find((x) => x.id === panel) : panel;
+    const inv = typeof inverter === 'string' ? inverters.find((x) => x.id === inverter) : inverter;
+
+    const checks = [];
+    const warnings = [];
+    const errors = [];
+
+    if (!p || !inv) {
+      const msg = !p && !inv
+        ? 'Módulo fotovoltaico e inversor não encontrados no catálogo.'
+        : (!p ? 'Módulo fotovoltaico não encontrado no catálogo.' : 'Inversor não encontrado no catálogo.');
+      errors.push(msg);
+      return {
+        ok: false,
+        status: 'error',
+        standard: 'ABNT NBR 16690',
+        metrics: null,
+        recommendedSeriesRange: { min: null, max: null, compatible: false },
+        checks: [{ id: 'lookup', label: 'Componentes', status: 'error', message: msg }],
+        warnings,
+        errors
+      };
+    }
+
+    const nSeries = Math.max(1, Math.floor(Number(modulesPerSeries) || 1));
+    const nStrings = Math.max(1, Math.floor(Number(stringsPerMppt) || 1));
+    const tMin = Number.isFinite(Number(tMinC)) ? Number(tMinC) : 0;
+    const tMax = Number.isFinite(Number(tMaxC)) ? Number(tMaxC) : 65;
+
+    const voc = Number(p.vocV ?? p.voc ?? p.Voc);
+    const vmp = Number(p.vmpV ?? p.vmp ?? p.Vmp);
+    const isc = Number(p.iscA ?? p.isc ?? p.Isc);
+    const imp = Number(p.impA ?? p.imp ?? p.Imp);
+
+    if (!Number.isFinite(voc) || !Number.isFinite(vmp) || !Number.isFinite(isc) || !Number.isFinite(imp)) {
+      const msg = 'Módulo selecionado não possui parâmetros elétricos STC completos (Voc, Vmp, Isc, Imp).';
+      errors.push(msg);
+      return {
+        ok: false,
+        status: 'error',
+        standard: 'ABNT NBR 16690',
+        panel: { id: p.id, name: p.name },
+        inverter: { id: inv.id, name: inv.name, subtype: inv.subtype },
+        metrics: null,
+        recommendedSeriesRange: { min: null, max: null, compatible: false },
+        checks: [{ id: 'panel-specs', label: 'Parâmetros STC', status: 'error', message: msg }],
+        warnings,
+        errors
+      };
+    }
+
+    // Coeficientes térmicos: beta Voc (padrão -0,28%/°C = -0.0028/°C) e beta Vmp (fallback tempCoeffPmax/tempCoeff)
+    const betaVoc = normalizeTempCoeff(p.tempCoeffVoc, -0.0028);
+    const betaVmp = normalizeTempCoeff(p.tempCoeffVmp ?? p.tempCoeffPmax ?? p.tempCoeff, betaVoc);
+
+    const vocColdPerModuleV = voc * (1 + (tMin - 25) * betaVoc);
+    const stringVocColdV = vocColdPerModuleV * nSeries;
+
+    const vmpHotPerModuleV = vmp * (1 + (tMax - 25) * betaVmp);
+    const vmpColdPerModuleV = vmp * (1 + (tMin - 25) * betaVmp);
+    const stringVmpHotV = vmpHotPerModuleV * nSeries;
+    const stringVmpColdV = vmpColdPerModuleV * nSeries;
+
+    const arrayImpA = imp * nStrings;
+    const arrayIscA = isc * nStrings;
+
+    const hasMppt = inv.mpptMinV != null && inv.mpptMaxV != null;
+    const maxInputV = inv.maxInputV != null ? Number(inv.maxInputV) : null;
+    const maxInputCurrentA = inv.maxInputCurrentA != null ? Number(inv.maxInputCurrentA) : null;
+    const maxIscLimitA = inv.maxShortCircuitCurrentA != null
+      ? Number(inv.maxShortCircuitCurrentA)
+      : (maxInputCurrentA != null ? round2(maxInputCurrentA * 1.25) : null);
+
+    let recommendedSeriesRange = { min: null, max: null, compatible: false };
+
+    if (!hasMppt) {
+      const msg = inv.name + ' é um inversor/carregador off-grid sem MPPT fotovoltaico integrado (barramento CC de bateria). Utilize um controlador de carga MPPT externo entre os módulos e o banco de baterias.';
+      warnings.push(msg);
+      checks.push({
+        id: 'mppt-architecture',
+        label: 'Arquitetura MPPT',
+        status: 'warn',
+        value: 'Sem MPPT FV integrado',
+        limit: 'Controlador MPPT externo requerido',
+        message: msg
+      });
+    } else {
+      const minByMppt = Math.max(1, Math.ceil(inv.mpptMinV / vmpHotPerModuleV));
+      const maxByVoc = maxInputV != null ? Math.floor(maxInputV / vocColdPerModuleV) : Infinity;
+      const maxByMppt = Math.floor(inv.mpptMaxV / vmpColdPerModuleV);
+      const maxRec = Math.min(maxByVoc, maxByMppt);
+      recommendedSeriesRange = {
+        min: minByMppt,
+        max: maxRec,
+        compatible: minByMppt <= maxRec && maxRec >= 1
+      };
+
+      // 1. Checagem Voc a frio <= maxInputV (ABNT NBR 16690)
+      if (maxInputV != null) {
+        if (stringVocColdV > maxInputV) {
+          const msg = 'Sobretensão a frio: Voc_frio (' + round2(stringVocColdV) + ' V a ' + tMin + ' °C) excede Vmáx do inversor (' + maxInputV + ' V). Reduza para no máximo ' + Math.max(0, maxByVoc) + ' módulos em série.';
+          errors.push(msg);
+          checks.push({
+            id: 'voc-cold',
+            label: 'Tensão Voc a frio',
+            status: 'error',
+            value: round2(stringVocColdV),
+            limit: maxInputV,
+            unit: 'V',
+            message: msg
+          });
+        } else {
+          checks.push({
+            id: 'voc-cold',
+            label: 'Tensão Voc a frio',
+            status: 'ok',
+            value: round2(stringVocColdV),
+            limit: maxInputV,
+            unit: 'V',
+            message: 'Voc_frio (' + round2(stringVocColdV) + ' V) dentro do limite máximo CC (' + maxInputV + ' V).'
+          });
+        }
+      }
+
+      // 2. Checagem janela MPPT (Vmp quente >= mpptMinV e Vmp frio <= mpptMaxV)
+      if (stringVmpHotV < inv.mpptMinV || stringVmpColdV > inv.mpptMaxV) {
+        const parts = [];
+        if (stringVmpHotV < inv.mpptMinV) {
+          parts.push('Vmp quente (' + round2(stringVmpHotV) + ' V a ' + tMax + ' °C) abaixo do mínimo MPPT (' + inv.mpptMinV + ' V)');
+        }
+        if (stringVmpColdV > inv.mpptMaxV) {
+          parts.push('Vmp frio (' + round2(stringVmpColdV) + ' V a ' + tMin + ' °C) acima do máximo MPPT (' + inv.mpptMaxV + ' V)');
+        }
+        const recTxt = recommendedSeriesRange.compatible
+          ? ' Faixa recomendada: ' + recommendedSeriesRange.min + ' a ' + recommendedSeriesRange.max + ' módulos/string.'
+          : ' Combinação módulo/inversor sem faixa válida em série.';
+        const msg = 'Fora da janela MPPT (' + inv.mpptMinV + '–' + inv.mpptMaxV + ' V): ' + parts.join('; ') + '.' + recTxt;
+        errors.push(msg);
+        checks.push({
+          id: 'mppt-window',
+          label: 'Janela MPPT',
+          status: 'error',
+          value: round2(stringVmpHotV) + '–' + round2(stringVmpColdV),
+          limit: inv.mpptMinV + '–' + inv.mpptMaxV,
+          unit: 'V',
+          message: msg
+        });
+      } else {
+        checks.push({
+          id: 'mppt-window',
+          label: 'Janela MPPT',
+          status: 'ok',
+          value: round2(stringVmpHotV) + '–' + round2(stringVmpColdV),
+          limit: inv.mpptMinV + '–' + inv.mpptMaxV,
+          unit: 'V',
+          message: 'Vmp em operação (' + round2(stringVmpHotV) + '–' + round2(stringVmpColdV) + ' V) dentro da janela MPPT (' + inv.mpptMinV + '–' + inv.mpptMaxV + ' V).'
+        });
+      }
+
+      // 3. Checagem de corrente Imp e Isc por MPPT (ABNT NBR 16690)
+      if (maxInputCurrentA != null) {
+        if (maxIscLimitA != null && arrayIscA > maxIscLimitA) {
+          const msg = 'Sobrecorrente de curto-circuito: Isc do arranjo (' + round2(arrayIscA) + ' A) excede o limite de curto-circuito do MPPT (' + maxIscLimitA + ' A).';
+          errors.push(msg);
+          checks.push({
+            id: 'isc-current',
+            label: 'Corrente Isc por MPPT',
+            status: 'error',
+            value: round2(arrayIscA),
+            limit: maxIscLimitA,
+            unit: 'A',
+            message: msg
+          });
+        } else {
+          checks.push({
+            id: 'isc-current',
+            label: 'Corrente Isc por MPPT',
+            status: 'ok',
+            value: round2(arrayIscA),
+            limit: maxIscLimitA,
+            unit: 'A',
+            message: 'Isc (' + round2(arrayIscA) + ' A) dentro do limite de curto-circuito (' + maxIscLimitA + ' A).'
+          });
+        }
+
+        if (arrayImpA > maxInputCurrentA) {
+          const isSevere = maxIscLimitA != null && arrayIscA > maxIscLimitA;
+          const msg = isSevere
+            ? 'Sobrecorrente operacional: Imp (' + round2(arrayImpA) + ' A) excede a corrente máxima de entrada do MPPT (' + maxInputCurrentA + ' A).'
+            : 'Clipping de corrente: Imp (' + round2(arrayImpA) + ' A) excede a corrente útil do MPPT (' + maxInputCurrentA + ' A), porém Isc (' + round2(arrayIscA) + ' A) respeita o limite de segurança (' + maxIscLimitA + ' A).';
+          if (isSevere) errors.push(msg);
+          else warnings.push(msg);
+          checks.push({
+            id: 'imp-current',
+            label: 'Corrente Imp por MPPT',
+            status: isSevere ? 'error' : 'warn',
+            value: round2(arrayImpA),
+            limit: maxInputCurrentA,
+            unit: 'A',
+            message: msg
+          });
+        } else {
+          checks.push({
+            id: 'imp-current',
+            label: 'Corrente Imp por MPPT',
+            status: 'ok',
+            value: round2(arrayImpA),
+            limit: maxInputCurrentA,
+            unit: 'A',
+            message: 'Imp (' + round2(arrayImpA) + ' A) dentro da corrente máxima do MPPT (' + maxInputCurrentA + ' A).'
+          });
+        }
+      }
+    }
+
+    const status = errors.length > 0 ? 'error' : (warnings.length > 0 ? 'warn' : 'ok');
+    return {
+      ok: errors.length === 0,
+      status,
+      standard: 'ABNT NBR 16690',
+      panel: { id: p.id, name: p.name },
+      inverter: { id: inv.id, name: inv.name, subtype: inv.subtype },
+      inputs: { modulesPerSeries: nSeries, stringsPerMppt: nStrings, tMinC: tMin, tMaxC: tMax },
+      metrics: {
+        betaVocPerC: betaVoc,
+        betaVmpPerC: betaVmp,
+        vocColdPerModuleV: round2(vocColdPerModuleV),
+        stringVocColdV: round2(stringVocColdV),
+        vmpHotPerModuleV: round2(vmpHotPerModuleV),
+        vmpColdPerModuleV: round2(vmpColdPerModuleV),
+        stringVmpHotV: round2(stringVmpHotV),
+        stringVmpColdV: round2(stringVmpColdV),
+        arrayImpA: round2(arrayImpA),
+        arrayIscA: round2(arrayIscA),
+        maxInputV,
+        mpptMinV: inv.mpptMinV,
+        mpptMaxV: inv.mpptMaxV,
+        maxInputCurrentA,
+        maxShortCircuitCurrentA: maxIscLimitA
+      },
+      recommendedSeriesRange,
+      checks,
+      warnings,
+      errors
+    };
+  }
+
   const RenewHubCatalog = {
     panels,
     turbines,
@@ -2134,7 +2478,8 @@
     structures,
     protections,
     accessories,
-    materials
+    materials,
+    validateStringInverter
   };
 
   if (typeof globalScope !== 'undefined') {
