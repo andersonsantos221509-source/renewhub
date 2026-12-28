@@ -251,6 +251,119 @@
         <div class="item-grid" data-catalog-mount="panels"></div>
         <div class="empty-state" data-empty-state style="display:none">Nenhuma placa encontrada para esse filtro.</div>
       </section>
+
+      <section class="section" id="espacamento-bifacial" aria-labelledby="espacamento-bifacial-title">
+        <details id="espacamento-bifacial-details" class="calc-collapsible" style="border:1px solid rgba(148,163,184,0.22);border-radius:14px;padding:1rem 1.15rem;background:rgba(15,23,42,0.45);">
+          <summary id="espacamento-bifacial-title" style="cursor:pointer;font-size:1.18rem;font-weight:700;list-style-position:outside;">
+            Calculadora de Espaçamento entre Fileiras (Pitch / GCR) &amp; Ganho Bifacial por Albedo (NREL / IEC 61724)
+          </summary>
+          <p class="section-sub" style="margin-top:0.5rem;">Calcule o ângulo solar mínimo no solstício de inverno (9h–15h), distância livre d, pitch, GCR (L/pitch), área útil (m²/kWp), densidade (MWp/ha) e ganho bifacial estimado por albedo e altura livre.</p>
+
+          <div class="cable-calc-grid calc-grid" data-pitch-bifacial-calc style="margin-top:0.9rem;">
+            <form class="cable-calc-form" id="pb-form" novalidate>
+              <div class="calc-field calc-field-full">
+                <span style="font-size:0.82rem;font-weight:600;display:block;margin-bottom:0.35rem;">Presets de projeto FV</span>
+                <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-pb-preset="4.76,20,20,0.80,1.0,brita,0.35,225">Usina Solo 2V — MG/SP (|φ| 20°, Brita 0,35)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-pb-preset="2.38,15,29,0.80,0.5,manta_branca,0.60,220">Telhado Plano — Sul BR (|φ| 29°, Manta 0,60)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-pb-preset="4.76,10,8,0.80,0.8,solo,0.25,225">Nordeste Baixa Latitude (|φ| 8°, Solo 0,25)</button>
+                </div>
+              </div>
+
+              <div class="calc-field">
+                <label for="pb-length">Comprimento da mesa L (m)</label>
+                <input type="number" id="pb-length" name="tableLengthM" value="2.38" min="0.5" max="12" step="0.01" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="pb-tilt">Inclinação β (°)</label>
+                <input type="number" id="pb-tilt" name="tiltDeg" value="20" min="5" max="45" step="0.5" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="pb-lat">Latitude absoluta |φ| (°)</label>
+                <input type="number" id="pb-lat" name="absLatitudeDeg" value="23.5" min="0" max="60" step="0.1" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="pb-bifaciality">Bifacialidade do módulo (0,65–0,85)</label>
+                <input type="number" id="pb-bifaciality" name="bifaciality" value="0.80" min="0.65" max="0.85" step="0.01" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="pb-height">Altura livre do solo h (m)</label>
+                <input type="number" id="pb-height" name="clearanceHeightM" value="0.8" min="0.3" max="2.5" step="0.05" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="pb-surface">Superfície / Preset de albedo</label>
+                <select id="pb-surface" name="surface">
+                  <option value="asfalto">Asfalto / Telhado Escuro (0,15)</option>
+                  <option value="solo" selected>Solo / Grama / Concreto Cinza (0,25)</option>
+                  <option value="brita">Brita Clara / Areia Clara (0,35)</option>
+                  <option value="manta_branca">Manta Branca / Telhado Reflexivo TPO (0,60)</option>
+                </select>
+              </div>
+
+              <div class="calc-field">
+                <label for="pb-albedo">Albedo editável (0,05–0,85)</label>
+                <input type="number" id="pb-albedo" name="albedo" value="0.25" min="0.05" max="0.85" step="0.01" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="pb-density">Densidade do módulo (Wp/m²)</label>
+                <input type="number" id="pb-density" name="modulePowerDensityWpM2" value="220" min="150" max="280" step="5" inputmode="numeric">
+              </div>
+            </form>
+
+            <div class="cable-calc-result" id="pb-result" aria-live="polite">
+              <div class="calc-status-row">
+                <span class="calc-status-badge calc-status-ok" data-pb-status>Calculando espaçamento...</span>
+                <span class="calc-norm-tag">NREL · IEC 61724</span>
+              </div>
+
+              <p class="calc-warn-note hidden" role="alert" data-pb-error></p>
+
+              <div class="calc-kpi-grid calc-kpi-grid-4">
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>Pitch &amp; Distância Livre d (m)</span>
+                  <strong data-pb-kpi-pitch>—</strong>
+                  <small data-pb-kpi-pitch-sub></small>
+                </div>
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>GCR (L/pitch) &amp; Área (m²/kWp)</span>
+                  <strong data-pb-kpi-gcr>—</strong>
+                  <small data-pb-kpi-gcr-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>Ângulo Solar Mín. α_s (9h–15h)</span>
+                  <strong data-pb-kpi-alpha>—</strong>
+                  <small data-pb-kpi-alpha-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>Ganho Bifacial Estimado (%)</span>
+                  <strong data-pb-kpi-gain>—</strong>
+                  <small data-pb-kpi-gain-sub></small>
+                </div>
+              </div>
+
+              <div class="compare-table-wrap" style="margin-top:0.85rem;">
+                <table class="spec-table compare-table calc-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Parâmetro Geométrico / Bifacial</th>
+                      <th scope="col" class="num">Resultado</th>
+                      <th scope="col">Fórmula / Referência NREL</th>
+                    </tr>
+                  </thead>
+                  <tbody data-pb-tbody>
+                    <tr><th scope="row">Carregando...</th><td colspan="2">—</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <p class="calc-warn-note hidden" role="note" data-pb-clamp-warn style="margin-top:0.85rem;"></p>
+              <p class="calc-formula-note" data-pb-note></p>
+            </div>
+          </div>
+        </details>
+      </section>
     </div>
   </main>
 
