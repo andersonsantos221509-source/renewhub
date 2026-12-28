@@ -5080,6 +5080,469 @@ body .ai-export-md-btn:focus-visible {
   }
 }
 
+/* ==========================================================================
+   RD-16: Financiamento Price/SAC, Declividade >15% & Perfil Vertical IEC 61400-1
+   ========================================================================== */
+
+/* --- Financiamento Solar (Price / SAC vs. Compra à Vista) --- */
+details#sim-financing-details.sim-bess-details {
+  border-left: 2px solid #06b6d4;
+}
+
+#sim-financing-details .sim-fin-toggle-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin: 0.85rem 0 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 8px;
+  background: rgba(11, 15, 20, 0.75);
+  border: 1px solid #222b36;
+}
+
+#sim-financing-details .sim-fin-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: #f1f5f9;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 36px;
+}
+
+#sim-financing-details .sim-fin-toggle-label input[type="checkbox"] {
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: #10b981;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+#sim-financing-details .sim-fin-toggle-label input[type="checkbox"]:focus-visible,
+#sim-financing-details .sim-fin-preset-btn:focus-visible,
+#sim-financing-details .sim-field input:focus-visible,
+#sim-financing-details .sim-field select:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#sim-financing-details .sim-fin-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+
+#sim-financing-details .sim-fin-preset-btn {
+  text-align: left;
+  line-height: 1.35;
+  white-space: normal;
+  word-break: break-word;
+  border: 1px solid #2a3647;
+  background: #0f1621;
+  color: #e2e8f0;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+#sim-financing-details .sim-fin-preset-btn:hover {
+  border-color: #22d3ee;
+  color: #f8fafc;
+}
+
+#sim-financing-details .sim-fin-preset-btn.active {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.35);
+}
+
+#sim-financing-details .sim-fin-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.42);
+  background: rgba(15, 23, 42, 0.88);
+  color: #e2e8f0;
+  font-family: var(--font-mono, "IBM Plex Mono", monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+#sim-financing-details .sim-fin-status-badge::before {
+  content: "•";
+  font-weight: 700;
+  aria-hidden: true;
+}
+
+#sim-financing-details .sim-fin-status-badge.is-ok {
+  border-color: rgba(16, 185, 129, 0.6);
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+}
+
+#sim-financing-details .sim-fin-status-badge.is-ok::before {
+  content: "✓";
+}
+
+#sim-financing-details .sim-fin-status-badge.is-warn {
+  border-style: dashed;
+  border-color: rgba(251, 191, 36, 0.72);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
+#sim-financing-details .sim-fin-status-badge.is-warn::before {
+  content: "!";
+}
+
+#sim-financing-details .sim-metric-box strong,
+#sim-financing-details .sim-metric-box small,
+#sim-financing-details .sim-fin-compare-wrap td {
+  font-variant-numeric: tabular-nums;
+}
+
+#sim-financing-details .sim-fin-compare-wrap {
+  margin-top: 0.9rem;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #222b36;
+  border-radius: 8px;
+  background: #0b0f14;
+}
+
+#sim-financing-details .sim-fin-compare-wrap .sim-table {
+  width: 100%;
+  min-width: 440px;
+  margin: 0;
+  border-collapse: collapse;
+}
+
+#sim-financing-details .sim-fin-compare-wrap .sim-table th {
+  background: #111824;
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+#sim-financing-details .sim-fin-compare-wrap .sim-table td {
+  color: #f1f5f9;
+}
+
+#sim-financing-details .sim-fin-disabled-hint {
+  margin: 0.65rem 0 0;
+  padding: 0.65rem 0.8rem;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px dashed #334155;
+  color: #cbd5e1;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+/* --- Triagem de Declividade do Terreno (>15%) no Medidor Geodésico --- */
+.map-area-panel .map-area-terrain {
+  background: #0b111a;
+  border: 1px solid #263244;
+  border-left: 2px solid #06b6d4;
+  border-radius: 8px;
+  padding: 0.6rem 0.7rem;
+  margin-bottom: 0.65rem;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.map-area-panel .map-area-terrain-title {
+  color: #e2e8f0;
+  letter-spacing: 0.04em;
+}
+
+.map-area-panel .map-area-terrain-note,
+.map-area-panel .map-area-terrain-status,
+.map-area-panel .map-area-terrain-sub {
+  color: #cbd5e1;
+}
+
+.map-area-panel .map-area-terrain-val {
+  color: #f8fafc;
+  font-family: var(--font-mono, "IBM Plex Mono", monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.map-area-panel .map-area-terrain-val.is-warn {
+  color: #fde68a;
+}
+
+.map-area-panel .map-area-terrain-val.is-warn::before {
+  content: "▲ ";
+  font-size: 0.75em;
+}
+
+.map-area-panel .map-area-slope-alert {
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 7px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px dashed rgba(251, 191, 36, 0.75);
+  border-left: 3px solid #fbbf24;
+  color: #fef3c7;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.map-area-panel .map-area-slope-alert::before {
+  content: "▲ ALERTA DECLIVIDADE · ";
+  font-family: var(--font-mono, "IBM Plex Mono", monospace);
+  font-weight: 700;
+  color: #fde68a;
+  letter-spacing: 0.02em;
+}
+
+.map-area-panel .map-area-action-btn:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+/* --- Perfil Vertical de Vento (IEC 61400-1) --- */
+.wind-profile-card,
+.wind-vertical-card {
+  margin-top: 0.9rem;
+  padding: 0.95rem 1rem;
+  border-radius: 8px;
+  background: #11161d;
+  border: 1px solid #222b36;
+  border-left: 2px solid #10b981;
+  color: #f1f5f9;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.wind-profile-card.hidden,
+.wind-vertical-card.hidden {
+  display: none;
+}
+
+.wind-profile-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.wind-profile-header h3 {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.wind-iec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 4px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.52);
+  color: #a7f3d0;
+  font-family: var(--font-mono, "IBM Plex Mono", monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.wind-iec-badge.is-warn {
+  border-style: dashed;
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.72);
+  color: #fde68a;
+}
+
+.wind-iec-badge.is-warn::before {
+  content: "▲";
+}
+
+.wind-shear-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-bottom: 0.75rem;
+}
+
+.wind-shear-metric {
+  padding: 0.55rem 0.7rem;
+  border-radius: 6px;
+  background: #0b0f14;
+  border: 1px solid #222b36;
+  min-width: 0;
+}
+
+.wind-shear-metric span {
+  display: block;
+  font-size: 0.74rem;
+  color: #cbd5e1;
+}
+
+.wind-shear-metric strong {
+  display: block;
+  margin-top: 0.2rem;
+  font-family: var(--font-mono, "IBM Plex Mono", monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.92rem;
+  color: #f8fafc;
+}
+
+.wind-profile-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid #222b36;
+  border-radius: 6px;
+  background: #0b0f14;
+}
+
+.wind-profile-table {
+  width: 100%;
+  min-width: 320px;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.wind-profile-table th,
+.wind-profile-table td {
+  padding: 0.48rem 0.6rem;
+  border-bottom: 1px solid #1e293b;
+  text-align: left;
+}
+
+.wind-profile-table th {
+  background: #111824;
+  color: #cbd5e1;
+  font-weight: 700;
+}
+
+.wind-profile-table td {
+  color: #f1f5f9;
+}
+
+@media (max-width: 768px) {
+  #sim-financing-details .sim-fin-toggle-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  #sim-financing-details .sim-fin-toggle-label,
+  #sim-financing-details .sim-fin-preset-btn {
+    min-height: 44px;
+    width: 100%;
+  }
+
+  .map-area-panel .map-area-terrain-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .map-area-panel .map-area-action-btn {
+    min-height: 44px;
+  }
+
+  .wind-shear-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .wind-shear-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #sim-financing-details .sim-fin-preset-btn,
+  .wind-profile-card,
+  .wind-vertical-card {
+    transition: none !important;
+  }
+}
+
+/* --- PWA Offline Status Banner (#rh-offline-banner) --- */
+#rh-offline-banner.rh-offline-banner {
+  position: sticky;
+  top: 0;
+  z-index: 1035;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 0.55rem 1rem;
+  background: #17130a;
+  border-bottom: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fef3c7;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.35;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+#rh-offline-banner.rh-offline-banner.hidden {
+  display: none;
+}
+
+#rh-offline-banner .rh-offline-banner-text::before {
+  content: "▲ ";
+  color: #fbbf24;
+  font-weight: 700;
+}
+
+#rh-offline-banner .rh-offline-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0.2rem 0.45rem;
+  border-radius: 6px;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fef3c7;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+#rh-offline-banner .rh-offline-dismiss:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+@media (max-width: 768px) {
+  #rh-offline-banner .rh-offline-dismiss {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Keep auto-injected AI FAB below header.site-header (z-index: 1030) */
+.ai-fab.rh-ai-fab-auto {
+  z-index: 1005;
+}
+
 @media print {
   @page {
     margin: 14mm;
@@ -5107,6 +5570,7 @@ body .ai-export-md-btn:focus-visible {
   }
 
   .skip-link,
+  #rh-offline-banner,
   #rh-install-app-btn,
   .rh-install-btn,
   .site-nav,
@@ -5506,8 +5970,25 @@ body .ai-export-md-btn:focus-visible {
     page-break-inside: avoid;
   }
 
-  details#sim-bess-details.sim-bess-details {
+  details#sim-bess-details.sim-bess-details,
+  details#sim-financing-details.sim-bess-details {
     border-left: 3px solid #0284c7 !important;
+  }
+
+  #sim-financing-details .sim-fin-toggle-row,
+  #sim-financing-details .sim-fin-presets {
+    display: none !important;
+  }
+
+  #sim-financing-details .sim-fin-compare-wrap,
+  #sim-financing-details .sim-fin-compare-wrap .sim-table th,
+  #sim-financing-details .sim-fin-compare-wrap .sim-table td,
+  .wind-profile-card,
+  .wind-vertical-card,
+  .wind-shear-metric {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
   }
 
   .sim-bess-details .sim-bess-summary,

@@ -6,10 +6,15 @@
   <title>RenewHub — Triagem de Potencial Solar e Eólico</title>
   <meta name="description" content="Plataforma de triagem técnica de potencial solar e eólico por coordenada com séries NASA POWER, previsão Open-Meteo, calculadora fotovoltaica e biblioteca técnica de materiais.">
   <meta name="theme-color" content="#080c14">
+  <link rel="canonical" href="https://andersonsantos221509-source.github.io/renewhub/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="pt_BR">
   <meta property="og:title" content="RenewHub — Triagem de Potencial Solar e Eólico">
   <meta property="og:description" content="Triagem técnica de potencial solar e eólico por coordenada com dados NASA POWER, previsão Open-Meteo, calculadora fotovoltaica e biblioteca de materiais.">
+  <meta property="og:url" content="https://andersonsantos221509-source.github.io/renewhub/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="RenewHub — Triagem de Potencial Solar e Eólico">
+  <meta name="twitter:description" content="Triagem técnica de potencial solar e eólico por coordenada com dados NASA POWER, previsão Open-Meteo, calculadora fotovoltaica e biblioteca de materiais.">
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,6 +26,10 @@
 </head>
 <body>
   <a class="skip-link" href="#main-content">Pular para o conteúdo principal</a>
+  <div id="rh-offline-banner" class="rh-offline-banner hidden" role="status" aria-live="polite">
+    <span class="rh-offline-banner-text">Modo offline ativo — exibindo páginas e dados em cache local.</span>
+    <button type="button" id="rh-offline-dismiss" class="rh-offline-dismiss" aria-label="Fechar aviso de modo offline">✕</button>
+  </div>
   <header class="site-header">
     <div class="nav-inner">
       <div class="logo">
@@ -106,7 +115,7 @@
         <div class="workbench-meta">
           <span class="meta-chip">PR 85%</span>
           <span class="meta-chip">70% Solar · 30% Vento</span>
-          <span class="meta-chip">0,45 kg CO₂/kWh</span>
+          <span class="meta-chip">0,2870 / 0,0461 kg CO₂/kWh (MCTI 2025)</span>
         </div>
       </div>
 
@@ -600,7 +609,7 @@
           </div>
           <div class="method-item">
             <span class="method-label">Cálculo e CO₂</span>
-            <p>Produtividade fotovoltaica com Performance Ratio de 85%, índice ponderado 70/30 e fator de 0,45 kg CO₂/kWh.</p>
+            <p>Produtividade fotovoltaica com Performance Ratio de 85%, índice ponderado 70/30 e fatores oficiais MCTI/SIRENE 2025 de 0,2870 kg CO₂/kWh (Margem de Operação) / 0,0461 kg CO₂/kWh (Fator Médio).</p>
           </div>
           <div class="method-item">
             <span class="method-label">Referências NBR</span>
@@ -832,6 +841,29 @@
         window.addEventListener("load", function () {
           navigator.serviceWorker.register("./sw.js").catch(function () {});
         });
+      }
+
+      var offlineBanner = document.getElementById("rh-offline-banner");
+      var offlineDismiss = document.getElementById("rh-offline-dismiss");
+      if (offlineBanner) {
+        var dismissedOffline = false;
+        function syncOfflineBanner() {
+          if (navigator.onLine) {
+            dismissedOffline = false;
+            offlineBanner.classList.add("hidden");
+          } else if (!dismissedOffline) {
+            offlineBanner.classList.remove("hidden");
+          }
+        }
+        window.addEventListener("offline", syncOfflineBanner);
+        window.addEventListener("online", syncOfflineBanner);
+        if (offlineDismiss) {
+          offlineDismiss.addEventListener("click", function () {
+            dismissedOffline = true;
+            offlineBanner.classList.add("hidden");
+          });
+        }
+        syncOfflineBanner();
       }
 
       var installBtn = document.getElementById("rh-install-app-btn");
