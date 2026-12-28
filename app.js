@@ -21,6 +21,7 @@ const BRAZIL_FALLBACK = {
   label: 'Brasília, DF, Brasil (fallback)',
   zoom: 8
 };
+const MAP_BASE_LAYER_STORAGE_KEY = 'renewhub_map_baselayer';
 const MAP_LAYER_STORAGE_KEY = 'renewhub_map_layer';
 const OVERPASS_ENDPOINT = 'https://overpass.kumi.systems/api/interpreter';
 const POWER_GRID_MIN_ZOOM = 11;
@@ -34,6 +35,15 @@ const POWER_GRID_LAYER_LABEL = 'Rede Elétrica (Subestações e Linhas)';
 const NASA_MONTH_KEYS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const MONTHLY_LABELS_PT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 const WGS84_RADIUS_M = 6378137;
+const EARTH_MEAN_RADIUS_M = 6371008.8;
+const OPEN_METEO_ELEVATION_ENDPOINT = 'https://api.open-meteo.com/v1/elevation';
+const AREA_ELEVATION_TIMEOUT_MS = 10000;
+const AREA_ELEVATION_DEBOUNCE_MS = 450;
+const AREA_ELEVATION_MAX_VERTICES = 20;
+const AREA_ELEVATION_CACHE_TTL_MS = 15 * 60 * 1000;
+const AREA_ELEVATION_CACHE_MAX_ENTRIES = 60;
+const AREA_SLOPE_ALERT_PCT = 15;
+const AREA_SLOPE_MIN_DIST_M = 1;
 const AREA_MODULE_WP = 550;
 const AREA_MODULE_AREA_M2 = 2.58;
 const AREA_KWP_MIN = 0.5;
@@ -100,7 +110,12 @@ const areaMeasureState = {
   gcrProfile: 'roof',
   layerGroup: null,
   controlBtn: null,
-  panelEl: null
+  panelEl: null,
+  terrainStatus: 'idle',
+  terrainData: null,
+  terrainDebounceTimer: null,
+  terrainAbortController: null,
+  terrainRequestSeq: 0
 };
 
 const savedLocationsState = {
@@ -238,8 +253,12 @@ function createBaseLayers() {
 
 function getSavedMapLayer() {
   try {
-    const saved = localStorage.getItem(MAP_LAYER_STORAGE_KEY);
-    if (saved && baseLayers[saved]) return saved;
+    const saved =
+      localStorage.getItem(MAP_BASE_LAYER_STORAGE_KEY) ||
+      localStorage.getItem(MAP_LAYER_STORAGE_KEY);
+    if (saved && Object.prototype.hasOwnProperty.call(baseLayers, saved)) {
+      return saved;
+    }
   } catch (_) {}
   return 'Escuro';
 }
@@ -474,8 +493,12 @@ function initMap() {
   new GlobalViewControl().addTo(map);
 
   map.on('baselayerchange', (e) => {
+    if (!e || typeof e.name !== 'string' || !Object.prototype.hasOwnProperty.call(baseLayers, e.name)) {
+      return;
+    }
     activeLayerName = e.name;
     try {
+      localStorage.setItem(MAP_BASE_LAYER_STORAGE_KEY, e.name);
       localStorage.setItem(MAP_LAYER_STORAGE_KEY, e.name);
     } catch (_) {}
   });
@@ -959,7 +982,7 @@ function parseCoordinateQuery(raw) {
     if (!Number.isFinite(val)) return null;
 
     if (hem) {
-      if (sign === '-') return null;
+      if (sign) return null;
       if (posChars.includes(hem)) return val;
       if (negChars.includes(hem)) return val === 0 ? 0 : -val;
       return null;
@@ -2808,6 +2831,67 @@ function injectMapCoreStyles() {
     .map-area-metric-value.is-accent {
       color: #34d399;
     }
+    .map-area-terrain {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+    }
+    .map-area-terrain-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .map-area-terrain-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #cbd5e1;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .map-area-terrain-note {
+      font-size: 10px;
+      color: #94a3b8;
+    }
+    .map-area-terrain-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .map-area-terrain-status {
+      margin: 0;
+      font-size: 11.5px;
+      color: #94a3b8;
+    }
+    .map-area-terrain-val {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .map-area-terrain-val.is-warn {
+      color: #fbbf24;
+    }
+    .map-area-terrain-sub {
+      display: block;
+      font-size: 10.5px;
+      color: #94a3b8;
+      margin-top: 1px;
+    }
+    .map-area-slope-alert {
+      margin-top: 7px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      color: #fde68a;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.35;
+    }
     .map-area-actions {
       display: flex;
       flex-wrap: wrap;
@@ -3836,6 +3920,275 @@ function computeAreaPvEstimate(points, profileId) {
   };
 }
 
+
+const areaElevationCache = new Map();
+
+function haversineDistanceM(lat1, lon1, lat2, lon2) {
+  const a1 = Number(lat1);
+  const o1 = Number(lon1);
+  const a2 = Number(lat2);
+  const o2 = Number(lon2);
+  if (!Number.isFinite(a1) || !Number.isFinite(o1) || !Number.isFinite(a2) || !Number.isFinite(o2)) {
+    return 0;
+  }
+  const RAD = Math.PI / 180;
+  const dLat = (a2 - a1) * RAD;
+  const dLon = normalizeLon180(o2 - o1) * RAD;
+  const sinLat = Math.sin(dLat / 2);
+  const sinLon = Math.sin(dLon / 2);
+  const h = Math.min(1, Math.max(0, sinLat * sinLat + Math.cos(a1 * RAD) * Math.cos(a2 * RAD) * sinLon * sinLon));
+  const dist = 2 * EARTH_MEAN_RADIUS_M * Math.asin(Math.sqrt(h));
+  return Number.isFinite(dist) && dist >= 0 ? dist : 0;
+}
+
+function samplePolygonElevationPoints(points, maxVertices = AREA_ELEVATION_MAX_VERTICES) {
+  if (!Array.isArray(points) || points.length < 3) return [];
+  const valid = [];
+  for (const p of points) {
+    if (p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon))) {
+      valid.push({
+        lat: clampNumber(Number(p.lat), -90, 90),
+        lon: clampNumber(normalizeLon180(Number(p.lon)), -180, 180),
+        isCentroid: false
+      });
+    }
+  }
+  if (valid.length < 3) return [];
+
+  const limit = Math.max(3, Math.floor(Number(maxVertices) || AREA_ELEVATION_MAX_VERTICES));
+  const sampled = [];
+  if (valid.length <= limit) {
+    for (const pt of valid) sampled.push(pt);
+  } else {
+    for (let i = 0; i < limit; i++) {
+      const idx = Math.floor((i * valid.length) / limit);
+      sampled.push(valid[idx]);
+    }
+  }
+
+  const centroid = computePolygonCentroid(valid);
+  if (centroid) {
+    sampled.push({ lat: centroid.lat, lon: centroid.lon, isCentroid: true });
+  }
+  return sampled;
+}
+
+function computeTerrainSlopeScreening(samplePoints, elevations) {
+  if (!Array.isArray(samplePoints) || !Array.isArray(elevations) || samplePoints.length < 2) {
+    return null;
+  }
+  const len = Math.min(samplePoints.length, elevations.length);
+  const paired = [];
+  for (let i = 0; i < len; i++) {
+    const pt = samplePoints[i];
+    const elev = Number(elevations[i]);
+    if (
+      pt &&
+      Number.isFinite(Number(pt.lat)) &&
+      Number.isFinite(Number(pt.lon)) &&
+      typeof elevations[i] === 'number' &&
+      Number.isFinite(elev) &&
+      elev > -500 &&
+      elev < 9000
+    ) {
+      paired.push({
+        lat: clampNumber(Number(pt.lat), -90, 90),
+        lon: clampNumber(normalizeLon180(Number(pt.lon)), -180, 180),
+        isCentroid: Boolean(pt.isCentroid),
+        elev
+      });
+    }
+  }
+  if (paired.length < 2) return null;
+
+  let minPoint = paired[0];
+  let maxPoint = paired[0];
+  for (let i = 1; i < paired.length; i++) {
+    if (paired[i].elev < minPoint.elev) minPoint = paired[i];
+    if (paired[i].elev > maxPoint.elev) maxPoint = paired[i];
+  }
+
+  const deltaH = Math.max(0, maxPoint.elev - minPoint.elev);
+  const globalDistM = haversineDistanceM(minPoint.lat, minPoint.lon, maxPoint.lat, maxPoint.lon);
+  const globalSlopePct = globalDistM >= AREA_SLOPE_MIN_DIST_M ? (deltaH / globalDistM) * 100 : 0;
+
+  const centroid = paired.find((p) => p.isCentroid) || null;
+  const vertices = paired.filter((p) => !p.isCentroid);
+
+  const radialSlopes = [];
+  if (centroid) {
+    for (const v of vertices) {
+      const distM = haversineDistanceM(v.lat, v.lon, centroid.lat, centroid.lon);
+      if (distM >= AREA_SLOPE_MIN_DIST_M) {
+        radialSlopes.push((Math.abs(v.elev - centroid.elev) / distM) * 100);
+      }
+    }
+  }
+
+  const edgeSlopes = [];
+  if (vertices.length >= 2) {
+    for (let i = 0; i < vertices.length; i++) {
+      const a = vertices[i];
+      const b = vertices[(i + 1) % vertices.length];
+      const distM = haversineDistanceM(a.lat, a.lon, b.lat, b.lon);
+      if (distM >= AREA_SLOPE_MIN_DIST_M) {
+        edgeSlopes.push((Math.abs(b.elev - a.elev) / distM) * 100);
+      }
+    }
+  }
+
+  let meanSlopePct = globalSlopePct;
+  if (radialSlopes.length > 0) {
+    const sum = radialSlopes.reduce((acc, v) => acc + v, 0);
+    meanSlopePct = sum / radialSlopes.length;
+  } else if (edgeSlopes.length > 0) {
+    const sum = edgeSlopes.reduce((acc, v) => acc + v, 0);
+    meanSlopePct = sum / edgeSlopes.length;
+  }
+
+  const safeMinElev = Number.isFinite(minPoint.elev) ? Number(minPoint.elev.toFixed(1)) : 0;
+  const safeMaxElev = Number.isFinite(maxPoint.elev) ? Number(maxPoint.elev.toFixed(1)) : 0;
+  const safeDeltaH = Number.isFinite(deltaH) ? Number(deltaH.toFixed(1)) : 0;
+  const safeSlopePct = Number.isFinite(meanSlopePct) ? Number(meanSlopePct.toFixed(1)) : 0;
+  const safeGlobalSlopePct = Number.isFinite(globalSlopePct) ? Number(globalSlopePct.toFixed(1)) : 0;
+
+  return {
+    minElevM: safeMinElev,
+    maxElevM: safeMaxElev,
+    deltaHM: safeDeltaH,
+    slopePct: safeSlopePct,
+    globalSlopePct: safeGlobalSlopePct,
+    sampleCount: paired.length,
+    highSlopeAlert: safeSlopePct > AREA_SLOPE_ALERT_PCT
+  };
+}
+
+function buildAreaElevationCacheKey(samplePoints) {
+  return samplePoints.map((p) => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`).join(';');
+}
+
+function getCachedAreaElevation(key) {
+  const entry = areaElevationCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.ts > AREA_ELEVATION_CACHE_TTL_MS) {
+    areaElevationCache.delete(key);
+    return null;
+  }
+  areaElevationCache.delete(key);
+  areaElevationCache.set(key, entry);
+  return entry.data;
+}
+
+function setCachedAreaElevation(key, data) {
+  if (!data) return;
+  if (areaElevationCache.has(key)) {
+    areaElevationCache.delete(key);
+  } else if (areaElevationCache.size >= AREA_ELEVATION_CACHE_MAX_ENTRIES) {
+    const oldestKey = areaElevationCache.keys().next().value;
+    if (oldestKey !== undefined) areaElevationCache.delete(oldestKey);
+  }
+  areaElevationCache.set(key, { ts: Date.now(), data });
+}
+
+function cancelAreaTerrainWork() {
+  if (areaMeasureState.terrainDebounceTimer !== null) {
+    clearTimeout(areaMeasureState.terrainDebounceTimer);
+    areaMeasureState.terrainDebounceTimer = null;
+  }
+  if (areaMeasureState.terrainAbortController) {
+    try {
+      areaMeasureState.terrainAbortController.abort();
+    } catch (_) {}
+    areaMeasureState.terrainAbortController = null;
+  }
+  areaMeasureState.terrainRequestSeq += 1;
+}
+
+function resetAreaTerrainState() {
+  cancelAreaTerrainWork();
+  areaMeasureState.terrainStatus = 'idle';
+  areaMeasureState.terrainData = null;
+}
+
+function scheduleAreaTerrainFetch() {
+  cancelAreaTerrainWork();
+  if (!areaMeasureState.active || areaMeasureState.points.length < 3) {
+    areaMeasureState.terrainStatus = 'idle';
+    areaMeasureState.terrainData = null;
+    return;
+  }
+
+  const samplePoints = samplePolygonElevationPoints(areaMeasureState.points, AREA_ELEVATION_MAX_VERTICES);
+  if (samplePoints.length < 2) {
+    areaMeasureState.terrainStatus = 'idle';
+    areaMeasureState.terrainData = null;
+    return;
+  }
+
+  const cacheKey = buildAreaElevationCacheKey(samplePoints);
+  const cached = getCachedAreaElevation(cacheKey);
+  if (cached) {
+    areaMeasureState.terrainStatus = 'ready';
+    areaMeasureState.terrainData = cached;
+    return;
+  }
+
+  areaMeasureState.terrainStatus = 'loading';
+  areaMeasureState.terrainData = null;
+
+  const scheduledSeq = areaMeasureState.terrainRequestSeq;
+  areaMeasureState.terrainDebounceTimer = setTimeout(async () => {
+    areaMeasureState.terrainDebounceTimer = null;
+    if (scheduledSeq !== areaMeasureState.terrainRequestSeq || !areaMeasureState.active) {
+      return;
+    }
+
+    const controller = new AbortController();
+    areaMeasureState.terrainAbortController = controller;
+
+    const latParam = samplePoints.map((p) => p.lat.toFixed(5)).join(',');
+    const lonParam = samplePoints.map((p) => p.lon.toFixed(5)).join(',');
+    const url = `${OPEN_METEO_ELEVATION_ENDPOINT}?latitude=${latParam}&longitude=${lonParam}`;
+
+    try {
+      const data = await fetchJsonWithTimeout(
+        url,
+        controller.signal,
+        AREA_ELEVATION_TIMEOUT_MS,
+        'Open-Meteo Elevation'
+      );
+      if (scheduledSeq !== areaMeasureState.terrainRequestSeq || !areaMeasureState.active) {
+        return;
+      }
+      const elevations = Array.isArray(data && data.elevation) ? data.elevation : null;
+      const screening = computeTerrainSlopeScreening(samplePoints, elevations);
+      if (screening) {
+        setCachedAreaElevation(cacheKey, screening);
+        areaMeasureState.terrainStatus = 'ready';
+        areaMeasureState.terrainData = screening;
+      } else {
+        areaMeasureState.terrainStatus = 'unavailable';
+        areaMeasureState.terrainData = null;
+      }
+      renderAreaMeasurePanel();
+    } catch (err) {
+      if (scheduledSeq !== areaMeasureState.terrainRequestSeq || !areaMeasureState.active) {
+        return;
+      }
+      if (err && (err.isSuperseded || (err.name === 'AbortError' && controller.signal.aborted))) {
+        return;
+      }
+      areaMeasureState.terrainStatus = 'unavailable';
+      areaMeasureState.terrainData = null;
+      renderAreaMeasurePanel();
+    } finally {
+      if (areaMeasureState.terrainAbortController === controller) {
+        areaMeasureState.terrainAbortController = null;
+      }
+    }
+  }, AREA_ELEVATION_DEBOUNCE_MS);
+}
+
 function formatAreaM2Display(areaM2) {
   if (!Number.isFinite(areaM2) || areaM2 <= 0) return '0 m²';
   if (areaM2 >= 10000) {
@@ -3936,6 +4289,57 @@ function renderAreaMeasurePanel() {
     `
     : `<p class="map-area-hint">Clique ou toque no mapa para marcar os vértices do telhado ou terreno. Mínimo de <strong>3 vértices</strong> para calcular (faltam ${Math.max(0, 3 - count)}).</p>`;
 
+  let terrainHtml = '';
+  if (hasPolygon) {
+    if (areaMeasureState.terrainStatus === 'loading') {
+      terrainHtml = `
+        <div class="map-area-terrain">
+          <div class="map-area-terrain-header">
+            <span class="map-area-terrain-title">Triagem de terreno</span>
+            <span class="map-area-terrain-note">Open-Meteo • preliminar</span>
+          </div>
+          <p class="map-area-terrain-status">Amostrando elevação e declividade…</p>
+        </div>
+      `;
+    } else if (areaMeasureState.terrainStatus === 'ready' && areaMeasureState.terrainData) {
+      const td = areaMeasureState.terrainData;
+      const alertHtml = td.highSlopeAlert
+        ? '<div class="map-area-slope-alert" role="status">⚠️ Declividade &gt; 15% — impacto em tracker 1-eixo / terraplanagem</div>'
+        : '';
+      terrainHtml = `
+        <div class="map-area-terrain">
+          <div class="map-area-terrain-header">
+            <span class="map-area-terrain-title">Triagem de terreno</span>
+            <span class="map-area-terrain-note">Preliminar (${td.sampleCount} pts)</span>
+          </div>
+          <div class="map-area-terrain-grid">
+            <div>
+              <span class="map-area-metric-label">Desnível</span>
+              <span class="map-area-terrain-val">${td.deltaHM.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m</span>
+              <span class="map-area-terrain-sub">Elev. ${td.minElevM.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 1 })}–${td.maxElevM.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 1 })} m</span>
+            </div>
+            <div>
+              <span class="map-area-metric-label">Declividade média est.</span>
+              <span class="map-area-terrain-val ${td.highSlopeAlert ? 'is-warn' : ''}">${td.slopePct.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%</span>
+              <span class="map-area-terrain-sub">Global máx–mín: ${td.globalSlopePct.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%</span>
+            </div>
+          </div>
+          ${alertHtml}
+        </div>
+      `;
+    } else if (areaMeasureState.terrainStatus === 'unavailable') {
+      terrainHtml = `
+        <div class="map-area-terrain">
+          <div class="map-area-terrain-header">
+            <span class="map-area-terrain-title">Triagem de terreno</span>
+            <span class="map-area-terrain-note">Preliminar</span>
+          </div>
+          <p class="map-area-terrain-status">Indisponível</p>
+        </div>
+      `;
+    }
+  }
+
   const disabledSimLabel = hasPolygon
     ? 'Abrir no Simulador (área < 1 módulo)'
     : 'Abrir no Simulador (mín. 3 vértices)';
@@ -3950,6 +4354,7 @@ function renderAreaMeasurePanel() {
     </div>
     <div class="map-area-gcr-group" role="group" aria-label="Perfil GCR (PVLIB)">${gcrButtonsHtml}</div>
     ${metricsHtml}
+    ${terrainHtml}
     <div class="map-area-actions">
       <button type="button" class="map-area-action-btn" data-area-action="undo" ${count === 0 ? 'disabled' : ''}>Desfazer</button>
       <button type="button" class="map-area-action-btn" data-area-action="clear" ${count === 0 ? 'disabled' : ''}>Limpar</button>
@@ -3965,11 +4370,13 @@ function addAreaMeasureVertex(lat, lon) {
   if (!Number.isFinite(safeLat) || !Number.isFinite(safeLon)) return;
   areaMeasureState.points.push({ lat: safeLat, lon: safeLon });
   renderAreaMeasureGeometry();
+  scheduleAreaTerrainFetch();
   renderAreaMeasurePanel();
 }
 
 function clearAreaMeasurePolygon() {
   areaMeasureState.points = [];
+  resetAreaTerrainState();
   if (areaMeasureState.layerGroup) {
     areaMeasureState.layerGroup.clearLayers();
   }
@@ -3989,6 +4396,7 @@ function enterAreaMeasureMode() {
 function exitAreaMeasureMode() {
   areaMeasureState.active = false;
   areaMeasureState.points = [];
+  resetAreaTerrainState();
   if (areaMeasureState.layerGroup) {
     areaMeasureState.layerGroup.clearLayers();
   }
@@ -4021,6 +4429,7 @@ function handleAreaPanelClick(ev) {
     if (areaMeasureState.points.length > 0) {
       areaMeasureState.points.pop();
       renderAreaMeasureGeometry();
+      scheduleAreaTerrainFetch();
       renderAreaMeasurePanel();
     }
   } else if (action === 'clear') {
