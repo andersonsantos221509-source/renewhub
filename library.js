@@ -5327,6 +5327,313 @@
     render();
   }
 
+
+  /**
+   * Pure deterministic 10-year Off-Grid / Backup Battery TCO Comparator:
+   * LFP (LiFePO4) vs. Lead-Acid (Estacionária/OPzS).
+   */
+  function calculateOffGridBatteryTco(input) {
+    if (input === null || (input !== undefined && typeof input !== "object")) {
+      return { ok: false, error: "Parâmetros inválidos para o comparador TCO." };
+    }
+    const opts = input || {};
+    const parseVal = (raw, fallback) => {
+      if (raw === undefined) return fallback;
+      if (raw === null || raw === "" || typeof raw === "boolean") return NaN;
+      return Number(raw);
+    };
+
+    const dailyConsumptionKwh = parseVal(opts.dailyConsumptionKwh, 10);
+    const autonomyDays = parseVal(opts.autonomyDays, 2);
+    const systemVoltageV = parseVal(opts.systemVoltageV, 48);
+    const inverterEfficiency = parseVal(opts.inverterEfficiency, 0.93);
+    const dodLfpPct = parseVal(opts.dodLfpPct, 85);
+    const dodLeadPct = parseVal(opts.dodLeadPct, 50);
+    const lfpPricePerKwhBrl = parseVal(opts.lfpPricePerKwhBrl, 2200);
+    const leadPricePerKwhBrl = parseVal(opts.leadPricePerKwhBrl, 1250);
+    const lfpLifeYears = parseVal(opts.lfpLifeYears, 10);
+    const leadLifeYears = parseVal(opts.leadLifeYears, 3);
+    const horizonYears = parseVal(opts.horizonYears, 10);
+
+    const nums = [
+      dailyConsumptionKwh, autonomyDays, systemVoltageV, inverterEfficiency,
+      dodLfpPct, dodLeadPct, lfpPricePerKwhBrl, leadPricePerKwhBrl,
+      lfpLifeYears, leadLifeYears, horizonYears
+    ];
+    if (nums.some((n) => !Number.isFinite(n) || n <= 0)) {
+      return { ok: false, error: "Todos os parâmetros devem ser números positivos válidos (> 0)." };
+    }
+    if (autonomyDays < 1 || autonomyDays > 7) {
+      return { ok: false, error: "Os dias de autonomia devem estar entre 1 e 7 dias." };
+    }
+    if (inverterEfficiency < 0.88 || inverterEfficiency > 0.96) {
+      return { ok: false, error: "A eficiência do inversor deve estar entre 0,88 e 0,96." };
+    }
+    if (dodLfpPct < 10 || dodLfpPct > 95) {
+      return { ok: false, error: "O DoD LFP deve estar entre 10% e 95%." };
+    }
+    if (dodLeadPct < 10 || dodLeadPct > 80) {
+      return { ok: false, error: "O DoD Chumbo-Ácido deve estar entre 10% e 80%." };
+    }
+
+    const r2 = (v) => Number(v.toFixed(2));
+    const usableRaw = (dailyConsumptionKwh * autonomyDays) / inverterEfficiency;
+    const totalKwhDelivered10y = dailyConsumptionKwh * 365 * horizonYears;
+
+    // LFP (LiFePO4)
+    const lfpNominalRaw = usableRaw / (dodLfpPct / 100);
+    const lfpCapacityAhRaw = (lfpNominalRaw * 1000) / systemVoltageV;
+    const lfpPurchases = Math.ceil(horizonYears / lfpLifeYears);
+    const lfpReplacements = Math.max(0, lfpPurchases - 1);
+    const lfpInitialCapexRaw = lfpNominalRaw * lfpPricePerKwhBrl;
+    const lfpTco10yRaw = lfpInitialCapexRaw * lfpPurchases;
+    const lfpLcosRaw = lfpTco10yRaw / totalKwhDelivered10y;
+
+    // Lead-Acid (Chumbo-Ácido Estacionária/OPzS)
+    const leadNominalRaw = usableRaw / (dodLeadPct / 100);
+    const leadCapacityAhRaw = (leadNominalRaw * 1000) / systemVoltageV;
+    const leadPurchases = Math.ceil(horizonYears / leadLifeYears);
+    const leadReplacements = Math.max(0, leadPurchases - 1);
+    const leadInitialCapexRaw = leadNominalRaw * leadPricePerKwhBrl;
+    const leadTco10yRaw = leadInitialCapexRaw * leadPurchases;
+    const leadLcosRaw = leadTco10yRaw / totalKwhDelivered10y;
+
+    // Comparison
+    const lfpSavings10yRaw = leadTco10yRaw - lfpTco10yRaw;
+    const lfpSavingsPctRaw = leadTco10yRaw > 0 ? (lfpSavings10yRaw / leadTco10yRaw) * 100 : 0;
+
+    // Catalog LFP suggestions aligned with voltage class (HV >= 150V, LV < 150V)
+    const isHv = systemVoltageV >= 150;
+    const catalogBatteries = Array.isArray(opts.batteries)
+      ? opts.batteries
+      : (typeof window !== "undefined" && window.RenewHubCatalog && Array.isArray(window.RenewHubCatalog.batteries)
+        ? window.RenewHubCatalog.batteries
+        : []);
+
+    const suggestedCatalogModels = catalogBatteries
+      .filter((b) => {
+        if (!b || !Number.isFinite(Number(b.capacityKwh)) || Number(b.capacityKwh) <= 0) return false;
+        const subtype = String(b.subtype || "").toLowerCase();
+        const name = String(b.name || "").toLowerCase();
+        const isLead = subtype === "chumbo" || /chumbo|vrla|opzv|estacion[aá]ria/.test(name);
+        const isBess = subtype === "bess" || Number(b.capacityKwh) > 100;
+        const isLfp = !isLead && !isBess && (subtype === "lifepo4" || /lifepo4|lfp|luna|byd|pylontech|dyness|deye|powerwall|enphase/.test(name));
+        if (!isLfp) return false;
+        const v = Number(b.voltageV);
+        if (!Number.isFinite(v) || v <= 0) return false;
+        return isHv ? v >= 150 : v < 150;
+      })
+      .map((b) => {
+        const cap = Number(b.capacityKwh);
+        const unitsNeeded = Math.max(1, Math.ceil(lfpNominalRaw / cap));
+        const totalKwh = r2(unitsNeeded * cap);
+        const unitPrice = Number(b.priceBrl);
+        const estimatedPriceBrl = Number.isFinite(unitPrice) && unitPrice > 0 ? r2(unitsNeeded * unitPrice) : null;
+        return {
+          id: b.id,
+          name: b.name,
+          brand: b.brand || "LFP",
+          voltageV: Number(b.voltageV),
+          voltageClass: isHv ? "HV" : "LV",
+          capacityKwh: cap,
+          dodPct: Number.isFinite(Number(b.dodPct)) ? Number(b.dodPct) : 90,
+          cycles: Number.isFinite(Number(b.cycles)) ? Number(b.cycles) : 6000,
+          unitsNeeded,
+          totalKwh,
+          estimatedPriceBrl
+        };
+      })
+      .sort((a, b) => {
+        const overA = a.totalKwh - lfpNominalRaw;
+        const overB = b.totalKwh - lfpNominalRaw;
+        if (Math.abs(overA - overB) > 0.5) return overA - overB;
+        return a.unitsNeeded - b.unitsNeeded;
+      })
+      .slice(0, 3);
+
+    return {
+      ok: true,
+      dailyConsumptionKwh,
+      autonomyDays,
+      systemVoltageV,
+      voltageClass: isHv ? "HV" : "LV",
+      inverterEfficiency,
+      dodLfpPct,
+      dodLeadPct,
+      lfpPricePerKwhBrl,
+      leadPricePerKwhBrl,
+      lfpLifeYears,
+      leadLifeYears,
+      horizonYears,
+      usableEnergyKwh: r2(usableRaw),
+      totalKwhDelivered10y: r2(totalKwhDelivered10y),
+      lfpNominalKwh: r2(lfpNominalRaw),
+      lfpCapacityAh: r2(lfpCapacityAhRaw),
+      lfpPurchases,
+      lfpReplacements,
+      lfpInitialCapexBrl: r2(lfpInitialCapexRaw),
+      lfpTco10yBrl: r2(lfpTco10yRaw),
+      lfpLcosBrlKwh: r2(lfpLcosRaw),
+      leadNominalKwh: r2(leadNominalRaw),
+      leadCapacityAh: r2(leadCapacityAhRaw),
+      leadPurchases,
+      leadReplacements,
+      leadInitialCapexBrl: r2(leadInitialCapexRaw),
+      leadTco10yBrl: r2(leadTco10yRaw),
+      leadLcosBrlKwh: r2(leadLcosRaw),
+      lfpSavings10yBrl: r2(lfpSavings10yRaw),
+      lfpSavingsPct: r2(lfpSavingsPctRaw),
+      suggestedCatalogModels
+    };
+  }
+
+  function initOffGridBatteryTco(catalog) {
+    const root = document.querySelector("[data-battery-tco-calc]");
+    if (!root) return;
+
+    const dailyEl = document.getElementById("btco-daily");
+    const autonomyEl = document.getElementById("btco-autonomy");
+    const voltageEl = document.getElementById("btco-voltage");
+    const effEl = document.getElementById("btco-eff");
+    const dodLfpEl = document.getElementById("btco-dod-lfp");
+    const dodLeadEl = document.getElementById("btco-dod-lead");
+    const priceLfpEl = document.getElementById("btco-price-lfp");
+    const priceLeadEl = document.getElementById("btco-price-lead");
+
+    const statusEl = root.querySelector("[data-btco-status]");
+    const errorEl = root.querySelector("[data-btco-error]");
+    const lfpSizeEl = root.querySelector("[data-btco-lfp-size]");
+    const leadSizeEl = root.querySelector("[data-btco-lead-size]");
+    const tcoPairEl = root.querySelector("[data-btco-tco-pair]");
+    const savingsEl = root.querySelector("[data-btco-savings]");
+    const noteEl = root.querySelector("[data-btco-note]");
+    const tbodyEl = root.querySelector("[data-btco-tbody]");
+    const matchesEl = root.querySelector("[data-btco-matches]");
+
+    if (!dailyEl || !autonomyEl || !voltageEl || !effEl || !dodLfpEl || !dodLeadEl || !priceLfpEl || !priceLeadEl || !tbodyEl) return;
+
+    const fmtNum = (n, dec = 2) => Number(n).toLocaleString("pt-BR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+
+    function update() {
+      const res = calculateOffGridBatteryTco({
+        dailyConsumptionKwh: dailyEl.value,
+        autonomyDays: autonomyEl.value,
+        systemVoltageV: voltageEl.value,
+        inverterEfficiency: effEl.value,
+        dodLfpPct: dodLfpEl.value,
+        dodLeadPct: dodLeadEl.value,
+        lfpPricePerKwhBrl: priceLfpEl.value,
+        leadPricePerKwhBrl: priceLeadEl.value,
+        batteries: (catalog && catalog.batteries) || []
+      });
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Verifique os parâmetros";
+          statusEl.className = "calc-status-badge status-error";
+        }
+        if (errorEl) {
+          errorEl.textContent = res.error;
+          errorEl.style.display = "block";
+        }
+        if (lfpSizeEl) lfpSizeEl.textContent = "—";
+        if (leadSizeEl) leadSizeEl.textContent = "—";
+        if (tcoPairEl) tcoPairEl.textContent = "—";
+        if (savingsEl) savingsEl.textContent = "—";
+        if (noteEl) noteEl.textContent = "";
+        tbodyEl.innerHTML = "";
+        if (matchesEl) matchesEl.innerHTML = "";
+        return;
+      }
+
+      if (errorEl) {
+        errorEl.textContent = "";
+        errorEl.style.display = "none";
+      }
+      if (statusEl) {
+        const winText = res.lfpSavings10yBrl >= 0
+          ? "LFP economiza " + fmtNum(res.lfpSavingsPct, 1) + "% em 10 anos (" + res.voltageClass + " · " + res.systemVoltageV + "V)"
+          : "Chumbo-Ácido menor TCO nesta premissa (" + res.voltageClass + " · " + res.systemVoltageV + "V)";
+        statusEl.textContent = winText;
+        statusEl.className = "calc-status-badge " + (res.lfpSavings10yBrl >= 0 ? "status-ok" : "status-warn");
+      }
+      if (lfpSizeEl) lfpSizeEl.textContent = fmtNum(res.lfpNominalKwh, 2) + " kWh · " + fmtNum(res.lfpCapacityAh, 0) + " Ah";
+      if (leadSizeEl) leadSizeEl.textContent = fmtNum(res.leadNominalKwh, 2) + " kWh · " + fmtNum(res.leadCapacityAh, 0) + " Ah";
+      if (tcoPairEl) tcoPairEl.textContent = fmtBrl(res.lfpTco10yBrl, "") + " vs. " + fmtBrl(res.leadTco10yBrl, "");
+      if (savingsEl) {
+        const sign = res.lfpSavings10yBrl >= 0 ? "" : "−";
+        savingsEl.textContent = sign + fmtBrl(Math.abs(res.lfpSavings10yBrl), "") + " (" + fmtNum(res.lfpSavingsPct, 1) + "%)";
+      }
+      if (noteEl) {
+        noteEl.textContent = "Energia útil necessária: " + fmtNum(res.usableEnergyKwh, 2) + " kWh · Entrega em 10 anos: " +
+          fmtNum(res.totalKwhDelivered10y, 0) + " kWh · LFP exige " + res.lfpReplacements + " troca(s) vs. " +
+          res.leadReplacements + " troca(s) no Chumbo-Ácido.";
+      }
+
+      tbodyEl.innerHTML = [
+        ["Energia nominal necessária", fmtNum(res.lfpNominalKwh, 2) + " kWh", fmtNum(res.leadNominalKwh, 2) + " kWh"],
+        ["Capacidade do banco (" + res.systemVoltageV + " V)", fmtNum(res.lfpCapacityAh, 1) + " Ah", fmtNum(res.leadCapacityAh, 1) + " Ah"],
+        ["Profundidade de descarga (DoD)", fmtNum(res.dodLfpPct, 0) + "%", fmtNum(res.dodLeadPct, 0) + "%"],
+        ["Vida útil estimada", res.lfpLifeYears + " anos (~5.000 ciclos)", res.leadLifeYears + " anos (~600 ciclos)"],
+        ["Trocas em 10 anos (compras)", res.lfpReplacements + " (" + res.lfpPurchases + " banco)", res.leadReplacements + " (" + res.leadPurchases + " bancos)"],
+        ["CAPEX inicial estimado", fmtBrl(res.lfpInitialCapexBrl, ""), fmtBrl(res.leadInitialCapexBrl, "")],
+        ["TCO total em 10 anos", fmtBrl(res.lfpTco10yBrl, ""), fmtBrl(res.leadTco10yBrl, "")],
+        ["LCOS (R$/kWh entregue)", "R$ " + fmtNum(res.lfpLcosBrlKwh, 2) + "/kWh", "R$ " + fmtNum(res.leadLcosBrlKwh, 2) + "/kWh"]
+      ].map((row) =>
+        '<tr><th scope="row">' + esc(row[0]) + '</th><td class="num">' + esc(row[1]) + '</td><td class="num">' + esc(row[2]) + '</td></tr>'
+      ).join("");
+
+      if (matchesEl) {
+        if (!res.suggestedCatalogModels.length) {
+          matchesEl.innerHTML = '<div class="empty-state">Nenhum modelo LFP compatível com classe ' + esc(res.voltageClass) + ' encontrado no catálogo.</div>';
+        } else {
+          matchesEl.innerHTML = res.suggestedCatalogModels.map((m) => {
+            const costTxt = m.estimatedPriceBrl != null ? fmtBrl(m.estimatedPriceBrl, "") : "Sob consulta";
+            return '<article class="calc-match-card">' +
+              '<div class="calc-match-head">' +
+              '<div><span class="item-badge">' + esc(m.brand) + '</span>' +
+              '<h4>' + esc(m.name) + '</h4></div>' +
+              '<span class="status-pill status-pill-ok">' + esc(m.voltageClass) + ' · ' + m.voltageV + 'V</span>' +
+              '</div>' +
+              '<dl class="calc-match-specs">' +
+              '<div><dt>Unidades sugeridas</dt><dd>' + m.unitsNeeded + '× (' + fmtNum(m.totalKwh, 2) + ' kWh)</dd></div>' +
+              '<div><dt>CAPEX catálogo est.</dt><dd>' + esc(costTxt) + '</dd></div>' +
+              '<div><dt>Ciclos / DoD</dt><dd>' + m.cycles.toLocaleString("pt-BR") + ' ciclos · ' + m.dodPct + '%</dd></div>' +
+              '</dl>' +
+              '<div class="calc-match-actions">' +
+              '<button type="button" class="btn btn-secondary btn-sm" data-view-spec="' + esc(m.id) + '">Ficha técnica</button>' +
+              '<button type="button" class="btn btn-primary btn-sm" data-use-kit="' + esc(m.id) + '">Usar no Simulador</button>' +
+              '</div>' +
+              '</article>';
+          }).join("");
+        }
+      }
+    }
+
+    [dailyEl, autonomyEl, voltageEl, effEl, dodLfpEl, dodLeadEl, priceLfpEl, priceLeadEl].forEach((el) => {
+      el.addEventListener("input", update);
+      el.addEventListener("change", update);
+    });
+
+    root.querySelectorAll("[data-btco-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = String(btn.getAttribute("data-btco-preset") || "").split(",");
+        if (p.length < 8) return;
+        dailyEl.value = p[0];
+        autonomyEl.value = p[1];
+        voltageEl.value = p[2];
+        effEl.value = p[3];
+        dodLfpEl.value = p[4];
+        dodLeadEl.value = p[5];
+        priceLfpEl.value = p[6];
+        priceLeadEl.value = p[7];
+        update();
+      });
+    });
+
+    update();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -5345,7 +5652,8 @@
       calculateWindGeneration,
       calculateSolarWaterPumping,
       calculateSolarThermal,
-      calculateConduitAndGrounding
+      calculateConduitAndGrounding,
+      calculateOffGridBatteryTco
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -5366,7 +5674,8 @@
       calculateWindGeneration,
       calculateSolarWaterPumping,
       calculateSolarThermal,
-      calculateConduitAndGrounding
+      calculateConduitAndGrounding,
+      calculateOffGridBatteryTco
     };
   }
 
@@ -5378,6 +5687,7 @@
       const catalog = initCatalogAndFilters();
       initCableCalculator(catalog);
       initBatteryCalculator(catalog);
+      initOffGridBatteryTco(catalog);
       initStringMpptChecker(catalog);
       initRowSpacingCalculator(catalog);
       initProtectionCalculator(catalog);

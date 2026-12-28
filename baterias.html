@@ -14,11 +14,11 @@
   <meta property="og:title" content="Baterias e Armazenamento — Calculadora e Catálogo — RenewHub">
   <meta property="og:description" content="Calculadora de banco de baterias LiFePO4 12V/24V/48V/HV com match no catálogo real, ciclos, DoD e vida útil estimada.">
   <meta property="og:url" content="https://andersonsantos221509-source.github.io/renewhub/baterias.html">
-  <meta property="og:image" content="https://andersonsantos221509-source.github.io/renewhub/og-image.png">
+  <meta property="og:image" content="https://andersonsantos221509-source.github.io/renewhub/og-image.svg">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Baterias e Armazenamento — Calculadora e Catálogo — RenewHub">
   <meta name="twitter:description" content="Calculadora de banco de baterias LiFePO4 12V/24V/48V/HV com match no catálogo real, ciclos, DoD e vida útil estimada.">
-  <meta name="twitter:image" content="https://andersonsantos221509-source.github.io/renewhub/og-image.png">
+  <meta name="twitter:image" content="https://andersonsantos221509-source.github.io/renewhub/og-image.svg">
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="stylesheet" href="library.css">
   <script src="data/catalog.js" defer></script>
@@ -126,6 +126,100 @@
             </div>
             <p class="calc-note" data-bc-note></p>
             <div class="calc-match-grid" data-bc-matches></div>
+          </div>
+        </div>
+      </section>
+
+
+      <section class="section" id="tco-baterias-10-anos" aria-labelledby="tco-bat-title">
+        <div class="section-head">
+          <h2 id="tco-bat-title">Comparador de TCO 10 Anos: Banco LFP vs. Chumbo-Ácido</h2>
+          <p class="section-sub">Compare investimento inicial, trocas em 10 anos, Custo Total de Propriedade (TCO) e LCOS (R$/kWh entregue) para sistemas off-grid e backup crítico.</p>
+        </div>
+        <div class="cable-calc-grid" data-battery-tco-calc>
+          <form class="cable-calc-form" id="battery-tco-form" novalidate>
+            <div class="calc-field">
+              <label for="btco-daily">Consumo diário (kWh/dia)</label>
+              <input type="number" id="btco-daily" name="dailyConsumptionKwh" value="10" min="0.5" max="1000" step="0.5" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="btco-autonomy">Dias de autonomia (1–7)</label>
+              <input type="number" id="btco-autonomy" name="autonomyDays" value="2" min="1" max="7" step="0.5" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="btco-voltage">Tensão do banco (V)</label>
+              <select id="btco-voltage" name="systemVoltageV">
+                <option value="24">24 V (pequeno off-grid / rural)</option>
+                <option value="48" selected>48 V / 51,2 V (LV padrão híbrido)</option>
+                <option value="400">400 V (HV comercial / backup crítico)</option>
+              </select>
+            </div>
+            <div class="calc-field">
+              <label for="btco-eff">Eficiência do inversor (0,88–0,96)</label>
+              <input type="number" id="btco-eff" name="inverterEfficiency" value="0.93" min="0.88" max="0.96" step="0.01" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="btco-dod-lfp">DoD LFP (%)</label>
+              <input type="number" id="btco-dod-lfp" name="dodLfpPct" value="85" min="10" max="95" step="5" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="btco-dod-lead">DoD Chumbo-Ácido (%)</label>
+              <input type="number" id="btco-dod-lead" name="dodLeadPct" value="50" min="10" max="80" step="5" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="btco-price-lfp">Preço LFP (R$/kWh nominal)</label>
+              <input type="number" id="btco-price-lfp" name="lfpPricePerKwhBrl" value="2200" min="100" max="20000" step="50" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="btco-price-lead">Preço Chumbo-Ácido (R$/kWh nominal)</label>
+              <input type="number" id="btco-price-lead" name="leadPricePerKwhBrl" value="1250" min="100" max="20000" step="50" inputmode="decimal">
+            </div>
+            <div class="calc-presets calc-field-full" role="group" aria-label="Cenários rápidos de TCO">
+              <span class="calc-presets-label">Cenários:</span>
+              <button type="button" class="filter-btn calc-preset-btn" data-btco-preset="6,2,48,0.92,85,50,2200,1250">Sítio / Off-Grid (6 kWh/dia · 2 dias · 48V)</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-btco-preset="12,2,48,0.93,85,50,2200,1250">Backup Residencial (12 kWh/dia · 2 dias · 48V)</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-btco-preset="30,2,400,0.95,90,50,2200,1250">Comercial / Crítico HV (30 kWh/dia · 2 dias · 400V)</button>
+            </div>
+          </form>
+
+          <div class="cable-calc-result" id="battery-tco-result" aria-live="polite">
+            <div class="calc-status-row">
+              <span class="calc-status-badge" data-btco-status>Calculando TCO 10 anos...</span>
+              <span class="calc-norm-tag">Horizonte 10 anos · LFP 10a vs Chumbo 3a</span>
+            </div>
+            <p class="calc-note" role="alert" data-btco-error style="display:none"></p>
+            <div class="calc-kpis">
+              <div class="calc-kpi">
+                <span>Banco LFP Necessário (kWh / Ah)</span>
+                <strong data-btco-lfp-size>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Banco Chumbo-Ácido (kWh / Ah)</span>
+                <strong data-btco-lead-size>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>TCO 10 Anos: LFP vs. Chumbo</span>
+                <strong data-btco-tco-pair>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Economia com LFP em 10 Anos</span>
+                <strong data-btco-savings>—</strong>
+              </div>
+            </div>
+            <p class="calc-note" data-btco-note></p>
+            <div class="compare-table-wrap">
+              <table class="spec-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Indicador (10 anos)</th>
+                    <th scope="col" class="num">LFP (LiFePO₄)</th>
+                    <th scope="col" class="num">Chumbo-Ácido</th>
+                  </tr>
+                </thead>
+                <tbody data-btco-tbody></tbody>
+              </table>
+            </div>
+            <div class="calc-match-grid" data-btco-matches></div>
           </div>
         </div>
       </section>
