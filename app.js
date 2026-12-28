@@ -62,7 +62,6 @@ const PV_SOILING_BASELINE_PCT = 0.3;
 const PV_SOILING_INTERMEDIATE_MIN_PCT = 0.5;
 const PV_SOILING_MAX_PCT = 12.0;
 const PV_THERMAL_STRESS_THRESHOLD_C = 35.0;
-const SEASONALITY_MONTH_CODES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
 const SEASONALITY_SHORT_LABELS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const WGS84_RADIUS_M = 6378137;
 const EARTH_MEAN_RADIUS_M = 6371008.8;
@@ -100,6 +99,26 @@ const AREA_GCR_PROFILES = {
   ground: { id: 'ground', label: 'Solo fixo', gcr: 0.45 },
   tracker: { id: 'tracker', label: 'Tracker 1-eixo', gcr: 0.35 }
 };
+// Solar Flutuante (FPV) — referências World Bank ESMAP / NREL / ANA
+// Densidade realista FPV: 210 Wp/m² × GCR FPV 0.65 = 0.1365 kWp/m² (~136,5 kWp por 1.000 m² de lâmina coberta)
+const FPV_MODULE_DENSITY_WP_M2 = 210;
+const FPV_GCR = 0.65;
+const FPV_KWP_PER_M2 = (FPV_MODULE_DENSITY_WP_M2 * FPV_GCR) / 1000;
+const FPV_COVERAGE_DEFAULT_PCT = 30;
+const FPV_COVERAGE_MIN_PCT = 1;
+const FPV_COVERAGE_MAX_PCT = 60;
+const FPV_EVAP_DEFAULT_MM_YEAR = 1800;
+const FPV_EVAP_MIN_MM_YEAR = 200;
+const FPV_EVAP_MAX_MM_YEAR = 4000;
+const FPV_EVAP_UI_MIN_MM_YEAR = 1200;
+const FPV_EVAP_UI_MAX_MM_YEAR = 2400;
+const FPV_SUPPRESSION_DEFAULT = 0.75;
+const FPV_SUPPRESSION_MIN = 0.70;
+const FPV_SUPPRESSION_MAX = 0.85;
+const FPV_COOLING_GAIN_DEFAULT_PCT = 5;
+const FPV_COOLING_GAIN_MIN_PCT = 0;
+const FPV_COOLING_GAIN_MAX_PCT = 12;
+const FPV_PERFORMANCE_RATIO = SITE_RANKING_SOLAR_PR;
 const AREA_SIMULATOR_PANEL_ID = 'panel-550-perc';
 const AREA_SIMULATOR_PQTY_MIN = 1;
 const AREA_SIMULATOR_PQTY_MAX = 500;
@@ -160,8 +179,16 @@ const compareState = {
 
 const areaMeasureState = {
   active: false,
+  mode: 'standard',
   points: [],
   gcrProfile: 'roof',
+  fpvManualArea: '',
+  fpvAreaUnit: 'm2',
+  fpvCoveragePct: FPV_COVERAGE_DEFAULT_PCT,
+  fpvEvaporationMmYear: FPV_EVAP_DEFAULT_MM_YEAR,
+  fpvSuppressionPct: Math.round(FPV_SUPPRESSION_DEFAULT * 100),
+  fpvCoolingGainPct: FPV_COOLING_GAIN_DEFAULT_PCT,
+  fpvLastMetrics: null,
   polygonName: '',
   importNotice: '',
   importNoticeType: 'info',
@@ -563,6 +590,8 @@ function initMap() {
     L.DomEvent.disableClickPropagation(areaPanel);
     L.DomEvent.disableScrollPropagation(areaPanel);
     areaPanel.addEventListener('click', handleAreaPanelClick);
+    areaPanel.addEventListener('input', handleAreaPanelInput);
+    areaPanel.addEventListener('change', handleAreaPanelInput);
     mapContainer.appendChild(areaPanel);
     areaMeasureState.panelEl = areaPanel;
 
@@ -2265,7 +2294,7 @@ function computePvCleaningAndThermalCalendar(monthlyPrecip, monthlyT2mMax) {
   if (validPrecipCount > 0) {
     // Spin-up de 2 ciclos (24 meses) para continuidade sazonal DEZ -> JAN
     let acc = PV_SOILING_BASELINE_PCT;
-    const recorded = new Array(12).fill(PV_SOILING_BASELINE_PCT);
+    const recorded = new Array(12).fill(null);
     for (let step = 0; step < 36; step++) {
       const m = step % 12;
       const p = cleanPrecip[m];
@@ -2279,16 +2308,21 @@ function computePvCleaningAndThermalCalendar(monthlyPrecip, monthlyT2mMax) {
         } else {
           acc = PV_SOILING_BASELINE_PCT;
         }
-      }
-      if (step >= 24) {
-        recorded[m] = parseFloat(Math.max(PV_SOILING_BASELINE_PCT, Math.min(PV_SOILING_MAX_PCT, acc)).toFixed(1));
+        if (step >= 24) {
+          recorded[m] = parseFloat(Math.max(PV_SOILING_BASELINE_PCT, Math.min(PV_SOILING_MAX_PCT, acc)).toFixed(1));
+        }
+      } else if (step >= 24) {
+        recorded[m] = null;
       }
     }
 
     monthlySoilingPct = recorded;
-    const soilingSum = recorded.reduce((s, v) => s + v, 0);
-    annualMeanSoilingPct = parseFloat((soilingSum / 12).toFixed(1));
-    peakSoilingPct = parseFloat(Math.max(...recorded).toFixed(1));
+    const validSoiling = recorded.filter((v) => v !== null && Number.isFinite(v));
+    if (validSoiling.length > 0) {
+      const soilingSum = validSoiling.reduce((s, v) => s + v, 0);
+      annualMeanSoilingPct = parseFloat((soilingSum / validSoiling.length).toFixed(1));
+      peakSoilingPct = parseFloat(Math.max(...validSoiling).toFixed(1));
+    }
 
     for (let i = 0; i < 12; i++) {
       if (cleanPrecip[i] !== null && cleanPrecip[i] < PV_SOILING_DRY_THRESHOLD_MM_DAY) {
@@ -3442,10 +3476,10 @@ function computeSeriesSeasonalityStats(series) {
   }
   return {
     peakIndex,
-    peakMonth: SEASONALITY_MONTH_CODES[peakIndex],
+    peakMonth: MONTHLY_LABELS_UPPER_PT[peakIndex],
     peakValue: parseFloat(peakValue.toFixed(2)),
     troughIndex,
-    troughMonth: SEASONALITY_MONTH_CODES[troughIndex],
+    troughMonth: MONTHLY_LABELS_UPPER_PT[troughIndex],
     troughValue: parseFloat(troughValue.toFixed(2)),
     seasonalRatio
   };
@@ -3549,7 +3583,7 @@ function computeSeasonalComplementarity(monthlyGhi, monthlyWind) {
       cvReductionPct: null,
       cvDeltaPp: null,
       mixSuggestion: 'Dados mensais insuficientes para estimar sinergia sazonal FV/Eólico/BESS.',
-      months: SEASONALITY_MONTH_CODES.slice()
+      months: MONTHLY_LABELS_UPPER_PT.slice()
     };
   }
 
@@ -3634,7 +3668,7 @@ function computeSeasonalComplementarity(monthlyGhi, monthlyWind) {
     cvReductionPct,
     cvDeltaPp,
     mixSuggestion,
-    months: SEASONALITY_MONTH_CODES.slice()
+    months: MONTHLY_LABELS_UPPER_PT.slice()
   };
 }
 
@@ -5106,9 +5140,120 @@ function injectMapCoreStyles() {
     }
     .map-area-gcr-group {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 6px;
       margin-bottom: 10px;
+    }
+    .map-area-gcr-btn.is-fpv.is-selected {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: #38bdf8;
+      color: #f0f9ff;
+    }
+    .map-area-fpv-box {
+      background: rgba(13, 19, 32, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      border-radius: 10px;
+      padding: 9px 10px;
+      margin-bottom: 10px;
+      box-sizing: border-box;
+    }
+    .map-area-fpv-source {
+      font-size: 11px;
+      color: #cbd5e1;
+      margin: 0 0 8px;
+    }
+    .map-area-fpv-source strong {
+      color: #38bdf8;
+    }
+    .map-area-fpv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+      margin-bottom: 8px;
+    }
+    .map-area-fpv-field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .map-area-fpv-field.is-full {
+      grid-column: 1 / -1;
+    }
+    .map-area-fpv-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+    .map-area-fpv-row {
+      display: flex;
+      gap: 6px;
+      min-width: 0;
+    }
+    .map-area-fpv-input,
+    .map-area-fpv-select {
+      width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+      min-height: 30px;
+      padding: 4px 7px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.36);
+      background: rgba(15, 23, 42, 0.95);
+      color: #f1f5f9;
+      font: 600 12px/1.2 system-ui, -apple-system, sans-serif;
+    }
+    .map-area-fpv-select {
+      width: 68px;
+      flex: 0 0 68px;
+    }
+    .map-area-fpv-input:focus-visible,
+    .map-area-fpv-select:focus-visible {
+      outline: 2px solid #38bdf8;
+      outline-offset: 1px;
+    }
+    .map-area-fpv-helper {
+      font-size: 10px;
+      color: #94a3b8;
+    }
+    .map-area-fpv-warn {
+      margin: 0 0 8px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: rgba(251, 191, 36, 0.14);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: #fbbf24;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .map-area-fpv-warn.is-hidden {
+      display: none;
+    }
+    .map-area-fpv-water-card {
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
+    }
+    .map-area-fpv-water-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 2px;
+    }
+    .map-area-fpv-water-val {
+      display: block;
+      font-size: 15px;
+      font-weight: 700;
+      color: #38bdf8;
+    }
+    .map-area-fpv-water-sub {
+      display: block;
+      font-size: 10.5px;
+      color: #cbd5e1;
+      margin-top: 2px;
     }
     .map-area-gcr-btn {
       min-height: 36px;
@@ -5252,6 +5397,10 @@ function injectMapCoreStyles() {
     .map-area-action-btn:disabled {
       opacity: 0.45;
       cursor: not-allowed;
+    }
+    .map-area-sim-slot {
+      flex: 1 1 100%;
+      display: flex;
     }
     .map-area-sim-link {
       display: inline-flex;
@@ -7464,6 +7613,152 @@ function computeAreaPvEstimate(points, profileId, customLoc = '') {
   };
 }
 
+function convertReservoirAreaToM2(rawValue, unit = 'm2') {
+  if (rawValue === null || rawValue === undefined || rawValue === '') return null;
+  const num = Number(typeof rawValue === 'string' ? rawValue.replace(',', '.').trim() : rawValue);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  const factor = unit === 'ha' ? 10000 : 1;
+  const m2 = num * factor;
+  return Number.isFinite(m2) && m2 > 0 ? m2 : null;
+}
+
+function buildFloatingPvSimulatorUrl(rawKwp, points = null, customLoc = '') {
+  const safeKwp = sanitizeSimulatorKwp(rawKwp);
+  if (!safeKwp) return null;
+  const parts = [
+    `kwp=${encodeURIComponent(safeKwp)}`,
+    'mode=fpv'
+  ];
+  const centroid = computePolygonCentroid(points);
+  const linkLat = centroid ? centroid.lat : currentLat;
+  const linkLon = centroid ? centroid.lon : currentLon;
+  if (typeof linkLat === 'number' && Number.isFinite(linkLat) && typeof linkLon === 'number' && Number.isFinite(linkLon)) {
+    parts.push(`lat=${encodeURIComponent(clampNumber(linkLat, -90, 90).toFixed(4))}`);
+    parts.push(`lon=${encodeURIComponent(clampNumber(normalizeLon180(linkLon), -180, 180).toFixed(4))}`);
+  }
+  const locSource = (typeof customLoc === 'string' && customLoc.trim())
+    ? customLoc
+    : (typeof currentLocationLabel === 'string' ? currentLocationLabel : '');
+  const cleanLoc = locSource.trim().slice(0, 100);
+  if (cleanLoc) {
+    parts.push(`loc=${encodeURIComponent(cleanLoc)}`);
+  }
+  return `simulador.html?${parts.join('&')}`;
+}
+
+function computeFloatingPvMetrics(params = {}) {
+  const input = (params && typeof params === 'object') ? params : {};
+
+  let waterAreaM2 = null;
+  if (input.waterAreaM2 !== undefined && input.waterAreaM2 !== null && input.waterAreaM2 !== '') {
+    waterAreaM2 = convertReservoirAreaToM2(input.waterAreaM2, 'm2');
+  } else if (input.waterAreaHa !== undefined && input.waterAreaHa !== null && input.waterAreaHa !== '') {
+    waterAreaM2 = convertReservoirAreaToM2(input.waterAreaHa, 'ha');
+  } else if (input.areaValue !== undefined && input.areaValue !== null && input.areaValue !== '') {
+    waterAreaM2 = convertReservoirAreaToM2(input.areaValue, input.areaUnit === 'ha' ? 'ha' : 'm2');
+  }
+
+  const rawCoverage = (input.coveragePct !== undefined && input.coveragePct !== null && input.coveragePct !== '')
+    ? Number(input.coveragePct)
+    : FPV_COVERAGE_DEFAULT_PCT;
+  const safeRawCoverage = Number.isFinite(rawCoverage) ? rawCoverage : FPV_COVERAGE_DEFAULT_PCT;
+  const coverageCapped = safeRawCoverage > FPV_COVERAGE_MAX_PCT;
+  const coveragePct = parseFloat(clampNumber(safeRawCoverage, FPV_COVERAGE_MIN_PCT, FPV_COVERAGE_MAX_PCT).toFixed(2));
+
+  const rawEvap = (input.evaporationMmYear !== undefined && input.evaporationMmYear !== null && input.evaporationMmYear !== '')
+    ? Number(input.evaporationMmYear)
+    : FPV_EVAP_DEFAULT_MM_YEAR;
+  const safeRawEvap = Number.isFinite(rawEvap) ? rawEvap : FPV_EVAP_DEFAULT_MM_YEAR;
+  const evaporationMmYear = parseFloat(clampNumber(safeRawEvap, FPV_EVAP_MIN_MM_YEAR, FPV_EVAP_MAX_MM_YEAR).toFixed(1));
+
+  let rawSupp = FPV_SUPPRESSION_DEFAULT;
+  if (input.suppressionFactor !== undefined && input.suppressionFactor !== null && input.suppressionFactor !== '') {
+    const parsed = Number(input.suppressionFactor);
+    if (Number.isFinite(parsed)) rawSupp = parsed;
+  } else if (input.suppressionPct !== undefined && input.suppressionPct !== null && input.suppressionPct !== '') {
+    const parsed = Number(input.suppressionPct);
+    if (Number.isFinite(parsed)) rawSupp = parsed / 100;
+  }
+  const suppressionFactor = parseFloat(clampNumber(rawSupp, FPV_SUPPRESSION_MIN, FPV_SUPPRESSION_MAX).toFixed(4));
+  const suppressionPct = Math.round(suppressionFactor * 100);
+
+  const rawCooling = (input.coolingGainPct !== undefined && input.coolingGainPct !== null && input.coolingGainPct !== '')
+    ? Number(input.coolingGainPct)
+    : FPV_COOLING_GAIN_DEFAULT_PCT;
+  const safeRawCooling = Number.isFinite(rawCooling) ? rawCooling : FPV_COOLING_GAIN_DEFAULT_PCT;
+  const coolingGainPct = parseFloat(clampNumber(safeRawCooling, FPV_COOLING_GAIN_MIN_PCT, FPV_COOLING_GAIN_MAX_PCT).toFixed(2));
+
+  const rawDensity = Number(input.moduleDensityWpM2);
+  const moduleDensityWpM2 = (Number.isFinite(rawDensity) && rawDensity > 0) ? rawDensity : FPV_MODULE_DENSITY_WP_M2;
+  const rawGcr = Number(input.fpvGcr);
+  const fpvGcr = (Number.isFinite(rawGcr) && rawGcr > 0 && rawGcr <= 1) ? rawGcr : FPV_GCR;
+  const fpvKwpPerM2 = (moduleDensityWpM2 * fpvGcr) / 1000;
+
+  if (waterAreaM2 === null || !Number.isFinite(waterAreaM2) || waterAreaM2 <= 0) {
+    return {
+      available: false,
+      waterAreaM2: null,
+      waterAreaHa: null,
+      coveredAreaM2: null,
+      coveredAreaHa: null,
+      coveragePct,
+      coverageCapped,
+      evaporationMmYear,
+      suppressionFactor,
+      suppressionPct,
+      coolingGainPct,
+      fpvKwpPerM2,
+      kwp: null,
+      mwp: null,
+      annualKwh: null,
+      waterSavedM3Year: null,
+      waterSavedLitersYear: null,
+      simulatorKwp: null,
+      simulatorUrl: null
+    };
+  }
+
+  const coveredAreaM2 = parseFloat((waterAreaM2 * (coveragePct / 100)).toFixed(2));
+  const coveredAreaHa = parseFloat((coveredAreaM2 / 10000).toFixed(4));
+  const waterAreaHa = parseFloat((waterAreaM2 / 10000).toFixed(4));
+  const kwp = parseFloat(Math.max(0, coveredAreaM2 * fpvKwpPerM2).toFixed(2));
+  const mwp = parseFloat((kwp / 1000).toFixed(4));
+  const waterSavedM3Year = parseFloat(Math.max(0, coveredAreaM2 * (evaporationMmYear / 1000) * suppressionFactor).toFixed(2));
+  const waterSavedLitersYear = Math.round(waterSavedM3Year * 1000);
+
+  const ghiVal = Number(input.ghiKwhM2Day);
+  const annualKwh = (Number.isFinite(ghiVal) && ghiVal > 0 && kwp > 0)
+    ? Math.round(kwp * ghiVal * 365 * FPV_PERFORMANCE_RATIO * (1 + coolingGainPct / 100))
+    : null;
+
+  const simulatorKwp = kwp > 0 ? sanitizeSimulatorKwp(kwp) : null;
+  const simulatorUrl = (kwp > 0 && simulatorKwp)
+    ? buildFloatingPvSimulatorUrl(kwp, input.points || null, input.customLoc || '')
+    : null;
+
+  return {
+    available: true,
+    waterAreaM2: parseFloat(waterAreaM2.toFixed(2)),
+    waterAreaHa,
+    coveredAreaM2,
+    coveredAreaHa,
+    coveragePct,
+    coverageCapped,
+    evaporationMmYear,
+    suppressionFactor,
+    suppressionPct,
+    coolingGainPct,
+    fpvKwpPerM2,
+    kwp,
+    mwp,
+    annualKwh,
+    waterSavedM3Year,
+    waterSavedLitersYear,
+    simulatorKwp,
+    simulatorUrl
+  };
+}
+
 
 const areaElevationCache = new Map();
 const routeElevationCache = new Map();
@@ -8202,10 +8497,11 @@ function renderAreaMeasurePanel() {
     areaMeasureState.polygonName
   );
 
+  const isFpvMode = areaMeasureState.mode === 'fpv';
   const gcrButtonsHtml = Object.values(AREA_GCR_PROFILES).map((prof) => {
-    const selected = prof.id === est.profile.id;
+    const selected = !isFpvMode && prof.id === est.profile.id;
     return `<button type="button" class="map-area-gcr-btn ${selected ? 'is-selected' : ''}" data-area-gcr="${prof.id}" aria-pressed="${selected ? 'true' : 'false'}">${escapeHtml(prof.label)}<span class="map-area-gcr-sub">GCR ${prof.gcr.toFixed(2)}</span></button>`;
-  }).join('');
+  }).join('') + `<button type="button" class="map-area-gcr-btn is-fpv ${isFpvMode ? 'is-selected' : ''}" data-area-mode="fpv" aria-pressed="${isFpvMode ? 'true' : 'false'}">Flutuante (FPV)<span class="map-area-gcr-sub">Reservatório • ≤60%</span></button>`;
 
   const metricsHtml = hasPolygon
     ? `
@@ -8285,16 +8581,74 @@ function renderAreaMeasurePanel() {
     }
   }
 
-  const disabledSimLabel = hasPolygon
-    ? 'Abrir no Simulador (área < 1 módulo)'
-    : 'Abrir no Simulador (mín. 3 vértices)';
-  const simActionHtml = (hasPolygon && est.simulatorUrl && est.modules >= 1 && est.kwp > 0)
-    ? `<a class="map-area-sim-link" href="${escapeHtml(est.simulatorUrl)}">Abrir no Simulador (${escapeHtml(est.simulatorKwp)} kWp)</a>`
-    : `<span class="map-area-sim-link is-disabled" aria-disabled="true">${escapeHtml(disabledSimLabel)}</span>`;
+  let fpvBodyHtml = '';
+  let fpvMetrics = null;
+  if (isFpvMode) {
+    fpvMetrics = computeCurrentFpvMetrics(est.totalAreaM2, hasPolygon);
+    areaMeasureState.fpvLastMetrics = fpvMetrics;
+    const usingPolygon = hasPolygon && !(typeof areaMeasureState.fpvManualArea === 'string' && areaMeasureState.fpvManualArea.trim() !== '');
+    const sourceLabel = usingPolygon
+      ? `Polígono desenhado (${formatAreaM2Display(est.totalAreaM2)})`
+      : 'Entrada manual de reservatório/açude';
+    fpvBodyHtml = `
+      <div class="map-area-fpv-box" data-fpv-container>
+        <p class="map-area-fpv-source">Fonte da área: <strong data-fpv-source>${escapeHtml(sourceLabel)}</strong></p>
+        <div class="map-area-fpv-grid">
+          <div class="map-area-fpv-field is-full">
+            <label class="map-area-fpv-label" for="fpv-manual-area">Área do espelho d'água (manual opcional se houver polígono)</label>
+            <div class="map-area-fpv-row">
+              <input id="fpv-manual-area" class="map-area-fpv-input" type="number" min="0" step="any" placeholder="${hasPolygon ? 'Usando polígono do mapa' : 'Ex.: 10000 ou 1'}" value="${escapeHtml(String(areaMeasureState.fpvManualArea || ''))}" data-fpv-input="manualArea">
+              <select class="map-area-fpv-select" aria-label="Unidade de área do reservatório" data-fpv-input="areaUnit">
+                <option value="m2" ${areaMeasureState.fpvAreaUnit === 'm2' ? 'selected' : ''}>m²</option>
+                <option value="ha" ${areaMeasureState.fpvAreaUnit === 'ha' ? 'selected' : ''}>ha</option>
+              </select>
+            </div>
+          </div>
+          <div class="map-area-fpv-field">
+            <label class="map-area-fpv-label" for="fpv-coverage-pct">Cobertura (%)</label>
+            <input id="fpv-coverage-pct" class="map-area-fpv-input" type="number" min="1" max="60" step="1" value="${escapeHtml(String(areaMeasureState.fpvCoveragePct))}" data-fpv-input="coveragePct">
+            <span class="map-area-fpv-helper">Limite ambiental ≤ 60%</span>
+          </div>
+          <div class="map-area-fpv-field">
+            <label class="map-area-fpv-label" for="fpv-evap-mm">Evaporação (mm/ano)</label>
+            <input id="fpv-evap-mm" class="map-area-fpv-input" type="number" min="${FPV_EVAP_UI_MIN_MM_YEAR}" max="${FPV_EVAP_UI_MAX_MM_YEAR}" step="50" value="${escapeHtml(String(areaMeasureState.fpvEvaporationMmYear))}" data-fpv-input="evaporationMmYear">
+            <span class="map-area-fpv-helper">Faixa típica 1.200–2.400</span>
+          </div>
+          <div class="map-area-fpv-field">
+            <label class="map-area-fpv-label" for="fpv-suppression-pct">Supressão evap. (%)</label>
+            <input id="fpv-suppression-pct" class="map-area-fpv-input" type="number" min="70" max="85" step="1" value="${escapeHtml(String(areaMeasureState.fpvSuppressionPct))}" data-fpv-input="suppressionPct">
+            <span class="map-area-fpv-helper">Realista 70%–85%</span>
+          </div>
+          <div class="map-area-fpv-field">
+            <label class="map-area-fpv-label" for="fpv-cooling-pct">Ganho térmico (%)</label>
+            <input id="fpv-cooling-pct" class="map-area-fpv-input" type="number" min="0" max="12" step="0.5" value="${escapeHtml(String(areaMeasureState.fpvCoolingGainPct))}" data-fpv-input="coolingGainPct">
+            <span class="map-area-fpv-helper">Resfriamento 0%–12%</span>
+          </div>
+        </div>
+        <p class="map-area-fpv-warn ${fpvMetrics && fpvMetrics.coverageCapped ? '' : 'is-hidden'}" data-fpv-cap-warning role="status">⚠️ Cobertura limitada ao teto ambiental de 60% do espelho d'água (ESMAP).</p>
+        <div data-fpv-results></div>
+      </div>
+    `;
+  } else {
+    areaMeasureState.fpvLastMetrics = null;
+  }
+
+  const disabledSimLabel = isFpvMode
+    ? 'Abrir no Simulador (informe área ou desenhe polígono)'
+    : (hasPolygon
+      ? 'Abrir no Simulador (área < 1 módulo)'
+      : 'Abrir no Simulador (mín. 3 vértices)');
+  const simActionHtml = isFpvMode
+    ? ((fpvMetrics && fpvMetrics.available && fpvMetrics.simulatorUrl)
+      ? `<a class="map-area-sim-link" data-fpv-sim-link href="${escapeHtml(fpvMetrics.simulatorUrl)}">Abrir no Simulador (${escapeHtml(fpvMetrics.simulatorKwp)} kWp)</a>`
+      : `<span class="map-area-sim-link is-disabled" data-fpv-sim-link aria-disabled="true">${escapeHtml(disabledSimLabel)}</span>`)
+    : ((hasPolygon && est.simulatorUrl && est.modules >= 1 && est.kwp > 0)
+      ? `<a class="map-area-sim-link" href="${escapeHtml(est.simulatorUrl)}">Abrir no Simulador (${escapeHtml(est.simulatorKwp)} kWp)</a>`
+      : `<span class="map-area-sim-link is-disabled" aria-disabled="true">${escapeHtml(disabledSimLabel)}</span>`);
 
   panel.innerHTML = `
     <div class="map-area-header">
-      <h3 class="map-area-title">Medidor de Área PV</h3>
+      <h3 class="map-area-title">${isFpvMode ? 'Solar Flutuante (FPV)' : 'Medidor de Área PV'}</h3>
       <span class="map-area-badge">Vértices: ${count}</span>
     </div>
     <p class="map-area-polygon-name is-hidden" data-area-polygon-name></p>
@@ -8304,16 +8658,20 @@ function renderAreaMeasurePanel() {
       <button type="button" class="map-area-io-btn" data-area-action="export-kml" ${!hasPolygon ? 'disabled' : ''}>Exportar KML</button>
       <button type="button" class="map-area-io-btn" data-area-action="export-geojson" ${!hasPolygon ? 'disabled' : ''}>Exportar GeoJSON</button>
     </div>
-    <div class="map-area-gcr-group" role="group" aria-label="Perfil GCR (PVLIB)">${gcrButtonsHtml}</div>
-    ${metricsHtml}
-    ${terrainHtml}
+    <div class="map-area-gcr-group" role="group" aria-label="Modo de instalação PV">${gcrButtonsHtml}</div>
+    ${isFpvMode ? fpvBodyHtml : metricsHtml}
+    ${isFpvMode ? '' : terrainHtml}
     <div class="map-area-actions">
       <button type="button" class="map-area-action-btn" data-area-action="undo" ${count === 0 ? 'disabled' : ''}>Desfazer</button>
-      <button type="button" class="map-area-action-btn" data-area-action="clear" ${count === 0 ? 'disabled' : ''}>Limpar</button>
+      <button type="button" class="map-area-action-btn" data-area-action="clear" ${count === 0 && !areaMeasureState.fpvManualArea ? 'disabled' : ''}>Limpar</button>
       <button type="button" class="map-area-action-btn" data-area-action="close">Fechar</button>
-      ${simActionHtml}
+      <span class="map-area-sim-slot" data-fpv-sim-slot>${simActionHtml}</span>
     </div>
   `;
+
+  if (isFpvMode) {
+    renderFpvResultsIntoPanel(panel, fpvMetrics, est.totalAreaM2, hasPolygon);
+  }
 
   // Render external KML/GeoJSON metadata and status strictly via textContent (zero innerHTML)
   const nameEl = panel.querySelector('[data-area-polygon-name]');
@@ -8458,9 +8816,180 @@ function handleAreaImportFileChange(ev) {
   reader.readAsText(file, 'UTF-8');
 }
 
+function computeCurrentFpvMetrics(polygonAreaM2, hasPolygon) {
+  const manualRaw = typeof areaMeasureState.fpvManualArea === 'string'
+    ? areaMeasureState.fpvManualArea.trim()
+    : '';
+  const manualM2 = manualRaw !== ''
+    ? convertReservoirAreaToM2(manualRaw, areaMeasureState.fpvAreaUnit)
+    : null;
+  const effectiveAreaM2 = manualM2 !== null
+    ? manualM2
+    : (hasPolygon && Number.isFinite(polygonAreaM2) && polygonAreaM2 > 0 ? polygonAreaM2 : null);
+
+  const ghiVal = (typeof currentMetrics.climatologyGhi === 'number' && Number.isFinite(currentMetrics.climatologyGhi) && currentMetrics.climatologyGhi > 0)
+    ? currentMetrics.climatologyGhi
+    : null;
+
+  return computeFloatingPvMetrics({
+    waterAreaM2: effectiveAreaM2,
+    coveragePct: areaMeasureState.fpvCoveragePct,
+    evaporationMmYear: areaMeasureState.fpvEvaporationMmYear,
+    suppressionPct: areaMeasureState.fpvSuppressionPct,
+    coolingGainPct: areaMeasureState.fpvCoolingGainPct,
+    ghiKwhM2Day: ghiVal,
+    points: hasPolygon ? areaMeasureState.points : null,
+    customLoc: areaMeasureState.polygonName
+  });
+}
+
+function renderFpvResultsIntoPanel(panel, fpv, polygonAreaM2, hasPolygon) {
+  if (!panel) return;
+  const resultsEl = panel.querySelector('[data-fpv-results]');
+  const sourceEl = panel.querySelector('[data-fpv-source]');
+  const warnEl = panel.querySelector('[data-fpv-cap-warning]');
+  const simSlotEl = panel.querySelector('[data-fpv-sim-slot]');
+
+  if (sourceEl) {
+    const manualRaw = typeof areaMeasureState.fpvManualArea === 'string' ? areaMeasureState.fpvManualArea.trim() : '';
+    const usingPolygon = hasPolygon && manualRaw === '';
+    sourceEl.textContent = usingPolygon
+      ? `Polígono desenhado (${formatAreaM2Display(polygonAreaM2)})`
+      : 'Entrada manual de reservatório/açude';
+  }
+
+  if (warnEl) {
+    if (fpv && fpv.coverageCapped) {
+      warnEl.classList.remove('is-hidden');
+    } else {
+      warnEl.classList.add('is-hidden');
+    }
+  }
+
+  if (resultsEl) {
+    resultsEl.textContent = '';
+    if (!fpv || !fpv.available) {
+      const p = document.createElement('p');
+      p.className = 'map-area-hint';
+      p.textContent = 'Desenhe um polígono sobre o reservatório (mín. 3 vértices) ou informe a área manual acima (m² ou ha).';
+      resultsEl.appendChild(p);
+    } else {
+      const waterCard = document.createElement('div');
+      waterCard.className = 'map-area-fpv-water-card';
+      const wLabel = document.createElement('span');
+      wLabel.className = 'map-area-fpv-water-label';
+      wLabel.textContent = '💧 Água salva da evaporação (supressão ' + fpv.suppressionPct + '%)';
+      const wVal = document.createElement('span');
+      wVal.className = 'map-area-fpv-water-val';
+      wVal.textContent = fpv.waterSavedM3Year.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' m³/ano';
+      const wSub = document.createElement('span');
+      wSub.className = 'map-area-fpv-water-sub';
+      wSub.textContent = 'Evaporação ' + fpv.evaporationMmYear.toLocaleString('pt-BR') + ' mm/ano • Cobertura ' + fpv.coveragePct.toLocaleString('pt-BR') + '%';
+      waterCard.appendChild(wLabel);
+      waterCard.appendChild(wVal);
+      waterCard.appendChild(wSub);
+      resultsEl.appendChild(waterCard);
+
+      const grid = document.createElement('div');
+      grid.className = 'map-area-metrics';
+
+      const kwpText = fpv.kwp >= 1000
+        ? fpv.mwp.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' MWp (' + fpv.kwp.toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + ' kWp)'
+        : fpv.kwp.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' kWp';
+
+      const items = [
+        { label: 'Potência FPV est.', value: kwpText, accent: true },
+        { label: 'Área coberta (' + fpv.coveragePct + '%)', value: formatAreaM2Display(fpv.coveredAreaM2), accent: false },
+        { label: 'Ganho térmico água', value: '+' + fpv.coolingGainPct.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%', accent: false },
+        {
+          label: fpv.annualKwh !== null ? 'Geração est. c/ ganho' : 'Espelho total',
+          value: fpv.annualKwh !== null
+            ? (fpv.annualKwh >= 1000000
+              ? (fpv.annualKwh / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + ' MWh/ano'
+              : fpv.annualKwh.toLocaleString('pt-BR') + ' kWh/ano')
+            : formatAreaM2Display(fpv.waterAreaM2),
+          accent: false
+        }
+      ];
+
+      for (const item of items) {
+        const box = document.createElement('div');
+        box.className = 'map-area-metric';
+        const lbl = document.createElement('span');
+        lbl.className = 'map-area-metric-label';
+        lbl.textContent = item.label;
+        const val = document.createElement('span');
+        val.className = 'map-area-metric-value' + (item.accent ? ' is-accent' : '');
+        val.textContent = item.value;
+        box.appendChild(lbl);
+        box.appendChild(val);
+        grid.appendChild(box);
+      }
+      resultsEl.appendChild(grid);
+    }
+  }
+
+  const clearBtn = panel.querySelector('[data-area-action="clear"]');
+  if (clearBtn) {
+    const hasManual = typeof areaMeasureState.fpvManualArea === 'string' && areaMeasureState.fpvManualArea.trim() !== '';
+    clearBtn.disabled = areaMeasureState.points.length === 0 && !hasManual;
+  }
+
+  if (simSlotEl) {
+    simSlotEl.textContent = '';
+    if (fpv && fpv.available && fpv.simulatorUrl && fpv.simulatorKwp) {
+      const a = document.createElement('a');
+      a.className = 'map-area-sim-link';
+      a.href = fpv.simulatorUrl;
+      a.textContent = `Abrir no Simulador (${fpv.simulatorKwp} kWp)`;
+      simSlotEl.appendChild(a);
+    } else {
+      const span = document.createElement('span');
+      span.className = 'map-area-sim-link is-disabled';
+      span.setAttribute('aria-disabled', 'true');
+      span.textContent = 'Abrir no Simulador (informe área ou desenhe polígono)';
+      simSlotEl.appendChild(span);
+    }
+  }
+}
+
+function handleAreaPanelInput(ev) {
+  if (areaMeasureState.mode !== 'fpv') return;
+  const target = ev.target;
+  if (!target || !target.getAttribute) return;
+  const field = target.getAttribute('data-fpv-input');
+  if (!field) return;
+
+  if (field === 'manualArea') {
+    areaMeasureState.fpvManualArea = String(target.value || '');
+  } else if (field === 'areaUnit') {
+    areaMeasureState.fpvAreaUnit = target.value === 'ha' ? 'ha' : 'm2';
+  } else if (field === 'coveragePct') {
+    const val = Number(target.value);
+    areaMeasureState.fpvCoveragePct = Number.isFinite(val) ? val : FPV_COVERAGE_DEFAULT_PCT;
+  } else if (field === 'evaporationMmYear') {
+    const val = Number(target.value);
+    areaMeasureState.fpvEvaporationMmYear = Number.isFinite(val) ? val : FPV_EVAP_DEFAULT_MM_YEAR;
+  } else if (field === 'suppressionPct') {
+    const val = Number(target.value);
+    areaMeasureState.fpvSuppressionPct = Number.isFinite(val) ? val : Math.round(FPV_SUPPRESSION_DEFAULT * 100);
+  } else if (field === 'coolingGainPct') {
+    const val = Number(target.value);
+    areaMeasureState.fpvCoolingGainPct = Number.isFinite(val) ? val : FPV_COOLING_GAIN_DEFAULT_PCT;
+  }
+
+  const hasPolygon = areaMeasureState.points.length >= 3;
+  const polygonAreaM2 = hasPolygon ? computeGeodesicPolygonAreaM2(areaMeasureState.points) : 0;
+  const fpvMetrics = computeCurrentFpvMetrics(polygonAreaM2, hasPolygon);
+  areaMeasureState.fpvLastMetrics = fpvMetrics;
+  renderFpvResultsIntoPanel(areaMeasureState.panelEl, fpvMetrics, polygonAreaM2, hasPolygon);
+}
+
 function clearAreaMeasurePolygon() {
   areaMeasureState.points = [];
   areaMeasureState.polygonName = '';
+  areaMeasureState.fpvManualArea = '';
+  areaMeasureState.fpvLastMetrics = null;
   setAreaImportNotice('', 'info');
   resetAreaTerrainState();
   if (areaMeasureState.layerGroup) {
@@ -8492,6 +9021,8 @@ function exitAreaMeasureMode() {
   areaMeasureState.active = false;
   areaMeasureState.points = [];
   areaMeasureState.polygonName = '';
+  areaMeasureState.fpvManualArea = '';
+  areaMeasureState.fpvLastMetrics = null;
   setAreaImportNotice('', 'info');
   resetAreaTerrainState();
   if (areaMeasureState.layerGroup) {
@@ -8510,11 +9041,22 @@ function toggleAreaMeasureMode() {
 }
 
 function handleAreaPanelClick(ev) {
+  const modeBtn = ev.target && ev.target.closest ? ev.target.closest('[data-area-mode]') : null;
+  if (modeBtn) {
+    const modeId = modeBtn.getAttribute('data-area-mode');
+    if (modeId === 'fpv') {
+      areaMeasureState.mode = 'fpv';
+      renderAreaMeasurePanel();
+    }
+    return;
+  }
   const gcrBtn = ev.target && ev.target.closest ? ev.target.closest('[data-area-gcr]') : null;
   if (gcrBtn) {
     const profileId = gcrBtn.getAttribute('data-area-gcr');
     if (profileId && AREA_GCR_PROFILES[profileId]) {
+      areaMeasureState.mode = 'standard';
       areaMeasureState.gcrProfile = profileId;
+      areaMeasureState.fpvLastMetrics = null;
       renderAreaMeasurePanel();
     }
     return;
@@ -10532,6 +11074,7 @@ function getRenewHubState() {
     astronomy: currentMetrics.astronomy,
     horizon: currentMetrics.horizon,
     viabilityScore: currentMetrics.viabilityScore,
+    fpv: (areaMeasureState.active && areaMeasureState.mode === 'fpv') ? areaMeasureState.fpvLastMetrics : null,
     metrics: { ...currentMetrics },
     calc: currentCalc ? { ...currentCalc } : null
   };
@@ -10691,6 +11234,11 @@ window.RenewHubContext = Object.defineProperties(window.RenewHubContext || {}, {
     enumerable: true,
     configurable: true,
     get() { return currentMetrics.viabilityScore || null; }
+  },
+  fpv: {
+    enumerable: true,
+    configurable: true,
+    get() { return (areaMeasureState.active && areaMeasureState.mode === 'fpv') ? (areaMeasureState.fpvLastMetrics || null) : null; }
   },
   getState: {
     enumerable: true,
