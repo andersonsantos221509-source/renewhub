@@ -1407,7 +1407,7 @@ footer {
   position: fixed;
   right: 1.25rem;
   bottom: 1.25rem;
-  z-index: 900;
+  z-index: 1020;
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
@@ -2276,6 +2276,10 @@ footer.site-footer-rich {
 @media (max-width: 900px) {
   .workflow-grid {
     grid-template-columns: 1fr;
+  }
+
+  footer.site-footer-rich {
+    padding-bottom: 5rem;
   }
 }
 
