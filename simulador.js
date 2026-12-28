@@ -1655,7 +1655,8 @@ const SHARE_PARAM_KEYS = [
   'ga', 'gadc', 'gadm', 'gakp', 'gakf', 'gadf', 'gadp', 'gavp', 'gaap', 'gafp', 'gaad', 'gaaf',
   'p90s', 'p90l', 'irep', 'irepy', 'irepp',
   'lshd', 'lsoil', 'lunav', 'trkc',
-  'mg', 'mgld', 'mgau', 'mgdp', 'mgsf', 'mgod'
+  'mg', 'mgld', 'mgau', 'mgdp', 'mgsf', 'mgod',
+  'pcl', 'pct', 'put', 'pen', 'pval'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1924,6 +1925,134 @@ function sanitizeLocationLabel(raw) {
     .slice(0, 120);
 }
 
+const PROPOSAL_DEFAULTS = {
+  client: '',
+  city: '',
+  utility: '',
+  engineer: '',
+  validityDays: 15
+};
+
+function sanitizeProposalText(value, maxLen = 120) {
+  if (value == null) return '';
+  const limit = Math.max(1, Math.min(500, Math.round(Number(maxLen) || 120)));
+  return String(value)
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/[<>]/g, '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, limit);
+}
+
+function computeAneelHomologationSchedule(kwp) {
+  const raw = Number(kwp);
+  const hasValidKwp = Number.isFinite(raw) && raw > 0;
+  const safeKwp = hasValidKwp ? raw : 0;
+  const isMinigeneration = safeKwp > 75;
+  const tier = isMinigeneration ? 'mini' : 'micro';
+  const tierLabel = isMinigeneration
+    ? 'Minigeração Distribuída (> 75 kW até 3 MW / 5 MW)'
+    : 'Microgeração Distribuída (≤ 75 kW)';
+  const tierShortLabel = isMinigeneration ? 'Minigeração > 75 kW' : 'Microgeração ≤ 75 kW';
+
+  const epcDays = isMinigeneration
+    ? (safeKwp > 300 ? 60 : 30)
+    : (safeKwp > 15 ? 10 : 5);
+
+  const stages = [
+    {
+      id: 'parecer',
+      step: '1. Parecer de Acesso / Orçamento de Conexão',
+      owner: 'Distribuidora',
+      minDays: isMinigeneration ? 45 : 15,
+      maxDays: isMinigeneration ? 45 : 30,
+      deadlineLabel: isMinigeneration ? '45 dias' : '15 dias (até 30 dias c/ obras)',
+      note: isMinigeneration
+        ? 'REN ANEEL 1000/2021 Art. 64: análise de acesso em média tensão e estudo de fluxo de potência.'
+        : 'REN ANEEL 1000/2021 Art. 64: 15 dias sem obras na rede; até 30 dias caso haja melhoria/reforço.'
+    },
+    {
+      id: 'obra',
+      step: '2. Obra e Instalação Física (EPC)',
+      owner: 'Integrador / EPC',
+      minDays: epcDays,
+      maxDays: epcDays,
+      deadlineLabel: epcDays + ' dias (estimativa campo)',
+      note: isMinigeneration
+        ? 'Montagem mecânica, cabeamento CC/CA, cabine/proteção de interface e comissionamento.'
+        : 'Fixação dos módulos, instalação do inversor, stringbox/DPS e comissionamento elétrico.'
+    },
+    {
+      id: 'solic_vistoria',
+      step: '3. Solicitação de Vistoria',
+      owner: 'Integrador / RT',
+      minDays: 2,
+      maxDays: 2,
+      deadlineLabel: '2 dias',
+      note: 'Protocolo digital no portal da distribuidora após conclusão da obra e testes de isolação.'
+    },
+    {
+      id: 'vistoria',
+      step: '4. Vistoria Técnica da Distribuidora',
+      owner: 'Distribuidora',
+      minDays: 7,
+      maxDays: 7,
+      deadlineLabel: '7 dias úteis',
+      note: 'REN ANEEL 1000/2021 Art. 91: verificação de proteção anti-ilhamento, padrão de entrada e aterramento.'
+    },
+    {
+      id: 'medidor',
+      step: '5. Troca do Medidor Bidirecional e Liberação',
+      owner: 'Distribuidora',
+      minDays: 7,
+      maxDays: 7,
+      deadlineLabel: '7 dias úteis',
+      note: 'REN ANEEL 1000/2021 Art. 91: instalação do medidor bidirecional e ativação da compensação SCEE após vistoria aprovada.'
+    }
+  ];
+
+  const totalMinDays = stages.reduce((acc, st) => acc + st.minDays, 0);
+  const totalMaxDays = stages.reduce((acc, st) => acc + st.maxDays, 0);
+  const totalLabel = totalMinDays === totalMaxDays
+    ? ('~' + totalMinDays + ' dias')
+    : ('~' + totalMinDays + ' a ' + totalMaxDays + ' dias');
+
+  const checklist = [
+    'ART (CREA) ou TRT (CFT) de projeto e execução assinada pelo Responsável Técnico',
+    'Diagrama Unifilar completo (CC/CA, proteções DPS/disjuntores e ponto de conexão) assinado',
+    'Datasheets técnicos e Certificado / Registro INMETRO dos módulos fotovoltaicos e inversores',
+    'Formulário de Solicitação de Acesso de Micro/Minigeração Distribuída (padrão da distribuidora)',
+    'Última fatura de energia elétrica, documento do titular e procuração (quando aplicável)'
+  ];
+
+  if (isMinigeneration) {
+    checklist.push(
+      'Estudo de Fluxo de Potência, Curto-Circuito e Coordenação de Proteção (Média Tensão)',
+      'Diagrama de Proteção de Interface (relé secundário ANSI 27/59/81/32) e memorial descritivo completo'
+    );
+  }
+
+  return {
+    kwp: safeKwp,
+    hasValidKwp,
+    isMinigeneration,
+    tier,
+    tierLabel,
+    tierShortLabel,
+    stages,
+    totalMinDays,
+    totalMaxDays,
+    totalLabel,
+    badgeText: tierShortLabel + ' · ' + totalLabel,
+    fallbackNote: hasValidKwp
+      ? ('Enquadramento calculado para ' + fmtDec(safeKwp, 2) + ' kWp conforme REN ANEEL 1000/2021 e Lei 14.300/2022.')
+      : 'Potência FV não informada ou zerada: exibindo referência padrão de Microgeração (≤ 75 kW).',
+    checklist
+  };
+}
+
 function slugifyProjectName(label) {
   const clean = sanitizeLocationLabel(label)
     .normalize('NFD')
@@ -2158,6 +2287,30 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
       fmtDec(mg.requiredUsableKwh, 1) + ' kWh úteis'
     );
   }
+  const propMeta = (sel && sel.proposalMeta && typeof sel.proposalMeta === 'object') ? sel.proposalMeta : null;
+  if (propMeta) {
+    const pClient = sanitizeProposalText(propMeta.client, 120);
+    const pCity = sanitizeProposalText(propMeta.city, 120);
+    const pUtil = sanitizeProposalText(propMeta.utility, 120);
+    const pEng = sanitizeProposalText(propMeta.engineer, 120);
+    const pVal = Math.max(1, Math.min(180, Math.round(Number(propMeta.validityDays) || PROPOSAL_DEFAULTS.validityDays)));
+    if (pClient || pUtil || pCity || pEng) {
+      const propParts = [];
+      if (pClient) propParts.push('Cliente: ' + pClient);
+      if (pCity) propParts.push('Cidade/UF: ' + pCity);
+      if (pUtil) propParts.push('Distribuidora: ' + pUtil);
+      if (pEng) propParts.push('RT: ' + pEng);
+      propParts.push('Validade: ' + pVal + ' dias');
+      lines.push('Proposta Comercial: ' + propParts.join(' | '));
+    }
+  }
+  const propSched = sim.proposalSchedule || computeAneelHomologationSchedule(solarKwp);
+  if (propSched) {
+    lines.push(
+      'Homologação ANEEL (REN 1000/2021): ' + propSched.tierLabel +
+      ' | Prazo estimado ' + propSched.totalLabel + ' (' + propSched.stages.length + ' etapas)'
+    );
+  }
   lines.push('ESG: ' + co2Tons + ' tCO₂ evitadas/ano (SIN ' + co2Factor + ' kg/kWh — MCTI/SIRENE 2025)');
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
@@ -2244,6 +2397,17 @@ function buildProjectJsonPayload(state, exportedAt) {
   setNum('mgdp', s.mgdp, 2);
   setNum('mgsf', s.mgsf, 2);
   setNum('mgod', s.mgod, 0);
+  const pclClean = sanitizeProposalText(s.pcl, 120);
+  const pctClean = sanitizeProposalText(s.pct, 120);
+  const putClean = sanitizeProposalText(s.put, 120);
+  const penClean = sanitizeProposalText(s.pen, 120);
+  if (pclClean) params.pcl = pclClean;
+  if (pctClean) params.pct = pctClean;
+  if (putClean) params.put = putClean;
+  if (penClean) params.pen = penClean;
+  if (s.pval != null && s.pval !== '' && Number.isFinite(Number(s.pval))) {
+    params.pval = Math.max(1, Math.min(180, Math.round(Number(s.pval))));
+  }
   return {
     schema: PROJECT_JSON_SCHEMA,
     exportedAt: exportedAt || new Date().toISOString(),
@@ -2425,7 +2589,12 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     mgau: clampNum('mgau', 1, 5, false),
     mgdp: clampNum('mgdp', 1, 30, false),
     mgsf: clampNum('mgsf', 0.20, 0.60, false),
-    mgod: clampNum('mgod', 1, 365, true)
+    mgod: clampNum('mgod', 1, 365, true),
+    pcl: has('pcl') && typeof source.pcl === 'string' ? sanitizeProposalText(source.pcl, 120) : null,
+    pct: has('pct') && typeof source.pct === 'string' ? sanitizeProposalText(source.pct, 120) : null,
+    put: has('put') && typeof source.put === 'string' ? sanitizeProposalText(source.put, 120) : null,
+    pen: has('pen') && typeof source.pen === 'string' ? sanitizeProposalText(source.pen, 120) : null,
+    pval: clampNum('pval', 1, 180, true)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -3806,6 +3975,7 @@ function runSimulationMath(input) {
     co2InventoryKgYear,
     bessWhiteTariff,
     hybridMicrogrid,
+    proposalSchedule: computeAneelHomologationSchedule(solarKwp),
     monthlySolar,
     monthlyWind,
     monthlyScee,
@@ -4121,6 +4291,12 @@ function initSimulatorPage() {
   const mgDieselSfcInput = document.getElementById('sim-mg-diesel-sfc');
   const mgOpDaysInput = document.getElementById('sim-mg-op-days');
   const mgPresetBtns = Array.from(document.querySelectorAll('.sim-mg-preset-btn[data-mg-preset]'));
+  const propClientInput = document.getElementById('sim-prop-client');
+  const propCityInput = document.getElementById('sim-prop-city');
+  const propUtilityInput = document.getElementById('sim-prop-utility');
+  const propEngineerInput = document.getElementById('sim-prop-engineer');
+  const propValidityInput = document.getElementById('sim-prop-validity');
+  const propPrintBtn = document.getElementById('sim-prop-print-btn');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -4445,6 +4621,11 @@ function initSimulatorPage() {
     if (mgDieselSfcInput && urlState.mgsf != null) mgDieselSfcInput.value = Math.max(0.20, Math.min(0.60, Number(urlState.mgsf))).toFixed(2);
     if (mgOpDaysInput && urlState.mgod != null) mgOpDaysInput.value = String(Math.max(1, Math.min(365, Math.round(Number(urlState.mgod)))));
     mgPresetBtns.forEach((b) => b.classList.remove('active'));
+    if (propClientInput && urlState.pcl != null) propClientInput.value = sanitizeProposalText(urlState.pcl, 120);
+    if (propCityInput && urlState.pct != null) propCityInput.value = sanitizeProposalText(urlState.pct, 120);
+    if (propUtilityInput && urlState.put != null) propUtilityInput.value = sanitizeProposalText(urlState.put, 120);
+    if (propEngineerInput && urlState.pen != null) propEngineerInput.value = sanitizeProposalText(urlState.pen, 120);
+    if (propValidityInput && urlState.pval != null) propValidityInput.value = String(Math.max(1, Math.min(180, Math.round(Number(urlState.pval)))));
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -4508,7 +4689,8 @@ function initSimulatorPage() {
     gaTDemFpInput, gaTDemPInput, gaTEnVpInput, gaTEnApInput, gaTEnFpInput, gaAclDiscInput, gaAclFeeInput,
     p90SigmaInput, p90LidInput, invRepEnabledInput, invRepYearInput, invRepPctInput,
     lossShadingInput, lossSoilingInput, lossUnavailInput, trackerCapexPctInput,
-    mgEnabledInput, mgLoadKwhInput, mgAutonomyDaysInput, mgDieselPriceInput, mgDieselSfcInput, mgOpDaysInput
+    mgEnabledInput, mgLoadKwhInput, mgAutonomyDaysInput, mgDieselPriceInput, mgDieselSfcInput, mgOpDaysInput,
+    propClientInput, propCityInput, propUtilityInput, propEngineerInput, propValidityInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -4759,7 +4941,12 @@ function initSimulatorPage() {
       mgau: mgAutonomyDaysInput ? mgAutonomyDaysInput.value : String(MICROGRID_DEFAULTS.autonomyDays),
       mgdp: mgDieselPriceInput ? mgDieselPriceInput.value : MICROGRID_DEFAULTS.dieselPriceBrlPerL.toFixed(2),
       mgsf: mgDieselSfcInput ? mgDieselSfcInput.value : MICROGRID_DEFAULTS.specificFuelLPerKwh.toFixed(2),
-      mgod: mgOpDaysInput ? mgOpDaysInput.value : String(MICROGRID_DEFAULTS.operatingDaysPerYear)
+      mgod: mgOpDaysInput ? mgOpDaysInput.value : String(MICROGRID_DEFAULTS.operatingDaysPerYear),
+      pcl: propClientInput ? sanitizeProposalText(propClientInput.value, 120) : '',
+      pct: propCityInput ? sanitizeProposalText(propCityInput.value, 120) : '',
+      put: propUtilityInput ? sanitizeProposalText(propUtilityInput.value, 120) : '',
+      pen: propEngineerInput ? sanitizeProposalText(propEngineerInput.value, 120) : '',
+      pval: propValidityInput ? propValidityInput.value : String(PROPOSAL_DEFAULTS.validityDays)
     };
   }
 
@@ -4861,12 +5048,19 @@ function initSimulatorPage() {
     });
   }
 
+  function triggerProposalPrint() {
+    const sceeDetails = document.getElementById('sim-scee-details');
+    if (sceeDetails) sceeDetails.open = true;
+    const propDetails = document.getElementById('sim-proposal-details');
+    if (propDetails) propDetails.open = true;
+    window.print();
+  }
+
   if (printBtn) {
-    printBtn.addEventListener('click', () => {
-      const sceeDetails = document.getElementById('sim-scee-details');
-      if (sceeDetails) sceeDetails.open = true;
-      window.print();
-    });
+    printBtn.addEventListener('click', triggerProposalPrint);
+  }
+  if (propPrintBtn) {
+    propPrintBtn.addEventListener('click', triggerProposalPrint);
   }
 
   const saveABtn = document.getElementById('sim-save-a-btn');
@@ -4942,6 +5136,11 @@ function initSimulatorPage() {
     if (mgDieselSfcInput) mgDieselSfcInput.value = MICROGRID_DEFAULTS.specificFuelLPerKwh.toFixed(2);
     if (mgOpDaysInput) mgOpDaysInput.value = String(MICROGRID_DEFAULTS.operatingDaysPerYear);
     mgPresetBtns.forEach((b) => b.classList.remove('active'));
+    if (propClientInput) propClientInput.value = '';
+    if (propCityInput) propCityInput.value = '';
+    if (propUtilityInput) propUtilityInput.value = '';
+    if (propEngineerInput) propEngineerInput.value = '';
+    if (propValidityInput) propValidityInput.value = String(PROPOSAL_DEFAULTS.validityDays);
     applyPreset('residencial-5kwp');
   });
 
@@ -5299,7 +5498,14 @@ function initSimulatorPage() {
       gaTDemFp, gaTDemP, gaTEnVp, gaTEnAp, gaTEnFp, gaAclDisc, gaAclFee,
       p90SigmaPct, p90LidPct, invRepEnabled, invRepYear, invRepPct,
       lossShadingPct, lossSoilingPct, lossUnavailPct, trackerCapexPct,
-      mgEnabled, mgLoadKwh, mgAutonomyDays, mgDieselPrice, mgDieselSfc, mgOpDays
+      mgEnabled, mgLoadKwh, mgAutonomyDays, mgDieselPrice, mgDieselSfc, mgOpDays,
+      proposalMeta: {
+        client: propClientInput ? sanitizeProposalText(propClientInput.value, 120) : '',
+        city: propCityInput ? sanitizeProposalText(propCityInput.value, 120) : '',
+        utility: propUtilityInput ? sanitizeProposalText(propUtilityInput.value, 120) : '',
+        engineer: propEngineerInput ? sanitizeProposalText(propEngineerInput.value, 120) : '',
+        validityDays: Math.max(1, Math.min(180, Math.round(Number(propValidityInput && propValidityInput.value) || PROPOSAL_DEFAULTS.validityDays)))
+      }
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -5488,6 +5694,7 @@ function initSimulatorPage() {
     renderBankabilitySection(sim);
     renderLossesAndOrientationSection(sim);
     renderMicrogridSection(sim);
+    renderProposalSection(sim, sel);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -6385,6 +6592,87 @@ function initSimulatorPage() {
   }
 
 
+  function formatDateBr(dateObj) {
+    const d = dateObj instanceof Date && !Number.isNaN(dateObj.getTime()) ? dateObj : new Date();
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = String(d.getFullYear());
+    return dd + '/' + mm + '/' + yyyy;
+  }
+
+  function renderProposalSection(sim, sel) {
+    const sched = (sim && sim.proposalSchedule) || computeAneelHomologationSchedule(sim ? sim.solarKwp : 0);
+    if (!sched) return;
+
+    const meta = (sel && sel.proposalMeta) || PROPOSAL_DEFAULTS;
+    const client = sanitizeProposalText(meta.client, 120);
+    const city = sanitizeProposalText(meta.city, 120);
+    const utility = sanitizeProposalText(meta.utility, 120);
+    const engineer = sanitizeProposalText(meta.engineer, 120);
+    const validityDays = Math.max(1, Math.min(180, Math.round(Number(meta.validityDays) || PROPOSAL_DEFAULTS.validityDays)));
+
+    const now = new Date();
+    const validUntil = new Date(now.getTime() + validityDays * 86400000);
+    const fallbackCity = sanitizeProposalText(activeLocation && activeLocation.label ? activeLocation.label : '', 120);
+
+    const setTxt = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    };
+
+    setTxt('res-prop-summary-badge', sched.badgeText);
+    setTxt('res-prop-cover-tier', sched.tierShortLabel);
+    setTxt('res-prop-cover-client', client || 'Não informado');
+    setTxt('res-prop-cover-city', city || fallbackCity || 'Não informada');
+    setTxt('res-prop-cover-utility', utility || 'Não informada');
+    setTxt('res-prop-cover-engineer', engineer || 'Não informado');
+    setTxt('res-prop-cover-issued', formatDateBr(now));
+    setTxt('res-prop-cover-validity', validityDays + ' dias (até ' + formatDateBr(validUntil) + ')');
+
+    const kwpVal = sim && Number.isFinite(Number(sim.solarKwp)) ? Number(sim.solarKwp) : 0;
+    const kwhVal = sim && Number.isFinite(Number(sim.solarAnnualKwh)) ? Number(sim.solarAnnualKwh) : 0;
+    const capexVal = sim && Number.isFinite(Number(sim.totalCostBrl)) ? Number(sim.totalCostBrl) : 0;
+    setTxt(
+      'res-prop-cover-system',
+      fmtDec(kwpVal, 2) + ' kWp · ' + fmtInt(kwhVal) + ' kWh/ano · ' + fmtBrl(capexVal)
+    );
+    setTxt('res-prop-cover-modality', sched.tierLabel);
+    setTxt('res-prop-total-days', 'Prazo estimado: ' + sched.totalLabel);
+    setTxt('res-prop-tier-note', sched.fallbackNote);
+
+    const tbody = document.getElementById('res-prop-schedule-body');
+    if (tbody) {
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      sched.stages.forEach((st) => {
+        const tr = document.createElement('tr');
+        const th = document.createElement('th');
+        th.scope = 'row';
+        th.textContent = st.step;
+        const tdOwner = document.createElement('td');
+        tdOwner.textContent = st.owner;
+        const tdDeadline = document.createElement('td');
+        tdDeadline.textContent = st.deadlineLabel;
+        const tdNote = document.createElement('td');
+        tdNote.textContent = st.note;
+        tr.appendChild(th);
+        tr.appendChild(tdOwner);
+        tr.appendChild(tdDeadline);
+        tr.appendChild(tdNote);
+        tbody.appendChild(tr);
+      });
+    }
+
+    const checklistEl = document.getElementById('res-prop-checklist');
+    if (checklistEl) {
+      while (checklistEl.firstChild) checklistEl.removeChild(checklistEl.firstChild);
+      sched.checklist.forEach((itemText) => {
+        const li = document.createElement('li');
+        li.textContent = itemText;
+        checklistEl.appendChild(li);
+      });
+    }
+  }
+
   function renderMicrogridSection(sim) {
     const mg = sim.hybridMicrogrid;
     if (!mg) return;
@@ -6710,6 +6998,9 @@ if (typeof module !== 'undefined' && module.exports) {
     PROJECT_JSON_SCHEMA,
     PROJECT_JSON_MAX_BYTES,
     sanitizeLocationLabel,
+    PROPOSAL_DEFAULTS,
+    sanitizeProposalText,
+    computeAneelHomologationSchedule,
     slugifyProjectName,
     computeTiltFactor,
     computeIrrPct,

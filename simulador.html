@@ -1400,6 +1400,37 @@
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
       }
+      .sim-results-col {
+        display: flex !important;
+        flex-direction: column !important;
+      }
+      #sim-proposal-details {
+        order: -1;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      .sim-prop-form-grid,
+      .sim-prop-actions {
+        display: none !important;
+      }
+      #sim-print-proposal-cover {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 2px solid #0f172a !important;
+        box-shadow: none !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      #sim-print-proposal-cover h3,
+      #sim-print-proposal-cover strong,
+      #sim-proposal-details .sim-losses-subtitle,
+      .sim-prop-checklist li {
+        color: #0f172a !important;
+      }
+      #sim-print-proposal-cover span,
+      .sim-prop-tier-note {
+        color: #334155 !important;
+      }
     }
     .sim-wf-bars {
       display: grid;
@@ -1463,6 +1494,69 @@
       .sim-wf-bar-track {
         grid-column: 1 / -1;
       }
+    }
+    .sim-prop-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+      margin: 0.75rem 0 1rem;
+    }
+    .sim-prop-cover {
+      margin: 0.85rem 0 1rem;
+      padding: 1rem 1.1rem;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+    }
+    .sim-prop-cover-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding-bottom: 0.65rem;
+      margin-bottom: 0.75rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .sim-prop-cover-header h3 {
+      margin: 0;
+      font-size: 1rem;
+      color: var(--text-primary, #f8fafc);
+    }
+    .sim-prop-cover-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 0.65rem 1rem;
+    }
+    .sim-prop-cover-item {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+    }
+    .sim-prop-cover-item span {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--text-secondary, #94a3b8);
+    }
+    .sim-prop-cover-item strong {
+      font-size: 0.88rem;
+      color: var(--text-primary, #f8fafc);
+      word-break: break-word;
+    }
+    .sim-prop-tier-note {
+      margin: 0 0 0.6rem;
+      font-size: 0.84rem;
+      color: var(--text-secondary, #cbd5e1);
+    }
+    .sim-prop-checklist {
+      margin: 0.45rem 0 0;
+      padding-left: 1.25rem;
+      display: grid;
+      gap: 0.35rem;
+      font-size: 0.86rem;
+      color: var(--text-secondary, #cbd5e1);
     }
   </style>
 </head>
@@ -2636,6 +2730,109 @@
                   </table>
                 </div>
               </div>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-proposal-details" aria-label="Proposta Comercial e Cronograma de Homologação ANEEL (REN 1000/2021)">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Proposta Comercial &amp; Cronograma de Homologação ANEEL (REN 1000/2021)</span>
+              <span id="res-prop-summary-badge" class="sim-cat-count">Microgeração ≤ 75 kW · ~36–51 dias</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div class="sim-bess-scope" role="note">
+                <strong>Referência regulatória:</strong> Prazos oficiais da <strong>REN ANEEL 1000/2021</strong> (Arts. 64 e 91) e enquadramento da <strong>Lei 14.300/2022</strong> (Microgeração ≤ 75 kW vs. Minigeração &gt; 75 kW). Os campos de capa são opcionais, processados 100% no navegador e exibidos no modo impressão/PDF.
+              </div>
+
+              <div class="sim-fin-inputs-grid sim-prop-form-grid">
+                <div class="sim-field">
+                  <label for="sim-prop-client">Cliente / Empresa</label>
+                  <input type="text" id="sim-prop-client" maxlength="120" autocomplete="organization" placeholder="Ex.: Indústria Alfa Ltda." />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-prop-city">Cidade / UF</label>
+                  <input type="text" id="sim-prop-city" maxlength="120" placeholder="Ex.: Campinas / SP" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-prop-utility">Distribuidora</label>
+                  <input type="text" id="sim-prop-utility" maxlength="120" placeholder="Ex.: CPFL Paulista, Enel SP, Cemig" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-prop-engineer">Responsável Técnico / CREA-CFT</label>
+                  <input type="text" id="sim-prop-engineer" maxlength="120" placeholder="Ex.: Eng. Maria Silva · CREA-SP 000000" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-prop-validity">Validade da proposta (dias)</label>
+                  <input type="number" id="sim-prop-validity" min="1" max="180" step="1" value="15" />
+                </div>
+              </div>
+
+              <div class="sim-prop-actions">
+                <button type="button" id="sim-prop-print-btn" class="sim-btn-primary">Imprimir / Salvar Proposta PDF</button>
+              </div>
+
+              <section id="sim-print-proposal-cover" class="sim-prop-cover" aria-label="Capa da proposta comercial">
+                <div class="sim-prop-cover-header">
+                  <h3>RenewHub — Proposta Comercial Fotovoltaica</h3>
+                  <span id="res-prop-cover-tier" class="sim-cat-count">Microgeração ≤ 75 kW</span>
+                </div>
+                <div class="sim-prop-cover-grid">
+                  <div class="sim-prop-cover-item">
+                    <span>Cliente / Empresa</span>
+                    <strong id="res-prop-cover-client">Não informado</strong>
+                  </div>
+                  <div class="sim-prop-cover-item">
+                    <span>Cidade / UF</span>
+                    <strong id="res-prop-cover-city">—</strong>
+                  </div>
+                  <div class="sim-prop-cover-item">
+                    <span>Distribuidora</span>
+                    <strong id="res-prop-cover-utility">Não informada</strong>
+                  </div>
+                  <div class="sim-prop-cover-item">
+                    <span>Responsável Técnico / CREA-CFT</span>
+                    <strong id="res-prop-cover-engineer">Não informado</strong>
+                  </div>
+                  <div class="sim-prop-cover-item">
+                    <span>Data de emissão</span>
+                    <strong id="res-prop-cover-issued">—</strong>
+                  </div>
+                  <div class="sim-prop-cover-item">
+                    <span>Validade</span>
+                    <strong id="res-prop-cover-validity">15 dias</strong>
+                  </div>
+                  <div class="sim-prop-cover-item">
+                    <span>Sistema dimensionado</span>
+                    <strong id="res-prop-cover-system">—</strong>
+                  </div>
+                  <div class="sim-prop-cover-item">
+                    <span>Enquadramento GD</span>
+                    <strong id="res-prop-cover-modality">Microgeração Distribuída (≤ 75 kW)</strong>
+                  </div>
+                </div>
+              </section>
+
+              <h3 class="sim-losses-subtitle">
+                Cronograma de Homologação ANEEL (REN 1000/2021)
+                <span id="res-prop-total-days" class="sim-cat-count">—</span>
+              </h3>
+              <p id="res-prop-tier-note" class="sim-prop-tier-note"></p>
+              <div class="sim-table-wrap sim-prop-table-wrap">
+                <table class="sim-table" id="res-prop-schedule-table">
+                  <caption class="sr-only">Etapas e prazos oficiais de homologação junto à distribuidora conforme REN ANEEL 1000/2021</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Etapa</th>
+                      <th scope="col">Responsável</th>
+                      <th scope="col">Prazo REN 1000/2021</th>
+                      <th scope="col">Observação</th>
+                    </tr>
+                  </thead>
+                  <tbody id="res-prop-schedule-body"></tbody>
+                </table>
+              </div>
+
+              <h3 class="sim-losses-subtitle">Checklist Documental para Homologação</h3>
+              <ul id="res-prop-checklist" class="sim-prop-checklist"></ul>
             </div>
           </details>
 
