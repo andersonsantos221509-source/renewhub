@@ -602,6 +602,26 @@
       gap: 0.65rem;
     }
 
+    .sim-subgrid-5 {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0.65rem;
+    }
+
+    .rh-offline-banner {
+      background: rgba(245, 158, 11, 0.16);
+      border-bottom: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+      font-size: 0.85rem;
+      font-weight: 500;
+      padding: 0.55rem 1.25rem;
+      text-align: center;
+    }
+
+    .rh-offline-banner[hidden] {
+      display: none !important;
+    }
+
     .sim-metric-box {
       background: var(--bg-elevated);
       border: 1px solid var(--border);
@@ -684,7 +704,8 @@
     .sim-badge-error { color: #fca5a5; border-color: rgba(239, 68, 68, 0.55); }
 
     @media (max-width: 1080px) {
-      .sim-subgrid-4 {
+      .sim-subgrid-4,
+      .sim-subgrid-5 {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
       .sim-mppt-list {
@@ -694,7 +715,8 @@
 
     @media (max-width: 640px) {
       .sim-row-3,
-      .sim-subgrid-4 {
+      .sim-subgrid-4,
+      .sim-subgrid-5 {
         grid-template-columns: 1fr;
       }
     }
@@ -1336,6 +1358,10 @@
     </div>
   </header>
 
+  <div id="rh-offline-banner" class="rh-offline-banner" role="status" aria-live="polite" hidden>
+    Modo offline — usando cache local do RenewHub. Cálculos do simulador continuam ativos; consultas externas (NASA POWER) retornam ao reconectar.
+  </div>
+
   <main>
     <section class="sim-location-bar" aria-label="Região da simulação">
       <div class="sim-location-top">
@@ -1539,11 +1565,17 @@
 
           <div class="sim-group">
             <div class="sim-group-title">10. Premissas Financeiras (25 anos · LCOE · NREL ATB)</div>
-            <div class="sim-row-3" style="margin-top: 0;">
+            <div class="sim-row-2" style="margin-top: 0;">
               <div class="sim-field">
                 <label for="sim-wacc">WACC real (% a.a.)</label>
                 <input type="number" id="sim-wacc" value="8.0" min="2" max="20" step="0.5">
               </div>
+              <div class="sim-field">
+                <label for="sim-tariff-esc-input">Reajuste tarifário anual (% a.a., editável)</label>
+                <input type="number" id="sim-tariff-esc-input" value="0.0" min="0" max="20" step="0.5">
+              </div>
+            </div>
+            <div class="sim-row-2">
               <div class="sim-field">
                 <label for="sim-fx-brl-usd">Câmbio (R$/US$)</label>
                 <input type="number" id="sim-fx-brl-usd" value="5.50" min="3.00" max="10.00" step="0.10">
@@ -1553,7 +1585,7 @@
                 <input type="number" id="sim-om-pct" value="1.0" min="0" max="5" step="0.25">
               </div>
             </div>
-            <p id="sim-financial-premises-note" class="sim-spec-note">Premissas explícitas: WACC 8,0% a.a., O&amp;M 1,0%/ano, câmbio R$ 5,50/US$, degradação linear do painel selecionado (padrão 0,55%/ano).</p>
+            <p id="sim-financial-premises-note" class="sim-spec-note">Premissas explícitas: WACC real 8,0% a.a., reajuste tarifário 0,0% a.a. (real acima da inflação; editável 0–20%), O&amp;M 1,0%/ano, câmbio R$ 5,50/US$, degradação linear do painel selecionado (padrão 0,55%/ano).</p>
           </div>
 
           <div class="sim-actions">
@@ -1896,6 +1928,11 @@
                         <td id="res-fin-cmp-cash-npv">—</td>
                         <td id="res-fin-cmp-fin-npv">—</td>
                       </tr>
+                      <tr>
+                        <td>TIR (25 anos)</td>
+                        <td id="res-fin-cmp-cash-irr">—</td>
+                        <td id="res-fin-cmp-fin-irr">—</td>
+                      </tr>
                     </tbody>
                   </table>
                 </div>
@@ -2009,7 +2046,7 @@
             <div id="res-cashflow-premises" class="sim-premises-banner" role="note">
               Premissas explícitas carregando…
             </div>
-            <div class="sim-subgrid-4" style="margin-bottom: 0.85rem;">
+            <div class="sim-subgrid-5" style="margin-bottom: 0.85rem;">
               <div class="sim-metric-box accent-eco">
                 <span>LCOE Simulado (25a)</span>
                 <strong id="res-lcoe-brl">—</strong>
@@ -2019,6 +2056,11 @@
                 <span>VPL 25 anos (WACC)</span>
                 <strong id="res-npv-25y">—</strong>
                 <small id="res-savings-25y">—</small>
+              </div>
+              <div class="sim-metric-box accent-eco">
+                <span>TIR (25 anos)</span>
+                <strong id="sim-cf-irr">—</strong>
+                <small id="sim-cf-irr-note">—</small>
               </div>
               <div class="sim-metric-box">
                 <span>Payback Descontado</span>
