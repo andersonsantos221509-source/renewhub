@@ -2762,9 +2762,6 @@ body .sim-search-box input:hover,
   }
 }
 
-/* ============================================================
-   Executive Print Stylesheet (@media print)
-   ============================================================ */
 /* ==========================================================================
    Conditional Wind Rose (80 m Open-Meteo Telemetry)
    ========================================================================== */
@@ -3341,6 +3338,8 @@ body .sim-page .sim-share-status {
 }
 
 .sim-sensitivity-table,
+.sim-sens-table,
+#sim-sensitivity-table,
 .sim-cashflow-table,
 .sim-matrix-table {
   width: 100%;
@@ -3353,6 +3352,10 @@ body .sim-page .sim-share-status {
 
 .sim-sensitivity-table th,
 .sim-sensitivity-table td,
+.sim-sens-table th,
+.sim-sens-table td,
+#sim-sensitivity-table th,
+#sim-sensitivity-table td,
 .sim-cashflow-table th,
 .sim-cashflow-table td,
 .sim-matrix-table th,
@@ -3365,6 +3368,10 @@ body .sim-page .sim-share-status {
 
 .sim-sensitivity-table th:first-child,
 .sim-sensitivity-table td:first-child,
+.sim-sens-table th:first-child,
+.sim-sens-table td:first-child,
+#sim-sensitivity-table th:first-child,
+#sim-sensitivity-table td:first-child,
 .sim-cashflow-table th:first-child,
 .sim-cashflow-table td:first-child,
 .sim-matrix-table th:first-child,
@@ -3376,6 +3383,8 @@ body .sim-page .sim-share-status {
 }
 
 .sim-sensitivity-table thead th,
+.sim-sens-table thead th,
+#sim-sensitivity-table thead th,
 .sim-cashflow-table thead th,
 .sim-matrix-table thead th {
   background: var(--bg-elevated);
@@ -3476,6 +3485,222 @@ body .sim-page .sim-share-status {
     max-width: 100%;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+  }
+}
+
+
+/* ==========================================================================
+   24h Hourly Profile Chart (Solar vs. Load vs. BESS — Duck Curve)
+   ========================================================================== */
+.sim-24h-card {
+  border-left: 2px solid var(--cyan, #06b6d4);
+}
+
+.sim-24h-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.sim-24h-title-wrap h2 {
+  margin: 0 0 0.2rem;
+}
+
+.sim-24h-sub {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-muted, #9fb0c7);
+}
+
+.sim-24h-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.25rem;
+  background: var(--bg-surface, #0c121e);
+  border: 1px solid var(--border-strong, rgba(148, 163, 184, 0.22));
+  border-radius: 8px;
+}
+
+.sim-24h-tab {
+  appearance: none;
+  background: transparent;
+  color: #cbd5e1;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 0.45rem 0.85rem;
+  min-height: 36px;
+  font-family: var(--font-sans, "IBM Plex Sans", system-ui, sans-serif);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.sim-24h-tab:hover {
+  color: #f8fafc;
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.sim-24h-tab:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+.sim-24h-tab.is-active {
+  background: rgba(6, 182, 212, 0.16);
+  color: #67e8f9;
+  border-color: rgba(34, 211, 238, 0.45);
+}
+
+.sim-24h-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+
+.sim-24h-kpi {
+  background: var(--bg-surface, #0c121e);
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.16));
+  border-radius: 6px;
+  padding: 0.6rem 0.75rem;
+  min-width: 0;
+}
+
+.sim-24h-kpi-label {
+  display: block;
+  font-size: 0.73rem;
+  color: #b6c5d9;
+  margin-bottom: 0.25rem;
+}
+
+.sim-24h-kpi-val {
+  display: block;
+  font-family: var(--font-mono, "IBM Plex Mono", monospace);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #f8fafc;
+  word-break: break-word;
+}
+
+.sim-24h-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1.15rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.78rem;
+  color: #e2e8f0;
+}
+
+.sim-24h-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.sim-24h-swatch {
+  display: inline-block;
+  width: 22px;
+  height: 0;
+  flex-shrink: 0;
+}
+
+.sim-24h-swatch.is-solar {
+  border-top: 2.5px solid #22d3ee;
+}
+
+.sim-24h-swatch.is-load {
+  border-top: 2.5px dashed #f59e0b;
+}
+
+.sim-24h-swatch.is-bess {
+  height: 10px;
+  width: 14px;
+  background: rgba(16, 185, 129, 0.65);
+  border: 1.5px solid #10b981;
+  border-radius: 2px;
+}
+
+.sim-24h-symbol {
+  font-family: var(--font-mono, "IBM Plex Mono", monospace);
+  font-size: 0.75rem;
+  color: #cbd5e1;
+}
+
+.sim-24h-chart-wrap {
+  position: relative;
+  width: 100%;
+  height: 300px;
+  max-width: 100%;
+}
+
+.sim-24h-bess-note {
+  margin: 0.7rem 0 0;
+  padding: 0.5rem 0.7rem;
+  font-size: 0.78rem;
+  color: #cbd5e1;
+  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.16));
+  border-radius: 6px;
+}
+
+.sim-24h-bess-note.is-active {
+  color: #a7f3d0;
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.32);
+}
+
+.sim-24h-empty {
+  padding: 1.25rem 1rem;
+  text-align: center;
+  background: var(--bg-surface, #0c121e);
+  border: 1px dashed rgba(148, 163, 184, 0.32);
+  border-radius: 8px;
+  color: #cbd5e1;
+}
+
+.sim-24h-empty p {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+}
+
+.sim-24h-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+  margin-top: 0.85rem;
+}
+
+@media (max-width: 900px) {
+  .sim-24h-tabs {
+    width: 100%;
+  }
+
+  .sim-24h-tab {
+    flex: 1 1 0;
+    min-height: 44px;
+    text-align: center;
+  }
+
+  .sim-24h-kpis {
+    grid-template-columns: 1fr;
+  }
+
+  .sim-24h-chart-wrap {
+    height: 250px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sim-24h-tab {
+    transition: none !important;
   }
 }
 
@@ -3808,5 +4033,36 @@ body .sim-page .sim-share-status {
   .wind-rose-sector.is-predominant {
     fill: rgba(5, 150, 105, 0.35) !important;
     stroke: #059669 !important;
+  }
+
+  .sim-24h-card {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+    border-left: 3px solid #0284c7 !important;
+    break-inside: avoid;
+  }
+
+  .sim-24h-tabs,
+  .sim-24h-empty-actions {
+    display: none !important;
+  }
+
+  .sim-24h-kpi,
+  .sim-24h-bess-note {
+    background: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+  }
+
+  .sim-24h-kpi-label,
+  .sim-24h-sub {
+    color: #475569 !important;
+  }
+
+  .sim-24h-kpi-val,
+  .sim-24h-legend,
+  .sim-24h-symbol {
+    color: #0f172a !important;
   }
 }
