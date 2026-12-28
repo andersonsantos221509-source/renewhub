@@ -3381,15 +3381,40 @@ function updatePopupWindProfileHubHeight(hubHeightM, triggerEl) {
   emitRenewHubUpdate('renewhub:data-updated');
 }
 
+function isValidMonthlyValue(v) {
+  return typeof v === 'number' && Number.isFinite(v) && v > -900 && v >= 0;
+}
+
 function isValidMonthlySeries(series) {
   if (!Array.isArray(series) || series.length !== 12) return false;
   for (let i = 0; i < 12; i++) {
-    const v = series[i];
-    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v === -999) {
+    if (!isValidMonthlyValue(series[i])) {
       return false;
     }
   }
   return true;
+}
+
+function computeCoeffOfVariationPct(series) {
+  if (!Array.isArray(series) || series.length === 0) return null;
+  let sum = 0;
+  for (let i = 0; i < series.length; i++) {
+    if (!isValidMonthlyValue(series[i])) return null;
+    sum += series[i];
+  }
+  const mean = sum / series.length;
+  if (!Number.isFinite(mean) || mean <= 0) return null;
+  let sqSum = 0;
+  for (let i = 0; i < series.length; i++) {
+    const diff = series[i] - mean;
+    sqSum += diff * diff;
+  }
+  const std = Math.sqrt(sqSum / series.length);
+  if (!Number.isFinite(std)) return null;
+  const rawCv = (std / mean) * 100;
+  if (!Number.isFinite(rawCv)) return null;
+  const rounded = parseFloat(rawCv.toFixed(1));
+  return Object.is(rounded, -0) ? 0 : rounded;
 }
 
 function computeSeriesSeasonalityStats(series) {
@@ -3429,76 +3454,186 @@ function computeSeriesSeasonalityStats(series) {
 function classifyHybridComplementarity(pearsonR) {
   if (typeof pearsonR !== 'number' || !Number.isFinite(pearsonR)) {
     return {
-      key: 'unavailable',
-      label: 'Indisponível',
-      description: 'Climatologia mensal insuficiente ou série sem variação.'
+      key: 'flat',
+      level: 'flat',
+      label: 'Sazonalidade Estável',
+      icon: '➖',
+      description: 'Série solar ou eólica com variância nula ao longo dos 12 meses.'
     };
   }
-  if (pearsonR <= -0.35) {
+  if (pearsonR < -0.3) {
     return {
       key: 'high',
-      label: 'Alta complementaridade híbrida',
+      level: 'high',
+      label: 'Alta Complementaridade',
+      icon: '⚖️',
       description: 'Picos solar e eólico se compensam ao longo do ano.'
     };
   }
-  if (pearsonR < 0.35) {
+  if (pearsonR < 0.3) {
     return {
       key: 'moderate',
-      label: 'Complementaridade moderada',
+      level: 'moderate',
+      label: 'Moderada',
+      icon: '〰️',
       description: 'Perfis solar e eólico com variação parcialmente independente.'
     };
   }
   return {
     key: 'coincident',
-    label: 'Sazonalidade coincidente',
+    level: 'coincident',
+    label: 'Sazonalidade Coincidente',
+    icon: '📈',
     description: 'Picos solar e eólico ocorrem no mesmo período do ano.'
   };
 }
 
+function formatSeasonalityPctPt(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 'N/D';
+  return `${value.toFixed(1).replace('.', ',')}%`;
+}
+
+function buildHybridMixSuggestion(level, cvSolarPct, cvHybridPct, cvReductionPct) {
+  if (level === 'high') {
+    if (cvSolarPct !== null && cvHybridPct !== null) {
+      return `Mix Híbrido FV + Eólica recomendado (reduz CV sazonal de ${formatSeasonalityPctPt(cvSolarPct)} para ${formatSeasonalityPctPt(cvHybridPct)}). BESS focado em suavização intradiária.`;
+    }
+    return 'Mix Híbrido FV + Eólica recomendado pela alta complementaridade sazonal. BESS focado em suavização intradiária.';
+  }
+  if (level === 'moderate') {
+    if (cvReductionPct !== null && cvReductionPct >= 10) {
+      return `Híbrido FV + Eólica com BESS moderado (ganho de suavização sazonal de ${formatSeasonalityPctPt(cvReductionPct)}).`;
+    }
+    return 'FV dominante + BESS para despacho; eólica como complemento secundário.';
+  }
+  if (level === 'coincident') {
+    return 'Sazonalidade coincidente: priorizar FV + BESS dimensionado para estacionalidade/despacho (eólica adiciona pouca suavização sazonal).';
+  }
+  return 'Perfil sazonal estável ou sem variação suficiente: dimensionar FV + BESS conforme curva de carga local.';
+}
+
 function computeSeasonalComplementarity(monthlyGhi, monthlyWind) {
+  let validMonths = 0;
+  if (Array.isArray(monthlyGhi) && Array.isArray(monthlyWind)) {
+    const pairLen = Math.min(12, monthlyGhi.length, monthlyWind.length);
+    for (let i = 0; i < pairLen; i++) {
+      if (isValidMonthlyValue(monthlyGhi[i]) && isValidMonthlyValue(monthlyWind[i])) {
+        validMonths += 1;
+      }
+    }
+  }
+
+  const hasTwelveValid =
+    Array.isArray(monthlyGhi) &&
+    monthlyGhi.length === 12 &&
+    Array.isArray(monthlyWind) &&
+    monthlyWind.length === 12 &&
+    validMonths === 12;
+
+  if (!hasTwelveValid) {
+    return {
+      available: false,
+      validMonths,
+      solar: null,
+      wind: null,
+      pearsonR: null,
+      level: 'unavailable',
+      label: 'Indisponível',
+      icon: '➖',
+      classification: 'Indisponível',
+      classificationKey: 'unavailable',
+      classificationDescription: 'Climatologia mensal (12 meses válidos de GHI e Vento) indisponível.',
+      cvSolarPct: null,
+      cvWindPct: null,
+      cvHybridPct: null,
+      cvReductionPct: null,
+      cvDeltaPp: null,
+      mixSuggestion: 'Dados mensais insuficientes para estimar sinergia sazonal FV/Eólico/BESS.',
+      months: SEASONALITY_MONTH_CODES.slice()
+    };
+  }
+
   const solar = computeSeriesSeasonalityStats(monthlyGhi);
   const wind = computeSeriesSeasonalityStats(monthlyWind);
   let pearsonR = null;
 
-  if (solar && wind) {
-    let sumX = 0;
-    let sumY = 0;
-    for (let i = 0; i < 12; i++) {
-      sumX += monthlyGhi[i];
-      sumY += monthlyWind[i];
+  let sumX = 0;
+  let sumY = 0;
+  for (let i = 0; i < 12; i++) {
+    sumX += monthlyGhi[i];
+    sumY += monthlyWind[i];
+  }
+  const meanX = sumX / 12;
+  const meanY = sumY / 12;
+  let cov = 0;
+  let varX = 0;
+  let varY = 0;
+  for (let i = 0; i < 12; i++) {
+    const dx = monthlyGhi[i] - meanX;
+    const dy = monthlyWind[i] - meanY;
+    cov += dx * dy;
+    varX += dx * dx;
+    varY += dy * dy;
+  }
+  const denom = Math.sqrt(varX * varY);
+  if (Number.isFinite(denom) && denom > 0) {
+    const rawR = cov / denom;
+    if (Number.isFinite(rawR)) {
+      const clamped = Math.max(-1, Math.min(1, rawR));
+      const rounded = parseFloat(clamped.toFixed(3));
+      pearsonR = Object.is(rounded, -0) ? 0 : rounded;
     }
-    const meanX = sumX / 12;
-    const meanY = sumY / 12;
-    let cov = 0;
-    let varX = 0;
-    let varY = 0;
+  }
+
+  const cvSolarPct = computeCoeffOfVariationPct(monthlyGhi);
+  const cvWindPct = computeCoeffOfVariationPct(monthlyWind);
+  let cvHybridPct = null;
+  if (Number.isFinite(meanX) && meanX > 0 && Number.isFinite(meanY) && meanY > 0) {
+    const hybridSeries = new Array(12);
     for (let i = 0; i < 12; i++) {
-      const dx = monthlyGhi[i] - meanX;
-      const dy = monthlyWind[i] - meanY;
-      cov += dx * dy;
-      varX += dx * dx;
-      varY += dy * dy;
+      hybridSeries[i] = 0.5 * (monthlyGhi[i] / meanX) + 0.5 * (monthlyWind[i] / meanY);
     }
-    const denom = Math.sqrt(varX * varY);
-    if (Number.isFinite(denom) && denom > 0) {
-      const rawR = cov / denom;
-      if (Number.isFinite(rawR)) {
-        const clamped = Math.max(-1, Math.min(1, rawR));
-        const rounded = parseFloat(clamped.toFixed(3));
-        pearsonR = Object.is(rounded, -0) ? 0 : rounded;
+    cvHybridPct = computeCoeffOfVariationPct(hybridSeries);
+  }
+
+  let cvReductionPct = null;
+  let cvDeltaPp = null;
+  if (cvSolarPct !== null && cvHybridPct !== null) {
+    const rawDelta = cvSolarPct - cvHybridPct;
+    if (Number.isFinite(rawDelta)) {
+      const roundedDelta = parseFloat(rawDelta.toFixed(1));
+      cvDeltaPp = Object.is(roundedDelta, -0) ? 0 : roundedDelta;
+    }
+    if (cvSolarPct > 0) {
+      const rawReduction = ((cvSolarPct - cvHybridPct) / cvSolarPct) * 100;
+      if (Number.isFinite(rawReduction)) {
+        const roundedReduction = parseFloat(rawReduction.toFixed(1));
+        cvReductionPct = Object.is(roundedReduction, -0) ? 0 : roundedReduction;
       }
     }
   }
 
   const cls = classifyHybridComplementarity(pearsonR);
+  const mixSuggestion = buildHybridMixSuggestion(cls.level, cvSolarPct, cvHybridPct, cvReductionPct);
+
   return {
-    available: Boolean(solar || wind),
+    available: true,
+    validMonths: 12,
     solar,
     wind,
     pearsonR,
+    level: cls.level,
+    label: cls.label,
+    icon: cls.icon,
     classification: cls.label,
     classificationKey: cls.key,
     classificationDescription: cls.description,
+    cvSolarPct,
+    cvWindPct,
+    cvHybridPct,
+    cvReductionPct,
+    cvDeltaPp,
+    mixSuggestion,
     months: SEASONALITY_MONTH_CODES.slice()
   };
 }
@@ -3598,9 +3733,44 @@ function renderSeasonalityPopupHtml(seasonality, monthlyGhi, monthlyWind) {
   const rText = data.pearsonR !== null
     ? `r = ${data.pearsonR.toFixed(2).replace('.', ',')}`
     : 'r = N/D';
-  const badgeClass = data.classificationKey === 'high'
+  const levelKey = data.level || data.classificationKey || 'flat';
+  const badgeClass = levelKey === 'high'
     ? 'is-high'
-    : (data.classificationKey === 'moderate' ? 'is-mid' : (data.classificationKey === 'coincident' ? 'is-coincident' : 'is-na'));
+    : (levelKey === 'moderate' ? 'is-mid' : (levelKey === 'coincident' ? 'is-coincident' : 'is-na'));
+  const badgeIcon = data.icon || '➖';
+  const badgeLabel = data.label || data.classification || 'Sazonalidade Estável';
+
+  let cvMetricsHtml = '';
+  if (data.cvSolarPct !== null && data.cvHybridPct !== null) {
+    let deltaHtml = '';
+    if (data.cvReductionPct !== null) {
+      if (data.cvReductionPct > 0) {
+        deltaHtml = `<span class="map-popup-season-delta is-gain">−${escapeHtml(formatSeasonalityPctPt(data.cvReductionPct))}</span>`;
+      } else if (data.cvReductionPct < 0) {
+        deltaHtml = `<span class="map-popup-season-delta is-increase">+${escapeHtml(formatSeasonalityPctPt(Math.abs(data.cvReductionPct)))}</span>`;
+      } else {
+        deltaHtml = `<span class="map-popup-season-delta is-neutral">0,0%</span>`;
+      }
+    }
+    cvMetricsHtml = `
+      <div class="map-popup-season-cv">
+        <span>CV Solar: <b>${escapeHtml(formatSeasonalityPctPt(data.cvSolarPct))}</b></span>
+        <span class="map-popup-season-arrow" aria-hidden="true">→</span>
+        <span>CV Mix Híbrido: <b>${escapeHtml(formatSeasonalityPctPt(data.cvHybridPct))}</b></span>
+        ${deltaHtml}
+      </div>
+    `;
+  } else if (data.cvSolarPct !== null) {
+    cvMetricsHtml = `
+      <div class="map-popup-season-cv">
+        <span>CV Solar: <b>${escapeHtml(formatSeasonalityPctPt(data.cvSolarPct))}</b></span>
+      </div>
+    `;
+  }
+
+  const mixHtml = data.mixSuggestion
+    ? `<div class="map-popup-season-mix">${escapeHtml(data.mixSuggestion)}</div>`
+    : '';
 
   const solarRow = data.solar
     ? `<div class="map-popup-row"><span>Solar (GHI) pico / vale</span><b>${escapeHtml(data.solar.peakMonth)} ${data.solar.peakValue.toFixed(2).replace('.', ',')} / ${escapeHtml(data.solar.troughMonth)} ${data.solar.troughValue.toFixed(2).replace('.', ',')}${data.solar.seasonalRatio !== null ? ` (${data.solar.seasonalRatio.toFixed(2).replace('.', ',')}×)` : ''}</b></div>`
@@ -3618,9 +3788,11 @@ function renderSeasonalityPopupHtml(seasonality, monthlyGhi, monthlyWind) {
     <div class="map-popup-season" data-seasonality-block>
       <div class="map-popup-season-header">
         <div class="map-popup-season-title">Sazonalidade &amp; Sinergia Híbrida (12m)</div>
-        <span class="map-popup-season-badge ${badgeClass}" title="${escapeHtml(data.classificationDescription || '')}">${escapeHtml(rText)} · ${escapeHtml(data.classification)}</span>
+        <span class="map-popup-season-badge ${badgeClass}" title="${escapeHtml(data.classificationDescription || '')}"><span class="map-popup-season-icon" aria-hidden="true">${escapeHtml(badgeIcon)}</span> ${escapeHtml(badgeLabel)} · ${escapeHtml(rText)}</span>
       </div>
       ${svgHtml ? `<div class="map-popup-season-chart">${svgHtml}${legendHtml}</div>` : ''}
+      ${cvMetricsHtml}
+      ${mixHtml}
       ${solarRow}
       ${windRow}
     </div>
@@ -5538,35 +5710,97 @@ function injectMapCoreStyles() {
     .map-popup-season-badge {
       display: inline-flex;
       align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
       width: fit-content;
       max-width: 100%;
-      padding: 2px 7px;
+      padding: 3px 8px;
       border-radius: 999px;
       font-size: 10px;
       font-weight: 700;
       line-height: 1.3;
-      border: 1px solid rgba(148, 163, 184, 0.35);
-      background: rgba(15, 23, 42, 0.85);
-      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.38);
+      background: rgba(15, 23, 42, 0.88);
+      color: #f1f5f9;
+    }
+    .map-popup-season-icon {
+      font-size: 11px;
+      line-height: 1;
     }
     .map-popup-season-badge.is-high {
-      border-color: rgba(52, 211, 153, 0.55);
-      background: rgba(16, 185, 129, 0.16);
-      color: #6ee7b7;
+      border-color: rgba(52, 211, 153, 0.6);
+      background: rgba(15, 23, 42, 0.9);
+      color: #34d399;
     }
     .map-popup-season-badge.is-mid {
-      border-color: rgba(0, 212, 255, 0.5);
-      background: rgba(0, 212, 255, 0.14);
-      color: #67e8f9;
+      border-color: rgba(56, 189, 248, 0.58);
+      background: rgba(15, 23, 42, 0.9);
+      color: #38bdf8;
     }
     .map-popup-season-badge.is-coincident {
-      border-color: rgba(251, 191, 36, 0.5);
-      background: rgba(245, 158, 11, 0.14);
-      color: #fde68a;
+      border-color: rgba(251, 191, 36, 0.6);
+      background: rgba(15, 23, 42, 0.9);
+      color: #fbbf24;
     }
     .map-popup-season-badge.is-na {
-      border-color: rgba(148, 163, 184, 0.3);
-      color: #94a3b8;
+      border-color: rgba(148, 163, 184, 0.4);
+      background: rgba(15, 23, 42, 0.9);
+      color: #cbd5e1;
+    }
+    .map-popup-season-cv {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 6px;
+      padding: 5px 7px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      font-size: 10.5px;
+      line-height: 1.35;
+      color: #cbd5e1;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+    .map-popup-season-cv b {
+      color: #f1f5f9;
+      font-weight: 700;
+    }
+    .map-popup-season-arrow {
+      color: #38bdf8;
+      font-weight: 700;
+    }
+    .map-popup-season-delta {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 5px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      background: #0d1320;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+    }
+    .map-popup-season-delta.is-gain {
+      color: #34d399;
+      border-color: rgba(52, 211, 153, 0.48);
+    }
+    .map-popup-season-delta.is-increase {
+      color: #fda4af;
+      border-color: rgba(253, 164, 175, 0.48);
+    }
+    .map-popup-season-delta.is-neutral {
+      color: #cbd5e1;
+    }
+    .map-popup-season-mix {
+      padding: 5px 7px;
+      border-radius: 6px;
+      background: #0d1320;
+      border-left: 2px solid #38bdf8;
+      font-size: 10.5px;
+      line-height: 1.4;
+      color: #f1f5f9;
+      overflow-wrap: anywhere;
+      box-sizing: border-box;
     }
     .map-popup-season-chart {
       background: rgba(15, 23, 42, 0.72);
@@ -6383,6 +6617,11 @@ function injectMapCoreStyles() {
       .map-popup-season-badge {
         font-size: 9.5px;
         padding: 2px 6px;
+      }
+      .map-popup-season-cv,
+      .map-popup-season-mix {
+        font-size: 10px;
+        padding: 4px 6px;
       }
       .map-popup-season-legend {
         font-size: 9px;
@@ -7467,6 +7706,7 @@ function scheduleAreaTerrainFetch() {
 
   areaMeasureState.terrainStatus = 'loading';
   areaMeasureState.terrainData = null;
+  refreshCurrentSiteViabilitySync();
 
   const scheduledSeq = areaMeasureState.terrainRequestSeq;
   areaMeasureState.terrainDebounceTimer = setTimeout(async () => {
@@ -7502,6 +7742,7 @@ function scheduleAreaTerrainFetch() {
       } else {
         areaMeasureState.terrainStatus = 'unavailable';
         areaMeasureState.terrainData = null;
+        refreshCurrentSiteViabilitySync();
       }
       renderAreaMeasurePanel();
     } catch (err) {
@@ -7513,6 +7754,7 @@ function scheduleAreaTerrainFetch() {
       }
       areaMeasureState.terrainStatus = 'unavailable';
       areaMeasureState.terrainData = null;
+      refreshCurrentSiteViabilitySync();
       renderAreaMeasurePanel();
     } finally {
       if (areaMeasureState.terrainAbortController === controller) {
@@ -9908,6 +10150,15 @@ function getPopupRankingButtonLabel() {
   return `+ Adicionar ao Ranking (máx. ${SITE_RANKING_MAX_ITEMS})`;
 }
 
+function syncOpenPopupRankingButton() {
+  if (typeof document === 'undefined' || !document.querySelectorAll) return;
+  const label = getPopupRankingButtonLabel();
+  const btns = document.querySelectorAll('[data-add-site-ranking]');
+  for (let i = 0; i < btns.length; i++) {
+    btns[i].textContent = label;
+  }
+}
+
 function updateSiteRankingControlState() {
   if (!siteRankingState.controlBtn) return;
   const count = siteRankingState.items.length;
@@ -9975,6 +10226,7 @@ function addCurrentLocationToSiteRanking(triggerBtn) {
   siteRankingState.noticeTone = isWarn ? 'warn' : 'info';
   updateSiteRankingControlState();
 
+  syncOpenPopupRankingButton();
   if (triggerBtn) {
     triggerBtn.textContent = getPopupRankingButtonLabel();
     const popupRoot = triggerBtn.closest ? triggerBtn.closest('.map-popup') : null;
@@ -10236,6 +10488,7 @@ function handleSiteRankingPanelClick(ev) {
     siteRankingState.notice = 'Ranking limpo.';
     siteRankingState.noticeTone = 'info';
     updateSiteRankingControlState();
+    syncOpenPopupRankingButton();
     renderSiteRankingPanel();
     return;
   }
@@ -10255,6 +10508,7 @@ function handleSiteRankingPanelClick(ev) {
     siteRankingState.notice = 'Local removido do ranking.';
     siteRankingState.noticeTone = 'info';
     updateSiteRankingControlState();
+    syncOpenPopupRankingButton();
     renderSiteRankingPanel();
   }
 }
