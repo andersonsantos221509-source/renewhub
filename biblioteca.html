@@ -1234,6 +1234,131 @@
         </details>
       </section>
 
+
+      <section class="section" id="micro-hidro-cgh" aria-labelledby="micro-hidro-title">
+        <details id="micro-hidro-cgh-details" class="calc-collapsible" style="border:1px solid rgba(148,163,184,0.22);border-radius:14px;padding:1rem 1.15rem;background:rgba(15,23,42,0.45);">
+          <summary id="micro-hidro-title" style="cursor:pointer;font-size:1.18rem;font-weight:700;list-style-position:outside;">
+            Calculadora de Micro-Hidro / CGH a Fio d'Água (ANEEL REN 875/2020)
+          </summary>
+          <p class="section-sub" style="margin-top:0.5rem;">Dimensione potência instalada (kW/MW), geração anual (MWh/ano), turbina sugerida (Pelton, Turgo, Francis ou Kaplan), enquadramento regulatório (CGH ≤ 5 MW), LCOE, payback e emissões evitadas do SIN.</p>
+
+          <div class="cable-calc-grid calc-grid" data-micro-hidro-calc style="margin-top:0.9rem;">
+            <form class="cable-calc-form" id="micro-hidro-form" novalidate>
+              <div class="calc-field calc-field-full">
+                <span style="font-size:0.82rem;font-weight:600;display:block;margin-bottom:0.35rem;">Cenários hidráulicos rápidos</span>
+                <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-micro-hidro-preset="120,l_s,35">Sítio Micro-Hidro (120 L/s, 35 m)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-micro-hidro-preset="0.8,m3_s,50">Fazenda Mini-Hidro (0,8 m³/s, 50 m)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-micro-hidro-preset="6.0,m3_s,45">CGH 2 MW (6,0 m³/s, 45 m)</button>
+                </div>
+              </div>
+
+              <div class="calc-field">
+                <label for="micro-hidro-flow">Vazão Firme</label>
+                <input type="number" id="micro-hidro-flow" name="flowValue" value="120" min="0.001" step="any" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="micro-hidro-unit">Unidade de Vazão</label>
+                <select id="micro-hidro-unit" name="flowUnit">
+                  <option value="l_s" selected>L/s (litros por segundo)</option>
+                  <option value="m3_s">m³/s (metros cúbicos por segundo)</option>
+                </select>
+              </div>
+
+              <div class="calc-field">
+                <label for="micro-hidro-head">Queda Bruta H_bruta (m)</label>
+                <input type="number" id="micro-hidro-head" name="grossHeadM" value="35" min="0.5" max="1500" step="0.5" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="micro-hidro-loss">Perda de Carga (0–40%)</label>
+                <input type="number" id="micro-hidro-loss" name="headLossPct" value="8" min="0" max="40" step="0.5" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="micro-hidro-eff">Eficiência Turbina + Gerador (40–90%)</label>
+                <input type="number" id="micro-hidro-eff" name="efficiencyPct" value="75" min="40" max="90" step="1" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="micro-hidro-fc">Fator de Capacidade (20–95%)</label>
+                <input type="number" id="micro-hidro-fc" name="capacityFactorPct" value="65" min="20" max="95" step="1" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="micro-hidro-capex">CAPEX Específico (R$/kW)</label>
+                <input type="number" id="micro-hidro-capex" name="capexBrlPerKw" value="9500" min="500" step="250" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="micro-hidro-opex">OPEX Anual (0–20% CAPEX/ano)</label>
+                <input type="number" id="micro-hidro-opex" name="opexPctYear" value="2.5" min="0" max="20" step="0.5" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="micro-hidro-tariff">Tarifa de Energia (R$/kWh)</label>
+                <input type="number" id="micro-hidro-tariff" name="tariffBrlKwh" value="0.65" min="0.05" step="0.05" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="micro-hidro-wacc">WACC (0–30% a.a.)</label>
+                <input type="number" id="micro-hidro-wacc" name="waccPct" value="9" min="0" max="30" step="0.5" inputmode="decimal">
+              </div>
+
+              <div class="calc-field calc-field-full">
+                <label for="micro-hidro-life">Vida Útil do Aproveitamento (5–50 anos)</label>
+                <input type="number" id="micro-hidro-life" name="lifetimeYears" value="30" min="5" max="50" step="1" inputmode="numeric">
+              </div>
+            </form>
+
+            <div class="cable-calc-result" id="micro-hidro-result" aria-live="polite">
+              <div class="calc-status-row">
+                <span class="calc-status-badge calc-status-ok" data-micro-hidro-status>Calculando Micro-Hidro / CGH...</span>
+                <span class="calc-norm-tag">ANEEL REN 875/2020 · Fio d'Água</span>
+              </div>
+
+              <p class="calc-warn-note hidden" role="alert" data-micro-hidro-alert></p>
+
+              <div class="calc-kpi-grid calc-kpi-grid-4">
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>Potência Instalada (kW)</span>
+                  <strong data-micro-hidro-kpi-power>—</strong>
+                  <small data-micro-hidro-kpi-power-sub></small>
+                </div>
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>Geração Anual (MWh/ano)</span>
+                  <strong data-micro-hidro-kpi-gen>—</strong>
+                  <small data-micro-hidro-kpi-gen-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>LCOE &amp; Payback</span>
+                  <strong data-micro-hidro-kpi-lcoe>—</strong>
+                  <small data-micro-hidro-kpi-lcoe-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>Emissões Evitadas SIN (tCO₂/ano)</span>
+                  <strong data-micro-hidro-kpi-co2>—</strong>
+                  <small data-micro-hidro-kpi-co2-sub></small>
+                </div>
+              </div>
+
+              <div class="compare-table-wrap" style="margin-top:0.85rem;">
+                <table class="spec-table compare-table calc-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Indicador Hidráulico / Regulatório / Financeiro</th>
+                      <th scope="col" class="num">Resultado</th>
+                      <th scope="col">Premissa / Referência</th>
+                    </tr>
+                  </thead>
+                  <tbody data-micro-hidro-tbody>
+                    <tr><th scope="row">Carregando...</th><td colspan="2">—</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <p class="calc-formula-note" data-micro-hidro-licensing></p>
+            </div>
+          </div>
+        </details>
+      </section>
+
       <section class="section" id="normas-certificacoes" aria-labelledby="normas-title">
         <div class="section-head">
           <h2 id="normas-title">Normas e Certificações Aplicáveis</h2>

@@ -7930,6 +7930,420 @@
     render();
   }
 
+
+  /**
+   * Calculadora de Micro-Hidro / CGH a Fio d'Água (ANEEL REN 875/2020).
+   * Determinística, zero API externa, validação estrita de unidades e limites.
+   */
+  const MICRO_HYDRO_LICENSING_NOTE =
+    "Nota obrigatória (ANEEL REN 875/2020): mesmo para CGH (≤ 5 MW) com registro simplificado na ANEEL, é obrigatória a obtenção prévia de outorga de direito de uso de recursos hídricos (ANA ou órgão estadual competente) e de licenciamento ambiental (ou dispensa formal) antes da implantação.";
+
+  function calculateMicroHydroCgh(input) {
+    const src = input && typeof input === "object" ? input : {};
+    const parseNum = (raw, fallback) => {
+      if (raw === undefined) return fallback;
+      if (raw === null || raw === "") return NaN;
+      return Number(raw);
+    };
+
+    const flowUnit = src.flowUnit === undefined ? "l_s" : String(src.flowUnit);
+    if (flowUnit !== "l_s" && flowUnit !== "m3_s") {
+      return { ok: false, error: "Unidade de vazão inválida. Utilize 'l_s' (L/s) ou 'm3_s' (m³/s)." };
+    }
+
+    const flowValue = parseNum(src.flowValue, flowUnit === "l_s" ? 120 : 0.12);
+    const grossHeadM = parseNum(src.grossHeadM, 35);
+    const headLossPct = parseNum(src.headLossPct, 8);
+    const efficiencyPct = parseNum(src.efficiencyPct, 75);
+    const capacityFactorPct = parseNum(src.capacityFactorPct, 65);
+    const capexBrlPerKw = parseNum(src.capexBrlPerKw, 9500);
+    const opexPctYear = parseNum(src.opexPctYear, 2.5);
+    const tariffBrlKwh = parseNum(src.tariffBrlKwh, 0.65);
+    const waccPct = parseNum(src.waccPct, 9);
+    const lifetimeYears = parseNum(src.lifetimeYears, 30);
+
+    if (!Number.isFinite(flowValue) || flowValue <= 0) {
+      return { ok: false, error: "Vazão firme deve ser um número finito maior que 0." };
+    }
+    if (!Number.isFinite(grossHeadM) || grossHeadM <= 0 || grossHeadM > 1500) {
+      return { ok: false, error: "Queda bruta deve ser um número finito maior que 0 e até 1.500 m." };
+    }
+    if (!Number.isFinite(headLossPct) || headLossPct < 0 || headLossPct > 40) {
+      return { ok: false, error: "Perda de carga hidráulica deve estar entre 0% e 40%." };
+    }
+    if (!Number.isFinite(efficiencyPct) || efficiencyPct < 40 || efficiencyPct > 90) {
+      return { ok: false, error: "Eficiência combinada (turbina + gerador) deve estar entre 40% e 90%." };
+    }
+    if (!Number.isFinite(capacityFactorPct) || capacityFactorPct < 20 || capacityFactorPct > 95) {
+      return { ok: false, error: "Fator de capacidade deve estar entre 20% e 95%." };
+    }
+    if (!Number.isFinite(capexBrlPerKw) || capexBrlPerKw <= 0) {
+      return { ok: false, error: "CAPEX específico (R$/kW) deve ser um número finito maior que 0." };
+    }
+    if (!Number.isFinite(opexPctYear) || opexPctYear < 0 || opexPctYear > 20) {
+      return { ok: false, error: "OPEX anual (% do CAPEX/ano) deve estar entre 0% e 20%." };
+    }
+    if (!Number.isFinite(tariffBrlKwh) || tariffBrlKwh <= 0) {
+      return { ok: false, error: "Tarifa de energia (R$/kWh) deve ser um número finito maior que 0." };
+    }
+    if (!Number.isFinite(waccPct) || waccPct < 0 || waccPct > 30) {
+      return { ok: false, error: "WACC (% a.a.) deve estar entre 0% e 30%." };
+    }
+    if (!Number.isInteger(lifetimeYears) || lifetimeYears < 5 || lifetimeYears > 50) {
+      return { ok: false, error: "Vida útil deve ser um número inteiro entre 5 e 50 anos." };
+    }
+
+    const flowM3s = flowUnit === "l_s" ? flowValue / 1000 : flowValue;
+    const flowLs = flowM3s * 1000;
+    const netHeadM = grossHeadM * (1 - headLossPct / 100);
+    const powerKw = 9.81 * flowM3s * netHeadM * (efficiencyPct / 100);
+    const powerMw = powerKw / 1000;
+    const annualMwh = (powerKw * 8760 * (capacityFactorPct / 100)) / 1000;
+    const annualKwh = annualMwh * 1000;
+
+    let turbineType = "";
+    let turbineRationale = "";
+    if (netHeadM >= 80 && flowM3s <= 2.0) {
+      turbineType = "Pelton";
+      turbineRationale =
+        "Alta queda (≥ 80 m) e baixa vazão (≤ 2,0 m³/s): turbina de impulso Pelton com alto rendimento em cargas parciais.";
+    } else if (netHeadM >= 40 && netHeadM < 150 && flowM3s <= 5.0) {
+      turbineType = "Turgo";
+      turbineRationale =
+        "Média-alta queda (40–150 m) e vazão até 5,0 m³/s: turbina de impulso Turgo com boa resposta a variações de vazão.";
+    } else if (netHeadM >= 15 && netHeadM < 80) {
+      turbineType = "Francis / Crossflow (Michell-Banki)";
+      turbineRationale =
+        "Média queda (15–80 m): Francis para maior rendimento de pico ou Crossflow (Michell-Banki) para vazões variáveis.";
+    } else if (netHeadM < 15) {
+      turbineType = "Kaplan / Crossflow (Michell-Banki)";
+      turbineRationale =
+        "Baixa queda (< 15 m) e maior vazão: turbina de reação Kaplan (ou Crossflow em micro-hidro) mantém eficiência em pequenas quedas.";
+    } else {
+      turbineType = "Francis (alta queda) / Pelton multijato";
+      turbineRationale =
+        "Queda elevada (≥ 80 m) com vazão expressiva (> 2,0 m³/s): Francis de alta queda ou Pelton multijato conforme variação hidrológica.";
+    }
+
+    let regulatoryTier = "CGH";
+    let regulatoryClassification =
+      "CGH — Central Geradora Hidrelétrica (≤ 5 MW, registro simplificado na ANEEL; microgeração distribuída se ≤ 75 kW / minigeração se ≤ 3 MW conforme Lei 14.300)";
+    if (powerKw > 5000 && powerKw <= 30000) {
+      regulatoryTier = "PCH";
+      regulatoryClassification =
+        "PCH — Pequena Central Hidrelétrica (> 5 MW e ≤ 30 MW, outorga de autorização ANEEL)";
+    } else if (powerKw > 30000) {
+      regulatoryTier = "UHE";
+      regulatoryClassification = "UHE — Usina Hidrelétrica (> 30 MW, concessão ANEEL)";
+    }
+
+    const capexBrl = powerKw * capexBrlPerKw;
+    const opexYearBrl = capexBrl * (opexPctYear / 100);
+    const wacc = waccPct / 100;
+    const crf =
+      wacc === 0
+        ? 1 / lifetimeYears
+        : (wacc * Math.pow(1 + wacc, lifetimeYears)) / (Math.pow(1 + wacc, lifetimeYears) - 1);
+    const annualizedCostBrl = capexBrl * crf + opexYearBrl;
+    const lcoeBrlMwh = annualizedCostBrl / annualMwh;
+    const lcoeBrlKwh = lcoeBrlMwh / 1000;
+    const grossSavingsYearBrl = annualKwh * tariffBrlKwh;
+    const netSavingsYearBrl = grossSavingsYearBrl - opexYearBrl;
+    const paybackYears = netSavingsYearBrl > 0 ? capexBrl / netSavingsYearBrl : null;
+
+    const gridFactorTco2Mwh =
+      typeof window !== "undefined" &&
+      window.RenewHubBenchmarks &&
+      typeof window.RenewHubBenchmarks.getBrazilCo2Factor === "function"
+        ? window.RenewHubBenchmarks.getBrazilCo2Factor("avoided")
+        : 0.287;
+    const avoidedTco2Year = annualMwh * gridFactorTco2Mwh;
+
+    const alerts = [];
+    if (paybackYears === null) {
+      alerts.push("OPEX anual iguala ou supera a economia bruta de energia; projeto sem retorno financeiro nesta tarifa.");
+    }
+    if (headLossPct > 20) {
+      alerts.push("Perda de carga acima de 20%: avalie ampliar o diâmetro da tubulação forçada (penstock).");
+    }
+
+    return {
+      ok: true,
+      flowValue,
+      flowUnit,
+      flowM3s,
+      flowLs,
+      grossHeadM,
+      headLossPct,
+      netHeadM,
+      efficiencyPct,
+      capacityFactorPct,
+      powerKw,
+      powerMw,
+      annualMwh,
+      annualKwh,
+      turbineType,
+      turbineRationale,
+      regulatoryTier,
+      regulatoryClassification,
+      capexBrlPerKw,
+      capexBrl,
+      opexPctYear,
+      opexYearBrl,
+      tariffBrlKwh,
+      waccPct,
+      lifetimeYears,
+      crf,
+      annualizedCostBrl,
+      lcoeBrlMwh,
+      lcoeBrlKwh,
+      grossSavingsYearBrl,
+      netSavingsYearBrl,
+      paybackYears,
+      gridFactorTco2Mwh,
+      avoidedTco2Year,
+      licensingNote: MICRO_HYDRO_LICENSING_NOTE,
+      alerts
+    };
+  }
+
+  function initMicroHydroCghCalculator() {
+    const root = document.querySelector("[data-micro-hidro-calc]");
+    if (!root) return;
+
+    const form = root.querySelector("#micro-hidro-form");
+    const flowInput = root.querySelector("#micro-hidro-flow");
+    const unitSelect = root.querySelector("#micro-hidro-unit");
+    const headInput = root.querySelector("#micro-hidro-head");
+    const lossInput = root.querySelector("#micro-hidro-loss");
+    const effInput = root.querySelector("#micro-hidro-eff");
+    const fcInput = root.querySelector("#micro-hidro-fc");
+    const capexInput = root.querySelector("#micro-hidro-capex");
+    const opexInput = root.querySelector("#micro-hidro-opex");
+    const tariffInput = root.querySelector("#micro-hidro-tariff");
+    const waccInput = root.querySelector("#micro-hidro-wacc");
+    const lifeInput = root.querySelector("#micro-hidro-life");
+
+    const statusEl = root.querySelector("[data-micro-hidro-status]");
+    const alertEl = root.querySelector("[data-micro-hidro-alert]");
+    const kpiPower = root.querySelector("[data-micro-hidro-kpi-power]");
+    const kpiPowerSub = root.querySelector("[data-micro-hidro-kpi-power-sub]");
+    const kpiGen = root.querySelector("[data-micro-hidro-kpi-gen]");
+    const kpiGenSub = root.querySelector("[data-micro-hidro-kpi-gen-sub]");
+    const kpiLcoe = root.querySelector("[data-micro-hidro-kpi-lcoe]");
+    const kpiLcoeSub = root.querySelector("[data-micro-hidro-kpi-lcoe-sub]");
+    const kpiCo2 = root.querySelector("[data-micro-hidro-kpi-co2]");
+    const kpiCo2Sub = root.querySelector("[data-micro-hidro-kpi-co2-sub]");
+    const tbodyEl = root.querySelector("[data-micro-hidro-tbody]");
+    const licensingEl = root.querySelector("[data-micro-hidro-licensing]");
+
+    if (!form) return;
+
+    function setAlert(msg, isError) {
+      if (!alertEl) return;
+      if (!msg) {
+        alertEl.textContent = "";
+        alertEl.classList.add("hidden");
+      } else {
+        alertEl.textContent = msg;
+        alertEl.classList.remove("hidden");
+        alertEl.classList.toggle("calc-warn-danger", Boolean(isError));
+      }
+    }
+
+    function render() {
+      const res = calculateMicroHydroCgh({
+        flowValue: flowInput ? flowInput.value : 120,
+        flowUnit: unitSelect ? unitSelect.value : "l_s",
+        grossHeadM: headInput ? headInput.value : 35,
+        headLossPct: lossInput ? lossInput.value : 8,
+        efficiencyPct: effInput ? effInput.value : 75,
+        capacityFactorPct: fcInput ? fcInput.value : 65,
+        capexBrlPerKw: capexInput ? capexInput.value : 9500,
+        opexPctYear: opexInput ? opexInput.value : 2.5,
+        tariffBrlKwh: tariffInput ? tariffInput.value : 0.65,
+        waccPct: waccInput ? waccInput.value : 9,
+        lifetimeYears: lifeInput ? lifeInput.value : 30
+      });
+
+      if (licensingEl) licensingEl.textContent = MICRO_HYDRO_LICENSING_NOTE;
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Parâmetro inválido";
+          statusEl.className = "calc-status-badge calc-status-err";
+        }
+        setAlert(res.error, true);
+        if (kpiPower) kpiPower.textContent = "—";
+        if (kpiPowerSub) kpiPowerSub.textContent = "";
+        if (kpiGen) kpiGen.textContent = "—";
+        if (kpiGenSub) kpiGenSub.textContent = "";
+        if (kpiLcoe) kpiLcoe.textContent = "—";
+        if (kpiLcoeSub) kpiLcoeSub.textContent = "";
+        if (kpiCo2) kpiCo2.textContent = "—";
+        if (kpiCo2Sub) kpiCo2Sub.textContent = "";
+        if (tbodyEl) {
+          tbodyEl.textContent = "";
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = "Corrija os campos";
+          const td = document.createElement("td");
+          td.setAttribute("colspan", "2");
+          td.textContent = res.error;
+          tr.appendChild(th);
+          tr.appendChild(td);
+          tbodyEl.appendChild(tr);
+        }
+        return;
+      }
+
+      if (statusEl) {
+        const viable = res.paybackYears !== null && res.paybackYears <= 8;
+        statusEl.textContent =
+          res.paybackYears === null
+            ? res.regulatoryTier + " · Sem retorno financeiro"
+            : res.regulatoryTier + " · " + (viable ? "Atrativa" : "Viável") + " (Payback " + fmtNumBr(res.paybackYears, 1) + " anos)";
+        statusEl.className =
+          "calc-status-badge " +
+          (res.paybackYears === null ? "calc-status-err" : viable ? "calc-status-ok" : "calc-status-warn");
+      }
+
+      setAlert(res.alerts.length ? res.alerts.join(" ") : "", res.paybackYears === null);
+
+      if (kpiPower) {
+        kpiPower.textContent =
+          res.powerKw >= 1000
+            ? fmtNumBr(res.powerMw, 2) + " MW"
+            : fmtNumBr(res.powerKw, 2) + " kW";
+      }
+      if (kpiPowerSub) {
+        kpiPowerSub.textContent =
+          fmtNumBr(res.powerKw, 2) + " kW · Turbina " + res.turbineType;
+      }
+
+      if (kpiGen) kpiGen.textContent = fmtNumBr(res.annualMwh, 1) + " MWh/ano";
+      if (kpiGenSub) {
+        kpiGenSub.textContent =
+          fmtNumBr(res.annualKwh / 12, 0) + " kWh/mês · FC " + fmtNumBr(res.capacityFactorPct, 0) + "%";
+      }
+
+      const paybackText =
+        res.paybackYears === null
+          ? "Sem retorno (OPEX ≥ economia)"
+          : "Payback " + fmtNumBr(res.paybackYears, 1) + " anos";
+      if (kpiLcoe) kpiLcoe.textContent = "R$ " + fmtNumBr(res.lcoeBrlKwh, 2) + "/kWh";
+      if (kpiLcoeSub) {
+        kpiLcoeSub.textContent = "R$ " + fmtNumBr(res.lcoeBrlMwh, 0) + "/MWh · " + paybackText;
+      }
+
+      if (kpiCo2) kpiCo2.textContent = fmtNumBr(res.avoidedTco2Year, 1) + " tCO₂/ano";
+      if (kpiCo2Sub) {
+        kpiCo2Sub.textContent =
+          "Fator SIN: " + fmtNumBr(res.gridFactorTco2Mwh, 4) + " tCO₂/MWh (benchmarks.js)";
+      }
+
+      if (tbodyEl) {
+        tbodyEl.textContent = "";
+        const rows = [
+          [
+            "Vazão firme (conversão validada)",
+            fmtNumBr(res.flowLs, 1) + " L/s (" + fmtNumBr(res.flowM3s, 4) + " m³/s)",
+            "1 m³/s = 1.000 L/s"
+          ],
+          [
+            "Queda líquida (H_líq)",
+            fmtNumBr(res.netHeadM, 2) + " m",
+            "Queda bruta " + fmtNumBr(res.grossHeadM, 1) + " m · perda " + fmtNumBr(res.headLossPct, 1) + "%"
+          ],
+          [
+            "Potência hidráulica instalada",
+            fmtNumBr(res.powerKw, 2) + " kW (" + fmtNumBr(res.powerMw, 3) + " MW)",
+            "P = 9,81 · Q · H_líq · η (η = " + fmtNumBr(res.efficiencyPct, 0) + "%)"
+          ],
+          [
+            "Turbina sugerida (H × Q)",
+            res.turbineType,
+            res.turbineRationale
+          ],
+          [
+            "Enquadramento ANEEL REN 875/2020",
+            res.regulatoryTier,
+            res.regulatoryClassification
+          ],
+          [
+            "CAPEX & OPEX anual",
+            fmtBrl(res.capexBrl) + " · OPEX " + fmtBrl(res.opexYearBrl) + "/ano",
+            fmtBrl(res.capexBrlPerKw) + "/kW · OPEX " + fmtNumBr(res.opexPctYear, 1) + "%/ano"
+          ],
+          [
+            "Economia líquida & Payback simples",
+            fmtBrl(res.netSavingsYearBrl) + "/ano · " + paybackText,
+            "Tarifa " + fmtBrl(res.tariffBrlKwh) + "/kWh · WACC " + fmtNumBr(res.waccPct, 1) + "% · " + res.lifetimeYears + " anos"
+          ],
+          [
+            "LCOE nivelado & CO₂ evitado (SIN)",
+            "R$ " + fmtNumBr(res.lcoeBrlMwh, 2) + "/MWh · " + fmtNumBr(res.avoidedTco2Year, 1) + " tCO₂/ano",
+            "CRF " + fmtNumBr(res.crf * 100, 2) + "%/ano · SIN " + fmtNumBr(res.gridFactorTco2Mwh, 4) + " tCO₂/MWh"
+          ]
+        ];
+        rows.forEach(([label, val, ref]) => {
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = label;
+          const tdVal = document.createElement("td");
+          tdVal.className = "num";
+          tdVal.textContent = val;
+          const tdRef = document.createElement("td");
+          tdRef.textContent = ref;
+          tr.appendChild(th);
+          tr.appendChild(tdVal);
+          tr.appendChild(tdRef);
+          tbodyEl.appendChild(tr);
+        });
+      }
+    }
+
+    let lastUnit = unitSelect ? unitSelect.value : "l_s";
+    if (unitSelect) {
+      unitSelect.addEventListener("change", () => {
+        const nextUnit = unitSelect.value;
+        if (flowInput && nextUnit !== lastUnit) {
+          const cur = Number(flowInput.value);
+          if (Number.isFinite(cur) && cur > 0) {
+            const converted = nextUnit === "m3_s" ? cur / 1000 : cur * 1000;
+            flowInput.value = String(Number(converted.toPrecision(6)));
+          }
+        }
+        lastUnit = nextUnit;
+        render();
+      });
+    }
+
+    form.addEventListener("input", render);
+    form.addEventListener("change", (ev) => {
+      if (ev && ev.target === unitSelect) return;
+      render();
+    });
+
+    root.querySelectorAll("[data-micro-hidro-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const parts = String(btn.getAttribute("data-micro-hidro-preset") || "").split(",");
+        const [pFlow, pUnit, pHead] = parts;
+        if (unitSelect && (pUnit === "l_s" || pUnit === "m3_s")) {
+          unitSelect.value = pUnit;
+          lastUnit = pUnit;
+        }
+        if (flowInput && pFlow) flowInput.value = pFlow;
+        if (headInput && pHead) headInput.value = pHead;
+        render();
+      });
+    });
+
+    render();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -7954,7 +8368,8 @@
       calculateInverterClippingFdi,
       calculateGreenHydrogenLcoh,
       calculateBiogasCogeneration,
-      calculateWindLoadNbr6123
+      calculateWindLoadNbr6123,
+      calculateMicroHydroCgh
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -7981,7 +8396,8 @@
       calculateInverterClippingFdi,
       calculateGreenHydrogenLcoh,
       calculateBiogasCogeneration,
-      calculateWindLoadNbr6123
+      calculateWindLoadNbr6123,
+      calculateMicroHydroCgh
     };
   }
 
@@ -8010,6 +8426,7 @@
       initKitBomBuilder(catalog);
       initGreenHydrogenCalculator();
       initBiogasCogenerationCalculator();
+      initMicroHydroCghCalculator();
       initEsgMctiTable();
       initComparator(catalog);
     });
