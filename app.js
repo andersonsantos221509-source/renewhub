@@ -1381,7 +1381,7 @@ async function fetchClimatologyData(lat, lon, requestId, signal) {
     const props = data?.properties?.parameter || {};
     const annGhi = parseNasaClimatologyValue(props.ALLSKY_SFC_SW_DWN?.ANN, 100, 0);
     const annWs50m = parseNasaClimatologyValue(props.WS50M?.ANN, 100, 0);
-    const annKt = parseNasaClimatologyValue(props.ALLSKY_KT?.ANN, 1.5, 0);
+    const annKt = parseNasaClimatologyValue(props.ALLSKY_KT?.ANN, 1.05, 0);
     const annT2m = parseNasaClimatologyValue(props.T2M?.ANN, 70, -90);
     const annWd50m = parseNasaClimatologyValue(props.WD50M?.ANN, 360.01, 0);
 
@@ -1506,6 +1506,15 @@ async function fetchAirQualityData(lat, lon, requestId, signal) {
   }
 }
 
+function hasValidPower30dData(data) {
+  const props = data?.properties?.parameter || {};
+  const ghi = props.ALLSKY_SFC_SW_DWN || {};
+  const wind = props.WS10M || {};
+  const hasValidGhi = Object.values(ghi).some((v) => typeof v === 'number' && Number.isFinite(v) && v > -900 && v > 0 && v < 100);
+  const hasValidWind = Object.values(wind).some((v) => typeof v === 'number' && Number.isFinite(v) && v > -900 && v >= 0 && v < 50);
+  return hasValidGhi || hasValidWind;
+}
+
 async function fetchPowerData(lat, lon, requestId, signal) {
   const end = new Date();
   const start = new Date();
@@ -1524,7 +1533,9 @@ async function fetchPowerData(lat, lon, requestId, signal) {
   try {
     const data = await fetchJsonWithTimeout(url, signal, LOCATION_FETCH_TIMEOUT_MS, 'NASA POWER');
     if (requestId !== activeRequestId) return;
-    setCachedCoordData('power30d', lat, lon, data);
+    if (hasValidPower30dData(data)) {
+      setCachedCoordData('power30d', lat, lon, data);
+    }
     processPowerData(data);
   } catch (err) {
     if (requestId !== activeRequestId || (err && err.name === 'AbortError' && err.isSuperseded)) return;
@@ -1730,6 +1741,7 @@ async function fetchForecastData(lat, lon, requestId, signal) {
     currentMetrics.windDirection80mCardinal = null;
     latestOpenMeteoHourly = null;
     window.renewHubWindData = null;
+    if (window.renewHubLatestData) window.renewHubLatestData.hourly = null;
     window.dispatchEvent(new CustomEvent('renewhub:wind80m', { detail: null }));
     if (forecastEl) {
       forecastEl.textContent = 'N/D';
@@ -2005,7 +2017,7 @@ function calculateEconomy() {
 function escapeCsvField(value) {
   if (value === null || value === undefined) return '';
   let str = String(value);
-  if (/^[=+\-@\t\r]/.test(str)) {
+  if (!/^-?\d+(\.\d+)?$/.test(str) && /^[=+\-@\t\r]/.test(str)) {
     str = "'" + str;
   }
   if (/[",\n\r]/.test(str)) {
@@ -2465,9 +2477,9 @@ function injectCompareStyles() {
       font: 700 12px/1 system-ui, -apple-system, sans-serif;
       box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.25), 0 4px 10px rgba(0, 0, 0, 0.45);
     }
-    .map-compare-panel {
+    #map .map-compare-panel {
       position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
-      z-index: 650; width: min(560px, calc(100% - 20px)); max-height: 66%;
+      z-index: 650; width: min(560px, calc(100vw - 24px)); max-height: 66%;
       overflow-y: auto; border-radius: 12px;
       background: rgba(7, 11, 20, 0.95); color: #eef4fb;
       border: 1px solid rgba(0, 212, 255, 0.38);
@@ -2483,7 +2495,7 @@ function injectCompareStyles() {
       outline: 2px solid #00d4ff;
       outline-offset: 2px;
     }
-    .map-compare-panel.is-hidden { display: none; }
+    #map .map-compare-panel.is-hidden { display: none; }
     .map-compare-sr-only {
       position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
       overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
@@ -2509,8 +2521,8 @@ function injectCompareStyles() {
       cursor: pointer; transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
     }
     .map-compare-action-btn:hover { border-color: #00d4ff; color: #00d4ff; }
-    .map-compare-action-btn.is-export { border-color: rgba(52, 211, 153, 0.42); color: #a7f3d0; }
-    .map-compare-action-btn.is-export:hover { border-color: #34d399; color: #34d399; background: rgba(52, 211, 153, 0.12); }
+    #map .map-compare-action-btn.is-export { border-color: rgba(52, 211, 153, 0.42); color: #a7f3d0; }
+    #map .map-compare-action-btn.is-export:hover { border-color: #34d399; color: #34d399; background: rgba(52, 211, 153, 0.12); }
     .map-compare-action-btn.is-close:hover { border-color: #f87171; color: #f87171; }
     .map-compare-table-wrap {
       width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
@@ -2558,7 +2570,7 @@ function injectCompareStyles() {
     .map-compare-delta.is-neg { background: rgba(248, 113, 113, 0.18); color: #fca5a5; }
     @media (max-width: 640px) {
       .map-compare-btn span { font-size: 11px; }
-      .map-compare-panel { bottom: 8px; padding: 8px 9px; font-size: 11px; width: calc(100% - 14px); }
+      #map .map-compare-panel { bottom: 8px; padding: 8px 9px; font-size: 11px; width: calc(100% - 14px); }
       .map-compare-table th, .map-compare-table td { padding: 4px 4px; }
       .map-compare-action-btn { font-size: 10px; padding: 3px 6px; }
     }
