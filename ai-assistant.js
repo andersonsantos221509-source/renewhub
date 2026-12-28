@@ -172,6 +172,36 @@
       title: 'KML / GeoJSON de Polígono no Mapa',
       tags: ['kml', 'geojson', 'poligono', 'mapa', 'area', 'declividade', 'slope', 'kwp', 'importar', 'exportar', 'terreno', 'telhado', 'geodesica'],
       content: 'O mapa permite importar e exportar polígonos em KML e GeoJSON para delimitar telhados ou terrenos, calculando área útil geodésica, perímetro, declividade (slope) e estimativa de potência instalável (kWp) considerando GCR e sombreamento.'
+    },
+    {
+      id: 'p50-p75-p90-dscr',
+      title: 'Bancabilidade P50/P75/P90, DSCR e Inversor',
+      tags: ['p50', 'p75', 'p90', 'dscr', 'bancabilidade', 'incerteza', 'interanual', 'sigma', 'lid', 'reposicao', 'inversor', 'om', 'divida', 'financiamento', 'simulador'],
+      content: 'P50 é a geração mediana; P75 e P90 descontam incerteza interanual (σ) e LID para projetos financiáveis. DSCR >= 1,2-1,3x garante cobertura da dívida, e a reserva de O&M prevê reposição do inversor entre os anos 10 e 12.'
+    },
+    {
+      id: 'horizonte-360-regua',
+      title: 'Horizonte 360° e Régua Geodésica no Mapa',
+      tags: ['horizonte', '360', 'sombreamento', 'relevo', 'obstrucao', 'topografico', 'regua', 'geodesica', 'distancia', 'subestacao', 'ramal', 'cabo', 'mapa'],
+      content: 'A análise de horizonte 360° mapeia obstruções topográficas do relevo e estima a perda anual por sombreamento. A régua geodésica mede distâncias ponto-a-ponto no mapa para dimensionar cabos, ramal de entrada e distância à subestação.'
+    },
+    {
+      id: 'bombeamento-solar-diesel',
+      title: 'Bombeamento Solar Off-Grid vs. Diesel',
+      tags: ['bombeamento', 'bomba', 'diesel', 'offgrid', 'vazao', 'amt', 'mca', 'reservatorio', 'rural', 'agronegocio', 'agua', 'poco', 'payback', 'irrigacao'],
+      content: 'Bombeamento solar off-grid armazena água em reservatório sem baterias (E_h = Q×AMT/367). Compara potência FV, vazão (m³/dia) e altura manométrica (AMT mca) frente a gerador diesel, reduzindo litros/mês, manutenção e CO₂ (2,68 kg/L).'
+    },
+    {
+      id: 'solar-termico-nbr15569',
+      title: 'Aquecimento Solar Térmico (ABNT NBR 15569)',
+      tags: ['termico', 'aquecimento', '15569', 'boiler', 'coletor', 'plano', 'vacuo', 'agua', 'quente', 'fracao', 'glp', 'chuveiro', 'inmetro', 'banho'],
+      content: 'A ABNT NBR 15569 dimensiona sistemas solares térmicos pela demanda de água quente (L/dia), ΔT e fração solar. Calcula área coletora (m², plano ou tubo a vácuo) e volume do boiler (L), comparando economia e payback vs. elétrico e GLP.'
+    },
+    {
+      id: 'eletroduto-pe-nbr5410',
+      title: 'Eletroduto e Condutor PE (ABNT NBR 5410)',
+      tags: ['eletroduto', 'eletrodutos', 'ocupacao', '40%', '5410', 'pe', 'aterramento', 'protecao', 'condutor', 'diametro', 'nominal', 'cabo', 'cabos', 'fios'],
+      content: 'Pela ABNT NBR 5410, a taxa máxima de ocupação de eletrodutos é 40% para >=3 condutores (53% para 1; 31% para 2), definindo o diâmetro nominal. O condutor de proteção PE acompanha a fase até 16 mm², 16 mm² (25-35 mm²) ou S/2 (>35 mm²).'
     }
   ];
 
@@ -2452,6 +2482,400 @@
     return hasAny ? result : null;
   }
 
+
+  function readValidNumericInput(value) {
+    if (typeof value === 'number') return Number.isFinite(value) && value > -900 ? value : null;
+    if (typeof value === 'string') {
+      const cleaned = value.trim().replace(',', '.');
+      if (!cleaned) return null;
+      const n = Number(cleaned);
+      return Number.isFinite(n) && n > -900 ? n : null;
+    }
+    return null;
+  }
+
+  function isMeaningfulDisplayText(text) {
+    if (typeof text !== 'string') return false;
+    const t = text.trim();
+    if (!t) return false;
+    return !/^[-—–]+$|^n\/?a$|^calculando\.{0,3}$|^carregando\.{0,3}$/i.test(t);
+  }
+
+  function extractP90DscrContext(state) {
+    const out = {
+      sigmaPct: null,
+      lidPct: null,
+      p50Kwh: null,
+      p75Kwh: null,
+      p90Kwh: null,
+      p50Dscr: null,
+      p75Dscr: null,
+      p90Dscr: null,
+      p90Npv: null,
+      p90Irr: null,
+      p90Payback: null,
+      invRepEnabled: null,
+      invRepYear: null,
+      invRepPct: null,
+      summaryBadge: null,
+      statusBadge: null,
+      invRepNote: null
+    };
+    const ctx = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+    const src = (state && (state.p90Dscr || state.bankability)) ||
+      (ctx && (ctx.p90Dscr || ctx.bankability)) || null;
+
+    if (src && typeof src === 'object') {
+      const n = (v) => readValidNumericInput(v);
+      const s = (v) => (typeof v === 'string' && isMeaningfulDisplayText(v) ? v.trim() : null);
+      out.sigmaPct = n(src.sigmaPct ?? src.sigma);
+      out.lidPct = n(src.lidPct ?? src.lid);
+      out.p50Kwh = s(src.p50Kwh) ?? (n(src.p50Kwh) !== null ? String(Math.round(n(src.p50Kwh))) + ' kWh/ano' : null);
+      out.p75Kwh = s(src.p75Kwh) ?? (n(src.p75Kwh) !== null ? String(Math.round(n(src.p75Kwh))) + ' kWh/ano' : null);
+      out.p90Kwh = s(src.p90Kwh) ?? (n(src.p90Kwh) !== null ? String(Math.round(n(src.p90Kwh))) + ' kWh/ano' : null);
+      out.p50Dscr = s(src.p50Dscr) ?? (n(src.p50Dscr) !== null ? n(src.p50Dscr).toFixed(2) + 'x' : null);
+      out.p75Dscr = s(src.p75Dscr) ?? (n(src.p75Dscr) !== null ? n(src.p75Dscr).toFixed(2) + 'x' : null);
+      out.p90Dscr = s(src.p90Dscr) ?? (n(src.p90Dscr) !== null ? n(src.p90Dscr).toFixed(2) + 'x' : null);
+      out.p90Npv = s(src.p90Npv);
+      out.p90Irr = s(src.p90Irr);
+      out.p90Payback = s(src.p90Payback);
+      if (typeof src.invRepEnabled === 'boolean') out.invRepEnabled = src.invRepEnabled;
+      out.invRepYear = n(src.invRepYear ?? src.inverterReplacementYear);
+      out.invRepPct = n(src.invRepPct ?? src.inverterReplacementPct);
+      out.summaryBadge = s(src.summaryBadge);
+      out.statusBadge = s(src.statusBadge);
+      out.invRepNote = s(src.invRepNote);
+    }
+
+    if (typeof document !== 'undefined') {
+      const root = document.getElementById('sim-p90-details');
+      if (root) {
+        const readText = (id) => {
+          const el = document.getElementById(id);
+          const txt = el && el.textContent ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+          return isMeaningfulDisplayText(txt) ? txt : null;
+        };
+        const readNum = (id) => {
+          const el = document.getElementById(id);
+          return el && el.value !== undefined ? readValidNumericInput(el.value) : null;
+        };
+        const p50KwhDom = readText('res-p90-p50-kwh');
+        const p75KwhDom = readText('res-p90-p75-kwh');
+        const p90KwhDom = readText('res-p90-p90-kwh');
+        const p50DscrDom = readText('res-p90-p50-dscr');
+        const p75DscrDom = readText('res-p90-p75-dscr');
+        const p90DscrDom = readText('res-p90-p90-dscr');
+        const invCb = document.getElementById('sim-inv-rep-enabled');
+        const hasRenderedResults = Boolean(p50KwhDom || p75KwhDom || p90KwhDom || p50DscrDom || p90DscrDom || (invCb && invCb.checked));
+
+        if (hasRenderedResults) {
+          if (out.sigmaPct === null) out.sigmaPct = readNum('sim-p90-sigma');
+          if (out.lidPct === null) out.lidPct = readNum('sim-p90-lid');
+          if (out.p50Kwh === null) out.p50Kwh = p50KwhDom;
+          if (out.p75Kwh === null) out.p75Kwh = p75KwhDom;
+          if (out.p90Kwh === null) out.p90Kwh = p90KwhDom;
+          if (out.p50Dscr === null) out.p50Dscr = p50DscrDom;
+          if (out.p75Dscr === null) out.p75Dscr = p75DscrDom;
+          if (out.p90Dscr === null) out.p90Dscr = p90DscrDom;
+          if (out.p90Npv === null) out.p90Npv = readText('res-p90-p90-npv');
+          if (out.p90Irr === null) out.p90Irr = readText('res-p90-p90-irr');
+          if (out.p90Payback === null) out.p90Payback = readText('res-p90-p90-pb');
+          if (out.invRepEnabled === null && invCb) out.invRepEnabled = Boolean(invCb.checked);
+          if (out.invRepYear === null) out.invRepYear = readNum('sim-inv-rep-year');
+          if (out.invRepPct === null) out.invRepPct = readNum('sim-inv-rep-pct');
+          if (out.summaryBadge === null) out.summaryBadge = readText('res-p90-summary-badge');
+          if (out.statusBadge === null) out.statusBadge = readText('res-p90-status-badge');
+          if (out.invRepNote === null) out.invRepNote = readText('res-p90-inv-rep-note');
+        }
+      }
+    }
+
+    const hasAny = out.p50Kwh !== null || out.p75Kwh !== null || out.p90Kwh !== null ||
+      out.p50Dscr !== null || out.p90Dscr !== null || out.invRepEnabled === true ||
+      out.sigmaPct !== null;
+    return hasAny ? out : null;
+  }
+
+  function extractHorizonRulerContext(state) {
+    const out = {
+      horizonAvailable: false,
+      maxAngleDeg: null,
+      maxCardinal: null,
+      meanAngleDeg: null,
+      annualShadingLossPct: null,
+      classification: null,
+      centerElevationM: null,
+      rulerDistanceM: null,
+      rulerDistanceKm: null,
+      rulerSegments: null,
+      rulerLabel: null
+    };
+    const ctx = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+    const latest = (typeof window !== 'undefined' && window.renewHubLatestData) ? window.renewHubLatestData : null;
+    const h = (state && state.horizon) || (ctx && ctx.horizon) || (latest && latest.horizon) || null;
+
+    if (h && typeof h === 'object' && (h.available !== false)) {
+      const maxAngle = readValidNumericInput(h.maxAngleDeg);
+      const lossPct = readValidNumericInput(h.annualShadingLossPct);
+      const meanAngle = readValidNumericInput(h.meanAngleDeg);
+      const elev = readValidNumericInput(h.centerElevationM);
+      if (maxAngle !== null || lossPct !== null || typeof h.classification === 'string') {
+        out.horizonAvailable = true;
+        out.maxAngleDeg = maxAngle;
+        out.maxCardinal = typeof h.maxCardinal === 'string' && h.maxCardinal.trim() ? h.maxCardinal.trim() : null;
+        out.meanAngleDeg = meanAngle;
+        out.annualShadingLossPct = lossPct;
+        out.classification = typeof h.classification === 'string' && h.classification.trim() ? h.classification.trim() : null;
+        out.centerElevationM = elev;
+      }
+    }
+
+    const r = (state && (state.geodesicRuler || state.ruler)) ||
+      (ctx && (ctx.geodesicRuler || ctx.ruler)) || null;
+    if (r && typeof r === 'object') {
+      const dm = readValidNumericInput(r.distanceM ?? r.totalDistanceM ?? r.meters);
+      const dkm = readValidNumericInput(r.distanceKm ?? r.totalDistanceKm ?? r.km);
+      if (dm !== null && dm > 0) {
+        out.rulerDistanceM = dm;
+        out.rulerDistanceKm = dkm !== null ? dkm : Number((dm / 1000).toFixed(3));
+      } else if (dkm !== null && dkm > 0) {
+        out.rulerDistanceKm = dkm;
+        out.rulerDistanceM = Math.round(dkm * 1000);
+      }
+      out.rulerSegments = readValidNumericInput(r.segments ?? r.segmentCount);
+      if (typeof r.label === 'string' && r.label.trim()) out.rulerLabel = r.label.trim();
+    } else if (ctx && readValidNumericInput(ctx.measuredDistanceM) !== null && Number(ctx.measuredDistanceM) > 0) {
+      out.rulerDistanceM = Number(ctx.measuredDistanceM);
+      out.rulerDistanceKm = Number((out.rulerDistanceM / 1000).toFixed(3));
+    }
+
+    if (typeof document !== 'undefined' && out.rulerDistanceM === null) {
+      const rulerEl = document.getElementById('map-ruler-distance') ||
+        document.getElementById('ruler-distance') ||
+        document.querySelector('[data-geodesic-ruler-distance]');
+      const txt = rulerEl && rulerEl.textContent ? rulerEl.textContent.trim() : '';
+      if (isMeaningfulDisplayText(txt)) {
+        const kmMatch = txt.match(/([0-9]+(?:[.,][0-9]+)?)\s*km/i);
+        const mMatch = txt.match(/([0-9]+(?:[.,][0-9]+)?)\s*m\b/i);
+        if (kmMatch) {
+          const km = Number(kmMatch[1].replace(',', '.'));
+          if (Number.isFinite(km) && km > 0) {
+            out.rulerDistanceKm = km;
+            out.rulerDistanceM = Math.round(km * 1000);
+          }
+        } else if (mMatch) {
+          const m = Number(mMatch[1].replace(',', '.'));
+          if (Number.isFinite(m) && m > 0) {
+            out.rulerDistanceM = m;
+            out.rulerDistanceKm = Number((m / 1000).toFixed(3));
+          }
+        }
+      }
+    }
+
+    return (out.horizonAvailable || out.rulerDistanceM !== null) ? out : null;
+  }
+
+  function extractSolarPumpingContext(state) {
+    const out = {
+      flowM3Day: null,
+      headMca: null,
+      hsp: null,
+      efficiency: null,
+      pvPowerText: null,
+      reservoirText: null,
+      savingsPaybackText: null,
+      dieselCo2Text: null,
+      statusText: null
+    };
+    const ctx = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+    const src = (state && state.solarPumping) || (ctx && ctx.solarPumping) || null;
+    if (src && typeof src === 'object') {
+      const n = (v) => readValidNumericInput(v);
+      const s = (v) => (typeof v === 'string' && isMeaningfulDisplayText(v) ? v.trim() : null);
+      out.flowM3Day = n(src.flowM3Day ?? src.flow ?? src.q);
+      out.headMca = n(src.headMca ?? src.amt ?? src.head);
+      out.hsp = n(src.hsp);
+      out.efficiency = n(src.efficiency ?? src.eta);
+      out.pvPowerText = s(src.pvPowerText) ?? (n(src.pvKwp) !== null ? n(src.pvKwp).toFixed(2) + ' kWp' : null);
+      out.reservoirText = s(src.reservoirText) ?? (n(src.reservoirM3) !== null ? Math.round(n(src.reservoirM3)) + ' m³' : null);
+      out.savingsPaybackText = s(src.savingsPaybackText) ?? (n(src.paybackYears) !== null ? 'Payback ' + n(src.paybackYears).toFixed(1) + ' anos' : null);
+      out.dieselCo2Text = s(src.dieselCo2Text) ?? (n(src.dieselLitersMonth) !== null ? Math.round(n(src.dieselLitersMonth)) + ' L/mês' : null);
+      out.statusText = s(src.statusText);
+    }
+
+    if (typeof document !== 'undefined') {
+      const section = document.getElementById('bombeamento-solar') || document.getElementById('solar-pumping-result');
+      if (section) {
+        const qText = (sel) => {
+          const el = section.querySelector(sel) || document.querySelector(sel);
+          const txt = el && el.textContent ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+          return isMeaningfulDisplayText(txt) ? txt : null;
+        };
+        const pvKpi = qText('[data-swp-kpi-pv]');
+        const resKpi = qText('[data-swp-kpi-reservoir]');
+        const savKpi = qText('[data-swp-kpi-savings]');
+        const co2Kpi = qText('[data-swp-kpi-co2]');
+        const statusKpi = qText('[data-swp-status]');
+        if (pvKpi || resKpi || savKpi || co2Kpi) {
+          const readNum = (id) => {
+            const el = document.getElementById(id);
+            return el && el.value !== undefined ? readValidNumericInput(el.value) : null;
+          };
+          if (out.flowM3Day === null) out.flowM3Day = readNum('swp-flow');
+          if (out.headMca === null) out.headMca = readNum('swp-head');
+          if (out.hsp === null) out.hsp = readNum('swp-hsp');
+          if (out.efficiency === null) out.efficiency = readNum('swp-eff');
+          if (out.pvPowerText === null) out.pvPowerText = pvKpi;
+          if (out.reservoirText === null) out.reservoirText = resKpi;
+          if (out.savingsPaybackText === null) out.savingsPaybackText = savKpi;
+          if (out.dieselCo2Text === null) out.dieselCo2Text = co2Kpi;
+          if (out.statusText === null) out.statusText = statusKpi;
+        }
+      }
+    }
+
+    const hasAny = out.pvPowerText !== null || out.savingsPaybackText !== null ||
+      out.dieselCo2Text !== null || (out.flowM3Day !== null && out.headMca !== null);
+    return hasAny ? out : null;
+  }
+
+  function extractSolarThermalContext(state) {
+    const out = {
+      collectorType: null,
+      litersDay: null,
+      deltaT: null,
+      solarFractionPct: null,
+      areaText: null,
+      platesText: null,
+      boilerText: null,
+      savingsElecText: null,
+      paybackElecText: null,
+      savingsGlpText: null,
+      co2Text: null,
+      statusText: null
+    };
+    const ctx = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+    const src = (state && state.solarThermal) || (ctx && ctx.solarThermal) || null;
+    if (src && typeof src === 'object') {
+      const n = (v) => readValidNumericInput(v);
+      const s = (v) => (typeof v === 'string' && isMeaningfulDisplayText(v) ? v.trim() : null);
+      out.collectorType = s(src.collectorType);
+      out.litersDay = n(src.litersDay ?? src.demandLitersDay);
+      out.deltaT = n(src.deltaT);
+      out.solarFractionPct = n(src.solarFractionPct ?? src.fractionPct);
+      out.areaText = s(src.areaText) ?? (n(src.collectorAreaM2) !== null ? n(src.collectorAreaM2).toFixed(1) + ' m²' : null);
+      out.platesText = s(src.platesText);
+      out.boilerText = s(src.boilerText) ?? (n(src.boilerLiters) !== null ? Math.round(n(src.boilerLiters)) + ' L' : null);
+      out.savingsElecText = s(src.savingsElecText);
+      out.paybackElecText = s(src.paybackElecText);
+      out.savingsGlpText = s(src.savingsGlpText);
+      out.co2Text = s(src.co2Text);
+      out.statusText = s(src.statusText);
+    }
+
+    if (typeof document !== 'undefined') {
+      const section = document.getElementById('aquecimento-solar-termico') || document.getElementById('solar-thermal-result');
+      if (section) {
+        const qText = (sel) => {
+          const el = section.querySelector(sel) || document.querySelector(sel);
+          const txt = el && el.textContent ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+          return isMeaningfulDisplayText(txt) ? txt : null;
+        };
+        const areaDom = qText('[data-st-area]');
+        const boilerDom = qText('[data-st-boiler]');
+        const savElecDom = qText('[data-st-savings-elec]');
+        if (areaDom || boilerDom || savElecDom) {
+          const readNum = (id) => {
+            const el = document.getElementById(id);
+            return el && el.value !== undefined ? readValidNumericInput(el.value) : null;
+          };
+          const cTypeEl = document.getElementById('st-collector-type');
+          if (out.collectorType === null && cTypeEl && cTypeEl.value) out.collectorType = String(cTypeEl.value).trim();
+          if (out.litersDay === null) out.litersDay = readNum('st-liters');
+          if (out.deltaT === null) out.deltaT = readNum('st-delta-t');
+          if (out.solarFractionPct === null) out.solarFractionPct = readNum('st-fraction');
+          if (out.areaText === null) out.areaText = areaDom;
+          if (out.platesText === null) out.platesText = qText('[data-st-plates]');
+          if (out.boilerText === null) out.boilerText = boilerDom;
+          if (out.savingsElecText === null) out.savingsElecText = savElecDom;
+          if (out.paybackElecText === null) out.paybackElecText = qText('[data-st-payback-elec]');
+          if (out.savingsGlpText === null) out.savingsGlpText = qText('[data-st-savings-glp]');
+          if (out.co2Text === null) out.co2Text = qText('[data-st-co2]');
+          if (out.statusText === null) out.statusText = qText('[data-st-status]');
+        }
+      }
+    }
+
+    const hasAny = out.areaText !== null || out.boilerText !== null || out.savingsElecText !== null || out.litersDay !== null;
+    return hasAny ? out : null;
+  }
+
+  function extractConduitPeContext(state) {
+    const out = {
+      conductorCount: null,
+      phaseSectionMm2: null,
+      conduitDiameterText: null,
+      occupancyPct: null,
+      maxOccupancyPct: null,
+      peSectionMm2: null,
+      peSectionText: null,
+      normText: null,
+      statusText: null
+    };
+    const ctx = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+    const src = (state && (state.conduitPe || state.nbr5410Conduit)) ||
+      (ctx && (ctx.conduitPe || ctx.conduit || ctx.nbr5410)) || null;
+    if (src && typeof src === 'object') {
+      const n = (v) => readValidNumericInput(v);
+      const s = (v) => (typeof v === 'string' && isMeaningfulDisplayText(v) ? v.trim() : null);
+      out.conductorCount = n(src.conductorCount ?? src.conductors);
+      out.phaseSectionMm2 = n(src.phaseSectionMm2 ?? src.phaseMm2 ?? src.cableMm2);
+      out.conduitDiameterText = s(src.conduitDiameterText ?? src.nominalDiameter) ??
+        (n(src.conduitDiameterMm) !== null ? String(n(src.conduitDiameterMm)) + ' mm' : null);
+      out.occupancyPct = n(src.occupancyPct ?? src.fillPct);
+      out.maxOccupancyPct = n(src.maxOccupancyPct ?? src.maxFillPct);
+      out.peSectionMm2 = n(src.peSectionMm2 ?? src.peMm2);
+      out.peSectionText = s(src.peSectionText) ?? (out.peSectionMm2 !== null ? out.peSectionMm2 + ' mm²' : null);
+      out.normText = s(src.normText) || 'ABNT NBR 5410';
+      out.statusText = s(src.statusText);
+    }
+
+    if (typeof document !== 'undefined') {
+      const root = document.getElementById('conduit-calc-result') ||
+        document.getElementById('eletroduto-pe-calc') ||
+        document.querySelector('[data-conduit-calc]') ||
+        document.getElementById('cable-calc-result');
+      if (root) {
+        const qText = (sel) => {
+          const el = root.querySelector(sel) || document.querySelector(sel);
+          const txt = el && el.textContent ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+          return isMeaningfulDisplayText(txt) ? txt : null;
+        };
+        const diamDom = qText('[data-conduit-diameter], [data-cc-conduit], #conduit-diameter');
+        const fillDom = qText('[data-conduit-fill], [data-conduit-occupancy], #conduit-occupancy');
+        const peDom = qText('[data-pe-section], [data-cc-pe], #pe-section');
+        if (diamDom || fillDom || peDom) {
+          if (out.conduitDiameterText === null) out.conduitDiameterText = diamDom;
+          if (out.occupancyPct === null && fillDom) {
+            const m = fillDom.match(/([0-9]+(?:[.,][0-9]+)?)/);
+            if (m) out.occupancyPct = readValidNumericInput(m[1].replace(',', '.'));
+          }
+          if (out.peSectionText === null) out.peSectionText = peDom;
+          if (out.peSectionMm2 === null && peDom) {
+            const m = peDom.match(/([0-9]+(?:[.,][0-9]+)?)/);
+            if (m) out.peSectionMm2 = readValidNumericInput(m[1].replace(',', '.'));
+          }
+          if (out.normText === null) out.normText = 'ABNT NBR 5410';
+        }
+      }
+    }
+
+    const hasAny = out.conduitDiameterText !== null || out.occupancyPct !== null ||
+      out.peSectionMm2 !== null || out.peSectionText !== null;
+    return hasAny ? out : null;
+  }
+
   function buildCompactSnapshot(state) {
     const m = state.metrics || {};
     const rec = computeRecommendations(state);
@@ -2658,6 +3082,69 @@
       if (Object.keys(wb).length > 0) snapshot.weibullAep = wb;
     }
 
+    const p90 = extractP90DscrContext(state);
+    if (p90) {
+      const p = {};
+      if (p90.p50Kwh) p.p50Kwh = p90.p50Kwh;
+      if (p90.p75Kwh) p.p75Kwh = p90.p75Kwh;
+      if (p90.p90Kwh) p.p90Kwh = p90.p90Kwh;
+      if (p90.p90Dscr) p.p90Dscr = p90.p90Dscr;
+      else if (p90.p50Dscr) p.p50Dscr = p90.p50Dscr;
+      if (p90.sigmaPct !== null) p.sigmaPct = p90.sigmaPct;
+      if (p90.invRepEnabled !== null) p.reposicaoInversor = p90.invRepEnabled;
+      if (p90.invRepYear !== null && p90.invRepEnabled) p.anoReposicao = p90.invRepYear;
+      if (Object.keys(p).length > 0) snapshot.bancabilidadeP90 = p;
+    }
+
+    const hr = extractHorizonRulerContext(state);
+    if (hr) {
+      const h = {};
+      if (hr.horizonAvailable) {
+        if (hr.annualShadingLossPct !== null) h.perdaSombreamentoPct = Number(hr.annualShadingLossPct.toFixed(1));
+        if (hr.maxAngleDeg !== null) h.obstrucaoMaxGraus = Number(hr.maxAngleDeg.toFixed(1));
+        if (hr.maxCardinal) h.setorMax = hr.maxCardinal;
+        if (hr.classification) h.classificacao = hr.classification;
+      }
+      if (hr.rulerDistanceM !== null) {
+        h.distanciaReguaM = Math.round(hr.rulerDistanceM);
+        if (hr.rulerDistanceKm !== null) h.distanciaReguaKm = hr.rulerDistanceKm;
+      }
+      if (Object.keys(h).length > 0) snapshot.horizonteRegua = h;
+    }
+
+    const pump = extractSolarPumpingContext(state);
+    if (pump) {
+      const pm = {};
+      if (pump.flowM3Day !== null) pm.vazaoM3Dia = pump.flowM3Day;
+      if (pump.headMca !== null) pm.amtMca = pump.headMca;
+      if (pump.pvPowerText) pm.potenciaFv = pump.pvPowerText;
+      if (pump.savingsPaybackText) pm.economiaPayback = pump.savingsPaybackText;
+      if (pump.dieselCo2Text) pm.dieselCo2 = pump.dieselCo2Text;
+      if (Object.keys(pm).length > 0) snapshot.bombeamentoSolar = pm;
+    }
+
+    const thermal = extractSolarThermalContext(state);
+    if (thermal) {
+      const th = {};
+      if (thermal.collectorType) th.coletor = thermal.collectorType;
+      if (thermal.litersDay !== null) th.demandaLDia = thermal.litersDay;
+      if (thermal.areaText) th.areaColetora = thermal.areaText;
+      if (thermal.boilerText) th.boiler = thermal.boilerText;
+      if (thermal.solarFractionPct !== null) th.fracaoSolarPct = thermal.solarFractionPct;
+      if (thermal.savingsElecText) th.economiaEletrico = thermal.savingsElecText;
+      if (Object.keys(th).length > 0) snapshot.solarTermico = th;
+    }
+
+    const conduit = extractConduitPeContext(state);
+    if (conduit) {
+      const cd = {};
+      if (conduit.conduitDiameterText) cd.eletroduto = conduit.conduitDiameterText;
+      if (conduit.occupancyPct !== null) cd.ocupacaoPct = conduit.occupancyPct;
+      if (conduit.peSectionText) cd.condutorPe = conduit.peSectionText;
+      if (conduit.phaseSectionMm2 !== null) cd.faseMm2 = conduit.phaseSectionMm2;
+      if (Object.keys(cd).length > 0) snapshot.eletrodutoPe = cd;
+    }
+
     snapshot.fatorCo2KgKwh = getDynamicCo2Factor('avoided');
     return snapshot;
   }
@@ -2696,7 +3183,12 @@
     const hasSharedGen = Boolean(extractSharedGenContext(st));
     const hasWindIec = Boolean(extractWindIecSlopeKmlContext(st));
     const hasWeibull = Boolean(extractWeibullAepContext(st));
-    return hasMetrics || hasCalc || hasPins || hasSim || hasBess || hasArea || hasFinancing || hasEv || hasStringBox || hasBetz || hasGrupoA || hasSharedGen || hasWindIec || hasWeibull;
+    const hasP90 = Boolean(extractP90DscrContext(st));
+    const hasHorizonRuler = Boolean(extractHorizonRulerContext(st));
+    const hasPumping = Boolean(extractSolarPumpingContext(st));
+    const hasThermal = Boolean(extractSolarThermalContext(st));
+    const hasConduit = Boolean(extractConduitPeContext(st));
+    return hasMetrics || hasCalc || hasPins || hasSim || hasBess || hasArea || hasFinancing || hasEv || hasStringBox || hasBetz || hasGrupoA || hasSharedGen || hasWindIec || hasWeibull || hasP90 || hasHorizonRuler || hasPumping || hasThermal || hasConduit;
   }
 
   function isExplainNumbersQuery(normalizedQuery) {
@@ -3000,6 +3492,91 @@
         bullets.push(didactic
           ? ('- **Weibull AEP (Eólica):** ' + detail + '. A curva de Weibull mostra quantas horas por ano o vento sopra em cada velocidade, permitindo prever a energia anual (AEP) e o aproveitamento da turbina (CF%).')
           : ('- **Weibull AEP:** ' + detail + ' — k governa a dispersão (k≈2 Rayleigh) e c a escala de velocidade; valide perdas de disponibilidade/esteira sobre a AEP bruta.')
+        );
+      }
+    }
+
+    const p90 = extractP90DscrContext(state);
+    if (p90) {
+      const pParts = [];
+      if (p90.p50Kwh) pParts.push('P50 **' + p90.p50Kwh + '**');
+      if (p90.p75Kwh) pParts.push('P75 **' + p90.p75Kwh + '**');
+      if (p90.p90Kwh) pParts.push('P90 **' + p90.p90Kwh + '**');
+      if (p90.p90Dscr) pParts.push('DSCR P90 **' + p90.p90Dscr + '**');
+      else if (p90.p50Dscr) pParts.push('DSCR P50 **' + p90.p50Dscr + '**');
+      if (p90.invRepEnabled && p90.invRepYear !== null) pParts.push('Reposição inversor Ano **' + p90.invRepYear + '**' + (p90.invRepPct !== null ? ' (' + p90.invRepPct + '% CAPEX)' : ''));
+      if (pParts.length) {
+        bullets.push(didactic
+          ? ('- **Bancabilidade (P50/P75/P90 & DSCR):** ' + pParts.join(' · ') + '. O cenário P90 mostra a geração conservadora usada por bancos; DSCR acima de 1,2–1,3x indica folga para pagar o financiamento, já prevendo reserva para troca do inversor.')
+          : ('- **Bancabilidade P50/P75/P90, DSCR e Inversor:** ' + pParts.join(' · ') + ' — P90 desconta variabilidade interanual (σ) e LID; valide DSCR >= 1,2–1,3x e provisão de CAPEX para reposição do inversor nos anos 10–12.')
+        );
+      }
+    }
+
+    const hr = extractHorizonRulerContext(state);
+    if (hr) {
+      const hParts = [];
+      if (hr.horizonAvailable) {
+        if (hr.annualShadingLossPct !== null) hParts.push('Perda anual **' + hr.annualShadingLossPct.toFixed(1) + '%**');
+        if (hr.maxAngleDeg !== null) hParts.push('Obstrução máx. **' + hr.maxAngleDeg.toFixed(1) + '°**' + (hr.maxCardinal ? ' (' + hr.maxCardinal + ')' : ''));
+        if (hr.classification) hParts.push('**' + hr.classification + '**');
+      }
+      if (hr.rulerDistanceM !== null) {
+        const distStr = hr.rulerDistanceM >= 1000 && hr.rulerDistanceKm !== null
+          ? hr.rulerDistanceKm.toFixed(2) + ' km (' + Math.round(hr.rulerDistanceM) + ' m)'
+          : Math.round(hr.rulerDistanceM) + ' m';
+        hParts.push('Régua geodésica **' + distStr + '**');
+      }
+      if (hParts.length) {
+        bullets.push(didactic
+          ? ('- **Horizonte 360° & Régua Geodésica:** ' + hParts.join(' · ') + '. Mostra se morros ou relevo ao redor fazem sombra nos painéis e a distância exata no mapa para estimar cabos até o padrão ou subestação.')
+          : ('- **Horizonte Topográfico 360° / Régua Geodésica:** ' + hParts.join(' · ') + ' — incorpore a perda por obstrução ao PR do projeto e use a distância medida no dimensionamento de queda de tensão (NBR 5410/16612).')
+        );
+      }
+    }
+
+    const pump = extractSolarPumpingContext(state);
+    if (pump) {
+      const pmParts = [];
+      if (pump.flowM3Day !== null) pmParts.push('Vazão **' + pump.flowM3Day + ' m³/dia**');
+      if (pump.headMca !== null) pmParts.push('AMT **' + pump.headMca + ' mca**');
+      if (pump.pvPowerText) pmParts.push('FV **' + pump.pvPowerText + '**');
+      if (pump.savingsPaybackText) pmParts.push('**' + pump.savingsPaybackText + '**');
+      if (pump.dieselCo2Text) pmParts.push('Diesel/CO₂ **' + pump.dieselCo2Text + '**');
+      if (pmParts.length) {
+        bullets.push(didactic
+          ? ('- **Bombeamento Solar vs. Diesel:** ' + pmParts.join(' · ') + '. Em vez de baterias, o sistema bombeia água direto para um reservatório nas horas de sol, economizando diesel e manutenção no campo.')
+          : ('- **Bombeamento Solar Off-Grid vs. Diesel:** ' + pmParts.join(' · ') + ' — dimensionamento hidráulico E_h = Q·AMT/367 com armazenamento em reservatório e abatimento de 2,68 kg CO₂/L de diesel.')
+        );
+      }
+    }
+
+    const thermal = extractSolarThermalContext(state);
+    if (thermal) {
+      const thParts = [];
+      if (thermal.litersDay !== null) thParts.push('Demanda **' + thermal.litersDay + ' L/dia**');
+      if (thermal.areaText) thParts.push('Área coletora **' + thermal.areaText + '**');
+      if (thermal.boilerText) thParts.push('Boiler **' + thermal.boilerText + '**');
+      if (thermal.solarFractionPct !== null) thParts.push('Fração solar **' + thermal.solarFractionPct + '%**');
+      if (thermal.savingsElecText) thParts.push('Economia **' + thermal.savingsElecText + '**');
+      if (thParts.length) {
+        bullets.push(didactic
+          ? ('- **Solar Térmico (NBR 15569):** ' + thParts.join(' · ') + '. Os coletores aquecem a água direto no boiler, reduzindo a conta de chuveiro elétrico ou gás GLP.')
+          : ('- **Aquecimento Solar Térmico (ABNT NBR 15569):** ' + thParts.join(' · ') + ' — valide orientação ao Norte verdadeiro, inclinação (latitude + 10°), isolamento do reservatório e certificação INMETRO.')
+        );
+      }
+    }
+
+    const conduit = extractConduitPeContext(state);
+    if (conduit) {
+      const cdParts = [];
+      if (conduit.conduitDiameterText) cdParts.push('Eletroduto **' + conduit.conduitDiameterText + '**');
+      if (conduit.occupancyPct !== null) cdParts.push('Ocupação **' + conduit.occupancyPct.toFixed(1) + '%** (máx. 40% >=3 cond.)');
+      if (conduit.peSectionText) cdParts.push('Condutor PE **' + conduit.peSectionText + '**');
+      if (cdParts.length) {
+        bullets.push(didactic
+          ? ('- **Eletroduto & Aterramento PE (NBR 5410):** ' + cdParts.join(' · ') + '. Manter o eletroduto com no máximo 40% ocupado evita aquecimento e facilita passar os cabos; o fio terra (PE) garante proteção contra choques.')
+          : ('- **Eletroduto / Condutor PE (ABNT NBR 5410):** ' + cdParts.join(' · ') + ' — limite de ocupação de 40% para >=3 condutores e seção mínima do PE conforme Tabela 58 da NBR 5410.')
         );
       }
     }
@@ -3697,6 +4274,131 @@
         ].join('\n');
   }
 
+
+  function buildP90DscrResponse(state) {
+    const didactic = isDidacticTone();
+    const p90 = extractP90DscrContext(state);
+    const lines = [];
+    if (p90) {
+      const parts = [];
+      if (p90.p50Kwh) parts.push('P50: **' + p90.p50Kwh + '**');
+      if (p90.p75Kwh) parts.push('P75: **' + p90.p75Kwh + '**');
+      if (p90.p90Kwh) parts.push('P90: **' + p90.p90Kwh + '**');
+      if (p90.p90Dscr) parts.push('DSCR P90: **' + p90.p90Dscr + '**');
+      else if (p90.p50Dscr) parts.push('DSCR P50: **' + p90.p50Dscr + '**');
+      if (p90.invRepEnabled && p90.invRepYear !== null) {
+        parts.push('Reposição inversor: Ano **' + p90.invRepYear + '**' + (p90.invRepPct !== null ? ' (' + p90.invRepPct + '% CAPEX)' : ''));
+      }
+      lines.push('- **Bancabilidade ativa no Simulador:** ' + parts.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **P50, P75 e P90:** P50 é a geração esperada média; P75 e P90 são cenários mais conservadores (90% de chance de superar), muito exigidos por bancos para financiar o projeto.');
+      lines.push('- **DSCR e troca de inversor:** DSCR >= **1,2–1,3x** significa que a economia de energia paga a parcela do empréstimo com folga; reserve caixa para trocar o inversor entre os anos **10 e 12**.');
+    } else {
+      lines.push('- **Incerteza interanual (NREL / IEC 61724):** P_x = P50 × (1 − z_x·σ) × (1 − LID), com z=0,6745 (P75) e z=1,2816 (P90).');
+      lines.push('- **DSCR & CAPEX de O&M:** projetos bancáveis buscam **DSCR >= 1,2–1,3x** sob P90 e provisão de reposição do inversor (~10–20% do CAPEX) nos anos **10–12** do fluxo de 25 anos.');
+    }
+    return lines.join('\n');
+  }
+
+  function buildHorizonRulerResponse(state) {
+    const didactic = isDidacticTone();
+    const hr = extractHorizonRulerContext(state);
+    const lines = [];
+    if (hr) {
+      if (hr.horizonAvailable) {
+        const hParts = [];
+        if (hr.annualShadingLossPct !== null) hParts.push('Perda anual **' + hr.annualShadingLossPct.toFixed(1) + '%**');
+        if (hr.maxAngleDeg !== null) hParts.push('Obstrução máx. **' + hr.maxAngleDeg.toFixed(1) + '°**' + (hr.maxCardinal ? ' (' + hr.maxCardinal + ')' : ''));
+        if (hr.classification) hParts.push('Classificação **' + hr.classification + '**');
+        lines.push('- **Horizonte 360° ativo no mapa:** ' + hParts.join(' · ') + '.');
+      }
+      if (hr.rulerDistanceM !== null) {
+        const distStr = hr.rulerDistanceM >= 1000 && hr.rulerDistanceKm !== null
+          ? hr.rulerDistanceKm.toFixed(2) + ' km (' + Math.round(hr.rulerDistanceM) + ' m)'
+          : Math.round(hr.rulerDistanceM) + ' m';
+        lines.push('- **Régua geodésica medida:** **' + distStr + '**' + (hr.rulerSegments ? ' (' + hr.rulerSegments + ' segmentos)' : '') + '.');
+      }
+    }
+    if (didactic) {
+      lines.push('- **Horizonte 360°:** verifica se montanhas ou morros ao redor bloqueiam o sol no nascer ou pôr do sol e estima a perda anual de energia.');
+      lines.push('- **Régua Geodésica:** mede a distância real entre dois ou mais pontos no mapa para planejar o comprimento de cabos até o quadro ou subestação.');
+    } else {
+      lines.push('- **Horizonte topográfico 360°:** integra o perfil de elevação azimutal com a trajetória solar anual para estimar perda por obstrução topográfica (descontar no PR).');
+      lines.push('- **Régua geodésica (Haversine):** fornece distância ponto-a-ponto para dimensionamento de ramal, queda de tensão (NBR 5410/16612) e distância à subestação.');
+    }
+    return lines.join('\n');
+  }
+
+  function buildSolarPumpingResponse(state) {
+    const didactic = isDidacticTone();
+    const pump = extractSolarPumpingContext(state);
+    const lines = [];
+    if (pump) {
+      const parts = [];
+      if (pump.flowM3Day !== null) parts.push('Vazão **' + pump.flowM3Day + ' m³/dia**');
+      if (pump.headMca !== null) parts.push('AMT **' + pump.headMca + ' mca**');
+      if (pump.pvPowerText) parts.push('FV **' + pump.pvPowerText + '**');
+      if (pump.reservoirText) parts.push('Reservatório **' + pump.reservoirText + '**');
+      if (pump.savingsPaybackText) parts.push('**' + pump.savingsPaybackText + '**');
+      if (pump.dieselCo2Text) parts.push('**' + pump.dieselCo2Text + '**');
+      lines.push('- **Bombeamento Solar ativo na Biblioteca:** ' + parts.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **Como funciona:** o bombeamento solar off-grid usa o sol para encher um reservatório elevado (2–3 dias de autonomia), dispensando baterias caras.');
+      lines.push('- **Economia vs. Diesel:** elimina gasto recorrente com combustível, frete rural e manutenção de motobomba, com payback típico de 2 a 4 anos.');
+    } else {
+      lines.push('- **Dimensionamento hidráulico:** energia hidráulica E_h = Q·AMT / 367 (kWh/dia); potência FV = E_h / (η_bomba · HSP · fator de perdas).');
+      lines.push('- **Comparativo Diesel:** considera consumo específico (~0,38 L/kWh), manutenção anual e fator de emissão de **2,68 kg CO₂/L** (IPCC/MCTI).');
+    }
+    return lines.join('\n');
+  }
+
+  function buildSolarThermalResponse(state) {
+    const didactic = isDidacticTone();
+    const th = extractSolarThermalContext(state);
+    const lines = [];
+    if (th) {
+      const parts = [];
+      if (th.litersDay !== null) parts.push('Demanda **' + th.litersDay + ' L/dia**');
+      if (th.areaText) parts.push('Área coletora **' + th.areaText + '**');
+      if (th.boilerText) parts.push('Boiler **' + th.boilerText + '**');
+      if (th.solarFractionPct !== null) parts.push('Fração solar **' + th.solarFractionPct + '%**');
+      if (th.savingsElecText) parts.push('Economia **' + th.savingsElecText + '**');
+      lines.push('- **Aquecimento Solar Térmico ativo (NBR 15569):** ' + parts.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **Solar Térmico (NBR 15569):** dimensiona as placas coletoras (m²) e o reservatório térmico (boiler em litros) pela quantidade de água quente usada por dia.');
+      lines.push('- **Plano vs. Tubo a Vácuo:** coletores planos atendem bem climas quentes; tubos a vácuo perdem menos calor em regiões frias ou com maior ΔT.');
+    } else {
+      lines.push('- **ABNT NBR 15569:** calcula demanda térmica Q = m·c·ΔT, área coletora A = (Q·fração_solar) / (HSP·η_coletor) e volume do boiler compatível com o perfil de consumo.');
+      lines.push('- **Boas práticas:** coletores com etiqueta INMETRO, orientação ao Norte verdadeiro, inclinação ~|lat|+10° e apoio elétrico/GLP com termostato.');
+    }
+    return lines.join('\n');
+  }
+
+  function buildConduitPeResponse(state) {
+    const didactic = isDidacticTone();
+    const cd = extractConduitPeContext(state);
+    const lines = [];
+    if (cd) {
+      const parts = [];
+      if (cd.conduitDiameterText) parts.push('Eletroduto **' + cd.conduitDiameterText + '**');
+      if (cd.occupancyPct !== null) parts.push('Ocupação **' + cd.occupancyPct.toFixed(1) + '%**');
+      if (cd.peSectionText) parts.push('PE **' + cd.peSectionText + '**');
+      if (cd.phaseSectionMm2 !== null) parts.push('Fase **' + cd.phaseSectionMm2 + ' mm²**');
+      lines.push('- **Dimensionamento NBR 5410 ativo:** ' + parts.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **Ocupação de eletrodutos (NBR 5410):** para 3 ou mais cabos, ocupe no máximo **40%** da área interna do eletroduto — isso evita superaquecimento e facilita a passagem.');
+      lines.push('- **Condutor de proteção (PE / terra):** usa a mesma bitola da fase até 16 mm², 16 mm² para fases de 25–35 mm², e metade da fase acima de 35 mm².');
+    } else {
+      lines.push('- **Taxa máxima de ocupação (ABNT NBR 5410, item 6.2.11.1.6):** **53%** (1 condutor), **31%** (2 condutores) e **40%** (>=3 condutores), considerando a seção externa com isolação.');
+      lines.push('- **Condutor PE (Tabela 58 NBR 5410):** S_PE = S (se S <= 16 mm²); S_PE = 16 mm² (16 < S <= 35 mm²); S_PE = S/2 (S > 35 mm²), em cobre com continuidade ao BEP.');
+    }
+    return lines.join('\n');
+  }
+
   function redactSecretsFromText(text) {
     return String(text || '')
       .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED]')
@@ -3738,6 +4440,11 @@
     const sharedGen = extractSharedGenContext(st);
     const windIec = extractWindIecSlopeKmlContext(st);
     const weibull = extractWeibullAepContext(st);
+    const p90 = extractP90DscrContext(st);
+    const hr = extractHorizonRulerContext(st);
+    const pump = extractSolarPumpingContext(st);
+    const thermal = extractSolarThermalContext(st);
+    const conduit = extractConduitPeContext(st);
 
     const hasCoords = Number.isFinite(st && st.lat) && Number.isFinite(st && st.lon);
     const locationLabel = hasCoords
@@ -3791,6 +4498,21 @@
     }
     if (weibull) {
       checklist.push({ id: 'weibull-aep', category: 'Eólica / Weibull AEP', item: 'Confrontar parâmetros Weibull (k, c) com medição anemométrica ou reanalise calibrada, curva de potência do fabricante e perdas de disponibilidade/esteira para validar AEP e CF%.', done: false });
+    }
+    if (p90) {
+      checklist.push({ id: 'p90-dscr', category: 'Bancabilidade / P90 & DSCR', item: 'Validar geração P90, índice DSCR (>= 1,2-1,3x) e provisão de O&M para reposição do inversor nos anos 10-12.', done: false });
+    }
+    if (hr) {
+      checklist.push({ id: 'horizon-ruler', category: 'Horizonte 360° / Geodésica', item: 'Conferir obstruções de horizonte 360° em campo e validar distância geodésica medida para cabos, ramal e subestação.', done: false });
+    }
+    if (pump) {
+      checklist.push({ id: 'solar-pumping', category: 'Bombeamento Solar', item: 'Confirmar vazão do poço, altura manométrica total (AMT mca) e capacidade do reservatório (2-3 dias de autonomia).', done: false });
+    }
+    if (thermal) {
+      checklist.push({ id: 'solar-thermal', category: 'Solar Térmico (NBR 15569)', item: 'Verificar suporte estrutural do boiler, orientação Norte dos coletores, isolamento térmico e conformidade ABNT NBR 15569 / INMETRO.', done: false });
+    }
+    if (conduit) {
+      checklist.push({ id: 'conduit-pe', category: 'Eletroduto / PE (NBR 5410)', item: 'Confirmar taxa de ocupação <= 40% (>=3 condutores), diâmetro nominal do eletroduto e continuidade do condutor PE ao BEP (ABNT NBR 5410).', done: false });
     }
 
     // Objeto JSON estritamente via allowlist (nunca inclui sessionStorage, chaves ou tokens)
@@ -3929,6 +4651,49 @@
           aepText: weibull.aepText ? safeVal(weibull.aepText) : null,
           capacityFactorPct: weibull.capacityFactorPct,
           equivalentHours: weibull.equivalentHours !== null ? Math.round(weibull.equivalentHours) : null
+        } : null,
+        p90Dscr: p90 ? {
+          sigmaPct: p90.sigmaPct,
+          lidPct: p90.lidPct,
+          p50Kwh: p90.p50Kwh ? safeVal(p90.p50Kwh) : null,
+          p75Kwh: p90.p75Kwh ? safeVal(p90.p75Kwh) : null,
+          p90Kwh: p90.p90Kwh ? safeVal(p90.p90Kwh) : null,
+          p90Dscr: p90.p90Dscr ? safeVal(p90.p90Dscr) : null,
+          invRepEnabled: p90.invRepEnabled,
+          invRepYear: p90.invRepYear,
+          invRepPct: p90.invRepPct
+        } : null,
+        horizonRuler: hr ? {
+          horizonAvailable: hr.horizonAvailable,
+          annualShadingLossPct: hr.annualShadingLossPct !== null ? Number(hr.annualShadingLossPct.toFixed(1)) : null,
+          maxAngleDeg: hr.maxAngleDeg !== null ? Number(hr.maxAngleDeg.toFixed(1)) : null,
+          maxCardinal: hr.maxCardinal ? safeVal(hr.maxCardinal) : null,
+          classification: hr.classification ? safeVal(hr.classification) : null,
+          rulerDistanceM: hr.rulerDistanceM !== null ? Math.round(hr.rulerDistanceM) : null,
+          rulerDistanceKm: hr.rulerDistanceKm
+        } : null,
+        solarPumping: pump ? {
+          flowM3Day: pump.flowM3Day,
+          headMca: pump.headMca,
+          pvPowerText: pump.pvPowerText ? safeVal(pump.pvPowerText) : null,
+          reservoirText: pump.reservoirText ? safeVal(pump.reservoirText) : null,
+          savingsPaybackText: pump.savingsPaybackText ? safeVal(pump.savingsPaybackText) : null,
+          dieselCo2Text: pump.dieselCo2Text ? safeVal(pump.dieselCo2Text) : null
+        } : null,
+        solarThermal: thermal ? {
+          collectorType: thermal.collectorType ? safeVal(thermal.collectorType) : null,
+          litersDay: thermal.litersDay,
+          solarFractionPct: thermal.solarFractionPct,
+          areaText: thermal.areaText ? safeVal(thermal.areaText) : null,
+          boilerText: thermal.boilerText ? safeVal(thermal.boilerText) : null,
+          savingsElecText: thermal.savingsElecText ? safeVal(thermal.savingsElecText) : null
+        } : null,
+        conduitPe: conduit ? {
+          conduitDiameterText: conduit.conduitDiameterText ? safeVal(conduit.conduitDiameterText) : null,
+          occupancyPct: conduit.occupancyPct,
+          peSectionMm2: conduit.peSectionMm2,
+          peSectionText: conduit.peSectionText ? safeVal(conduit.peSectionText) : null,
+          phaseSectionMm2: conduit.phaseSectionMm2
         } : null
       },
       preInspectionChecklist: checklist
@@ -4048,6 +4813,51 @@
       if (weibull.capacityFactorPct !== null) wbParts.push('CF ' + weibull.capacityFactorPct + '%');
       if (weibull.equivalentHours !== null) wbParts.push(Math.round(weibull.equivalentHours) + ' h eq/ano');
       mdLines.push(`- **Weibull AEP (Eólica):** ${wbParts.length ? wbParts.join(' · ') : safeVal(weibull.rawSummary)}`);
+    }
+
+    if (p90) {
+      const pParts = [];
+      if (p90.p50Kwh) pParts.push('P50 ' + safeVal(p90.p50Kwh));
+      if (p90.p75Kwh) pParts.push('P75 ' + safeVal(p90.p75Kwh));
+      if (p90.p90Kwh) pParts.push('P90 ' + safeVal(p90.p90Kwh));
+      if (p90.p90Dscr) pParts.push('DSCR P90 ' + safeVal(p90.p90Dscr));
+      if (p90.invRepEnabled && p90.invRepYear !== null) pParts.push('Reposição inversor Ano ' + p90.invRepYear);
+      if (pParts.length) mdLines.push(`- **Bancabilidade (P50/P75/P90 & DSCR):** ${pParts.join(' · ')}`);
+    }
+    if (hr) {
+      const hParts = [];
+      if (hr.horizonAvailable) {
+        if (hr.annualShadingLossPct !== null) hParts.push('Perda anual ' + hr.annualShadingLossPct.toFixed(1) + '%');
+        if (hr.maxAngleDeg !== null) hParts.push('Obstrução máx. ' + hr.maxAngleDeg.toFixed(1) + '°' + (hr.maxCardinal ? ' (' + safeVal(hr.maxCardinal) + ')' : ''));
+        if (hr.classification) hParts.push(safeVal(hr.classification));
+      }
+      if (hr.rulerDistanceM !== null) hParts.push('Régua geodésica ' + Math.round(hr.rulerDistanceM) + ' m');
+      if (hParts.length) mdLines.push(`- **Horizonte 360° / Régua Geodésica:** ${hParts.join(' · ')}`);
+    }
+    if (pump) {
+      const pmParts = [];
+      if (pump.flowM3Day !== null) pmParts.push('Vazão ' + pump.flowM3Day + ' m³/dia');
+      if (pump.headMca !== null) pmParts.push('AMT ' + pump.headMca + ' mca');
+      if (pump.pvPowerText) pmParts.push('FV ' + safeVal(pump.pvPowerText));
+      if (pump.savingsPaybackText) pmParts.push(safeVal(pump.savingsPaybackText));
+      if (pump.dieselCo2Text) pmParts.push(safeVal(pump.dieselCo2Text));
+      if (pmParts.length) mdLines.push(`- **Bombeamento Solar vs. Diesel:** ${pmParts.join(' · ')}`);
+    }
+    if (thermal) {
+      const thParts = [];
+      if (thermal.litersDay !== null) thParts.push('Demanda ' + thermal.litersDay + ' L/dia');
+      if (thermal.areaText) thParts.push('Área ' + safeVal(thermal.areaText));
+      if (thermal.boilerText) thParts.push('Boiler ' + safeVal(thermal.boilerText));
+      if (thermal.solarFractionPct !== null) thParts.push('Fração solar ' + thermal.solarFractionPct + '%');
+      if (thermal.savingsElecText) thParts.push('Economia ' + safeVal(thermal.savingsElecText));
+      if (thParts.length) mdLines.push(`- **Solar Térmico (NBR 15569):** ${thParts.join(' · ')}`);
+    }
+    if (conduit) {
+      const cdParts = [];
+      if (conduit.conduitDiameterText) cdParts.push('Eletroduto ' + safeVal(conduit.conduitDiameterText));
+      if (conduit.occupancyPct !== null) cdParts.push('Ocupação ' + conduit.occupancyPct.toFixed(1) + '%');
+      if (conduit.peSectionText) cdParts.push('PE ' + safeVal(conduit.peSectionText));
+      if (cdParts.length) mdLines.push(`- **Eletroduto / Condutor PE (NBR 5410):** ${cdParts.join(' · ')}`);
     }
 
     mdLines.push('', '## 3. Checklist de Pré-Vistoria Técnica');
@@ -4250,13 +5060,126 @@
     ];
   }
 
+  let lastAuditResult = null;
+
+  function buildAuditExportMarkdown(auditRes) {
+    if (!auditRes || !auditRes.markdown) return '';
+    const d = new Date();
+    const dateStr = d.toISOString().slice(0, 10);
+    const header = [
+      '# Parecer de Auditoria de Orçamento Solar — RenewHub',
+      `- **Data:** ${dateStr}`,
+      ''
+    ].join('\n');
+    return redactSecretsFromText((header + String(auditRes.markdown)).trim()) + '\n';
+  }
+
+  function updateAuditExportButtons() {
+    if (typeof document === 'undefined') return;
+    const hasAudit = Boolean(lastAuditResult && lastAuditResult.ok && lastAuditResult.markdown);
+    const copyBtn = document.getElementById('ai-audit-copy-btn');
+    const dlBtn = document.getElementById('ai-audit-download-btn');
+    if (copyBtn) copyBtn.disabled = !hasAudit;
+    if (dlBtn) dlBtn.disabled = !hasAudit;
+  }
+
+  function setLastAuditResult(result) {
+    if (result && result.ok && result.markdown) {
+      lastAuditResult = result;
+    }
+    updateAuditExportButtons();
+  }
+
+  function copyAuditMarkdown(triggerBtn) {
+    if (!lastAuditResult || !lastAuditResult.ok || !lastAuditResult.markdown) return false;
+    const md = buildAuditExportMarkdown(lastAuditResult);
+    const btn = triggerBtn || (typeof document !== 'undefined' ? document.getElementById('ai-audit-copy-btn') : null);
+    const markCopied = () => {
+      if (!btn) return;
+      btn.textContent = 'Copiado';
+      setTimeout(() => {
+        btn.textContent = 'Copiar parecer';
+      }, 1800);
+    };
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        const p = navigator.clipboard.writeText(md);
+        if (p && typeof p.then === 'function') {
+          p.then(markCopied).catch(() => {});
+        } else {
+          markCopied();
+        }
+        return true;
+      }
+      if (typeof document !== 'undefined' && document.body) {
+        const ta = document.createElement('textarea');
+        ta.value = md;
+        ta.setAttribute('readonly', 'true');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          if (typeof document.execCommand === 'function') document.execCommand('copy');
+        } finally {
+          ta.remove();
+        }
+        markCopied();
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
+  function downloadAuditMarkdown(triggerBtn) {
+    if (!lastAuditResult || !lastAuditResult.ok || !lastAuditResult.markdown) return false;
+    const md = buildAuditExportMarkdown(lastAuditResult);
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const filename = `renewhub-auditoria-${dateStr}.md`;
+    const btn = triggerBtn || (typeof document !== 'undefined' ? document.getElementById('ai-audit-download-btn') : null);
+    let objectUrl = '';
+    try {
+      if (typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function' || typeof document === 'undefined' || !document.body) {
+        return false;
+      }
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+      objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = filename;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      const urlToRevoke = objectUrl;
+      setTimeout(() => {
+        try { URL.revokeObjectURL(urlToRevoke); } catch {}
+      }, 1000);
+      if (btn) {
+        btn.textContent = 'Baixado';
+        setTimeout(() => {
+          btn.textContent = 'Baixar parecer (.md)';
+        }, 1800);
+      }
+      return true;
+    } catch {
+      if (objectUrl) {
+        const urlToRevoke = objectUrl;
+        setTimeout(() => {
+          try { URL.revokeObjectURL(urlToRevoke); } catch {}
+        }, 1000);
+      }
+      return false;
+    }
+  }
+
   function auditSolarQuote(rawInput, options = {}) {
     const input = rawInput && typeof rawInput === 'object' ? rawInput : {};
     const kwp = parsePositiveAuditNumber(input.kwp);
     const totalBrl = parsePositiveAuditNumber(input.totalBrl);
     const promisedKwhMonth = parsePositiveAuditNumber(input.promisedKwhMonth);
     const hspRes = resolveAuditHsp(input.hsp);
-    const cityClean = typeof input.city === 'string' ? cleanTextSnippet(input.city, 80) : '';
+    const cityClean = typeof input.city === 'string' ? cleanTextSnippet(redactSecretsFromText(input.city), 80) : '';
     const tone = options.tone ? normalizeTone(options.tone) : getTone();
     const didactic = tone === 'didatico';
 
@@ -4451,7 +5374,9 @@
     if (asksQuoteAudit) {
       const parsedQuote = parseQuoteAuditQuery(query);
       if (parsedQuote && parsedQuote.kwp && parsedQuote.totalBrl && parsedQuote.promisedKwhMonth) {
-        return auditSolarQuote(parsedQuote).markdown;
+        const auditRes = auditSolarQuote(parsedQuote);
+        if (auditRes && auditRes.ok) setLastAuditResult(auditRes);
+        return auditRes.markdown;
       }
       return [
         '- Para auditar um orçamento solar localmente, clique no botão **Auditar orçamento** no topo do chat ou informe **kWp**, **valor total (R$)** e **geração prometida (kWh/mês)**.',
@@ -4475,6 +5400,16 @@
       (/\balpha\b/.test(q) && /\b(vento|eolic|altura|torre|hub)\b/.test(q));
     const asksWeibullAep = /\b(weibull|aep|rayleigh|horas\s+equivalentes)\b/.test(q) ||
       (/\b(fator\s+de\s+forma|fator\s+de\s+escala|fator\s+de\s+capacidade|cf)\b/.test(q) && /\b(eolic|vento|turbina|aerogerador)\b/.test(q));
+    const asksP90Dscr = /\b(p50|p75|p90|dscr|bancabilidade)\b/.test(q) ||
+      (/\b(reposicao|troca)\b/.test(q) && /\binversor\b/.test(q));
+    const asksHorizonRuler = /\b(horizonte\s*360|horizonte\s+topografico|regua\s+geodesica)\b/.test(q) ||
+      (/\b(horizonte|regua)\b/.test(q) && /\b(360|sombreamento|relevo|obstrucao|distancia|subestacao|ramal|mapa|geodesic)\b/.test(q));
+    const asksSolarPumping = /\b(bombeamento\s+solar|motobomba|amt|mca)\b/.test(q) ||
+      (/\b(bomba|bombeamento|poco|irrigacao)\b/.test(q) && /\b(diesel|solar|off[\s-]*grid|vazao|reservatorio)\b/.test(q));
+    const asksSolarThermal = /\b(15569|solar\s+termic|aquecimento\s+solar|boiler|tubo\s+a\s+vacuo|coletor\s+plano)\b/.test(q) ||
+      (/\b(agua\s+quente|coletor|coletores)\b/.test(q) && /\b(solar|termic|boiler|glp|chuveiro|fracao)\b/.test(q));
+    const asksConduitPe = /\b(eletroduto|eletrodutos|condutor\s+pe|condutor\s+de\s+protecao|tabela\s*58)\b/.test(q) ||
+      (/\b5410\b/.test(q) && /\b(ocupacao|40%|eletroduto|pe|aterramento|diametro)\b/.test(q));
 
     const asksPinCompare = /\b(pin\s*a|pin\s*b|comparar\s+pins|a\s*vs\.?\s*b|dois\s+pontos)\b/.test(q);
     const asksBessTarifaBranca = /\b(bess|tarifa\s*branca|arbitragem|fora[\s-]*ponta|posto\s+ponta|grupo\s*b)\b/.test(q) ||
@@ -4514,6 +5449,21 @@
     }
     if (asksWeibullAep) {
       return buildWeibullAepResponse(state);
+    }
+    if (asksP90Dscr) {
+      return buildP90DscrResponse(state);
+    }
+    if (asksHorizonRuler) {
+      return buildHorizonRulerResponse(state);
+    }
+    if (asksSolarPumping) {
+      return buildSolarPumpingResponse(state);
+    }
+    if (asksSolarThermal) {
+      return buildSolarThermalResponse(state);
+    }
+    if (asksConduitPe) {
+      return buildConduitPeResponse(state);
     }
     if (asksPinCompare) {
       return buildPinComparisonResponse(state);
@@ -4899,7 +5849,13 @@
       '.ai-quote-auditor-field{display:flex;flex-direction:column;gap:0.16rem;font-size:0.72rem;color:#cbd5e1;}' +
       '.ai-quote-auditor-field input{padding:0.34rem 0.48rem;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:#0b1120;color:#f8fafc;font-size:0.78rem;min-width:0;}' +
       '.ai-quote-auditor-field input:focus-visible{border-color:#22d3ee;outline:none;}' +
-      '.ai-quote-auditor-actions{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;}' +
+      '.ai-quote-auditor-actions{display:flex;align-items:center;justify-content:space-between;gap:0.42rem;flex-wrap:wrap;}' +
+      '.ai-audit-export-group{display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;}' +
+      '.ai-audit-export-btn{padding:0.22rem 0.5rem;font-size:0.72rem;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:transparent;color:inherit;cursor:pointer;transition:border-color 0.15s,color 0.15s,opacity 0.15s;}' +
+      '.ai-audit-export-btn:hover:not(:disabled),.ai-audit-export-btn:focus-visible:not(:disabled){border-color:#06b6d4;color:#22d3ee;outline:none;}' +
+      '.ai-audit-export-btn:disabled{opacity:0.45;cursor:not-allowed;}' +
+      '.ai-offline-badge{margin:0.25rem 0 0.35rem;padding:0.26rem 0.58rem;border-radius:8px;border:1px solid rgba(245,158,11,0.45);background:rgba(245,158,11,0.12);color:#fbbf24;font-size:0.74rem;line-height:1.3;display:flex;align-items:center;gap:0.35rem;}' +
+      '.ai-offline-badge.hidden{display:none;}' +
       '.ai-audit-submit{padding:0.34rem 0.72rem;border-radius:6px;border:1px solid rgba(16,185,129,0.55);background:#0f766e;color:#f8fafc;font-size:0.78rem;font-weight:600;cursor:pointer;}' +
       '.ai-audit-error{font-size:0.74rem;color:#fca5a5;min-height:1em;}' +
       '.ai-clear-btn:hover,.ai-clear-btn:focus-visible,.ai-export-md-btn:hover,.ai-export-md-btn:focus-visible,.ai-memorial-btn:hover,.ai-memorial-btn:focus-visible,.ai-tone-toggle:hover,.ai-tone-toggle:focus-visible{border-color:#06b6d4;outline:none;}' +
@@ -5803,7 +6759,28 @@
       noteEl.style.opacity = '0.8';
       noteEl.textContent = 'Faixas R$/Wp são referência de mercado';
 
+      const exportGroup = document.createElement('div');
+      exportGroup.className = 'ai-audit-export-group';
+
+      const copyAuditBtn = document.createElement('button');
+      copyAuditBtn.type = 'button';
+      copyAuditBtn.id = 'ai-audit-copy-btn';
+      copyAuditBtn.className = 'ai-btn-ghost ai-audit-export-btn';
+      copyAuditBtn.textContent = 'Copiar parecer';
+      copyAuditBtn.disabled = !(lastAuditResult && lastAuditResult.ok);
+
+      const dlAuditBtn = document.createElement('button');
+      dlAuditBtn.type = 'button';
+      dlAuditBtn.id = 'ai-audit-download-btn';
+      dlAuditBtn.className = 'ai-btn-ghost ai-audit-export-btn';
+      dlAuditBtn.textContent = 'Baixar parecer (.md)';
+      dlAuditBtn.disabled = !(lastAuditResult && lastAuditResult.ok);
+
+      exportGroup.appendChild(copyAuditBtn);
+      exportGroup.appendChild(dlAuditBtn);
+
       actions.appendChild(submitBtn);
+      actions.appendChild(exportGroup);
       actions.appendChild(noteEl);
 
       panel.appendChild(head);
@@ -5866,6 +6843,7 @@
         }
 
         if (errBox) errBox.textContent = '';
+        setLastAuditResult(result);
         panel.classList.add('hidden');
         panel.setAttribute('aria-hidden', 'true');
         toggleBtn.setAttribute('aria-expanded', 'false');
@@ -5877,6 +6855,18 @@
         pushHistory('model', result.markdown);
       });
     }
+
+    const copyBtn = document.getElementById('ai-audit-copy-btn');
+    if (copyBtn && !copyBtn.dataset.rhBound) {
+      copyBtn.dataset.rhBound = 'true';
+      copyBtn.addEventListener('click', () => copyAuditMarkdown(copyBtn));
+    }
+    const dlBtn = document.getElementById('ai-audit-download-btn');
+    if (dlBtn && !dlBtn.dataset.rhBound) {
+      dlBtn.dataset.rhBound = 'true';
+      dlBtn.addEventListener('click', () => downloadAuditMarkdown(dlBtn));
+    }
+    updateAuditExportButtons();
 
     return { toggleBtn, panel };
   }
@@ -6066,6 +7056,55 @@
     }
   }
 
+
+  let offlineBadgeListenersBound = false;
+
+  function updateOfflineBadge() {
+    if (typeof document === 'undefined') return null;
+    const badge = document.getElementById('ai-offline-badge');
+    if (!badge) return null;
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    badge.classList.toggle('hidden', !isOffline);
+    badge.hidden = !isOffline;
+    badge.setAttribute('aria-hidden', isOffline ? 'false' : 'true');
+    return badge;
+  }
+
+  function mountOfflineBadge() {
+    if (typeof document === 'undefined') return null;
+    let badge = document.getElementById('ai-offline-badge');
+    if (!badge) {
+      const chatRoot = document.getElementById('ai-assistant') || document.getElementById('ai-drawer');
+      const header = (chatRoot && chatRoot.querySelector('.ai-card-header')) || document.querySelector('.ai-card-header');
+      const messagesBox = document.getElementById('ai-messages');
+      if (!chatRoot && !header && (!messagesBox || !messagesBox.parentNode)) return null;
+
+      badge = document.createElement('div');
+      badge.id = 'ai-offline-badge';
+      badge.className = 'ai-offline-badge hidden';
+      badge.setAttribute('role', 'status');
+      badge.setAttribute('aria-live', 'polite');
+      badge.textContent = 'Offline · RAG local, Auditor e Memorial ativos';
+
+      if (header && header.parentNode) {
+        header.parentNode.insertBefore(badge, header.nextSibling);
+      } else if (messagesBox && messagesBox.parentNode) {
+        messagesBox.parentNode.insertBefore(badge, messagesBox);
+      } else if (chatRoot) {
+        chatRoot.insertBefore(badge, chatRoot.firstChild || null);
+      }
+    }
+
+    if (!offlineBadgeListenersBound && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      offlineBadgeListenersBound = true;
+      window.addEventListener('online', updateOfflineBadge);
+      window.addEventListener('offline', updateOfflineBadge);
+    }
+
+    updateOfflineBadge();
+    return badge;
+  }
+
   function initAssistant() {
     injectMascotStyles();
     ensureAssistantDom();
@@ -6087,6 +7126,7 @@
     mountExportMdButton();
     mountMemorialButton();
     mountQuoteAuditor();
+    mountOfflineBadge();
     if (restoredLocationState) {
       renderRecommendations(getState());
       updateExplainButtonState(getState());
@@ -6386,8 +7426,17 @@
       extractSharedGenContext,
       extractWindIecSlopeKmlContext,
       extractWeibullAepContext,
+      extractP90DscrContext,
+      extractHorizonRulerContext,
+      extractSolarPumpingContext,
+      extractSolarThermalContext,
+      extractConduitPeContext,
       auditSolarQuote,
-      parseQuoteAuditQuery
+      parseQuoteAuditQuery,
+      copyAuditMarkdown,
+      downloadAuditMarkdown,
+      getLastAuditResult: () => lastAuditResult,
+      updateOfflineBadge
     });
   }
 
