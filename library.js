@@ -812,7 +812,9 @@
       const critText = res.limitingFactor === "ampacity"
         ? "Critério limitante: ampacidade térmica."
         : (res.limitingFactor === "norm_min"
-          ? "Critério limitante: bitola mínima normativa FV (4 mm²)."
+          ? (res.circuitType === "dc"
+            ? "Critério limitante: bitola mínima normativa FV (4 mm² — NBR 16612)."
+            : "Critério limitante: bitola mínima normativa CA (1,5 mm² — NBR 5410).")
           : "Critério limitante: queda de tensão (≤ " + res.targetDropPct + "%).");
       noteEl.textContent = "Cobre ρ = " + String(res.rho).replace(".", ",") + " Ω·mm²/m (" + res.tempC + " °C) · fator k = " +
         (res.circuitType === "ac3" ? "√3" : "2") + " · " + critText;
@@ -1226,14 +1228,448 @@
     renderCompareBar();
   }
 
+
+  function calculateBatteryBank(opts) {
+    const raw = opts || {};
+    const dailyKwh = Number(raw.dailyKwh);
+    const autonomyDays = Number(raw.autonomyDays);
+    const systemVoltageV = Number(raw.systemVoltageV);
+    const dodPct = Number(raw.dodPct);
+    const inverterEffPct = Number(raw.inverterEffPct != null ? raw.inverterEffPct : 92);
+
+    if (!Number.isFinite(dailyKwh) || dailyKwh <= 0) {
+      return { ok: false, error: "Informe um consumo diário positivo (kWh/dia)." };
+    }
+    if (!Number.isFinite(autonomyDays) || autonomyDays <= 0 || autonomyDays > 15) {
+      return { ok: false, error: "Informe dias de autonomia entre 0,25 e 15 dias." };
+    }
+    if (!Number.isFinite(systemVoltageV) || systemVoltageV <= 0) {
+      return { ok: false, error: "Selecione uma tensão válida para o banco (12V, 24V ou 48V)." };
+    }
+    if (!Number.isFinite(dodPct) || dodPct < 20 || dodPct > 95) {
+      return { ok: false, error: "Informe uma profundidade de descarga (DoD) entre 20% e 95%." };
+    }
+    if (!Number.isFinite(inverterEffPct) || inverterEffPct < 50 || inverterEffPct > 99.5) {
+      return { ok: false, error: "Informe uma eficiência do inversor entre 50% e 99,5%." };
+    }
+
+    const round = (n, d) => Number(n.toFixed(d));
+    const usableKwh = (dailyKwh * autonomyDays) / (inverterEffPct / 100);
+    const grossKwh = usableKwh / (dodPct / 100);
+    const requiredAh = (grossKwh * 1000) / systemVoltageV;
+
+    let pool = Array.isArray(raw.batteries) ? raw.batteries : null;
+    if (!pool) {
+      const ext = typeof window !== "undefined" ? window.RenewHubCatalog : null;
+      pool = (ext && Array.isArray(ext.batteries) && ext.batteries.length)
+        ? ext.batteries
+        : FALLBACK_CATALOG.batteries;
+    }
+
+    const filteredPool = pool.filter((b) => {
+      if (!b || !Number.isFinite(Number(b.capacityKwh)) || Number(b.capacityKwh) <= 0) return false;
+      const isUtilityBess = String(b.subtype || "").toLowerCase() === "bess" || Number(b.capacityKwh) >= 100;
+      return grossKwh >= 80 ? true : !isUtilityBess;
+    });
+
+    const matches = filteredPool.map((b) => {
+      const cap = Number(b.capacityKwh);
+      const units = Math.max(1, Math.ceil(grossKwh / cap));
+      const totalKwh = round(units * cap, 2);
+      const priceNum = Number(b.priceBrl);
+      const estimatedCostBrl = (Number.isFinite(priceNum) && priceNum > 0) ? Math.round(units * priceNum) : null;
+      const cycles = (Number.isFinite(Number(b.cycles)) && Number(b.cycles) > 0) ? Number(b.cycles) : 3000;
+      const lifespanYears = Math.min(20, round(cycles / (365 * (1 / Math.max(1, autonomyDays))), 1));
+      const lifespanDailyYears = Math.min(20, round(cycles / 365, 1));
+      const batV = Number(b.voltageV);
+      let voltageCompat = "hv";
+      let voltageLabel = Number.isFinite(batV) ? (batV + " V") : "—";
+
+      if (Number.isFinite(batV)) {
+        if (systemVoltageV === 48 && batV >= 44 && batV <= 56) {
+          voltageCompat = "exact";
+          voltageLabel = batV + " V (compatível 48V)";
+        } else if (systemVoltageV === 24 && (batV === 24 || batV === 12)) {
+          voltageCompat = batV === 24 ? "exact" : "series";
+          voltageLabel = batV === 24 ? "24 V (direto)" : "12 V (2× em série p/ 24V)";
+        } else if (systemVoltageV === 12 && batV === 12) {
+          voltageCompat = "exact";
+          voltageLabel = "12 V (direto)";
+        } else if (batV >= 100) {
+          voltageCompat = "hv";
+          voltageLabel = batV + " V (inversor híbrido HV)";
+        } else {
+          voltageCompat = "adapt";
+          voltageLabel = batV + " V (requer arranjo/inversor " + batV + "V)";
+        }
+      }
+
+      return {
+        id: b.id,
+        name: b.name,
+        brand: b.brand || "",
+        subtype: b.subtype || "lifepo4",
+        capacityKwh: cap,
+        voltageV: Number.isFinite(batV) ? batV : null,
+        dodPct: Number.isFinite(Number(b.dodPct)) ? Number(b.dodPct) : null,
+        cycles,
+        units,
+        totalKwh,
+        estimatedCostBrl,
+        lifespanYears,
+        lifespanDailyYears,
+        voltageCompat,
+        voltageLabel
+      };
+    });
+
+    const compatRank = { exact: 0, series: 1, hv: 2, adapt: 3 };
+    matches.sort((a, b) => {
+      const rDiff = (compatRank[a.voltageCompat] ?? 9) - (compatRank[b.voltageCompat] ?? 9);
+      if (rDiff !== 0) return rDiff;
+      const costA = a.estimatedCostBrl != null ? a.estimatedCostBrl : Infinity;
+      const costB = b.estimatedCostBrl != null ? b.estimatedCostBrl : Infinity;
+      return costA - costB;
+    });
+
+    return {
+      ok: true,
+      dailyKwh: round(dailyKwh, 2),
+      autonomyDays: round(autonomyDays, 2),
+      systemVoltageV: round(systemVoltageV, 1),
+      dodPct: round(dodPct, 1),
+      inverterEffPct: round(inverterEffPct, 1),
+      usableKwh: round(usableKwh, 2),
+      grossKwh: round(grossKwh, 2),
+      requiredAh: round(requiredAh, 0),
+      matches: matches.slice(0, 6)
+    };
+  }
+
+  function initBatteryCalculator(catalog) {
+    const root = document.querySelector("[data-battery-calc]");
+    if (!root) return;
+
+    const dailyEl = document.getElementById("bc-daily");
+    const autonomyEl = document.getElementById("bc-autonomy");
+    const voltageEl = document.getElementById("bc-voltage");
+    const dodEl = document.getElementById("bc-dod");
+    const effEl = document.getElementById("bc-eff");
+
+    const statusEl = root.querySelector("[data-bc-status]");
+    const usableEl = root.querySelector("[data-bc-usable]");
+    const grossEl = root.querySelector("[data-bc-gross]");
+    const ahEl = root.querySelector("[data-bc-ah]");
+    const noteEl = root.querySelector("[data-bc-note]");
+    const matchesEl = root.querySelector("[data-bc-matches]");
+
+    if (!dailyEl || !autonomyEl || !voltageEl || !dodEl || !effEl || !matchesEl) return;
+
+    function update() {
+      const res = calculateBatteryBank({
+        dailyKwh: dailyEl.value,
+        autonomyDays: autonomyEl.value,
+        systemVoltageV: voltageEl.value,
+        dodPct: dodEl.value,
+        inverterEffPct: effEl.value,
+        batteries: catalog.batteries || []
+      });
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = res.error;
+          statusEl.className = "calc-status-badge status-error";
+        }
+        if (usableEl) usableEl.textContent = "—";
+        if (grossEl) grossEl.textContent = "—";
+        if (ahEl) ahEl.textContent = "—";
+        if (noteEl) noteEl.textContent = "";
+        matchesEl.innerHTML = "";
+        return;
+      }
+
+      if (statusEl) {
+        statusEl.textContent = "Banco " + res.systemVoltageV + " V · DoD " + res.dodPct + "% · " + res.matches.length + " opções do catálogo";
+        statusEl.className = "calc-status-badge status-ok";
+      }
+      if (usableEl) usableEl.textContent = res.usableKwh.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " kWh";
+      if (grossEl) grossEl.textContent = res.grossKwh.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " kWh";
+      if (ahEl) ahEl.textContent = res.requiredAh.toLocaleString("pt-BR") + " Ah @ " + res.systemVoltageV + "V";
+      if (noteEl) {
+        noteEl.textContent = "Energia útil = (" + res.dailyKwh.toLocaleString("pt-BR") + " kWh/dia × " +
+          res.autonomyDays.toLocaleString("pt-BR") + " dias) ÷ " + (res.inverterEffPct / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }) +
+          " · Banco bruto considera DoD de " + res.dodPct + "%.";
+      }
+
+      if (!res.matches.length) {
+        matchesEl.innerHTML = '<div class="empty-state">Nenhuma bateria compatível encontrada no catálogo.</div>';
+        return;
+      }
+
+      matchesEl.innerHTML = res.matches.map((m) => {
+        const compatClass = m.voltageCompat === "exact" ? "status-pill-ok" : (m.voltageCompat === "series" || m.voltageCompat === "hv" ? "status-pill-warn" : "status-pill-muted");
+        const costTxt = m.estimatedCostBrl != null ? fmtBrl(m.estimatedCostBrl, "") : "Sob consulta";
+        return '<article class="calc-match-card">' +
+          '<div class="calc-match-head">' +
+          '<div><span class="item-badge">' + esc(m.brand || m.subtype.toUpperCase()) + '</span>' +
+          '<h4>' + esc(m.name) + '</h4></div>' +
+          '<span class="status-pill ' + compatClass + '">' + esc(m.voltageLabel) + '</span>' +
+          '</div>' +
+          '<dl class="calc-match-specs">' +
+          '<div><dt>Unidades</dt><dd>' + m.units + '× (' + m.totalKwh.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + ' kWh)</dd></div>' +
+          '<div><dt>Investimento est.</dt><dd>' + esc(costTxt) + '</dd></div>' +
+          '<div><dt>Ciclos / Vida útil</dt><dd>' + m.cycles.toLocaleString("pt-BR") + ' ciclos (~' + m.lifespanDailyYears.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + ' anos @ 1 ciclo/dia)</dd></div>' +
+          '<div><dt>DoD nominal</dt><dd>' + (m.dodPct != null ? m.dodPct + "%" : "—") + '</dd></div>' +
+          '</dl>' +
+          '<div class="calc-match-actions">' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-view-spec="' + esc(m.id) + '">Ficha</button>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-use-kit="' + esc(m.id) + '">Usar no Simulador</button>' +
+          '</div>' +
+          '</article>';
+      }).join("");
+    }
+
+    [dailyEl, autonomyEl, voltageEl, dodEl, effEl].forEach((el) => {
+      el.addEventListener("input", update);
+      el.addEventListener("change", update);
+    });
+
+    root.querySelectorAll("[data-bc-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const parts = String(btn.getAttribute("data-bc-preset") || "").split(",");
+        if (parts.length < 5) return;
+        dailyEl.value = parts[0];
+        autonomyEl.value = parts[1];
+        voltageEl.value = parts[2];
+        dodEl.value = parts[3];
+        effEl.value = parts[4];
+        update();
+      });
+    });
+
+    update();
+  }
+
+  function initStringMpptChecker(catalog) {
+    const root = document.querySelector("[data-string-checker]");
+    if (!root) return;
+
+    const ext = typeof window !== "undefined" ? window.RenewHubCatalog : null;
+    const validateFn = ext && typeof ext.validateStringInverter === "function" ? ext.validateStringInverter : null;
+    if (!validateFn) return;
+
+    const panelSel = document.getElementById("sc-panel");
+    const vocEl = document.getElementById("sc-voc");
+    const vmpEl = document.getElementById("sc-vmp");
+    const iscEl = document.getElementById("sc-isc");
+    const impEl = document.getElementById("sc-imp");
+    const betaEl = document.getElementById("sc-beta");
+    const seriesEl = document.getElementById("sc-series");
+    const parallelEl = document.getElementById("sc-parallel");
+    const tminEl = document.getElementById("sc-tmin");
+    const tmaxEl = document.getElementById("sc-tmax");
+
+    const statusEl = root.querySelector("[data-sc-status]");
+    const vocColdEl = root.querySelector("[data-sc-voc-cold]");
+    const vmpRangeEl = root.querySelector("[data-sc-vmp-range]");
+    const currEl = root.querySelector("[data-sc-current]");
+    const powerEl = root.querySelector("[data-sc-power]");
+    const listEl = root.querySelector("[data-sc-results]");
+    const summaryEl = root.querySelector("[data-sc-summary]");
+
+    if (!panelSel || !vocEl || !vmpEl || !iscEl || !impEl || !seriesEl || !listEl) return;
+
+    const panels = (catalog.panels || []).filter((p) => p && Number.isFinite(Number(p.vocV)) && Number.isFinite(Number(p.vmpV)));
+    const inverters = catalog.inverters || [];
+
+    panelSel.innerHTML = panels.map((p) =>
+      '<option value="' + esc(p.id) + '">' + esc(p.name) + " (" + esc(p.watts || "") + "W · Voc " + esc(p.vocV) + "V)</option>"
+    ).join("") + '<option value="__custom__">Personalizado (editar valores abaixo)</option>';
+
+    const defaultPanel = panels.find((p) => p.id === "panel-635-jinko-topcon") || panels.find((p) => p.id === "panel-580-topcon") || panels[0];
+    if (defaultPanel) panelSel.value = defaultPanel.id;
+
+    function fillFromPanel(id) {
+      const p = panels.find((x) => x.id === id);
+      if (!p) return;
+      vocEl.value = p.vocV;
+      vmpEl.value = p.vmpV;
+      iscEl.value = p.iscA;
+      impEl.value = p.impA;
+      if (betaEl) betaEl.value = p.tempCoeffVoc != null ? p.tempCoeffVoc : (p.tempCoeff != null ? p.tempCoeff : -0.25);
+    }
+
+    if (defaultPanel) fillFromPanel(defaultPanel.id);
+
+    function update() {
+      const vocV = Number(vocEl.value);
+      const vmpV = Number(vmpEl.value);
+      const iscA = Number(iscEl.value);
+      const impA = Number(impEl.value);
+      const betaVoc = betaEl ? Number(betaEl.value) : -0.25;
+      const nSeries = Math.max(1, Math.min(30, Math.floor(Number(seriesEl.value) || 1)));
+      const nParallel = Math.max(1, Math.min(4, Math.floor(Number(parallelEl && parallelEl.value) || 1)));
+      const tMinC = tminEl ? Number(tminEl.value) : 5;
+      const tMaxC = tmaxEl ? Number(tmaxEl.value) : 65;
+
+      if (!Number.isFinite(vocV) || vocV <= 0 || !Number.isFinite(vmpV) || vmpV <= 0 || !Number.isFinite(iscA) || iscA <= 0 || !Number.isFinite(impA) || impA <= 0 || !Number.isFinite(tMinC) || !Number.isFinite(tMaxC)) {
+        if (statusEl) {
+          statusEl.textContent = "Preencha Voc, Vmp, Isc, Imp e temperaturas válidas.";
+          statusEl.className = "calc-status-badge status-error";
+        }
+        listEl.innerHTML = "";
+        return;
+      }
+
+      const selPanel = panels.find((p) => p.id === panelSel.value);
+      const panelObj = {
+        id: selPanel ? selPanel.id : "custom-panel",
+        name: selPanel ? selPanel.name : "Módulo Personalizado",
+        watts: selPanel && Number.isFinite(Number(selPanel.watts)) ? Number(selPanel.watts) : Math.round(vmpV * impA),
+        vocV,
+        vmpV,
+        iscA,
+        impA,
+        tempCoeff: selPanel && Number.isFinite(Number(selPanel.tempCoeff)) ? Number(selPanel.tempCoeff) : -0.29,
+        tempCoeffVoc: Number.isFinite(betaVoc) ? betaVoc : -0.25
+      };
+
+      const evaluations = inverters.map((inv) => ({
+        inv,
+        res: validateFn({
+          panel: panelObj,
+          inverter: inv,
+          modulesPerSeries: nSeries,
+          stringsPerMppt: nParallel,
+          tMinC,
+          tMaxC
+        })
+      }));
+
+      const okList = evaluations.filter((e) => e.res.status === "ok");
+      const warnList = evaluations.filter((e) => e.res.status === "warn");
+      const errList = evaluations.filter((e) => e.res.status === "error");
+
+      const sampleMetrics = (evaluations[0] && evaluations[0].res.metrics) || null;
+      const stringKw = ((panelObj.watts * nSeries * nParallel) / 1000);
+
+      if (sampleMetrics) {
+        if (vocColdEl) vocColdEl.textContent = sampleMetrics.stringVocColdV.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " V";
+        if (vmpRangeEl) vmpRangeEl.textContent = sampleMetrics.stringVmpHotV.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " – " + sampleMetrics.stringVmpColdV.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " V";
+        if (currEl) currEl.textContent = sampleMetrics.arrayImpA.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " A / Isc " + sampleMetrics.arrayIscA.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " A";
+        if (powerEl) powerEl.textContent = stringKw.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " kWp/MPPT";
+      }
+
+      if (statusEl) {
+        if (okList.length > 0) {
+          statusEl.textContent = okList.length + " compatíveis · " + warnList.length + " com alerta · " + errList.length + " incompatíveis";
+          statusEl.className = "calc-status-badge status-ok";
+        } else if (warnList.length > 0) {
+          statusEl.textContent = "0 ideais · " + warnList.length + " com alerta · " + errList.length + " incompatíveis";
+          statusEl.className = "calc-status-badge status-warn";
+        } else {
+          statusEl.textContent = "Nenhum inversor compatível com essa configuração (" + errList.length + " fora dos limites)";
+          statusEl.className = "calc-status-badge status-error";
+        }
+      }
+
+      if (summaryEl) {
+        summaryEl.textContent = "Checagem ABNT NBR 16690 a Tmin " + tMinC + " °C / Tmáx célula " + tMaxC + " °C · " +
+          nSeries + " módulos em série × " + nParallel + " string(s)/MPPT.";
+      }
+
+      const shown = [...okList, ...warnList];
+      if (!shown.length) {
+        const bestSuggestions = errList
+          .filter((e) => e.res.recommendedSeriesRange && e.res.recommendedSeriesRange.compatible)
+          .slice(0, 4);
+        listEl.innerHTML = '<div class="empty-state">' +
+          '<p>Nenhum inversor atende ' + nSeries + ' módulos em série sem violar Voc máximo, janela MPPT ou Isc.</p>' +
+          (bestSuggestions.length
+            ? '<p><strong>Faixas recomendadas para este módulo:</strong> ' +
+              bestSuggestions.map((e) => esc(e.inv.name) + " (" + e.res.recommendedSeriesRange.min + "–" + e.res.recommendedSeriesRange.max + " mód.)").join(" · ") +
+              "</p>"
+            : "") +
+          "</div>";
+        return;
+      }
+
+      listEl.innerHTML = shown.map(({ inv, res }) => {
+        const isOk = res.status === "ok";
+        const pillClass = isOk ? "status-pill-ok" : "status-pill-warn";
+        const pillLabel = isOk ? "Compatível NBR 16690" : "Compatível com alerta";
+        const range = res.recommendedSeriesRange;
+        const rangeTxt = range && range.compatible ? (range.min + " a " + range.max + " módulos/string") : "Controlador MPPT externo";
+        const mpptTxt = (inv.mpptMinV != null && inv.mpptMaxV != null) ? (inv.mpptMinV + "–" + inv.mpptMaxV + " V (Vmáx " + (inv.maxInputV || "—") + " V)") : "Sem MPPT FV integrado";
+        const warnNote = !isOk && res.warnings.length ? '<p class="calc-warn-note">' + esc(res.warnings[0]) + "</p>" : "";
+
+        return '<article class="calc-match-card">' +
+          '<div class="calc-match-head">' +
+          '<div><span class="item-badge">' + esc(inv.brand || inv._subtype.toUpperCase()) + ' · ' + esc(inv.ratedKw != null ? inv.ratedKw + " kW" : "") + '</span>' +
+          '<h4>' + esc(inv.name) + '</h4></div>' +
+          '<span class="status-pill ' + pillClass + '">' + esc(pillLabel) + '</span>' +
+          '</div>' +
+          '<dl class="calc-match-specs">' +
+          '<div><dt>Janela MPPT</dt><dd>' + esc(mpptTxt) + '</dd></div>' +
+          '<div><dt>Faixa recomendada</dt><dd>' + esc(rangeTxt) + '</dd></div>' +
+          '<div><dt>Corrente MPPT</dt><dd>' + (inv.maxInputCurrentA != null ? inv.maxInputCurrentA + " A (Isc " + (inv.maxShortCircuitCurrentA || "—") + " A)" : "—") + '</dd></div>' +
+          '<div><dt>Preço ref.</dt><dd>' + esc(fmtBrl(inv.priceBrl, "")) + '</dd></div>' +
+          '</dl>' +
+          warnNote +
+          '<div class="calc-match-actions">' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-view-spec="' + esc(inv.id) + '">Ficha</button>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-use-kit="' + esc(inv.id) + '">Usar no Simulador</button>' +
+          '</div>' +
+          '</article>';
+      }).join("");
+    }
+
+    panelSel.addEventListener("change", () => {
+      if (panelSel.value !== "__custom__") fillFromPanel(panelSel.value);
+      update();
+    });
+
+    [vocEl, vmpEl, iscEl, impEl, betaEl].filter(Boolean).forEach((el) => {
+      el.addEventListener("input", () => {
+        panelSel.value = "__custom__";
+        update();
+      });
+    });
+
+    [seriesEl, parallelEl, tminEl, tmaxEl].filter(Boolean).forEach((el) => {
+      el.addEventListener("input", update);
+      el.addEventListener("change", update);
+    });
+
+    root.querySelectorAll("[data-sc-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const parts = String(btn.getAttribute("data-sc-preset") || "").split(",");
+        if (parts.length < 5) return;
+        const [pid, nSer, nPar, tMin, tMax] = parts;
+        if (panels.some((p) => p.id === pid)) {
+          panelSel.value = pid;
+          fillFromPanel(pid);
+        }
+        seriesEl.value = nSer;
+        if (parallelEl) parallelEl.value = nPar;
+        if (tminEl) tminEl.value = tMin;
+        if (tmaxEl) tmaxEl.value = tMax;
+        update();
+      });
+    });
+
+    update();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
-      calculatePanelFaimanDerating
+      calculatePanelFaimanDerating,
+      calculateBatteryBank
     });
   }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { calculateCableDrop, calculatePanelFaimanDerating };
+    module.exports = { calculateCableDrop, calculatePanelFaimanDerating, calculateBatteryBank };
   }
 
   if (typeof document !== "undefined") {
@@ -1242,6 +1678,8 @@
       renderKitBar();
       const catalog = initCatalogAndFilters();
       initCableCalculator(catalog);
+      initBatteryCalculator(catalog);
+      initStringMpptChecker(catalog);
       initComparator(catalog);
     });
   }

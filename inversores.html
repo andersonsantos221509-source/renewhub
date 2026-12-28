@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inversores — Checagem de String/MPPT (NBR 16690) e Catálogo — RenewHub</title>
+  <meta name="description" content="Validador rápido de string/MPPT conforme ABNT NBR 16690 (Voc a frio, janela MPPT e Isc) e catálogo de inversores String, Híbridos e Microinversores.">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="library.css">
+  <script src="data/catalog.js" defer></script>
+  <script src="library.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="index.html" aria-label="RenewHub — Página inicial">
+        <img src="logo.svg" alt="RenewHub" class="site-logo" width="116" height="40">
+      </a>
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+      <nav id="primary-nav" class="site-nav" aria-label="Navegação principal">
+        <a class="nav-link" href="index.html">Início</a>
+        <a class="nav-link" href="simulador.html">Simulador</a>
+        <a class="nav-link" href="biblioteca.html">Biblioteca</a>
+        <a class="nav-link" href="placas-solares.html">Placas</a>
+        <a class="nav-link" href="geradores-eolicos.html">Eólicos</a>
+        <a class="nav-link" href="fios-cabos.html">Cabos</a>
+        <a class="nav-link active" href="inversores.html" aria-current="page">Inversores</a>
+        <a class="nav-link" href="baterias.html">Baterias</a>
+        <a class="nav-link" href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a class="nav-link" href="materiais.html">Materiais</a>
+      </nav>
+    </div>
+  </header>
+
+  <div id="kit-bar" class="kit-bar hidden" aria-live="polite"></div>
+
+  <main class="page-main">
+    <div class="container">
+      <section class="page-head">
+        <div>
+          <span class="eyebrow">04 · Conversão · String, Híbrido, Micro e Central</span>
+          <h1>Inversores e Checagem String / MPPT</h1>
+          <p class="page-lead">Valide sua string fotovoltaica conforme a ABNT NBR 16690 (Voc a frio, janela MPPT a quente/frio e corrente Isc/Imp) e descubra instantaneamente quais inversores do catálogo são compatíveis.</p>
+        </div>
+        <aside class="head-aside aside-wind">
+          <div class="head-aside-label">Segurança NBR 16690</div>
+          <p>Nunca deixe <strong>Voc a frio</strong> ultrapassar a tensão máxima CC do inversor — sobretensão danifica o estágio de entrada.</p>
+          <a class="btn btn-primary btn-sm" href="baterias.html">Dimensionar Baterias</a>
+        </aside>
+      </section>
+
+      <section class="section" id="checagem-string-mppt" aria-labelledby="sc-title">
+        <div class="section-head">
+          <h2 id="sc-title">Checagem Rápida de String / MPPT (ABNT NBR 16690)</h2>
+          <p class="section-sub">Selecione um módulo do catálogo (ou edite Voc/Vmp/Isc manualmente), defina módulos em série e temperaturas extremas do local.</p>
+        </div>
+        <div class="cable-calc-grid" data-string-checker>
+          <form class="cable-calc-form" id="string-checker-form" novalidate>
+            <div class="calc-field calc-field-full">
+              <label for="sc-panel">Módulo fotovoltaico do catálogo</label>
+              <select id="sc-panel" name="panelId"></select>
+            </div>
+            <div class="calc-field">
+              <label for="sc-series">Módulos em série (1–24)</label>
+              <input type="number" id="sc-series" name="modulesPerSeries" value="10" min="1" max="24" step="1" inputmode="numeric">
+            </div>
+            <div class="calc-field">
+              <label for="sc-parallel">Strings em paralelo / MPPT</label>
+              <select id="sc-parallel" name="stringsPerMppt">
+                <option value="1" selected>1 string por MPPT</option>
+                <option value="2">2 strings em paralelo / MPPT</option>
+                <option value="3">3 strings em paralelo / MPPT</option>
+              </select>
+            </div>
+            <div class="calc-field">
+              <label for="sc-tmin">Temperatura mínima ambiente (°C)</label>
+              <input type="number" id="sc-tmin" name="tMinC" value="5" min="-20" max="35" step="1" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="sc-tmax">Temperatura máx. célula (°C)</label>
+              <input type="number" id="sc-tmax" name="tMaxC" value="65" min="35" max="85" step="1" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="sc-voc">Voc STC (V)</label>
+              <input type="number" id="sc-voc" name="vocV" value="49.68" min="10" max="300" step="0.01" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="sc-vmp">Vmp STC (V)</label>
+              <input type="number" id="sc-vmp" name="vmpV" value="41.16" min="8" max="250" step="0.01" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="sc-isc">Isc STC (A)</label>
+              <input type="number" id="sc-isc" name="iscA" value="16.26" min="1" max="30" step="0.01" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="sc-imp">Imp STC (A)</label>
+              <input type="number" id="sc-imp" name="impA" value="15.43" min="1" max="30" step="0.01" inputmode="decimal">
+            </div>
+            <div class="calc-field calc-field-full">
+              <label for="sc-beta">Coef. de temperatura Voc — β (%/°C)</label>
+              <input type="number" id="sc-beta" name="tempCoeffVoc" value="-0.25" min="-0.6" max="-0.05" step="0.01" inputmode="decimal">
+            </div>
+            <div class="calc-presets calc-field-full" role="group" aria-label="Exemplos rápidos">
+              <span class="calc-presets-label">Exemplos:</span>
+              <button type="button" class="filter-btn calc-preset-btn" data-sc-preset="panel-550-perc,10,1,5,65">Residencial 10× 550W · 5°C</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-sc-preset="panel-635-jinko-topcon,14,1,0,65">Comercial 14× 635W · 0°C</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-sc-preset="panel-720-trina-topcon,12,1,-5,65">Sul Frio 12× 720W · -5°C</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-sc-preset="panel-660-longi-hpbc2,8,1,5,65">Híbrido LV 8× 660W · 5°C</button>
+            </div>
+          </form>
+
+          <div class="cable-calc-result" id="string-checker-result" aria-live="polite">
+            <div class="calc-status-row">
+              <span class="calc-status-badge" data-sc-status>Validando...</span>
+              <span class="calc-norm-tag">ABNT NBR 16690</span>
+            </div>
+            <div class="calc-kpi-grid">
+              <div class="calc-kpi calc-kpi-primary">
+                <span>Voc da string a frio</span>
+                <strong data-sc-voc-cold>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Vmp operação (quente – frio)</span>
+                <strong data-sc-vmp-range>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Corrente Imp / Isc</span>
+                <strong data-sc-current>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Potência por MPPT</span>
+                <strong data-sc-power>—</strong>
+              </div>
+            </div>
+            <p class="calc-note" data-sc-summary></p>
+            <div class="calc-match-grid" data-sc-results></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Catálogo de inversores</h2>
+          <p class="section-sub">Filtre por arquitetura (String, Híbrido, Micro, Off-Grid, Central), compare até 3 modelos e envie ao simulador.</p>
+        </div>
+        <div class="toolbar">
+          <div class="search-wrap">
+            <input type="search" class="search-input" data-search-input placeholder="Buscar por Deye, Growatt, Sungrow, GoodWe, Fronius, SMA, Huawei, WEG, Victron..." aria-label="Buscar inversores">
+          </div>
+          <div class="filter-group" role="group" aria-label="Filtrar inversores">
+            <button type="button" class="filter-btn active" data-filter-btn="all">Todos</button>
+            <button type="button" class="filter-btn" data-filter-btn="string">String</button>
+            <button type="button" class="filter-btn" data-filter-btn="hibrido">Híbrido</button>
+            <button type="button" class="filter-btn" data-filter-btn="micro">Micro</button>
+            <button type="button" class="filter-btn" data-filter-btn="offgrid">Off-Grid</button>
+            <button type="button" class="filter-btn" data-filter-btn="central">Central</button>
+          </div>
+          <span class="result-count" data-result-count></span>
+        </div>
+        <div class="item-grid" data-catalog-mount="inverters"></div>
+        <div class="empty-state" data-empty-state style="display:none">Nenhum inversor encontrado para esse filtro.</div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>RenewHub — Biblioteca Técnica de Energia Renovável</span>
+      <div class="footer-links">
+        <a href="simulador.html">Simulador</a>
+        <a href="biblioteca.html">Biblioteca</a>
+        <a href="placas-solares.html">Placas</a>
+        <a href="geradores-eolicos.html">Eólicos</a>
+        <a href="fios-cabos.html">Cabos</a>
+        <a href="inversores.html">Inversores</a>
+        <a href="baterias.html">Baterias</a>
+        <a href="inversores-baterias.html">Inversores e Baterias</a>
+        <a href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a href="materiais.html">Materiais</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Baterias e Armazenamento — Calculadora e Catálogo — RenewHub</title>
+  <meta name="description" content="Calculadora de banco de baterias LiFePO4 12V/24V/48V/HV com match no catálogo real, ciclos, DoD e vida útil estimada.">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="library.css">
+  <script src="data/catalog.js" defer></script>
+  <script src="library.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="index.html" aria-label="RenewHub — Página inicial">
+        <img src="logo.svg" alt="RenewHub" class="site-logo" width="116" height="40">
+      </a>
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+      <nav id="primary-nav" class="site-nav" aria-label="Navegação principal">
+        <a class="nav-link" href="index.html">Início</a>
+        <a class="nav-link" href="simulador.html">Simulador</a>
+        <a class="nav-link" href="biblioteca.html">Biblioteca</a>
+        <a class="nav-link" href="placas-solares.html">Placas</a>
+        <a class="nav-link" href="geradores-eolicos.html">Eólicos</a>
+        <a class="nav-link" href="fios-cabos.html">Cabos</a>
+        <a class="nav-link" href="inversores.html">Inversores</a>
+        <a class="nav-link active" href="baterias.html" aria-current="page">Baterias</a>
+        <a class="nav-link" href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a class="nav-link" href="materiais.html">Materiais</a>
+      </nav>
+    </div>
+  </header>
+
+  <div id="kit-bar" class="kit-bar hidden" aria-live="polite"></div>
+
+  <main class="page-main">
+    <div class="container">
+      <section class="page-head">
+        <div>
+          <span class="eyebrow">05 · Armazenamento · LiFePO4, Rack 48V, HV e BESS</span>
+          <h1>Baterias e Dimensionamento de Banco</h1>
+          <p class="page-lead">Calcule a capacidade útil e bruta do seu banco de baterias conforme consumo diário, dias de autonomia, tensão (12/24/48V) e DoD — com match automático nos modelos reais do catálogo.</p>
+        </div>
+        <aside class="head-aside aside-wind">
+          <div class="head-aside-label">Regra de ouro LFP</div>
+          <p>Baterias <strong>LiFePO4 48V/51,2V</strong> entregam 6.000 ciclos a 80–95% DoD e vida útil acima de 10–15 anos.</p>
+          <a class="btn btn-primary btn-sm" href="inversores.html">Ver Inversores Híbridos</a>
+        </aside>
+      </section>
+
+      <section class="section" id="calculadora-baterias" aria-labelledby="calc-bat-title">
+        <div class="section-head">
+          <h2 id="calc-bat-title">Calculadora de Banco de Baterias</h2>
+          <p class="section-sub">Informe seu consumo e autonomia desejada para obter kWh útil, kWh bruto, capacidade em Ah e os melhores modelos compatíveis.</p>
+        </div>
+        <div class="cable-calc-grid" data-battery-calc>
+          <form class="cable-calc-form" id="battery-calc-form" novalidate>
+            <div class="calc-field">
+              <label for="bc-daily">Consumo diário (kWh/dia)</label>
+              <input type="number" id="bc-daily" name="dailyKwh" value="10" min="0.5" max="500" step="0.5" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="bc-autonomy">Dias de autonomia</label>
+              <input type="number" id="bc-autonomy" name="autonomyDays" value="1.5" min="0.5" max="5" step="0.5" inputmode="decimal">
+            </div>
+            <div class="calc-field">
+              <label for="bc-voltage">Tensão do banco (V)</label>
+              <select id="bc-voltage" name="systemVoltageV">
+                <option value="12">12 V (sítios, motorhomes, micro off-grid)</option>
+                <option value="24">24 V (pequenos sistemas isolados)</option>
+                <option value="48" selected>48 V / 51,2 V (padrão híbrido e rack LFP)</option>
+              </select>
+            </div>
+            <div class="calc-field">
+              <label for="bc-dod">Profundidade de descarga — DoD (%)</label>
+              <input type="number" id="bc-dod" name="dodPct" value="80" min="50" max="95" step="5" inputmode="decimal">
+            </div>
+            <div class="calc-field calc-field-full">
+              <label for="bc-eff">Eficiência do inversor (%)</label>
+              <input type="number" id="bc-eff" name="inverterEffPct" value="92" min="75" max="98" step="1" inputmode="decimal">
+            </div>
+            <div class="calc-presets calc-field-full" role="group" aria-label="Exemplos rápidos">
+              <span class="calc-presets-label">Exemplos:</span>
+              <button type="button" class="filter-btn calc-preset-btn" data-bc-preset="8,1,48,90,94">Backup Residencial 8 kWh · 1d · 48V</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-bc-preset="12,2,48,80,92">Rural Off-Grid 12 kWh · 2d · 48V</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-bc-preset="3,2,12,50,88">Sítio/Motorhome 3 kWh · 2d · 12V</button>
+              <button type="button" class="filter-btn calc-preset-btn" data-bc-preset="25,1.5,48,90,95">Comercial/Clínica 25 kWh · 1,5d · 48V</button>
+            </div>
+          </form>
+
+          <div class="cable-calc-result" id="battery-calc-result" aria-live="polite">
+            <div class="calc-status-row">
+              <span class="calc-status-badge" data-bc-status>Calculando...</span>
+              <span class="calc-norm-tag">IEC 62619 / UN38.3</span>
+            </div>
+            <div class="calc-kpi-grid">
+              <div class="calc-kpi calc-kpi-primary">
+                <span>Banco bruto necessário</span>
+                <strong data-bc-gross>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Energia útil requerida</span>
+                <strong data-bc-usable>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Capacidade em Ah</span>
+                <strong data-bc-ah>—</strong>
+              </div>
+            </div>
+            <p class="calc-note" data-bc-note></p>
+            <div class="calc-match-grid" data-bc-matches></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Comparativo de tecnologias de armazenamento</h2>
+          <p class="section-sub">Entenda diferenças de ciclos, DoD, eficiência round-trip e aplicação.</p>
+        </div>
+        <div class="table-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>Tecnologia</th>
+                <th class="num">DoD rec.</th>
+                <th class="num">Ciclos</th>
+                <th class="num">Eficiência RT</th>
+                <th>Melhor uso</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong class="tag-ok">LiFePO4 48V/51,2V Rack &amp; Wall</strong></td>
+                <td class="num">80 – 95%</td>
+                <td class="num">6.000+</td>
+                <td class="num">94 – 96%</td>
+                <td>Residências, híbridos LV (Deye, Growatt, Victron) e expansão modular 5–30 kWh.</td>
+              </tr>
+              <tr>
+                <td><strong class="tag-cyan">LiFePO4 Alta Tensão (HV)</strong></td>
+                <td class="num">90 – 100%</td>
+                <td class="num">6.000+</td>
+                <td class="num">95 – 97%</td>
+                <td>Inversores híbridos trifásicos HV (Sungrow, GoodWe, Fronius, Huawei) com menor corrente CC.</td>
+              </tr>
+              <tr>
+                <td><strong>Estacionária VRLA / OPzV</strong></td>
+                <td class="num">50%</td>
+                <td class="num">500 – 2.500</td>
+                <td class="num">80 – 85%</td>
+                <td>Baixo CAPEX inicial em 12V/24V, telecom ou backup esporádico.</td>
+              </tr>
+              <tr>
+                <td><strong class="tag-cyan">BESS Container Utility</strong></td>
+                <td class="num">95%</td>
+                <td class="num">8.000+</td>
+                <td class="num">91 – 93%</td>
+                <td>Usinas híbridas, peak shaving industrial e serviços ancilares (MWh).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Catálogo de baterias</h2>
+          <p class="section-sub">Compare modelos lado a lado, abra a ficha técnica completa ou envie para o simulador.</p>
+        </div>
+        <div class="toolbar">
+          <div class="search-wrap">
+            <input type="search" class="search-input" data-search-input placeholder="Buscar por Dyness, Pylontech, Deye, BYD, Huawei, Tesla, Moura, CATL, 48V, HV..." aria-label="Buscar baterias">
+          </div>
+          <div class="filter-group" role="group" aria-label="Filtrar baterias">
+            <button type="button" class="filter-btn active" data-filter-btn="all">Todas</button>
+            <button type="button" class="filter-btn" data-filter-btn="lifepo4">LiFePO4</button>
+            <button type="button" class="filter-btn" data-filter-btn="chumbo">VRLA / OPzV</button>
+            <button type="button" class="filter-btn" data-filter-btn="bess">BESS Utility</button>
+          </div>
+          <span class="result-count" data-result-count></span>
+        </div>
+        <div class="item-grid" data-catalog-mount="batteries"></div>
+        <div class="empty-state" data-empty-state style="display:none">Nenhuma bateria encontrada para esse filtro.</div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>RenewHub — Biblioteca Técnica de Energia Renovável</span>
+      <div class="footer-links">
+        <a href="simulador.html">Simulador</a>
+        <a href="biblioteca.html">Biblioteca</a>
+        <a href="placas-solares.html">Placas</a>
+        <a href="geradores-eolicos.html">Eólicos</a>
+        <a href="fios-cabos.html">Cabos</a>
+        <a href="inversores.html">Inversores</a>
+        <a href="baterias.html">Baterias</a>
+        <a href="inversores-baterias.html">Inversores e Baterias</a>
+        <a href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a href="materiais.html">Materiais</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
