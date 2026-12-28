@@ -48,6 +48,14 @@ const POLYGON_MAX_VERTICES = 500;
 const AREA_VERTEX_MARKER_MAX = 40;
 const AREA_ELEVATION_CACHE_TTL_MS = 15 * 60 * 1000;
 const AREA_ELEVATION_CACHE_MAX_ENTRIES = 60;
+const HORIZON_AZIMUTHS_DEG = [0, 45, 90, 135, 180, 225, 270, 315];
+const HORIZON_CARDINALS_PT = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'];
+const HORIZON_RADII_M = [500, 2000];
+const HORIZON_TIMEOUT_MS = 10000;
+const HORIZON_CACHE_TTL_MS = 15 * 60 * 1000;
+const HORIZON_CACHE_MAX_ENTRIES = 60;
+const HORIZON_MIN_COS_LAT = 0.05;
+const HORIZON_MAX_ANGLE_DEG = 89.9;
 const AREA_SLOPE_ALERT_PCT = 15;
 const AREA_SLOPE_MIN_DIST_M = 1;
 const AREA_MODULE_WP = 550;
@@ -181,6 +189,7 @@ let currentMetrics = {
   windDirection80mDominant: null,
   windDirection80mCardinal: null,
   astronomy: null,
+  horizon: null,
   nasaError: false,
   climatologyError: false,
   openMeteoError: false,
@@ -601,6 +610,13 @@ function initMap() {
         }
         return;
       }
+      const horizonBtn = ev.target && ev.target.closest ? ev.target.closest('[data-analyze-horizon]') : null;
+      if (horizonBtn) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        analyzeCurrentLocationHorizon();
+        return;
+      }
       const btn = ev.target && ev.target.closest ? ev.target.closest('[data-copy-point-link]') : null;
       if (!btn) return;
       ev.preventDefault();
@@ -946,6 +962,7 @@ function setLocation(lat, lon, label = '', options = {}) {
   currentLat = coords.lat;
   currentLon = coords.lon;
   currentLocationLabel = label;
+  resetHorizonState();
   currentMetrics.astronomy = computeSolarTelemetry(coords.lat, coords.lon);
   updateCoordsBadge(coords.lat, coords.lon, true);
   updateSavedLocationsControlState();
@@ -1520,6 +1537,7 @@ async function fetchLocationData(lat, lon) {
   destroyChart();
 
   // Reseta estado para a nova localização (evita vento 80 m / contexto obsoleto)
+  resetHorizonState();
   window.renewHubWindData = null;
   latestOpenMeteoHourly = null;
   currentMetrics = {
@@ -1558,6 +1576,7 @@ async function fetchLocationData(lat, lon) {
     windDirection80mDominant: null,
     windDirection80mCardinal: null,
     astronomy: computeSolarTelemetry(lat, lon),
+    horizon: null,
     nasaError: false,
     climatologyError: false,
     openMeteoError: false,
@@ -2877,6 +2896,539 @@ function renderSeasonalityPopupHtml(seasonality, monthlyGhi, monthlyWind) {
   `;
 }
 
+function buildHorizonCacheKey(lat, lon) {
+  return `${Number(lat).toFixed(3)},${Number(lon).toFixed(3)}`;
+}
+
+function getCachedHorizonProfile(key) {
+  const entry = horizonElevationCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.ts > HORIZON_CACHE_TTL_MS) {
+    horizonElevationCache.delete(key);
+    return null;
+  }
+  horizonElevationCache.delete(key);
+  horizonElevationCache.set(key, entry);
+  return entry.data;
+}
+
+function setCachedHorizonProfile(key, data) {
+  if (!data || !data.available) return;
+  if (horizonElevationCache.has(key)) {
+    horizonElevationCache.delete(key);
+  } else if (horizonElevationCache.size >= HORIZON_CACHE_MAX_ENTRIES) {
+    const oldestKey = horizonElevationCache.keys().next().value;
+    if (oldestKey !== undefined) horizonElevationCache.delete(oldestKey);
+  }
+  horizonElevationCache.set(key, { ts: Date.now(), data });
+}
+
+function cancelHorizonWork() {
+  if (horizonState.abortController) {
+    try {
+      horizonState.abortController.abort();
+    } catch (_) {}
+    horizonState.abortController = null;
+  }
+  horizonState.requestSeq += 1;
+}
+
+function resetHorizonState() {
+  cancelHorizonWork();
+  horizonState.status = 'idle';
+  horizonState.lat = null;
+  horizonState.lon = null;
+  horizonState.data = null;
+  horizonState.errorMessage = '';
+  if (currentMetrics) {
+    currentMetrics.horizon = null;
+  }
+  if (window.renewHubLatestData) {
+    window.renewHubLatestData.horizon = null;
+  }
+}
+
+function computeHorizonSamplePoints(lat, lon) {
+  const numLat = Number(lat);
+  const numLon = Number(lon);
+  if (!Number.isFinite(numLat) || !Number.isFinite(numLon)) return [];
+
+  const baseLat = clampNumber(numLat, -89.9, 89.9);
+  const baseLon = normalizeLon180(numLon);
+  const cosLat = Math.max(HORIZON_MIN_COS_LAT, Math.cos((baseLat * Math.PI) / 180));
+
+  const points = [
+    {
+      lat: baseLat,
+      lon: baseLon,
+      azimuthDeg: null,
+      cardinal: 'Centro',
+      radiusM: 0,
+      isCenter: true
+    }
+  ];
+
+  for (let i = 0; i < HORIZON_AZIMUTHS_DEG.length; i += 1) {
+    const azimuthDeg = HORIZON_AZIMUTHS_DEG[i];
+    const cardinal = HORIZON_CARDINALS_PT[i];
+    const azRad = (azimuthDeg * Math.PI) / 180;
+    const cosAz = Math.cos(azRad);
+    const sinAz = Math.sin(azRad);
+
+    for (let rIdx = 0; rIdx < HORIZON_RADII_M.length; rIdx += 1) {
+      const radiusM = HORIZON_RADII_M[rIdx];
+      const dLat = (radiusM * cosAz) / 111320;
+      const dLon = (radiusM * sinAz) / (111320 * cosLat);
+      const sampleLat = clampNumber(baseLat + dLat, -89.9, 89.9);
+      const sampleLon = normalizeLon180(baseLon + dLon);
+      points.push({
+        lat: sampleLat,
+        lon: sampleLon,
+        azimuthDeg,
+        cardinal,
+        radiusM,
+        isCenter: false
+      });
+    }
+  }
+
+  return points;
+}
+
+function computeSolarPathCurve(latDeg, declDeg, stepMinutes = 15) {
+  const safeLat = clampNumber(Number(latDeg), -89.9, 89.9);
+  const safeDecl = Number(declDeg);
+  if (!Number.isFinite(safeLat) || !Number.isFinite(safeDecl)) return [];
+
+  const RAD = Math.PI / 180;
+  const phi = safeLat * RAD;
+  const delta = safeDecl * RAD;
+  const sinPhi = Math.sin(phi);
+  const cosPhi = Math.max(1e-6, Math.cos(phi));
+  const sinDelta = Math.sin(delta);
+  const cosDelta = Math.cos(delta);
+
+  const curve = [];
+  for (let minute = 0; minute < 1440; minute += stepMinutes) {
+    const hourAngleRad = (((minute / 60) - 12) * 15) * RAD;
+    const sinAlt = clampNumber(
+      sinPhi * sinDelta + cosPhi * cosDelta * Math.cos(hourAngleRad),
+      -1,
+      1
+    );
+    const altRad = Math.asin(sinAlt);
+    const altDeg = (altRad * 180) / Math.PI;
+    if (!Number.isFinite(altDeg) || altDeg <= 0) continue;
+
+    const cosAlt = Math.cos(altRad);
+    let azDeg;
+    if (cosAlt < 1e-6) {
+      azDeg = safeLat >= 0 ? 180 : 0;
+    } else {
+      const sinAz = (-cosDelta * Math.sin(hourAngleRad)) / cosAlt;
+      const cosAz = (sinDelta - sinPhi * sinAlt) / (cosPhi * cosAlt);
+      azDeg = (((Math.atan2(sinAz, cosAz) * 180) / Math.PI) + 360) % 360;
+    }
+
+    if (Number.isFinite(azDeg) && Number.isFinite(sinAlt)) {
+      curve.push({ altDeg, azDeg, sinAlt });
+    }
+  }
+
+  return curve;
+}
+
+function interpolateHorizonAngleAtAzimuth(sectors, azDeg) {
+  if (!Array.isArray(sectors) || sectors.length !== 8 || !Number.isFinite(azDeg)) return 0;
+  const normAz = ((azDeg % 360) + 360) % 360;
+  const idxFloat = normAz / 45;
+  const i0 = Math.floor(idxFloat) % 8;
+  const i1 = (i0 + 1) % 8;
+  const t = idxFloat - Math.floor(idxFloat);
+  const a0 = Number.isFinite(sectors[i0]?.angleDeg) ? sectors[i0].angleDeg : 0;
+  const a1 = Number.isFinite(sectors[i1]?.angleDeg) ? sectors[i1].angleDeg : 0;
+  return clampNumber(a0 * (1 - t) + a1 * t, 0, HORIZON_MAX_ANGLE_DEG);
+}
+
+function computeHorizonProfile(lat, lon, samplePoints, elevations) {
+  const numLat = Number(lat);
+  const numLon = Number(lon);
+  if (!Number.isFinite(numLat) || !Number.isFinite(numLon)) return null;
+  if (!Array.isArray(samplePoints) || !Array.isArray(elevations)) return null;
+  if (samplePoints.length < 17 || elevations.length < samplePoints.length) return null;
+
+  const centerPt = samplePoints[0];
+  const centerElev = Number(elevations[0]);
+  if (!centerPt || !Number.isFinite(centerElev)) return null;
+
+  const safeLat = clampNumber(numLat, -89.9, 89.9);
+  const safeLon = normalizeLon180(numLon);
+
+  const sectorMap = new Map();
+  for (let i = 0; i < HORIZON_AZIMUTHS_DEG.length; i += 1) {
+    sectorMap.set(HORIZON_AZIMUTHS_DEG[i], {
+      azimuthDeg: HORIZON_AZIMUTHS_DEG[i],
+      cardinal: HORIZON_CARDINALS_PT[i],
+      angleDeg: 0,
+      dominantRadiusM: HORIZON_RADII_M[0],
+      elevationM: centerElev,
+      validCount: 0
+    });
+  }
+
+  for (let i = 1; i < samplePoints.length; i += 1) {
+    const pt = samplePoints[i];
+    const elev = Number(elevations[i]);
+    if (!pt || !Number.isFinite(elev)) continue;
+    const entry = sectorMap.get(pt.azimuthDeg);
+    if (!entry) continue;
+
+    const rawDistM = haversineDistanceM(centerPt.lat, centerPt.lon, pt.lat, pt.lon);
+    const distM = (Number.isFinite(rawDistM) && rawDistM > 0)
+      ? rawDistM
+      : (Number.isFinite(pt.radiusM) && pt.radiusM > 0 ? pt.radiusM : 0);
+    if (distM <= 0) continue;
+
+    const deltaZ = elev - centerElev;
+    const angleDeg = (rawDistM > 0 && deltaZ > 0)
+      ? clampNumber((Math.atan2(deltaZ, distM) * 180) / Math.PI, 0, HORIZON_MAX_ANGLE_DEG)
+      : 0;
+
+    if (entry.validCount === 0 || angleDeg > entry.angleDeg) {
+      entry.angleDeg = angleDeg;
+      entry.dominantRadiusM = pt.radiusM;
+      entry.elevationM = elev;
+    }
+    entry.validCount += 1;
+  }
+
+  const sectors = [];
+  let maxAngleDeg = 0;
+  let maxAzimuthDeg = 0;
+  let maxCardinal = HORIZON_CARDINALS_PT[0];
+  let sumAngles = 0;
+
+  for (let i = 0; i < HORIZON_AZIMUTHS_DEG.length; i += 1) {
+    const entry = sectorMap.get(HORIZON_AZIMUTHS_DEG[i]);
+    if (!entry || entry.validCount === 0) return null;
+    const cleanAngle = clampNumber(entry.angleDeg, 0, HORIZON_MAX_ANGLE_DEG);
+    sectors.push({
+      azimuthDeg: entry.azimuthDeg,
+      cardinal: entry.cardinal,
+      angleDeg: cleanAngle,
+      dominantRadiusM: entry.dominantRadiusM,
+      elevationM: entry.elevationM
+    });
+    sumAngles += cleanAngle;
+    if (cleanAngle > maxAngleDeg) {
+      maxAngleDeg = cleanAngle;
+      maxAzimuthDeg = entry.azimuthDeg;
+      maxCardinal = entry.cardinal;
+    }
+  }
+
+  const meanAngleDeg = sumAngles / sectors.length;
+  const summerDecl = safeLat >= 0 ? 23.44 : -23.44;
+  const winterDecl = -summerDecl;
+  const summerPath = computeSolarPathCurve(safeLat, summerDecl);
+  const winterPath = computeSolarPathCurve(safeLat, winterDecl);
+  const equinoxPath = computeSolarPathCurve(safeLat, 0);
+
+  const weightedCurves = [
+    { weight: 0.25, points: summerPath },
+    { weight: 0.50, points: equinoxPath },
+    { weight: 0.25, points: winterPath }
+  ];
+
+  let totalSolarWeight = 0;
+  let shadedSolarWeight = 0;
+
+  for (let c = 0; c < weightedCurves.length; c += 1) {
+    const { weight, points } = weightedCurves[c];
+    for (let j = 0; j < points.length; j += 1) {
+      const sp = points[j];
+      if (!Number.isFinite(sp.sinAlt) || sp.sinAlt <= 0) continue;
+      const w = weight * sp.sinAlt;
+      totalSolarWeight += w;
+      const horizonAngle = interpolateHorizonAngleAtAzimuth(sectors, sp.azDeg);
+      if (sp.altDeg < horizonAngle) {
+        shadedSolarWeight += w;
+      }
+    }
+  }
+
+  const annualShadingLossPct = totalSolarWeight > 0
+    ? clampNumber((shadedSolarWeight / totalSolarWeight) * 100, 0, 100)
+    : 0;
+
+  let classificationKey = 'free';
+  let classification = 'Horizonte livre';
+  if (annualShadingLossPct > 8) {
+    classificationKey = 'relevant';
+    classification = 'Sombreamento relevante';
+  } else if (annualShadingLossPct >= 2) {
+    classificationKey = 'mild';
+    classification = 'Sombreamento leve';
+  }
+
+  return {
+    available: true,
+    lat: safeLat,
+    lon: safeLon,
+    centerElevationM: centerElev,
+    sampleCount: samplePoints.length,
+    radiiM: HORIZON_RADII_M.slice(),
+    sectors,
+    maxAngleDeg,
+    maxAzimuthDeg,
+    maxCardinal,
+    meanAngleDeg,
+    annualShadingLossPct,
+    classificationKey,
+    classification,
+    solarPaths: {
+      summer: summerPath,
+      winter: winterPath
+    }
+  };
+}
+
+function buildHorizonPolarSvg(profile) {
+  if (!profile || !profile.available || !Array.isArray(profile.sectors) || profile.sectors.length !== 8) {
+    return '';
+  }
+
+  const cx = 90;
+  const cy = 90;
+  const maxR = 66;
+  const project = (altDeg, azDeg) => {
+    const safeAlt = clampNumber(Number(altDeg), 0, 90);
+    const r = maxR * (1 - safeAlt / 90);
+    const rad = (Number(azDeg) * Math.PI) / 180;
+    const x = cx + r * Math.sin(rad);
+    const y = cy - r * Math.cos(rad);
+    return {
+      x: Number.isFinite(x) ? x : cx,
+      y: Number.isFinite(y) ? y : cy
+    };
+  };
+
+  // Outer horizon circle path (0 deg) + inner topographic horizon polygon for evenodd fill
+  const outerCircleD = `M ${cx.toFixed(1)} ${(cy - maxR).toFixed(1)} A ${maxR} ${maxR} 0 1 0 ${cx.toFixed(1)} ${(cy + maxR).toFixed(1)} A ${maxR} ${maxR} 0 1 0 ${cx.toFixed(1)} ${(cy - maxR).toFixed(1)} Z`;
+
+  // Smoothly sample 32 azimuths around 360 deg using interpolated horizon angles for a clean polar ridge
+  const ridgePts = [];
+  for (let az = 0; az < 360; az += 11.25) {
+    const angle = interpolateHorizonAngleAtAzimuth(profile.sectors, az);
+    const p = project(angle, az);
+    ridgePts.push(`${p.x.toFixed(1)},${p.y.toFixed(1)}`);
+  }
+  const ridgePathD = `M ${ridgePts.join(' L ')} Z`;
+  const obstructionFillD = `${outerCircleD} ${ridgePathD}`;
+
+  const buildSolarArcPath = (curve) => {
+    if (!Array.isArray(curve) || curve.length < 2) return '';
+    const pts = curve.map((pt) => {
+      const p = project(pt.altDeg, pt.azDeg);
+      return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+    });
+    return `M ${pts.join(' L ')}`;
+  };
+
+  const summerD = buildSolarArcPath(profile.solarPaths && profile.solarPaths.summer);
+  const winterD = buildSolarArcPath(profile.solarPaths && profile.solarPaths.winter);
+
+  const r30 = (maxR * (1 - 30 / 90)).toFixed(1);
+  const r60 = (maxR * (1 - 60 / 90)).toFixed(1);
+
+  const maxStr = `${profile.maxAngleDeg.toFixed(1).replace('.', ',')}°`;
+  const lossStr = `${profile.annualShadingLossPct.toFixed(1).replace('.', ',')}%`;
+  const ariaLabel = `Curva de horizonte topográfico 360 graus. Obstrução máxima de ${maxStr} no setor ${profile.maxCardinal}, perda anual estimada por sombreamento de ${lossStr}, classificação ${profile.classification}.`;
+
+  return `
+    <svg class="map-popup-horizon-svg" viewBox="0 0 180 180" role="img" aria-label="${escapeHtml(ariaLabel)}">
+      <circle cx="${cx}" cy="${cy}" r="${maxR}" fill="rgba(15, 23, 42, 0.78)" stroke="rgba(148, 163, 184, 0.45)" stroke-width="1" />
+      <circle cx="${cx}" cy="${cy}" r="${r30}" fill="none" stroke="rgba(148, 163, 184, 0.25)" stroke-width="0.8" stroke-dasharray="2 2" />
+      <circle cx="${cx}" cy="${cy}" r="${r60}" fill="none" stroke="rgba(148, 163, 184, 0.25)" stroke-width="0.8" stroke-dasharray="2 2" />
+      <line x1="${cx}" y1="${cy - maxR}" x2="${cx}" y2="${cy + maxR}" stroke="rgba(148, 163, 184, 0.2)" stroke-width="0.7" />
+      <line x1="${cx - maxR}" y1="${cy}" x2="${cx + maxR}" y2="${cy}" stroke="rgba(148, 163, 184, 0.2)" stroke-width="0.7" />
+      <path d="${obstructionFillD}" fill="rgba(248, 113, 113, 0.34)" fill-rule="evenodd" />
+      <path d="${ridgePathD}" fill="none" stroke="#f87171" stroke-width="1.35" stroke-linejoin="round" />
+      ${summerD ? `<path d="${summerD}" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />` : ''}
+      ${winterD ? `<path d="${winterD}" fill="none" stroke="#00d4ff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2" />` : ''}
+      <circle cx="${cx}" cy="${cy}" r="1.8" fill="#cbd5e1" />
+      <text x="${cx}" y="14" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-weight="700">N</text>
+      <text x="169" y="${cy + 3}" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="600">L</text>
+      <text x="${cx}" y="174" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="600">S</text>
+      <text x="11" y="${cy + 3}" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-weight="600">O</text>
+      <text x="${cx + 3}" y="${(cy - Number(r30) + 8).toFixed(1)}" fill="#94a3b8" font-size="7.5">30°</text>
+      <text x="${cx + 3}" y="${(cy - Number(r60) + 8).toFixed(1)}" fill="#94a3b8" font-size="7.5">60°</text>
+    </svg>
+  `;
+}
+
+function renderHorizonPopupHtml() {
+  if (currentLat === null || currentLon === null) return '';
+
+  const status = horizonState.status;
+  const data = horizonState.data;
+  const matchesCurrent = data
+    && Math.abs(data.lat - currentLat) < 0.0005
+    && Math.abs(data.lon - currentLon) < 0.0005;
+
+  if (status === 'loading') {
+    return `
+      <div class="map-popup-horizon" data-horizon-block>
+        <div class="map-popup-horizon-header">
+          <div class="map-popup-horizon-title">Horizonte Topográfico 360°</div>
+        </div>
+        <button type="button" class="map-popup-horizon-btn" disabled aria-busy="true">Analisando horizonte 360°...</button>
+        <div class="map-popup-horizon-note">Consultando relevo em lote (17 pts · 500 m e 2 km)...</div>
+      </div>
+    `;
+  }
+
+  if (status === 'ready' && matchesCurrent) {
+    const svgHtml = buildHorizonPolarSvg(data);
+    const badgeClass = data.classificationKey === 'free'
+      ? 'is-free'
+      : (data.classificationKey === 'mild' ? 'is-mild' : 'is-relevant');
+    const maxStr = `${data.maxAngleDeg.toFixed(1).replace('.', ',')}° (${data.maxCardinal})`;
+    const lossStr = `${data.annualShadingLossPct.toFixed(1).replace('.', ',')}%`;
+    const elevStr = `${Math.round(data.centerElevationM)} m`;
+
+    return `
+      <div class="map-popup-horizon" data-horizon-block>
+        <div class="map-popup-horizon-header">
+          <div class="map-popup-horizon-title">Horizonte Topográfico 360°</div>
+          <span class="map-popup-horizon-badge ${badgeClass}">${escapeHtml(data.classification)}</span>
+        </div>
+        ${svgHtml ? `<div class="map-popup-horizon-chart">${svgHtml}<div class="map-popup-horizon-legend"><span><i class="is-ridge"></i>Relevo</span><span><i class="is-summer"></i>Solst. Verão</span><span><i class="is-winter"></i>Solst. Inverno</span></div></div>` : ''}
+        <div class="map-popup-row"><span>Obstrução máx. (500 m / 2 km)</span><b>${escapeHtml(maxStr)}</b></div>
+        <div class="map-popup-row"><span>Perda anual estimada</span><b>${escapeHtml(lossStr)}</b></div>
+        <div class="map-popup-row"><span>Cota do ponto</span><b>${escapeHtml(elevStr)}</b></div>
+      </div>
+    `;
+  }
+
+  if (status === 'error') {
+    const msg = horizonState.errorMessage || 'Relevo 360° indisponível (offline ou erro na Open-Meteo Elevation).';
+    return `
+      <div class="map-popup-horizon" data-horizon-block>
+        <div class="map-popup-horizon-header">
+          <div class="map-popup-horizon-title">Horizonte Topográfico 360°</div>
+        </div>
+        <div class="map-popup-horizon-error">${escapeHtml(msg)}</div>
+        <button type="button" class="map-popup-horizon-btn" data-analyze-horizon aria-label="Tentar novamente análise de horizonte topográfico 360°">Tentar novamente</button>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="map-popup-horizon" data-horizon-block>
+      <div class="map-popup-horizon-header">
+        <div class="map-popup-horizon-title">Horizonte Topográfico 360°</div>
+      </div>
+      <button type="button" class="map-popup-horizon-btn" data-analyze-horizon aria-label="Analisar Horizonte 360° para este ponto">Analisar Horizonte 360°</button>
+      <div class="map-popup-horizon-note">Sob demanda · 1 lote (17 pts) com trajetória solar</div>
+    </div>
+  `;
+}
+
+async function analyzeCurrentLocationHorizon() {
+  if (currentLat === null || currentLon === null) return null;
+  const lat = currentLat;
+  const lon = currentLon;
+  const cacheKey = buildHorizonCacheKey(lat, lon);
+  const cached = getCachedHorizonProfile(cacheKey);
+  if (cached) {
+    horizonState.status = 'ready';
+    horizonState.lat = lat;
+    horizonState.lon = lon;
+    horizonState.data = cached;
+    horizonState.errorMessage = '';
+    currentMetrics.horizon = cached;
+    updateMarkerPopup();
+    emitRenewHubUpdate('renewhub:horizon-updated');
+    return cached;
+  }
+
+  cancelHorizonWork();
+  const reqSeq = horizonState.requestSeq;
+  const controller = new AbortController();
+  horizonState.abortController = controller;
+  horizonState.status = 'loading';
+  horizonState.lat = lat;
+  horizonState.lon = lon;
+  horizonState.data = null;
+  horizonState.errorMessage = '';
+  currentMetrics.horizon = null;
+  updateMarkerPopup();
+
+  const samplePoints = computeHorizonSamplePoints(lat, lon);
+  if (samplePoints.length < 17) {
+    horizonState.status = 'error';
+    horizonState.errorMessage = 'Coordenadas inválidas para análise de horizonte.';
+    updateMarkerPopup();
+    emitRenewHubUpdate('renewhub:horizon-updated');
+    return null;
+  }
+
+  const latParam = samplePoints.map((p) => p.lat.toFixed(5)).join(',');
+  const lonParam = samplePoints.map((p) => p.lon.toFixed(5)).join(',');
+  const url = `${OPEN_METEO_ELEVATION_ENDPOINT}?latitude=${latParam}&longitude=${lonParam}`;
+
+  try {
+    const response = await fetchJsonWithTimeout(
+      url,
+      controller.signal,
+      HORIZON_TIMEOUT_MS,
+      'Open-Meteo Elevation'
+    );
+    if (reqSeq !== horizonState.requestSeq || currentLat !== lat || currentLon !== lon) {
+      return null;
+    }
+    const elevations = Array.isArray(response && response.elevation) ? response.elevation : null;
+    const profile = computeHorizonProfile(lat, lon, samplePoints, elevations);
+    if (!profile) {
+      horizonState.status = 'error';
+      horizonState.data = null;
+      horizonState.errorMessage = 'Dados de elevação insuficientes para calcular o horizonte 360°.';
+      currentMetrics.horizon = null;
+      updateMarkerPopup();
+      emitRenewHubUpdate('renewhub:horizon-updated');
+      return null;
+    }
+
+    setCachedHorizonProfile(cacheKey, profile);
+    horizonState.status = 'ready';
+    horizonState.data = profile;
+    horizonState.errorMessage = '';
+    currentMetrics.horizon = profile;
+    updateMarkerPopup();
+    emitRenewHubUpdate('renewhub:horizon-updated');
+    return profile;
+  } catch (err) {
+    if (reqSeq !== horizonState.requestSeq || currentLat !== lat || currentLon !== lon) {
+      return null;
+    }
+    if (err && (err.isSuperseded || (err.name === 'AbortError' && controller.signal.aborted))) {
+      return null;
+    }
+    horizonState.status = 'error';
+    horizonState.data = null;
+    horizonState.errorMessage = 'Não foi possível consultar o relevo 360° (offline ou Open-Meteo Elevation indisponível).';
+    currentMetrics.horizon = null;
+    updateMarkerPopup();
+    emitRenewHubUpdate('renewhub:horizon-updated');
+    return null;
+  } finally {
+    if (horizonState.abortController === controller) {
+      horizonState.abortController = null;
+    }
+  }
+}
+
 function updateMarkerPopup() {
   if (!marker) return;
   const title = currentLocationLabel ? escapeHtml(currentLocationLabel) : 'Ponto analisado';
@@ -2970,6 +3522,7 @@ function updateMarkerPopup() {
     currentMetrics.seasonality = seasonality;
   }
   const seasonalityHtml = renderSeasonalityPopupHtml(currentMetrics.seasonality, currentMetrics.monthlyGhi, currentMetrics.monthlyWind);
+  const horizonHtml = renderHorizonPopupHtml();
 
   const html = `<div class="map-popup">
     <div class="map-popup-header">
@@ -2981,6 +3534,7 @@ function updateMarkerPopup() {
     ${windProfileHtml}
     ${seasonalityHtml}
     ${astroHtml}
+    ${horizonHtml}
     <div class="map-popup-actions">
       <button type="button" class="map-popup-copy-link-btn" data-copy-point-link aria-label="Copiar link deste ponto no mapa">Copiar link</button>
     </div>
@@ -4050,6 +4604,122 @@ function injectMapCoreStyles() {
       font-size: 11px;
       color: #94a3b8;
     }
+    .map-popup-horizon {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .map-popup-horizon-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .map-popup-horizon-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #cbd5e1;
+      letter-spacing: 0.02em;
+    }
+    .map-popup-horizon-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .map-popup-horizon-badge.is-free {
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.4);
+    }
+    .map-popup-horizon-badge.is-mild {
+      background: rgba(245, 158, 11, 0.18);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+    }
+    .map-popup-horizon-badge.is-relevant {
+      background: rgba(248, 113, 113, 0.18);
+      color: #fca5a5;
+      border: 1px solid rgba(248, 113, 113, 0.45);
+    }
+    .map-popup-horizon-btn {
+      width: 100%;
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(0, 212, 255, 0.45);
+      background: rgba(0, 212, 255, 0.12);
+      color: #e0f7ff;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .map-popup-horizon-btn:hover:not(:disabled) {
+      background: rgba(0, 212, 255, 0.22);
+      border-color: rgba(0, 212, 255, 0.75);
+    }
+    .map-popup-horizon-btn:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+    .map-popup-horizon-note {
+      margin-top: 4px;
+      font-size: 10px;
+      color: #94a3b8;
+    }
+    .map-popup-horizon-error {
+      margin-bottom: 6px;
+      padding: 5px 7px;
+      border-radius: 6px;
+      background: rgba(248, 113, 113, 0.12);
+      border: 1px solid rgba(248, 113, 113, 0.3);
+      color: #fca5a5;
+      font-size: 10.5px;
+      line-height: 1.35;
+    }
+    .map-popup-horizon-chart {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 4px 0 6px;
+    }
+    .map-popup-horizon-svg {
+      width: 148px;
+      height: 148px;
+      max-width: 100%;
+      display: block;
+    }
+    .map-popup-horizon-legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 4px;
+      font-size: 9.5px;
+      color: #94a3b8;
+    }
+    .map-popup-horizon-legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .map-popup-horizon-legend i {
+      display: inline-block;
+      width: 9px;
+      height: 3px;
+      border-radius: 2px;
+    }
+    .map-popup-horizon-legend i.is-ridge {
+      background: #f87171;
+    }
+    .map-popup-horizon-legend i.is-summer {
+      background: #f59e0b;
+    }
+    .map-popup-horizon-legend i.is-winter {
+      background: #00d4ff;
+    }
     @media (max-width: 640px) {
       .map-area-panel {
         left: 8px;
@@ -4086,6 +4756,18 @@ function injectMapCoreStyles() {
       }
       .map-popup-season-legend {
         font-size: 9px;
+      }
+      .map-popup-horizon-header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .map-popup-horizon-svg {
+        width: 132px;
+        height: 132px;
+      }
+      .map-popup-horizon-legend {
+        font-size: 9px;
+        gap: 6px;
       }
     }
   `;
@@ -4817,6 +5499,16 @@ function computeAreaPvEstimate(points, profileId, customLoc = '') {
 
 
 const areaElevationCache = new Map();
+const horizonElevationCache = new Map();
+const horizonState = {
+  status: 'idle',
+  lat: null,
+  lon: null,
+  data: null,
+  errorMessage: '',
+  abortController: null,
+  requestSeq: 0
+};
 
 function haversineDistanceM(lat1, lon1, lat2, lon2) {
   const a1 = Number(lat1);
@@ -5269,15 +5961,6 @@ function parseKmlPolygon(xmlText, domParser = null) {
       break;
     }
     ancestor = ancestor.parentNode;
-  }
-  if (!polygonName) {
-    const placemarks = getXmlElementsByLocalName(doc, 'Placemark');
-    if (placemarks.length > 0) {
-      const names = getXmlElementsByLocalName(placemarks[0], 'name');
-      if (names.length > 0 && names[0].textContent) {
-        polygonName = String(names[0].textContent).trim().slice(0, 120);
-      }
-    }
   }
 
   return {
@@ -6242,6 +6925,7 @@ function getRenewHubState() {
     seasonality: currentMetrics.seasonality,
     monthlyLabels: MONTHLY_LABELS_PT.slice(),
     astronomy: currentMetrics.astronomy,
+    horizon: currentMetrics.horizon,
     metrics: { ...currentMetrics },
     calc: currentCalc ? { ...currentCalc } : null
   };
@@ -6258,6 +6942,7 @@ function emitRenewHubUpdate(eventName) {
     wind80m: window.renewHubWindData || null,
     windProfile: currentMetrics.windProfile,
     seasonality: currentMetrics.seasonality,
+    horizon: currentMetrics.horizon,
     hourly: latestOpenMeteoHourly
   };
   window.dispatchEvent(new CustomEvent(eventName, { detail: state }));
@@ -6373,6 +7058,11 @@ window.RenewHubContext = Object.defineProperties(window.RenewHubContext || {}, {
     enumerable: true,
     configurable: true,
     get() { return currentMetrics.astronomy || null; }
+  },
+  horizon: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.horizon || null; }
   },
   getState: {
     enumerable: true,
