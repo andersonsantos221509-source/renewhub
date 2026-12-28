@@ -251,12 +251,19 @@ function processPowerData(data) {
   document.getElementById('solar-potential').textContent = solarPotential;
   document.getElementById('score-value').textContent = finalScore !== null ? finalScore : '—';
 
-  // Chart dos últimos dias de GHI
-  const entries = Object.entries(ghi).slice(-15);
-  const labels = entries.map(([d]) => d.slice(6, 8) + '/' + d.slice(4, 6));
-  const chartData = entries.map(([, v]) => (typeof v === 'number' && v >= 0 && v < 100 ? v : null));
+  // Chart dos últimos 15 dias válidos de GHI (filtra -999 da NASA POWER antes do slice)
+  const validEntries = Object.entries(ghi)
+    .filter(([, v]) => typeof v === 'number' && Number.isFinite(v) && v > -900 && v >= 0 && v < 100)
+    .slice(-15);
+  const labels = validEntries.map(([d]) => d.slice(6, 8) + '/' + d.slice(4, 6));
+  const chartData = validEntries.map(([, v]) => v);
 
-  if (chart) chart.destroy();
+  if (chart) {
+    chart.destroy();
+    chart = null;
+  }
+  if (validEntries.length === 0) return;
+
   const ctx = document.getElementById('irradiance-chart').getContext('2d');
   chart = new Chart(ctx, {
     type: 'line',
@@ -276,7 +283,7 @@ function processPowerData(data) {
       plugins: { legend: { labels: { color: '#e0e6ed' } } },
       scales: {
         x: { ticks: { color: '#9ca3af' }, grid: { color: '#374151' } },
-        y: { ticks: { color: '#9ca3af' }, grid: { color: '#374151' } }
+        y: { beginAtZero: true, ticks: { color: '#9ca3af' }, grid: { color: '#374151' } }
       }
     }
   });
