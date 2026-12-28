@@ -33,6 +33,12 @@ const AREA_GCR_PROFILES = {
   ground: { id: 'ground', label: 'Solo fixo', gcr: 0.45 },
   tracker: { id: 'tracker', label: 'Tracker 1-eixo', gcr: 0.35 }
 };
+const AREA_SIMULATOR_PANEL_ID = 'panel-550-perc';
+const AREA_SIMULATOR_PQTY_MIN = 1;
+const AREA_SIMULATOR_PQTY_MAX = 500;
+const SAVED_LOCATIONS_STORAGE_KEY = 'renewhub_saved_locations';
+const SAVED_LOCATIONS_MAX = 10;
+const SAVED_LOCATIONS_DEDUP_DEG = 0.01;
 
 const RENEWABLE_HUBS = [
   { name: 'Petrolina / Juazeiro (PE-BA)', label: 'Petrolina, PE-BA, Brasil', type: 'Solar FV • Semiárido', kind: 'solar', lat: -9.3891, lon: -40.5030, zoom: 9 },
@@ -87,6 +93,15 @@ const areaMeasureState = {
   panelEl: null
 };
 
+const savedLocationsState = {
+  open: false,
+  items: [],
+  controlBtn: null,
+  saveBtn: null,
+  panelEl: null,
+  notice: ''
+};
+
 let currentMetrics = {
   ghi: null,
   ghiMin: null,
@@ -119,6 +134,7 @@ let currentMetrics = {
   windSpeed80mMax: null,
   windDirection80mDominant: null,
   windDirection80mCardinal: null,
+  astronomy: null,
   nasaError: false,
   climatologyError: false,
   openMeteoError: false,
@@ -303,6 +319,44 @@ function initMap() {
   });
   new AreaMeasureControl().addTo(map);
 
+  savedLocationsState.items = loadSavedLocations();
+
+  const SavedLocationsControl = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd() {
+      const container = L.DomUtil.create('div', 'leaflet-control map-favs-control');
+      const favBtn = L.DomUtil.create('button', 'map-favs-btn', container);
+      favBtn.type = 'button';
+      favBtn.id = 'map-favs-btn';
+      favBtn.title = 'Abrir locais salvos (até 10 favoritos)';
+      favBtn.setAttribute('aria-expanded', 'false');
+      favBtn.setAttribute('aria-controls', 'map-favs-panel');
+      favBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span data-favs-count>Favoritos (0)</span>';
+
+      const saveBtn = L.DomUtil.create('button', 'map-favs-save-btn', container);
+      saveBtn.type = 'button';
+      saveBtn.id = 'map-favs-save-btn';
+      saveBtn.title = 'Salvar local atualmente selecionado nos favoritos';
+      saveBtn.setAttribute('aria-label', 'Salvar local selecionado nos favoritos');
+      saveBtn.textContent = '+ Salvar';
+
+      L.DomEvent.disableClickPropagation(container);
+      L.DomEvent.on(favBtn, 'click', (ev) => {
+        L.DomEvent.stop(ev);
+        toggleSavedLocationsPanel();
+      });
+      L.DomEvent.on(saveBtn, 'click', (ev) => {
+        L.DomEvent.stop(ev);
+        saveCurrentLocationToFavorites();
+      });
+      savedLocationsState.controlBtn = favBtn;
+      savedLocationsState.saveBtn = saveBtn;
+      updateSavedLocationsControlState();
+      return container;
+    }
+  });
+  new SavedLocationsControl().addTo(map);
+
   const mapContainer = map.getContainer();
   if (mapContainer) {
     const comparePanel = document.createElement('div');
@@ -329,9 +383,21 @@ function initMap() {
     L.DomEvent.disableClickPropagation(areaPanel);
     L.DomEvent.disableScrollPropagation(areaPanel);
     areaPanel.addEventListener('click', handleAreaPanelClick);
-    areaPanel.addEventListener('keydown', handleAreaPanelKeydown);
     mapContainer.appendChild(areaPanel);
     areaMeasureState.panelEl = areaPanel;
+
+    const favsPanel = document.createElement('div');
+    favsPanel.id = 'map-favs-panel';
+    favsPanel.className = 'map-favs-panel is-hidden';
+    favsPanel.setAttribute('role', 'region');
+    favsPanel.setAttribute('aria-label', 'Favoritos e locais salvos');
+    favsPanel.setAttribute('aria-live', 'polite');
+    favsPanel.setAttribute('tabindex', '-1');
+    L.DomEvent.disableClickPropagation(favsPanel);
+    L.DomEvent.disableScrollPropagation(favsPanel);
+    favsPanel.addEventListener('click', handleSavedLocationsPanelClick);
+    mapContainer.appendChild(favsPanel);
+    savedLocationsState.panelEl = favsPanel;
   }
 
   document.addEventListener('keydown', handleAreaMeasureGlobalKeydown);
@@ -787,7 +853,9 @@ function setLocation(lat, lon, label = '', options = {}) {
   currentLat = coords.lat;
   currentLon = coords.lon;
   currentLocationLabel = label;
+  currentMetrics.astronomy = computeSolarTelemetry(coords.lat, coords.lon);
   updateCoordsBadge(coords.lat, coords.lon, true);
+  updateSavedLocationsControlState();
 
   clearCoordsFeedbackTimer();
   const coordsEl = document.getElementById('current-coords');
@@ -1207,6 +1275,7 @@ async function fetchLocationData(lat, lon) {
     windSpeed80mMax: null,
     windDirection80mDominant: null,
     windDirection80mCardinal: null,
+    astronomy: computeSolarTelemetry(lat, lon),
     nasaError: false,
     climatologyError: false,
     openMeteoError: false,
@@ -1556,6 +1625,107 @@ function computeSolarPanelAngles(lat) {
   const tilt = Math.round(Math.min(Math.max(Math.abs(lat), 5), 60));
   const azimuth = lat < 0 ? 180 : 0;
   return { tilt, azimuth };
+}
+
+function clampNumber(value, min, max) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return min;
+  return Math.min(max, Math.max(min, value));
+}
+
+function formatDayLengthHours(hours) {
+  const safeHours = clampNumber(hours, 0, 24);
+  const totalMin = Math.round(safeHours * 60);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return `${h}h ${String(m).padStart(2, '0')}min`;
+}
+
+function computeDayLengthHours(latDeg, declDeg) {
+  const phiRad = (clampNumber(latDeg, -89.999, 89.999) * Math.PI) / 180;
+  const declRad = (clampNumber(declDeg, -23.44, 23.44) * Math.PI) / 180;
+  const cosHourAngle = -Math.tan(phiRad) * Math.tan(declRad);
+  if (!Number.isFinite(cosHourAngle)) {
+    return (latDeg * declDeg) >= 0 ? 24 : 0;
+  }
+  if (cosHourAngle <= -1) return 24;
+  if (cosHourAngle >= 1) return 0;
+  const omegaDeg = (Math.acos(clampNumber(cosHourAngle, -1, 1)) * 180) / Math.PI;
+  return clampNumber((2 / 15) * omegaDeg, 0, 24);
+}
+
+function computeSolarTelemetry(lat, lon, date = new Date()) {
+  const rawLat = Number(lat);
+  const rawLon = Number(lon);
+  const safeLat = Number.isFinite(rawLat) ? clampNumber(rawLat, -90, 90) : 0;
+  const safeLon = Number.isFinite(rawLon) ? clampNumber(normalizeLon180(rawLon), -180, 180) : 0;
+  const refDate = (date instanceof Date && Number.isFinite(date.getTime())) ? date : new Date();
+  const startOfYearUtc = Date.UTC(refDate.getUTCFullYear(), 0, 0);
+  const todayUtc = Date.UTC(refDate.getUTCFullYear(), refDate.getUTCMonth(), refDate.getUTCDate());
+  const dayOfYear = clampNumber(Math.floor((todayUtc - startOfYearUtc) / 86400000), 1, 366);
+
+  const declTodayDeg = 23.44 * Math.sin(((2 * Math.PI) / 365) * (284 + dayOfYear));
+  const isSouthHemisphere = safeLat < 0;
+  const summerDeclDeg = isSouthHemisphere ? -23.44 : 23.44;
+  const winterDeclDeg = isSouthHemisphere ? 23.44 : -23.44;
+
+  const optimalTilt = Math.round(clampNumber(Math.abs(safeLat) * 0.87 + 3.1, 5, 60));
+  const optimalAzimuth = isSouthHemisphere ? 0 : 180;
+  const optimalAzimuthLabel = isSouthHemisphere ? '0° (Norte)' : '180° (Sul)';
+  const hemisphere = isSouthHemisphere ? 'Sul' : 'Norte';
+
+  const elevationToday = Number(clampNumber(90 - Math.abs(safeLat - declTodayDeg), 0, 90).toFixed(1));
+  const elevationSummerSolstice = Number(clampNumber(90 - Math.abs(safeLat - summerDeclDeg), 0, 90).toFixed(1));
+  const elevationWinterSolstice = Number(clampNumber(90 - Math.abs(safeLat - winterDeclDeg), 0, 90).toFixed(1));
+
+  const dayLengthTodayHours = Number(computeDayLengthHours(safeLat, declTodayDeg).toFixed(2));
+  const dayLengthSummerHours = Number(computeDayLengthHours(safeLat, summerDeclDeg).toFixed(2));
+  const dayLengthWinterHours = Number(computeDayLengthHours(safeLat, winterDeclDeg).toFixed(2));
+
+  return {
+    lat: Number(safeLat.toFixed(4)),
+    lon: Number(safeLon.toFixed(4)),
+    hemisphere,
+    dayOfYear,
+    declinationTodayDeg: Number(declTodayDeg.toFixed(2)),
+    optimalTilt,
+    optimalAzimuth,
+    optimalAzimuthLabel,
+    elevationToday,
+    elevationSummerSolstice,
+    elevationWinterSolstice,
+    dayLengthTodayHours,
+    dayLengthTodayLabel: formatDayLengthHours(dayLengthTodayHours),
+    dayLengthSummerHours,
+    dayLengthSummerLabel: formatDayLengthHours(dayLengthSummerHours),
+    dayLengthWinterHours,
+    dayLengthWinterLabel: formatDayLengthHours(dayLengthWinterHours)
+  };
+}
+
+function buildAstronomySimulatorUrl(lat, lon, tilt, label = '', ghi = null, wind = null) {
+  const numLat = Number(lat);
+  const numLon = Number(lon);
+  const numTilt = Number(tilt);
+  if (!Number.isFinite(numLat) || !Number.isFinite(numLon)) return null;
+  const safeLat = clampNumber(numLat, -90, 90).toFixed(4);
+  const safeLon = clampNumber(normalizeLon180(numLon), -180, 180).toFixed(4);
+  const safeTilt = String(Math.round(clampNumber(Number.isFinite(numTilt) ? numTilt : 15, 0, 90)));
+  const parts = [
+    `lat=${encodeURIComponent(safeLat)}`,
+    `lon=${encodeURIComponent(safeLon)}`,
+    `tilt=${encodeURIComponent(safeTilt)}`
+  ];
+  const cleanLabel = typeof label === 'string' ? label.trim().slice(0, 100) : '';
+  if (cleanLabel) {
+    parts.push(`loc=${encodeURIComponent(cleanLabel)}`);
+  }
+  if (typeof ghi === 'number' && Number.isFinite(ghi) && ghi > 0) {
+    parts.push(`ghi=${encodeURIComponent(ghi.toFixed(2))}`);
+  }
+  if (typeof wind === 'number' && Number.isFinite(wind) && wind >= 0) {
+    parts.push(`wind=${encodeURIComponent(wind.toFixed(2))}`);
+  }
+  return `simulador.html?${parts.join('&')}`;
 }
 
 function degToCardinal(deg) {
@@ -1936,6 +2106,33 @@ function updateMarkerPopup() {
     rows.push(`<div class="map-popup-row"><span>Elevação</span><b>${Math.round(currentMetrics.elevation)} m</b></div>`);
   }
 
+  const astro = (currentLat !== null && currentLon !== null)
+    ? (currentMetrics.astronomy || computeSolarTelemetry(currentLat, currentLon))
+    : null;
+  let astroHtml = '';
+  if (astro) {
+    const ghiForLink = currentMetrics.climatologyGhi !== null ? currentMetrics.climatologyGhi : currentMetrics.ghi;
+    const windForLink = currentMetrics.ws50m !== null ? currentMetrics.ws50m : currentMetrics.wind;
+    const simAstroUrl = buildAstronomySimulatorUrl(
+      currentLat,
+      currentLon,
+      astro.optimalTilt,
+      currentLocationLabel,
+      ghiForLink,
+      windForLink
+    );
+    astroHtml = `
+      <div class="map-popup-astro">
+        <div class="map-popup-astro-title">Telemetria Astronômica (Hem. ${escapeHtml(astro.hemisphere)})</div>
+        <div class="map-popup-row"><span>Inclinação / Azimute ótimo</span><b>${astro.optimalTilt}° • ${escapeHtml(astro.optimalAzimuthLabel)}</b></div>
+        <div class="map-popup-row"><span>Elevação solstícios (V / I)</span><b>${astro.elevationSummerSolstice.toFixed(1)}° / ${astro.elevationWinterSolstice.toFixed(1)}°</b></div>
+        <div class="map-popup-row"><span>Duração do dia (hoje)</span><b>${escapeHtml(astro.dayLengthTodayLabel)}</b></div>
+        <div class="map-popup-row"><span>Solstício Verão / Inverno</span><b>${escapeHtml(astro.dayLengthSummerLabel)} / ${escapeHtml(astro.dayLengthWinterLabel)}</b></div>
+        ${simAstroUrl ? `<a class="map-popup-sim-link" href="${escapeHtml(simAstroUrl)}">Simular com inclinação ótima (${astro.optimalTilt}°)</a>` : ''}
+      </div>
+    `;
+  }
+
   const html = `<div class="map-popup">
     <div class="map-popup-header">
       <strong>${title}</strong>
@@ -1943,6 +2140,7 @@ function updateMarkerPopup() {
     </div>
     ${coordsLine ? `<div class="map-popup-coords">${coordsLine}</div>` : ''}
     <div class="map-popup-grid">${rows.join('')}</div>
+    ${astroHtml}
   </div>`;
 
   marker.setPopupContent(html);
@@ -2284,7 +2482,7 @@ function injectMapCoreStyles() {
       left: 12px;
       bottom: 52px;
       z-index: 655;
-      width: min(360px, calc(100vw - 24px));
+      width: min(360px, calc(100% - 24px));
       max-height: min(68vh, 460px);
       overflow-y: auto;
       background: rgba(7, 11, 20, 0.95);
@@ -2445,6 +2643,240 @@ function injectMapCoreStyles() {
       background: rgba(15, 23, 42, 0.7);
       color: #94a3b8;
     }
+    .map-popup-astro {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(148, 163, 184, 0.24);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .map-popup-astro-title {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: #7dd3fc;
+      margin-bottom: 2px;
+    }
+    .map-popup-sim-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 6px;
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(52, 211, 153, 0.65);
+      background: rgba(16, 185, 129, 0.2);
+      color: #ecfdf5 !important;
+      font: 700 11.5px/1.2 system-ui, -apple-system, sans-serif;
+      text-decoration: none;
+      text-align: center;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .map-popup-sim-link:hover {
+      background: rgba(16, 185, 129, 0.34);
+      border-color: #34d399;
+      color: #ffffff !important;
+    }
+    .map-favs-control {
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .map-favs-btn,
+    .map-favs-save-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 32px;
+      padding: 5px 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(7, 11, 20, 0.9);
+      color: #e2e8f0;
+      font: 600 11.5px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+    .map-favs-btn:hover,
+    .map-favs-save-btn:hover {
+      border-color: #00d4ff;
+      color: #00d4ff;
+      background: rgba(15, 23, 42, 0.96);
+    }
+    .map-favs-btn.is-active {
+      border-color: #fbbf24;
+      color: #fde68a;
+      background: rgba(251, 191, 36, 0.14);
+    }
+    .map-favs-save-btn {
+      border-color: rgba(52, 211, 153, 0.45);
+      color: #a7f3d0;
+    }
+    .map-favs-save-btn:hover {
+      border-color: #34d399;
+      color: #34d399;
+    }
+    #map .map-favs-panel {
+      position: absolute;
+      left: 12px;
+      bottom: 52px;
+      z-index: 660;
+      width: min(350px, calc(100% - 24px));
+      max-height: min(64vh, 430px);
+      overflow-y: auto;
+      background: rgba(7, 11, 20, 0.96);
+      color: #e2e8f0;
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      border-radius: 12px;
+      padding: 11px 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.58);
+      backdrop-filter: blur(10px);
+      font: 400 12px/1.35 system-ui, -apple-system, sans-serif;
+    }
+    #map .map-favs-panel.is-hidden {
+      display: none;
+    }
+    .map-favs-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .map-favs-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: #fde68a;
+    }
+    .map-favs-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .map-favs-notice {
+      margin: 0 0 8px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      background: rgba(0, 212, 255, 0.12);
+      border: 1px solid rgba(0, 212, 255, 0.3);
+      color: #bae6fd;
+      font-size: 11px;
+    }
+    .map-favs-empty {
+      margin: 4px 0 2px;
+      color: #94a3b8;
+      font-size: 11.5px;
+    }
+    .map-favs-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .map-favs-item {
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 9px;
+      background: rgba(15, 23, 42, 0.72);
+      padding: 7px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .map-favs-item-main {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+      width: 100%;
+    }
+    .map-favs-item-main:hover .map-favs-item-name {
+      color: #00d4ff;
+    }
+    .map-favs-item-name {
+      display: block;
+      font-weight: 700;
+      font-size: 12px;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .map-favs-item-meta {
+      display: block;
+      font-size: 10.5px;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+    .map-favs-item-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .map-favs-mini-btn {
+      padding: 3px 7px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      background: rgba(15, 23, 42, 0.92);
+      color: #cbd5e1;
+      font: 600 10.5px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+    }
+    .map-favs-mini-btn:hover {
+      border-color: #00d4ff;
+      color: #00d4ff;
+    }
+    .map-favs-mini-btn.is-pin-a {
+      border-color: rgba(52, 211, 153, 0.45);
+      color: #a7f3d0;
+    }
+    .map-favs-mini-btn.is-pin-b {
+      border-color: rgba(0, 212, 255, 0.45);
+      color: #bae6fd;
+    }
+    .map-favs-mini-btn.is-remove {
+      margin-left: auto;
+      border-color: rgba(248, 113, 113, 0.35);
+      color: #fca5a5;
+    }
+    .map-favs-mini-btn.is-remove:hover {
+      border-color: #f87171;
+      color: #f87171;
+    }
+    .map-favs-btn:focus-visible,
+    .map-favs-save-btn:focus-visible,
+    .map-favs-item-main:focus-visible,
+    .map-favs-mini-btn:focus-visible,
+    #map .map-favs-panel:focus-visible {
+      outline: 2px solid #00d4ff;
+      outline-offset: 2px;
+    }
+    @media (max-width: 640px) {
+      .map-area-panel {
+        left: 8px;
+        bottom: 44px;
+        width: calc(100% - 16px);
+      }
+      #map .map-favs-panel {
+        left: 8px;
+        bottom: 44px;
+        width: calc(100% - 16px);
+      }
+      .map-favs-btn,
+      .map-favs-save-btn {
+        font-size: 11px;
+        padding: 4px 7px;
+      }
+    }
   `;
   document.head.appendChild(style);
 }
@@ -2479,7 +2911,7 @@ function injectCompareStyles() {
     }
     #map .map-compare-panel {
       position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
-      z-index: 650; width: min(560px, calc(100vw - 24px)); max-height: 66%;
+      z-index: 650; width: min(560px, calc(100% - 24px)); max-height: 66%;
       overflow-y: auto; border-radius: 12px;
       background: rgba(7, 11, 20, 0.95); color: #eef4fb;
       border: 1px solid rgba(0, 212, 255, 0.38);
@@ -3068,10 +3500,49 @@ function sanitizeSimulatorKwp(rawKwp) {
   return clamped.toFixed(2);
 }
 
-function buildSimulatorKwpUrl(rawKwp) {
+function computePolygonCentroid(points) {
+  if (!Array.isArray(points) || points.length === 0) return null;
+  let latSum = 0;
+  let lonSum = 0;
+  let validCount = 0;
+  for (const p of points) {
+    if (p && Number.isFinite(p.lat) && Number.isFinite(p.lon)) {
+      latSum += p.lat;
+      lonSum += normalizeLon180(p.lon);
+      validCount += 1;
+    }
+  }
+  if (validCount === 0) return null;
+  return {
+    lat: clampNumber(latSum / validCount, -90, 90),
+    lon: clampNumber(normalizeLon180(lonSum / validCount), -180, 180)
+  };
+}
+
+function buildSimulatorKwpUrl(rawKwp, rawModules = null, points = null) {
   const safeKwp = sanitizeSimulatorKwp(rawKwp);
   if (!safeKwp) return null;
-  return `simulador.html?kwp=${encodeURIComponent(safeKwp)}`;
+  const derivedModules = Number.isFinite(Number(rawModules)) && Number(rawModules) > 0
+    ? Math.round(Number(rawModules))
+    : Math.max(1, Math.round((Number(safeKwp) * 1000) / AREA_MODULE_WP));
+  const clampedModules = Math.min(AREA_SIMULATOR_PQTY_MAX, Math.max(AREA_SIMULATOR_PQTY_MIN, derivedModules));
+  const parts = [
+    `panel=${encodeURIComponent(AREA_SIMULATOR_PANEL_ID)}`,
+    `pqty=${encodeURIComponent(String(clampedModules))}`,
+    `kwp=${encodeURIComponent(safeKwp)}`
+  ];
+  const centroid = computePolygonCentroid(points);
+  const linkLat = centroid ? centroid.lat : currentLat;
+  const linkLon = centroid ? centroid.lon : currentLon;
+  if (typeof linkLat === 'number' && Number.isFinite(linkLat) && typeof linkLon === 'number' && Number.isFinite(linkLon)) {
+    parts.push(`lat=${encodeURIComponent(clampNumber(linkLat, -90, 90).toFixed(4))}`);
+    parts.push(`lon=${encodeURIComponent(clampNumber(normalizeLon180(linkLon), -180, 180).toFixed(4))}`);
+  }
+  const cleanLoc = typeof currentLocationLabel === 'string' ? currentLocationLabel.trim().slice(0, 100) : '';
+  if (cleanLoc) {
+    parts.push(`loc=${encodeURIComponent(cleanLoc)}`);
+  }
+  return `simulador.html?${parts.join('&')}`;
 }
 
 function computeAreaPvEstimate(points, profileId) {
@@ -3087,7 +3558,7 @@ function computeAreaPvEstimate(points, profileId) {
     modules,
     kwp,
     simulatorKwp: sanitizeSimulatorKwp(kwp),
-    simulatorUrl: buildSimulatorKwpUrl(kwp)
+    simulatorUrl: modules >= 1 ? buildSimulatorKwpUrl(kwp, modules, points) : null
   };
 }
 
@@ -3191,9 +3662,12 @@ function renderAreaMeasurePanel() {
     `
     : `<p class="map-area-hint">Clique ou toque no mapa para marcar os vértices do telhado ou terreno. Mínimo de <strong>3 vértices</strong> para calcular (faltam ${Math.max(0, 3 - count)}).</p>`;
 
-  const simActionHtml = (hasPolygon && est.simulatorUrl && est.kwp > 0)
+  const disabledSimLabel = hasPolygon
+    ? 'Abrir no Simulador (área < 1 módulo)'
+    : 'Abrir no Simulador (mín. 3 vértices)';
+  const simActionHtml = (hasPolygon && est.simulatorUrl && est.modules >= 1 && est.kwp > 0)
     ? `<a class="map-area-sim-link" href="${escapeHtml(est.simulatorUrl)}">Abrir no Simulador (${escapeHtml(est.simulatorKwp)} kWp)</a>`
-    : `<span class="map-area-sim-link is-disabled" aria-disabled="true">Abrir no Simulador (mín. 3 vértices)</span>`;
+    : `<span class="map-area-sim-link is-disabled" aria-disabled="true">${escapeHtml(disabledSimLabel)}</span>`;
 
   panel.innerHTML = `
     <div class="map-area-header">
@@ -3283,19 +3757,292 @@ function handleAreaPanelClick(ev) {
   }
 }
 
-function handleAreaPanelKeydown(ev) {
-  if (ev.key === 'Escape' && areaMeasureState.active) {
+function handleAreaMeasureGlobalKeydown(ev) {
+  if (ev.key !== 'Escape') return;
+  if (savedLocationsState.open) {
+    ev.preventDefault();
+    closeSavedLocationsPanel();
+    if (savedLocationsState.controlBtn) savedLocationsState.controlBtn.focus();
+    return;
+  }
+  if (areaMeasureState.active) {
     ev.preventDefault();
     exitAreaMeasureMode();
     if (areaMeasureState.controlBtn) areaMeasureState.controlBtn.focus();
   }
 }
 
-function handleAreaMeasureGlobalKeydown(ev) {
-  if (ev.key === 'Escape' && areaMeasureState.active) {
-    ev.preventDefault();
+function sanitizeSavedLocationItem(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const lat = Number(raw.lat);
+  const lon = Number(raw.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+    return null;
+  }
+  const cleanLat = Number(lat.toFixed(4));
+  const cleanLon = Number(normalizeLon180(lon).toFixed(4));
+  const rawName = typeof raw.name === 'string' ? raw.name.trim().slice(0, 100) : '';
+  const name = rawName || `${cleanLat.toFixed(4)}, ${cleanLon.toFixed(4)}`;
+  const rawGhi = raw.ghi !== null && raw.ghi !== undefined && raw.ghi !== '' ? Number(raw.ghi) : null;
+  const rawWind = raw.wind !== null && raw.wind !== undefined && raw.wind !== '' ? Number(raw.wind) : null;
+  const ghi = (rawGhi !== null && Number.isFinite(rawGhi) && rawGhi >= 0 && rawGhi <= 20) ? Number(rawGhi.toFixed(2)) : null;
+  const wind = (rawWind !== null && Number.isFinite(rawWind) && rawWind >= 0 && rawWind <= 100) ? Number(rawWind.toFixed(2)) : null;
+  const savedAt = typeof raw.savedAt === 'string' && raw.savedAt.length <= 40 ? raw.savedAt : new Date().toISOString();
+  const id = typeof raw.id === 'string' && raw.id.length > 0 && raw.id.length <= 64
+    ? raw.id
+    : `fav_${cleanLat.toFixed(4)}_${cleanLon.toFixed(4)}`;
+  return { id, name, lat: cleanLat, lon: cleanLon, ghi, wind, savedAt };
+}
+
+function loadSavedLocations() {
+  try {
+    const raw = localStorage.getItem(SAVED_LOCATIONS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const valid = [];
+    for (const item of parsed) {
+      const clean = sanitizeSavedLocationItem(item);
+      if (clean) valid.push(clean);
+      if (valid.length >= SAVED_LOCATIONS_MAX) break;
+    }
+    return valid;
+  } catch (_) {
+    return [];
+  }
+}
+
+function persistSavedLocations() {
+  try {
+    localStorage.setItem(SAVED_LOCATIONS_STORAGE_KEY, JSON.stringify(savedLocationsState.items.slice(0, SAVED_LOCATIONS_MAX)));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function updateSavedLocationsControlState() {
+  const count = savedLocationsState.items.length;
+  if (savedLocationsState.controlBtn) {
+    savedLocationsState.controlBtn.classList.toggle('is-active', savedLocationsState.open);
+    savedLocationsState.controlBtn.setAttribute('aria-expanded', savedLocationsState.open ? 'true' : 'false');
+    const countSpan = savedLocationsState.controlBtn.querySelector('[data-favs-count]');
+    if (countSpan) {
+      countSpan.textContent = `Favoritos (${count})`;
+    }
+  }
+  if (savedLocationsState.saveBtn) {
+    const hasPoint = currentLat !== null && currentLon !== null;
+    savedLocationsState.saveBtn.title = hasPoint
+      ? 'Salvar local atualmente selecionado nos favoritos'
+      : 'Selecione um ponto no mapa para salvar';
+  }
+}
+
+function closeSavedLocationsPanel() {
+  savedLocationsState.open = false;
+  savedLocationsState.notice = '';
+  updateSavedLocationsControlState();
+  if (savedLocationsState.panelEl) {
+    savedLocationsState.panelEl.classList.add('is-hidden');
+    savedLocationsState.panelEl.innerHTML = '';
+  }
+}
+
+function openSavedLocationsPanel() {
+  if (areaMeasureState.active) {
     exitAreaMeasureMode();
-    if (areaMeasureState.controlBtn) areaMeasureState.controlBtn.focus();
+  }
+  savedLocationsState.open = true;
+  updateSavedLocationsControlState();
+  renderSavedLocationsPanel();
+  if (savedLocationsState.panelEl) {
+    savedLocationsState.panelEl.focus({ preventScroll: true });
+  }
+}
+
+function toggleSavedLocationsPanel() {
+  if (savedLocationsState.open) {
+    closeSavedLocationsPanel();
+  } else {
+    openSavedLocationsPanel();
+  }
+}
+
+function saveCurrentLocationToFavorites() {
+  if (currentLat === null || currentLon === null || !Number.isFinite(currentLat) || !Number.isFinite(currentLon)) {
+    savedLocationsState.notice = 'Clique ou busque um local no mapa antes de salvar.';
+    openSavedLocationsPanel();
+    return;
+  }
+  const ghiVal = currentMetrics.climatologyGhi !== null ? currentMetrics.climatologyGhi : currentMetrics.ghi;
+  const windVal = currentMetrics.ws50m !== null ? currentMetrics.ws50m : currentMetrics.wind;
+  const candidate = sanitizeSavedLocationItem({
+    name: currentLocationLabel || `${currentLat.toFixed(4)}, ${currentLon.toFixed(4)}`,
+    lat: currentLat,
+    lon: currentLon,
+    ghi: ghiVal,
+    wind: windVal,
+    savedAt: new Date().toISOString()
+  });
+  if (!candidate) return;
+
+  const existingIdx = savedLocationsState.items.findIndex(
+    (item) => Math.abs(item.lat - candidate.lat) <= SAVED_LOCATIONS_DEDUP_DEG && Math.abs(item.lon - candidate.lon) <= SAVED_LOCATIONS_DEDUP_DEG
+  );
+
+  let notice = '';
+  if (existingIdx !== -1) {
+    savedLocationsState.items.splice(existingIdx, 1);
+    savedLocationsState.items.unshift(candidate);
+    notice = 'Local atualizado nos favoritos.';
+  } else if (savedLocationsState.items.length >= SAVED_LOCATIONS_MAX) {
+    savedLocationsState.items.pop();
+    savedLocationsState.items.unshift(candidate);
+    notice = `Limite de ${SAVED_LOCATIONS_MAX} favoritos atingido — o local mais antigo foi substituído.`;
+  } else {
+    savedLocationsState.items.unshift(candidate);
+    notice = 'Local salvo nos favoritos.';
+  }
+
+  const savedOk = persistSavedLocations();
+  if (!savedOk) {
+    notice = 'Salvo nesta sessão (localStorage indisponível no navegador).';
+  }
+  savedLocationsState.notice = notice;
+  updateSavedLocationsControlState();
+  openSavedLocationsPanel();
+}
+
+function removeSavedLocationByIndex(index) {
+  if (index < 0 || index >= savedLocationsState.items.length) return;
+  savedLocationsState.items.splice(index, 1);
+  persistSavedLocations();
+  savedLocationsState.notice = 'Favorito removido.';
+  updateSavedLocationsControlState();
+  renderSavedLocationsPanel();
+}
+
+function loadFavoriteIntoCompare(item, slot) {
+  if (!item) return;
+  if (areaMeasureState.active) {
+    exitAreaMeasureMode();
+  }
+  const snap = {
+    lat: item.lat,
+    lon: item.lon,
+    label: item.name,
+    ghiAnnual: item.ghi,
+    ws50m: item.wind,
+    windDir50m: null,
+    windDir50mCardinal: null,
+    clearnessIndex: null,
+    tempAnnual: null,
+    dustAvg24h: null,
+    dustMax24h: null,
+    aodAvg24h: null,
+    aodMax24h: null,
+    soilingRisk: null,
+    score: null,
+    solarPotential: item.ghi !== null ? Math.round(item.ghi * 365 * 0.85) : null
+  };
+  compareState.active = true;
+  if (slot === 'A') {
+    compareState.locationA = snap;
+    compareState.waitingForA = false;
+    compareState.waitingForB = !compareState.locationB;
+    setCompareAMarker(snap);
+  } else {
+    if (!compareState.locationA) {
+      const currentSnap = captureCurrentLocationSnapshot();
+      if (currentSnap) {
+        compareState.locationA = currentSnap;
+        setCompareAMarker(currentSnap);
+      }
+    }
+    compareState.locationB = snap;
+    compareState.waitingForA = false;
+    compareState.waitingForB = false;
+  }
+  updateCompareButtonState();
+  closeSavedLocationsPanel();
+  renderComparePanel();
+  setLocation(item.lat, item.lon, item.name, { fly: true });
+}
+
+function renderSavedLocationsPanel() {
+  const panel = savedLocationsState.panelEl;
+  if (!panel) return;
+  if (!savedLocationsState.open) {
+    panel.classList.add('is-hidden');
+    panel.innerHTML = '';
+    return;
+  }
+  panel.classList.remove('is-hidden');
+  const items = savedLocationsState.items;
+  const noticeHtml = savedLocationsState.notice
+    ? `<p class="map-favs-notice" role="status">${escapeHtml(savedLocationsState.notice)}</p>`
+    : '';
+
+  const listHtml = items.length === 0
+    ? '<p class="map-favs-empty">Nenhum local salvo ainda. Selecione um ponto no mapa e clique em <strong>+ Salvar</strong> (até 10 locais).</p>'
+    : `<ul class="map-favs-list">${items.map((item, idx) => {
+        const ghiTxt = item.ghi !== null ? `GHI ${item.ghi.toFixed(2)} kWh/m²/d` : 'GHI —';
+        const windTxt = item.wind !== null ? `Vento ${item.wind.toFixed(1)} m/s` : 'Vento —';
+        const coordsTxt = `${item.lat.toFixed(4)}, ${item.lon.toFixed(4)}`;
+        return `
+          <li class="map-favs-item">
+            <button type="button" class="map-favs-item-main" data-fav-action="fly" data-fav-idx="${idx}" aria-label="Voar para ${escapeHtml(item.name)}">
+              <span class="map-favs-item-name">${escapeHtml(item.name)}</span>
+              <span class="map-favs-item-meta">${escapeHtml(coordsTxt)} • ${escapeHtml(ghiTxt)} • ${escapeHtml(windTxt)}</span>
+            </button>
+            <div class="map-favs-item-actions">
+              <button type="button" class="map-favs-mini-btn is-pin-a" data-fav-action="pin-a" data-fav-idx="${idx}" aria-label="Carregar ${escapeHtml(item.name)} como Pin A">Pin A</button>
+              <button type="button" class="map-favs-mini-btn is-pin-b" data-fav-action="pin-b" data-fav-idx="${idx}" aria-label="Carregar ${escapeHtml(item.name)} como Pin B">Pin B</button>
+              <button type="button" class="map-favs-mini-btn is-remove" data-fav-action="remove" data-fav-idx="${idx}" aria-label="Remover favorito ${escapeHtml(item.name)}">Remover</button>
+            </div>
+          </li>
+        `;
+      }).join('')}</ul>`;
+
+  panel.innerHTML = `
+    <div class="map-favs-header">
+      <h3 class="map-favs-title">Favoritos (${items.length}/${SAVED_LOCATIONS_MAX})</h3>
+      <div class="map-favs-header-actions">
+        <button type="button" class="map-favs-mini-btn is-pin-a" data-fav-action="save-current">+ Salvar atual</button>
+        <button type="button" class="map-favs-mini-btn" data-fav-action="close" aria-label="Fechar painel de favoritos">Fechar</button>
+      </div>
+    </div>
+    ${noticeHtml}
+    ${listHtml}
+  `;
+}
+
+function handleSavedLocationsPanelClick(ev) {
+  const btn = ev.target && ev.target.closest ? ev.target.closest('[data-fav-action]') : null;
+  if (!btn) return;
+  const action = btn.getAttribute('data-fav-action');
+  if (action === 'close') {
+    closeSavedLocationsPanel();
+    if (savedLocationsState.controlBtn) savedLocationsState.controlBtn.focus();
+    return;
+  }
+  if (action === 'save-current') {
+    saveCurrentLocationToFavorites();
+    return;
+  }
+  const idx = Number(btn.getAttribute('data-fav-idx'));
+  if (!Number.isInteger(idx) || idx < 0 || idx >= savedLocationsState.items.length) return;
+  const item = savedLocationsState.items[idx];
+  if (action === 'fly') {
+    closeSavedLocationsPanel();
+    setLocation(item.lat, item.lon, item.name, { fly: true });
+  } else if (action === 'pin-a') {
+    loadFavoriteIntoCompare(item, 'A');
+  } else if (action === 'pin-b') {
+    loadFavoriteIntoCompare(item, 'B');
+  } else if (action === 'remove') {
+    removeSavedLocationByIndex(idx);
   }
 }
 
@@ -3309,6 +4056,7 @@ function getRenewHubState() {
     monthlyGhi: currentMetrics.monthlyGhi,
     monthlyWind: currentMetrics.monthlyWind,
     monthlyLabels: MONTHLY_LABELS_PT.slice(),
+    astronomy: currentMetrics.astronomy,
     metrics: { ...currentMetrics },
     calc: currentCalc ? { ...currentCalc } : null
   };
@@ -3418,6 +4166,11 @@ window.RenewHubContext = Object.defineProperties(window.RenewHubContext || {}, {
     enumerable: true,
     configurable: true,
     get() { return window.renewHubWindData || null; }
+  },
+  astronomy: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.astronomy || null; }
   },
   getState: {
     enumerable: true,
