@@ -47,6 +47,10 @@ const POLYGON_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 const POLYGON_MAX_VERTICES = 500;
 const AREA_VERTEX_MARKER_MAX = 40;
 const DISTANCE_VERTEX_MARKER_MAX = 40;
+const ROUTE_ELEVATION_MAX_SAMPLES = 15;
+const ROUTE_ELEVATION_TIMEOUT_MS = 10000;
+const ROUTE_ELEVATION_CACHE_TTL_MS = 15 * 60 * 1000;
+const ROUTE_ELEVATION_CACHE_MAX_ENTRIES = 60;
 const AREA_ELEVATION_CACHE_TTL_MS = 15 * 60 * 1000;
 const AREA_ELEVATION_CACHE_MAX_ENTRIES = 60;
 const HORIZON_AZIMUTHS_DEG = [0, 45, 90, 135, 180, 225, 270, 315];
@@ -142,7 +146,11 @@ const distanceMeasureState = {
   points: [],
   layerGroup: null,
   controlBtn: null,
-  panelEl: null
+  panelEl: null,
+  elevationStatus: 'idle',
+  elevationData: null,
+  elevationAbortController: null,
+  elevationRequestSeq: 0
 };
 
 const savedLocationsState = {
@@ -4956,6 +4964,67 @@ function injectMapCoreStyles() {
       border-color: #f87171;
       color: #f87171;
     }
+    .map-distance-action-btn.is-elev {
+      border-color: rgba(0, 212, 255, 0.45);
+      color: #7dd3fc;
+    }
+    .map-distance-action-btn.is-elev:hover:not(:disabled) {
+      border-color: #00d4ff;
+      color: #00d4ff;
+      background: rgba(0, 212, 255, 0.12);
+    }
+    .map-distance-elevation {
+      margin-bottom: 8px;
+      padding: 7px 8px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(0, 212, 255, 0.22);
+    }
+    .map-distance-elevation-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 5px;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #7dd3fc;
+    }
+    .map-distance-elevation-svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 68px;
+      border-radius: 4px;
+      background: rgba(2, 6, 23, 0.55);
+    }
+    .map-distance-elevation-summary {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      margin-top: 5px;
+      font-size: 10.5px;
+      color: #cbd5e1;
+      line-height: 1.35;
+    }
+    .map-distance-elevation-summary strong {
+      color: #eef4fb;
+      font-weight: 700;
+    }
+    .map-distance-elevation-status {
+      margin: 0 0 8px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      font-size: 11px;
+      color: #94a3b8;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .map-distance-elevation-status.is-error {
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.35);
+      background: rgba(245, 158, 11, 0.1);
+    }
     @media (max-width: 640px) {
       .map-distance-panel {
         left: 8px;
@@ -4968,6 +5037,17 @@ function injectMapCoreStyles() {
       }
       .map-distance-grid {
         grid-template-columns: 1fr;
+      }
+      .map-distance-elevation {
+        padding: 6px 7px;
+      }
+      .map-distance-elevation-summary {
+        font-size: 10px;
+        gap: 3px 8px;
+      }
+      .map-distance-action-btn {
+        font-size: 10.5px;
+        padding: 4px 7px;
       }
       .map-area-panel {
         left: 8px;
@@ -5750,6 +5830,7 @@ function computeAreaPvEstimate(points, profileId, customLoc = '') {
 
 
 const areaElevationCache = new Map();
+const routeElevationCache = new Map();
 const horizonElevationCache = new Map();
 const horizonState = {
   status: 'idle',
@@ -6806,6 +6887,10 @@ function handleAreaPanelClick(ev) {
 
 function handleAreaMeasureGlobalKeydown(ev) {
   if (ev.key !== 'Escape') return;
+  const aiDrawer = document.getElementById('ai-assistant');
+  if (aiDrawer && (aiDrawer.classList.contains('open') || aiDrawer.getAttribute('aria-hidden') === 'false')) {
+    return;
+  }
   if (savedLocationsState.open) {
     ev.preventDefault();
     closeSavedLocationsPanel();
@@ -6986,6 +7071,552 @@ function renderDistanceMeasureGeometry() {
   });
 }
 
+function sanitizeRoutePoints(points) {
+  const valid = [];
+  if (!Array.isArray(points)) return valid;
+  for (const pt of points) {
+    if (!pt || typeof pt !== 'object') continue;
+    const lat = Number(pt.lat);
+    const lon = Number(pt.lon);
+    if (
+      Number.isFinite(lat) && Number.isFinite(lon) &&
+      lat >= -90 && lat <= 90 &&
+      lon >= -180 && lon <= 180
+    ) {
+      valid.push({
+        lat,
+        lon
+      });
+    }
+  }
+  return valid;
+}
+
+function samplePolylinePoints(points, maxSamples = ROUTE_ELEVATION_MAX_SAMPLES) {
+  const valid = sanitizeRoutePoints(points);
+  if (valid.length < 2) return [];
+
+  const requested = Math.floor(Number(maxSamples));
+  const targetCount = Math.min(
+    ROUTE_ELEVATION_MAX_SAMPLES,
+    Math.max(2, Number.isFinite(requested) ? requested : ROUTE_ELEVATION_MAX_SAMPLES)
+  );
+
+  const cumDist = [0];
+  let totalDist = 0;
+  for (let i = 1; i < valid.length; i++) {
+    const seg = haversineDistanceM(valid[i - 1].lat, valid[i - 1].lon, valid[i].lat, valid[i].lon);
+    const safeSeg = Number.isFinite(seg) && seg >= 0 ? seg : 0;
+    totalDist += safeSeg;
+    cumDist.push(totalDist);
+  }
+
+  if (totalDist <= 0) {
+    return [
+      { lat: valid[0].lat, lon: valid[0].lon, distM: 0 },
+      { lat: valid[valid.length - 1].lat, lon: valid[valid.length - 1].lon, distM: 0 }
+    ];
+  }
+
+  const samples = [];
+  let segIdx = 0;
+  for (let i = 0; i < targetCount; i++) {
+    if (i === 0) {
+      samples.push({ lat: valid[0].lat, lon: valid[0].lon, distM: 0 });
+      continue;
+    }
+    if (i === targetCount - 1) {
+      samples.push({
+        lat: valid[valid.length - 1].lat,
+        lon: valid[valid.length - 1].lon,
+        distM: Number(totalDist.toFixed(2))
+      });
+      continue;
+    }
+
+    const targetDist = (totalDist * i) / (targetCount - 1);
+    while (segIdx < valid.length - 2 && cumDist[segIdx + 1] < targetDist) {
+      segIdx += 1;
+    }
+
+    const d0 = cumDist[segIdx];
+    const d1 = cumDist[segIdx + 1];
+    const segLen = d1 - d0;
+    const t = segLen > 0 ? clampNumber((targetDist - d0) / segLen, 0, 1) : 0;
+
+    const p0 = valid[segIdx];
+    const p1 = valid[segIdx + 1];
+    const dLon = normalizeLon180(p1.lon - p0.lon);
+    const lat = clampNumber(p0.lat + (p1.lat - p0.lat) * t, -90, 90);
+    const lon = clampNumber(normalizeLon180(p0.lon + dLon * t), -180, 180);
+
+    samples.push({
+      lat: Number.isFinite(lat) ? lat : p0.lat,
+      lon: Number.isFinite(lon) ? lon : p0.lon,
+      distM: Number(targetDist.toFixed(2))
+    });
+  }
+
+  return samples;
+}
+
+function computeRouteElevationMetrics(samples, elevations) {
+  if (!Array.isArray(samples) || !Array.isArray(elevations) || samples.length < 2) {
+    return null;
+  }
+  const len = Math.min(samples.length, elevations.length);
+  const profile = [];
+  for (let i = 0; i < len; i++) {
+    const s = samples[i];
+    const elev = elevations[i];
+    const distM = s && typeof s === 'object' ? Number(s.distM) : NaN;
+    if (
+      Number.isFinite(distM) &&
+      distM >= 0 &&
+      typeof elev === 'number' &&
+      Number.isFinite(elev) &&
+      elev > -500 &&
+      elev < 9000
+    ) {
+      profile.push({
+        distM: Number(distM.toFixed(1)),
+        elevM: Number(elev.toFixed(1)),
+        _rawDistM: distM,
+        _rawElevM: elev
+      });
+    }
+  }
+  if (profile.length < 2) return null;
+
+  let minElev = profile[0]._rawElevM;
+  let maxElev = profile[0]._rawElevM;
+  let ascent = 0;
+  let descent = 0;
+  let maxSlopePct = 0;
+
+  for (let i = 1; i < profile.length; i++) {
+    const prev = profile[i - 1];
+    const curr = profile[i];
+    if (curr._rawElevM < minElev) minElev = curr._rawElevM;
+    if (curr._rawElevM > maxElev) maxElev = curr._rawElevM;
+
+    const dz = curr._rawElevM - prev._rawElevM;
+    if (dz > 0) {
+      ascent += dz;
+    } else if (dz < 0) {
+      descent += Math.abs(dz);
+    }
+
+    const dd = curr._rawDistM - prev._rawDistM;
+    if (dd > 1e-6) {
+      const slope = (Math.abs(dz) / dd) * 100;
+      if (Number.isFinite(slope) && slope > maxSlopePct) {
+        maxSlopePct = slope;
+      }
+    }
+  }
+
+  const cleanProfile = profile.map((p) => ({ distM: p.distM, elevM: p.elevM }));
+  const totalDistanceM = Math.max(0, profile[profile.length - 1]._rawDistM - profile[0]._rawDistM);
+
+  return {
+    minElevM: Number(minElev.toFixed(1)),
+    maxElevM: Number(maxElev.toFixed(1)),
+    ascentM: Number(ascent.toFixed(1)),
+    descentM: Number(descent.toFixed(1)),
+    maxSlopePct: Number(maxSlopePct.toFixed(1)),
+    totalDistanceM: Number(totalDistanceM.toFixed(1)),
+    sampleCount: cleanProfile.length,
+    profile: cleanProfile
+  };
+}
+
+function buildElevationProfileSvg(metrics) {
+  if (!metrics || !Array.isArray(metrics.profile) || metrics.profile.length < 2) {
+    return '';
+  }
+  const pts = metrics.profile.filter(
+    (p) => p && Number.isFinite(Number(p.distM)) && Number.isFinite(Number(p.elevM))
+  );
+  if (pts.length < 2) return '';
+
+  const width = 240;
+  const height = 64;
+  const padLeft = 8;
+  const padRight = 8;
+  const padTop = 9;
+  const padBottom = 10;
+  const plotW = width - padLeft - padRight;
+  const plotH = height - padTop - padBottom;
+
+  const minDist = pts[0].distM;
+  const maxDist = pts[pts.length - 1].distM;
+  const distSpan = maxDist - minDist;
+
+  let minE = Number.isFinite(Number(metrics.minElevM)) ? Number(metrics.minElevM) : pts[0].elevM;
+  let maxE = Number.isFinite(Number(metrics.maxElevM)) ? Number(metrics.maxElevM) : pts[0].elevM;
+  for (const p of pts) {
+    if (p.elevM < minE) minE = p.elevM;
+    if (p.elevM > maxE) maxE = p.elevM;
+  }
+  const elevSpan = maxE - minE;
+  const isFlat = elevSpan < 1e-6;
+
+  const coords = pts.map((p, idx) => {
+    const xRatio = distSpan > 1e-6
+      ? clampNumber((p.distM - minDist) / distSpan, 0, 1)
+      : idx / (pts.length - 1);
+    const yRatio = isFlat
+      ? 0.5
+      : clampNumber((p.elevM - minE) / elevSpan, 0, 1);
+    const x = padLeft + xRatio * plotW;
+    const y = padTop + (1 - yRatio) * plotH;
+    return {
+      x: Number(x.toFixed(1)),
+      y: Number(y.toFixed(1))
+    };
+  });
+
+  const baseY = Number((padTop + plotH).toFixed(1));
+  const linePoints = coords.map((c) => c.x + ',' + c.y).join(' ');
+  const areaPath = [
+    'M ' + coords[0].x + ' ' + baseY,
+    ...coords.map((c) => 'L ' + c.x + ' ' + c.y),
+    'L ' + coords[coords.length - 1].x + ' ' + baseY,
+    'Z'
+  ].join(' ');
+
+  const minLabel = Math.round(minE).toLocaleString('pt-BR') + ' m';
+  const maxLabel = Math.round(maxE).toLocaleString('pt-BR') + ' m';
+  const ascLabel = Number.isFinite(Number(metrics.ascentM)) ? Math.round(Number(metrics.ascentM)).toLocaleString('pt-BR') : '0';
+  const descLabel = Number.isFinite(Number(metrics.descentM)) ? Math.round(Number(metrics.descentM)).toLocaleString('pt-BR') : '0';
+  const slopeLabel = Number.isFinite(Number(metrics.maxSlopePct))
+    ? Number(metrics.maxSlopePct).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+    : '0,0';
+
+  const ariaLabel = 'Perfil de elevação da rota: altitude mínima ' + minLabel +
+    ', máxima ' + maxLabel +
+    ', subida acumulada +' + ascLabel + ' m, descida -' + descLabel +
+    ' m, declividade máxima ' + slopeLabel + '%.';
+
+  return [
+    '<svg class="map-distance-elevation-svg" viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="' + escapeHtml(ariaLabel) + '" xmlns="http://www.w3.org/2000/svg">',
+    '  <defs>',
+    '    <linearGradient id="rh-route-elev-grad" x1="0" y1="0" x2="0" y2="1">',
+    '      <stop offset="0%" stop-color="#00d4ff" stop-opacity="0.42"/>',
+    '      <stop offset="100%" stop-color="#34d399" stop-opacity="0.06"/>',
+    '    </linearGradient>',
+    '  </defs>',
+    '  <line x1="' + padLeft + '" y1="' + padTop + '" x2="' + (width - padRight) + '" y2="' + padTop + '" stroke="rgba(148,163,184,0.18)" stroke-dasharray="2 3" stroke-width="1"/>',
+    '  <line x1="' + padLeft + '" y1="' + baseY + '" x2="' + (width - padRight) + '" y2="' + baseY + '" stroke="rgba(148,163,184,0.28)" stroke-width="1"/>',
+    '  <path d="' + areaPath + '" fill="url(#rh-route-elev-grad)"/>',
+    '  <polyline points="' + linePoints + '" fill="none" stroke="#34d399" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
+    '  <circle cx="' + coords[0].x + '" cy="' + coords[0].y + '" r="2.5" fill="#00d4ff"/>',
+    '  <circle cx="' + coords[coords.length - 1].x + '" cy="' + coords[coords.length - 1].y + '" r="2.5" fill="#34d399"/>',
+    '</svg>'
+  ].join('');
+}
+
+function extractRouteElevationProps(metrics) {
+  if (!metrics || typeof metrics !== 'object') return null;
+  const src = metrics.elevation && typeof metrics.elevation === 'object' ? metrics.elevation : metrics;
+  const minVal = Number(src.minElevM !== undefined ? src.minElevM : src.elevation_min_m);
+  const maxVal = Number(src.maxElevM !== undefined ? src.maxElevM : src.elevation_max_m);
+  const ascVal = Number(src.ascentM !== undefined ? src.ascentM : src.ascent_m);
+  const descVal = Number(src.descentM !== undefined ? src.descentM : src.descent_m);
+  const slopeVal = Number(src.maxSlopePct !== undefined ? src.maxSlopePct : src.max_slope_pct);
+  if (
+    !Number.isFinite(minVal) || !Number.isFinite(maxVal) ||
+    !Number.isFinite(ascVal) || !Number.isFinite(descVal) || !Number.isFinite(slopeVal)
+  ) {
+    return null;
+  }
+  return {
+    elevation_min_m: Number(minVal.toFixed(1)),
+    elevation_max_m: Number(maxVal.toFixed(1)),
+    ascent_m: Number(ascVal.toFixed(1)),
+    descent_m: Number(descVal.toFixed(1)),
+    max_slope_pct: Number(slopeVal.toFixed(1))
+  };
+}
+
+function buildRouteGeoJson(points, metrics) {
+  const valid = sanitizeRoutePoints(points);
+  if (valid.length < 2) return null;
+  const computed = metrics && typeof metrics === 'object' && Number.isFinite(Number(metrics.totalDistanceM))
+    ? metrics
+    : computeGeodesicPathMetrics(valid);
+
+  const feeder = computed.feeder && typeof computed.feeder === 'object'
+    ? computed.feeder
+    : classifyFeederDistance(computed.totalDistanceM);
+
+  const safeName = metrics && typeof metrics.name === 'string' && metrics.name.trim()
+    ? metrics.name.trim().slice(0, 120)
+    : 'Rota de Ramal RenewHub';
+
+  const properties = {
+    name: safeName,
+    total_distance_m: Number((Number(computed.totalDistanceM) || 0).toFixed(1)),
+    straight_distance_m: Number((Number(computed.straightDistanceM) || 0).toFixed(1)),
+    overall_bearing_deg: typeof computed.overallBearingDeg === 'number' && Number.isFinite(computed.overallBearingDeg)
+      ? Number(computed.overallBearingDeg.toFixed(1))
+      : null,
+    feeder_level: String(feeder.level || 'none'),
+    feeder_label: String(feeder.label || '')
+  };
+
+  const elevProps = extractRouteElevationProps(metrics);
+  if (elevProps) {
+    properties.elevation_min_m = elevProps.elevation_min_m;
+    properties.elevation_max_m = elevProps.elevation_max_m;
+    properties.ascent_m = elevProps.ascent_m;
+    properties.descent_m = elevProps.descent_m;
+    properties.max_slope_pct = elevProps.max_slope_pct;
+  }
+  properties.exported_at = new Date().toISOString();
+
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        properties,
+        geometry: {
+          type: 'LineString',
+          coordinates: valid.map((p) => [Number(p.lon.toFixed(6)), Number(p.lat.toFixed(6))])
+        }
+      }
+    ]
+  };
+}
+
+function buildRouteKml(points, metrics) {
+  const valid = sanitizeRoutePoints(points);
+  if (valid.length < 2) return null;
+  const computed = metrics && typeof metrics === 'object' && Number.isFinite(Number(metrics.totalDistanceM))
+    ? metrics
+    : computeGeodesicPathMetrics(valid);
+
+  const feeder = computed.feeder && typeof computed.feeder === 'object'
+    ? computed.feeder
+    : classifyFeederDistance(computed.totalDistanceM);
+
+  const safeName = metrics && typeof metrics.name === 'string' && metrics.name.trim()
+    ? metrics.name.trim().slice(0, 120)
+    : 'Rota de Ramal RenewHub';
+
+  const totalM = Number((Number(computed.totalDistanceM) || 0).toFixed(1));
+  const straightM = Number((Number(computed.straightDistanceM) || 0).toFixed(1));
+  const bearingDeg = typeof computed.overallBearingDeg === 'number' && Number.isFinite(computed.overallBearingDeg)
+    ? Number(computed.overallBearingDeg.toFixed(1))
+    : null;
+  const elevProps = extractRouteElevationProps(metrics);
+
+  const descParts = [
+    'Distância total: ' + totalM + ' m',
+    'Linha reta: ' + straightM + ' m'
+  ];
+  if (bearingDeg !== null) {
+    descParts.push('Rumo geral: ' + bearingDeg + '°');
+  }
+  if (feeder.label) {
+    descParts.push('Triagem: ' + feeder.label);
+  }
+  if (elevProps) {
+    descParts.push(
+      'Elevação: ' + elevProps.elevation_min_m + '–' + elevProps.elevation_max_m + ' m (+' +
+      elevProps.ascent_m + ' / -' + elevProps.descent_m + ' m, decliv. máx. ' + elevProps.max_slope_pct + '%)'
+    );
+  }
+
+  const extData = [
+    '        <Data name="total_distance_m"><value>' + escapeXml(totalM) + '</value></Data>',
+    '        <Data name="straight_distance_m"><value>' + escapeXml(straightM) + '</value></Data>',
+    '        <Data name="overall_bearing_deg"><value>' + escapeXml(bearingDeg !== null ? bearingDeg : '') + '</value></Data>',
+    '        <Data name="feeder_level"><value>' + escapeXml(feeder.level || 'none') + '</value></Data>',
+    '        <Data name="feeder_label"><value>' + escapeXml(feeder.label || '') + '</value></Data>'
+  ];
+  if (elevProps) {
+    extData.push('        <Data name="elevation_min_m"><value>' + escapeXml(elevProps.elevation_min_m) + '</value></Data>');
+    extData.push('        <Data name="elevation_max_m"><value>' + escapeXml(elevProps.elevation_max_m) + '</value></Data>');
+    extData.push('        <Data name="ascent_m"><value>' + escapeXml(elevProps.ascent_m) + '</value></Data>');
+    extData.push('        <Data name="descent_m"><value>' + escapeXml(elevProps.descent_m) + '</value></Data>');
+    extData.push('        <Data name="max_slope_pct"><value>' + escapeXml(elevProps.max_slope_pct) + '</value></Data>');
+  }
+
+  const coordsStr = valid
+    .map((p) => p.lon.toFixed(6) + ',' + p.lat.toFixed(6) + ',0')
+    .join(' ');
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<kml xmlns="http://www.opengis.net/kml/2.2">',
+    '  <Document>',
+    '    <name>' + escapeXml(safeName) + '</name>',
+    '    <Placemark>',
+    '      <name>' + escapeXml(safeName) + '</name>',
+    '      <description>' + escapeXml(descParts.join(' | ')) + '</description>',
+    '      <ExtendedData>',
+    ...extData,
+    '      </ExtendedData>',
+    '      <LineString>',
+    '        <tessellate>1</tessellate>',
+    '        <coordinates>' + coordsStr + '</coordinates>',
+    '      </LineString>',
+    '    </Placemark>',
+    '  </Document>',
+    '</kml>'
+  ].join('\n');
+}
+
+function buildRouteElevationCacheKey(samples) {
+  return samples.map((p) => p.lat.toFixed(4) + ',' + p.lon.toFixed(4)).join(';');
+}
+
+function getCachedRouteElevation(key) {
+  const entry = routeElevationCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.ts > ROUTE_ELEVATION_CACHE_TTL_MS) {
+    routeElevationCache.delete(key);
+    return null;
+  }
+  routeElevationCache.delete(key);
+  routeElevationCache.set(key, entry);
+  return entry.data;
+}
+
+function setCachedRouteElevation(key, data) {
+  if (!data) return;
+  if (routeElevationCache.has(key)) {
+    routeElevationCache.delete(key);
+  } else if (routeElevationCache.size >= ROUTE_ELEVATION_CACHE_MAX_ENTRIES) {
+    const oldestKey = routeElevationCache.keys().next().value;
+    if (oldestKey !== undefined) routeElevationCache.delete(oldestKey);
+  }
+  routeElevationCache.set(key, { ts: Date.now(), data });
+}
+
+function cancelRouteElevationWork(resetState = false) {
+  if (distanceMeasureState.elevationAbortController) {
+    try {
+      distanceMeasureState.elevationAbortController.abort();
+    } catch (_) {}
+    distanceMeasureState.elevationAbortController = null;
+  }
+  distanceMeasureState.elevationRequestSeq += 1;
+  if (resetState) {
+    distanceMeasureState.elevationStatus = 'idle';
+    distanceMeasureState.elevationData = null;
+  }
+}
+
+async function requestRouteElevationProfile() {
+  if (!distanceMeasureState.active || distanceMeasureState.points.length < 2) {
+    return;
+  }
+  cancelRouteElevationWork(false);
+
+  const samples = samplePolylinePoints(distanceMeasureState.points, ROUTE_ELEVATION_MAX_SAMPLES);
+  if (samples.length < 2) {
+    distanceMeasureState.elevationStatus = 'unavailable';
+    distanceMeasureState.elevationData = null;
+    renderDistanceMeasurePanel();
+    return;
+  }
+
+  const cacheKey = buildRouteElevationCacheKey(samples);
+  const cached = getCachedRouteElevation(cacheKey);
+  if (cached) {
+    distanceMeasureState.elevationStatus = 'ready';
+    distanceMeasureState.elevationData = cached;
+    renderDistanceMeasurePanel();
+    return;
+  }
+
+  distanceMeasureState.elevationStatus = 'loading';
+  distanceMeasureState.elevationData = null;
+  renderDistanceMeasurePanel();
+
+  const reqSeq = distanceMeasureState.elevationRequestSeq;
+  const controller = new AbortController();
+  distanceMeasureState.elevationAbortController = controller;
+
+  const latParam = samples.map((p) => p.lat.toFixed(5)).join(',');
+  const lonParam = samples.map((p) => p.lon.toFixed(5)).join(',');
+  const url = OPEN_METEO_ELEVATION_ENDPOINT + '?latitude=' + latParam + '&longitude=' + lonParam;
+
+  try {
+    const data = await fetchJsonWithTimeout(
+      url,
+      controller.signal,
+      ROUTE_ELEVATION_TIMEOUT_MS,
+      'Open-Meteo Elevation'
+    );
+    if (reqSeq !== distanceMeasureState.elevationRequestSeq || !distanceMeasureState.active) {
+      return;
+    }
+    const elevations = Array.isArray(data && data.elevation) ? data.elevation : null;
+    const metrics = computeRouteElevationMetrics(samples, elevations);
+    if (metrics) {
+      setCachedRouteElevation(cacheKey, metrics);
+      distanceMeasureState.elevationStatus = 'ready';
+      distanceMeasureState.elevationData = metrics;
+    } else {
+      distanceMeasureState.elevationStatus = 'unavailable';
+      distanceMeasureState.elevationData = null;
+    }
+    renderDistanceMeasurePanel();
+  } catch (err) {
+    if (reqSeq !== distanceMeasureState.elevationRequestSeq || !distanceMeasureState.active) {
+      return;
+    }
+    if (err && (err.isSuperseded || (err.name === 'AbortError' && controller.signal.aborted))) {
+      return;
+    }
+    distanceMeasureState.elevationStatus = 'unavailable';
+    distanceMeasureState.elevationData = null;
+    renderDistanceMeasurePanel();
+  } finally {
+    if (distanceMeasureState.elevationAbortController === controller) {
+      distanceMeasureState.elevationAbortController = null;
+    }
+  }
+}
+
+function renderDistanceElevationSection() {
+  const status = distanceMeasureState.elevationStatus;
+  const data = distanceMeasureState.elevationData;
+  if (status === 'loading') {
+    return '<p class="map-distance-elevation-status" role="status" aria-live="polite">Consultando perfil de elevação (Open-Meteo)...</p>';
+  }
+  if (status === 'unavailable') {
+    return '<p class="map-distance-elevation-status is-error" role="status" aria-live="polite">Perfil de elevação indisponível no momento (offline ou limite da API).</p>';
+  }
+  if (status === 'ready' && data) {
+    const svgHtml = buildElevationProfileSvg(data);
+    const minStr = Math.round(data.minElevM).toLocaleString('pt-BR') + ' m';
+    const maxStr = Math.round(data.maxElevM).toLocaleString('pt-BR') + ' m';
+    const ascStr = '+' + Math.round(data.ascentM).toLocaleString('pt-BR') + ' m';
+    const descStr = '-' + Math.round(data.descentM).toLocaleString('pt-BR') + ' m';
+    const slopeStr = data.maxSlopePct.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+    return [
+      '<div class="map-distance-elevation">',
+      '  <div class="map-distance-elevation-head">',
+      '    <span>Perfil de Elevação (' + data.sampleCount + ' pts)</span>',
+      '    <span>Min ' + escapeHtml(minStr) + ' · Máx ' + escapeHtml(maxStr) + '</span>',
+      '  </div>',
+      svgHtml,
+      '  <div class="map-distance-elevation-summary">',
+      '    <span>Subida/Descida: <strong>' + escapeHtml(ascStr + ' / ' + descStr) + '</strong></span>',
+      '    <span>Declividade máx.: <strong>' + escapeHtml(slopeStr) + '</strong></span>',
+      '  </div>',
+      '</div>'
+    ].join('');
+  }
+  return '';
+}
+
 function renderDistanceMeasurePanel() {
   const panel = distanceMeasureState.panelEl;
   if (!panel) return;
@@ -7017,6 +7648,9 @@ function renderDistanceMeasurePanel() {
   const pinBtnHtml = hasPin
     ? '<button type="button" class="map-distance-action-btn is-pin" data-distance-action="start-from-pin">Partir do pin atual</button>'
     : '';
+  const elevDisabled = count < 2 || distanceMeasureState.elevationStatus === 'loading';
+  const elevLabel = distanceMeasureState.elevationStatus === 'loading' ? 'Carregando relevo...' : 'Perfil de Elevação';
+  const elevSectionHtml = count >= 2 ? renderDistanceElevationSection() : '';
 
   panel.innerHTML = [
     '<div class="map-distance-header">',
@@ -7031,8 +7665,12 @@ function renderDistanceMeasurePanel() {
     '  <div class="map-distance-stat"><span>Último trecho</span><strong>' + escapeHtml(lastSegStr) + '</strong></div>',
     '</div>',
     '<div class="map-distance-feeder ' + feederToneClass + '"><span>' + escapeHtml(metrics.feeder.label) + '</span></div>',
+    elevSectionHtml,
     '<div class="map-distance-actions">',
     pinBtnHtml,
+    '  <button type="button" class="map-distance-action-btn is-elev" data-distance-action="elevation-profile" aria-label="Consultar perfil de elevação da rota"' + (elevDisabled ? ' disabled' : '') + '>' + elevLabel + '</button>',
+    '  <button type="button" class="map-distance-action-btn" data-distance-action="export-kml" aria-label="Exportar rota do ramal em KML"' + (count < 2 ? ' disabled' : '') + '>Exportar KML</button>',
+    '  <button type="button" class="map-distance-action-btn" data-distance-action="export-geojson" aria-label="Exportar rota do ramal em GeoJSON"' + (count < 2 ? ' disabled' : '') + '>Exportar GeoJSON</button>',
     '  <button type="button" class="map-distance-action-btn" data-distance-action="undo"' + (count === 0 ? ' disabled' : '') + '>Desfazer</button>',
     '  <button type="button" class="map-distance-action-btn" data-distance-action="clear"' + (count === 0 ? ' disabled' : '') + '>Limpar</button>',
     '  <button type="button" class="map-distance-action-btn is-close" data-distance-action="close">Fechar</button>',
@@ -7042,12 +7680,14 @@ function renderDistanceMeasurePanel() {
 
 function addDistanceMeasurePoint(lat, lon) {
   const coords = normalizeCoords(lat, lon);
+  cancelRouteElevationWork(true);
   distanceMeasureState.points.push({ lat: coords.lat, lon: coords.lon });
   renderDistanceMeasureGeometry();
   renderDistanceMeasurePanel();
 }
 
 function clearDistanceMeasurePath() {
+  cancelRouteElevationWork(true);
   distanceMeasureState.points = [];
   if (distanceMeasureState.layerGroup) {
     distanceMeasureState.layerGroup.clearLayers();
@@ -7072,6 +7712,7 @@ function enterDistanceMeasureMode() {
 }
 
 function exitDistanceMeasureMode() {
+  cancelRouteElevationWork(true);
   distanceMeasureState.active = false;
   distanceMeasureState.points = [];
   if (distanceMeasureState.layerGroup) {
@@ -7096,13 +7737,39 @@ function handleDistancePanelClick(ev) {
   if (action === 'start-from-pin') {
     if (typeof currentLat === 'number' && Number.isFinite(currentLat) &&
         typeof currentLon === 'number' && Number.isFinite(currentLon)) {
+      cancelRouteElevationWork(true);
       const coords = normalizeCoords(currentLat, currentLon);
       distanceMeasureState.points = [{ lat: coords.lat, lon: coords.lon }];
       renderDistanceMeasureGeometry();
       renderDistanceMeasurePanel();
     }
+  } else if (action === 'elevation-profile') {
+    requestRouteElevationProfile();
+  } else if (action === 'export-kml') {
+    if (distanceMeasureState.points.length >= 2) {
+      const metrics = computeGeodesicPathMetrics(distanceMeasureState.points);
+      if (distanceMeasureState.elevationStatus === 'ready' && distanceMeasureState.elevationData) {
+        metrics.elevation = distanceMeasureState.elevationData;
+      }
+      const kml = buildRouteKml(distanceMeasureState.points, metrics);
+      if (kml) {
+        triggerFileDownload(kml, 'application/vnd.google-earth.kml+xml;charset=utf-8', 'renewhub-rota-ramal.kml');
+      }
+    }
+  } else if (action === 'export-geojson') {
+    if (distanceMeasureState.points.length >= 2) {
+      const metrics = computeGeodesicPathMetrics(distanceMeasureState.points);
+      if (distanceMeasureState.elevationStatus === 'ready' && distanceMeasureState.elevationData) {
+        metrics.elevation = distanceMeasureState.elevationData;
+      }
+      const geojson = buildRouteGeoJson(distanceMeasureState.points, metrics);
+      if (geojson) {
+        triggerFileDownload(JSON.stringify(geojson, null, 2), 'application/geo+json;charset=utf-8', 'renewhub-rota-ramal.geojson');
+      }
+    }
   } else if (action === 'undo') {
     if (distanceMeasureState.points.length > 0) {
+      cancelRouteElevationWork(true);
       distanceMeasureState.points.pop();
       renderDistanceMeasureGeometry();
       renderDistanceMeasurePanel();
