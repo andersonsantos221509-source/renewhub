@@ -343,6 +343,7 @@ let currentMetrics = {
   nearestSubstation: null,
   viabilityScore: null,
   fixedVsTracker: null,
+  roofOrientation: null,
   nasaError: false,
   climatologyError: false,
   openMeteoError: false,
@@ -899,6 +900,27 @@ function initMap() {
       ev.stopPropagation();
       copyCurrentPointLink(btn);
     });
+
+    mapElForLinks.addEventListener('input', (ev) => {
+      const tiltEl = ev.target && ev.target.closest ? ev.target.closest('[data-roof-tilt-range], [data-roof-tilt-input]') : null;
+      if (!tiltEl) return;
+      ev.stopPropagation();
+      handleRoofOrientationTiltEvent(tiltEl, false);
+    });
+
+    mapElForLinks.addEventListener('change', (ev) => {
+      const tiltEl = ev.target && ev.target.closest ? ev.target.closest('[data-roof-tilt-range], [data-roof-tilt-input]') : null;
+      if (!tiltEl) return;
+      ev.stopPropagation();
+      handleRoofOrientationTiltEvent(tiltEl, true);
+    });
+
+    mapElForLinks.addEventListener('toggle', (ev) => {
+      const detailsEl = ev.target;
+      if (detailsEl && detailsEl.matches && detailsEl.matches('[data-roof-rose-block]')) {
+        roofOrientationDetailsOpen = Boolean(detailsEl.open);
+      }
+    }, true);
   }
 
   if (typeof ResizeObserver === 'function') {
@@ -2729,6 +2751,7 @@ async function fetchLocationData(lat, lon) {
       : null,
     viabilityScore: null,
     fixedVsTracker: null,
+    roofOrientation: null,
     nasaError: false,
     climatologyError: false,
     openMeteoError: false,
@@ -2761,6 +2784,7 @@ async function fetchLocationData(lat, lon) {
       pvMaintenance: null,
       viabilityScore: null,
       fixedVsTracker: null,
+      roofOrientation: null,
       hourly: null
     };
   }
@@ -5386,6 +5410,9 @@ function updateMarkerPopup() {
   const computedFvt = computeCurrentFixedVsTracker();
   currentMetrics.fixedVsTracker = computedFvt && computedFvt.available ? computedFvt : null;
   const fixedVsTrackerHtml = renderFixedVsTrackerPopupHtml(currentMetrics.fixedVsTracker);
+  const computedRoofRose = computeCurrentRoofOrientationRose();
+  currentMetrics.roofOrientation = computedRoofRose && computedRoofRose.available ? computedRoofRose : null;
+  const roofOrientationHtml = renderRoofOrientationPopupHtml(currentMetrics.roofOrientation);
 
   const html = `<div class="map-popup">
     <div class="map-popup-header">
@@ -5400,6 +5427,7 @@ function updateMarkerPopup() {
     ${seasonalityHtml}
     ${pvMaintenanceHtml}
     ${fixedVsTrackerHtml}
+    ${roofOrientationHtml}
     ${astroHtml}
     ${horizonHtml}
     <div class="map-popup-actions">
@@ -7963,6 +7991,176 @@ function injectMapCoreStyles() {
       }
     }
 
+    .map-popup-roof-rose {
+      margin-top: 8px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      border-radius: 8px;
+      padding: 6px 8px;
+      color: #f8fafc;
+    }
+    .map-popup-roof-rose-summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #f8fafc;
+      user-select: none;
+    }
+    .map-popup-roof-rose-summary::-webkit-details-marker {
+      display: none;
+    }
+    .map-popup-roof-rose-summary-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+    .map-popup-roof-rose-pill {
+      flex-shrink: 0;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.2);
+      border: 1px solid rgba(52, 211, 153, 0.55);
+      color: #a7f3d0;
+      font-variant-numeric: tabular-nums;
+    }
+    .map-popup-roof-rose-body {
+      margin-top: 7px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .map-popup-roof-rose-ctrl {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 10.5px;
+      color: #e2e8f0;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+    .map-popup-roof-rose-ctrl-inputs {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .map-popup-roof-rose-range {
+      width: 86px;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+    .map-popup-roof-rose-num {
+      width: 48px;
+      padding: 2px 5px;
+      border-radius: 5px;
+      border: 1px solid rgba(148, 163, 184, 0.55);
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 11px;
+      font-weight: 700;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .map-popup-roof-rose-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 10px;
+      color: #cbd5e1;
+      margin-bottom: 5px;
+      flex-wrap: wrap;
+    }
+    .map-popup-roof-rose-alert {
+      font-size: 10px;
+      font-weight: 600;
+      color: #fecdd3;
+      background: rgba(159, 18, 57, 0.35);
+      border: 1px solid rgba(251, 113, 133, 0.55);
+      border-radius: 6px;
+      padding: 4px 6px;
+      margin-bottom: 6px;
+    }
+    .map-popup-roof-rose-alert.is-ok {
+      color: #a7f3d0;
+      background: rgba(6, 95, 70, 0.35);
+      border-color: rgba(52, 211, 153, 0.5);
+    }
+    .map-popup-roof-rose-svg-wrap {
+      display: flex;
+      justify-content: center;
+      margin: 4px 0 6px;
+    }
+    .map-popup-roof-rose-svg {
+      width: 100%;
+      max-width: 210px;
+      height: auto;
+      display: block;
+    }
+    .map-popup-roof-rose-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+    .map-popup-roof-rose-table th {
+      text-align: left;
+      font-weight: 700;
+      color: #cbd5e1;
+      padding: 3px 4px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.3);
+    }
+    .map-popup-roof-rose-table td {
+      padding: 3px 4px;
+      color: #f1f5f9;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .map-popup-roof-rose-table tr.is-best td {
+      background: rgba(16, 185, 129, 0.16);
+      color: #ecfdf5;
+      font-weight: 700;
+    }
+    .map-popup-roof-rose-table tr.is-high-loss td {
+      background: rgba(159, 18, 57, 0.22);
+      color: #ffe4e6;
+    }
+    .map-popup-roof-rose-status {
+      white-space: nowrap;
+      font-weight: 700;
+    }
+    .map-popup-roof-rose-status.is-best {
+      color: #6ee7b7;
+    }
+    .map-popup-roof-rose-status.is-ok {
+      color: #7dd3fc;
+    }
+    .map-popup-roof-rose-status.is-high-loss {
+      color: #fda4af;
+    }
+    .map-popup-roof-rose-ref {
+      margin-top: 5px;
+      font-size: 9.5px;
+      color: #cbd5e1;
+    }
+    @media (max-width: 640px) {
+      .map-popup-roof-rose-summary {
+        font-size: 10.5px;
+      }
+      .map-popup-roof-rose-table {
+        font-size: 9.5px;
+      }
+      .map-popup-roof-rose-range {
+        width: 72px;
+      }
+    }
+
   `;
   document.head.appendChild(style);
 }
@@ -8982,6 +9180,360 @@ function renderFixedVsTrackerPopupHtml(fvt) {
       ${simLinkHtml}
     </div>
   `;
+}
+
+
+const ROOF_ORIENTATION_DEFAULT_TILT_DEG = 15;
+const ROOF_ORIENTATION_MIN_TILT_DEG = 0;
+const ROOF_ORIENTATION_MAX_TILT_DEG = 60;
+const ROOF_ORIENTATION_PR = 0.80;
+const ROOF_ORIENTATION_HIGH_LOSS_PCT = 15;
+const ROOF_ORIENTATION_FACES = [
+  { code: 'N', name: 'Norte', azimuthDeg: 0 },
+  { code: 'NE', name: 'Nordeste', azimuthDeg: 45 },
+  { code: 'L', name: 'Leste', azimuthDeg: 90 },
+  { code: 'SE', name: 'Sudeste', azimuthDeg: 135 },
+  { code: 'S', name: 'Sul', azimuthDeg: 180 },
+  { code: 'SO', name: 'Sudoeste', azimuthDeg: 225 },
+  { code: 'O', name: 'Oeste', azimuthDeg: 270 },
+  { code: 'NO', name: 'Noroeste', azimuthDeg: 315 }
+];
+const ROOF_ORIENTATION_REP_DOYS = [15, 46, 74, 105, 135, 166, 196, 227, 258, 288, 319, 349];
+let currentRoofTiltDeg = ROOF_ORIENTATION_DEFAULT_TILT_DEG;
+let roofOrientationDetailsOpen = false;
+
+function computeRoofOrientationRose(lat, ghiKwhM2Day, tiltDeg = ROOF_ORIENTATION_DEFAULT_TILT_DEG) {
+  if (typeof lat !== 'number' || !Number.isFinite(lat) || lat < -90 || lat > 90) {
+    return { available: false, faces: [] };
+  }
+  if (typeof ghiKwhM2Day !== 'number' || !Number.isFinite(ghiKwhM2Day) || ghiKwhM2Day <= 0) {
+    return { available: false, faces: [] };
+  }
+
+  let parsedTilt = ROOF_ORIENTATION_DEFAULT_TILT_DEG;
+  if (tiltDeg !== null && tiltDeg !== undefined && String(tiltDeg).trim() !== '') {
+    const numTilt = Number(tiltDeg);
+    if (Number.isFinite(numTilt)) {
+      parsedTilt = numTilt;
+    }
+  }
+  const safeTilt = Math.round(
+    Math.min(ROOF_ORIENTATION_MAX_TILT_DEG, Math.max(ROOF_ORIENTATION_MIN_TILT_DEG, parsedTilt)) * 10
+  ) / 10;
+
+  const DEG2RAD = Math.PI / 180;
+  const phi = lat * DEG2RAD;
+  const sinPhi = Math.sin(phi);
+  const cosPhi = Math.cos(phi);
+  const beta = safeTilt * DEG2RAD;
+  const sinBeta = Math.sin(beta);
+  const cosBeta = Math.cos(beta);
+
+  const fDir = 0.65;
+  const fDif = 0.35;
+  const albedo = 0.20;
+  const skyView = (1 + cosBeta) / 2;
+  const groundView = (1 - cosBeta) / 2;
+
+  const normals = ROOF_ORIENTATION_FACES.map((face) => {
+    const gamma = face.azimuthDeg * DEG2RAD;
+    return {
+      nN: sinBeta * Math.cos(gamma),
+      nE: sinBeta * Math.sin(gamma),
+      nU: cosBeta
+    };
+  });
+
+  const sumTilted = new Array(ROOF_ORIENTATION_FACES.length).fill(0);
+  let sumHoriz = 0;
+
+  for (let m = 0; m < ROOF_ORIENTATION_REP_DOYS.length; m += 1) {
+    const doy = ROOF_ORIENTATION_REP_DOYS[m];
+    const delta = 23.45 * DEG2RAD * Math.sin((2 * Math.PI * (284 + doy)) / 365);
+    const sinDelta = Math.sin(delta);
+    const cosDelta = Math.cos(delta);
+
+    for (let hour = 5; hour <= 19; hour += 1) {
+      const omega = (hour - 12) * 15 * DEG2RAD;
+      const cosOmega = Math.cos(omega);
+      const cosZ = sinPhi * sinDelta + cosPhi * cosDelta * cosOmega;
+      if (cosZ <= 0.05) continue;
+
+      sumHoriz += cosZ;
+      const sN = sinDelta * cosPhi - cosDelta * sinPhi * cosOmega;
+      const sE = -cosDelta * Math.sin(omega);
+      const sU = cosZ;
+
+      for (let i = 0; i < normals.length; i += 1) {
+        const n = normals[i];
+        const cosTheta = Math.max(0, sN * n.nN + sE * n.nE + sU * n.nU);
+        const iTilted = fDir * cosTheta + fDif * cosZ * skyView + albedo * cosZ * groundView;
+        sumTilted[i] += iTilted;
+      }
+    }
+  }
+
+  const rawFaces = ROOF_ORIENTATION_FACES.map((face, i) => {
+    const transpositionFactor = safeTilt === 0
+      ? 1
+      : (sumHoriz > 0 ? sumTilted[i] / sumHoriz : 1);
+    const rawYield = ghiKwhM2Day * 365 * transpositionFactor * ROOF_ORIENTATION_PR;
+    return {
+      code: face.code,
+      name: face.name,
+      azimuthDeg: face.azimuthDeg,
+      transpositionFactor: Math.round(transpositionFactor * 10000) / 10000,
+      rawYield,
+      specificYieldKwhKwp: Math.round(rawYield)
+    };
+  });
+
+  let maxRawYield = 0;
+  let bestIdx = 0;
+  let worstIdx = 0;
+  for (let i = 0; i < rawFaces.length; i += 1) {
+    if (rawFaces[i].rawYield > maxRawYield) {
+      maxRawYield = rawFaces[i].rawYield;
+      bestIdx = i;
+    }
+    if (rawFaces[i].rawYield < rawFaces[worstIdx].rawYield) {
+      worstIdx = i;
+    }
+  }
+
+  const faces = rawFaces.map((f, i) => {
+    const relativePct = safeTilt === 0 || maxRawYield <= 0
+      ? 100
+      : Math.min(100, Math.round(((f.rawYield / maxRawYield) * 100) * 10) / 10);
+    const lossPct = safeTilt === 0
+      ? 0
+      : Math.max(0, Math.round((100 - relativePct) * 10) / 10);
+    const highLossAlert = lossPct > ROOF_ORIENTATION_HIGH_LOSS_PCT;
+    const isBest = i === bestIdx || (safeTilt > 0 && lossPct < 0.5);
+
+    let statusLabel = 'Bom';
+    let statusIcon = '✓';
+    if (isBest) {
+      statusLabel = 'Melhor';
+      statusIcon = '★';
+    } else if (highLossAlert) {
+      statusLabel = 'Perda >15%';
+      statusIcon = '⚠️';
+    }
+
+    return {
+      code: f.code,
+      name: f.name,
+      azimuthDeg: f.azimuthDeg,
+      transpositionFactor: f.transpositionFactor,
+      specificYieldKwhKwp: f.specificYieldKwhKwp,
+      relativePct,
+      lossPct,
+      highLossAlert,
+      isBest,
+      statusLabel,
+      statusIcon
+    };
+  });
+
+  const bestFace = faces[bestIdx];
+  const worstFace = faces[worstIdx];
+  const highLossFaces = faces.filter((f) => f.highLossAlert).map((f) => f.code);
+  const hemisphere = Math.abs(lat) < 5
+    ? 'Equatorial (|lat| < 5°)'
+    : (lat < 0 ? 'Sul' : 'Norte');
+
+  return {
+    available: true,
+    lat: Math.round(lat * 10000) / 10000,
+    ghiKwhM2Day: Math.round(ghiKwhM2Day * 1000) / 1000,
+    tiltDeg: safeTilt,
+    hemisphere,
+    bestFace,
+    worstFace,
+    highLossFaces,
+    faces,
+    referenceLabel: 'Referência: NREL PVWatts / PVLIB'
+  };
+}
+
+function computeCurrentRoofOrientationRose(explicitTiltDeg = currentRoofTiltDeg) {
+  const ghi = getCurrentPinGhiForComparator();
+  if (typeof currentLat !== 'number' || !Number.isFinite(currentLat) || ghi === null) {
+    return { available: false, faces: [] };
+  }
+  return computeRoofOrientationRose(currentLat, ghi, explicitTiltDeg);
+}
+
+function buildRoofOrientationRoseSvg(rose) {
+  if (!rose || !rose.available || !Array.isArray(rose.faces) || rose.faces.length !== 8) {
+    return '';
+  }
+
+  const cx = 110;
+  const cy = 110;
+  const maxR = 72;
+  const DEG2RAD = Math.PI / 180;
+
+  const highLossText = rose.highLossFaces.length > 0
+    ? `. Perda acima de 15% nas faces: ${rose.highLossFaces.join(', ')}`
+    : '. Nenhuma face com perda acima de 15%';
+  const ariaLabel = `Rosa de rendimento por orientação de telhado para inclinação ${rose.tiltDeg} graus, hemisfério ${rose.hemisphere}. Melhor face: ${rose.bestFace.code} (${rose.bestFace.specificYieldKwhKwp} kWh/kWp ao ano, 100%)${highLossText}.`;
+
+  const ringLevels = [
+    { pct: 70, dash: '2,2', stroke: 'rgba(148,163,184,0.32)' },
+    { pct: 85, dash: '3,2', stroke: 'rgba(251,113,133,0.55)' },
+    { pct: 100, dash: '', stroke: 'rgba(148,163,184,0.45)' }
+  ];
+
+  const ringsSvg = ringLevels.map((ring) => {
+    const r = (ring.pct / 100) * maxR;
+    const dashAttr = ring.dash ? ` stroke-dasharray="${ring.dash}"` : '';
+    return `<circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="none" stroke="${ring.stroke}" stroke-width="1"${dashAttr} />`;
+  }).join('');
+
+  const ringLabelsSvg = ringLevels.map((ring) => {
+    const y = cy - (ring.pct / 100) * maxR - 2;
+    return `<text x="${(cx + 3).toFixed(1)}" y="${y.toFixed(1)}" fill="#cbd5e1" font-size="8" font-family="system-ui, sans-serif">${ring.pct}%</text>`;
+  }).join('');
+
+  const points = [];
+  const spokes = [];
+  const dots = [];
+  const labels = [];
+
+  for (let i = 0; i < rose.faces.length; i += 1) {
+    const face = rose.faces[i];
+    const angleRad = (face.azimuthDeg - 90) * DEG2RAD;
+    const cosA = Math.cos(angleRad);
+    const sinA = Math.sin(angleRad);
+
+    const endX = cx + maxR * cosA;
+    const endY = cy + maxR * sinA;
+    spokes.push(`<line x1="${cx}" y1="${cy}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="rgba(148,163,184,0.22)" stroke-width="1" />`);
+
+    const safeRel = Number.isFinite(face.relativePct) ? Math.max(10, Math.min(100, face.relativePct)) : 100;
+    const pr = (safeRel / 100) * maxR;
+    const px = cx + pr * cosA;
+    const py = cy + pr * sinA;
+    points.push(`${px.toFixed(1)},${py.toFixed(1)}`);
+
+    const dotFill = face.isBest ? '#34d399' : (face.highLossAlert ? '#fb7185' : '#38bdf8');
+    const dotR = face.isBest ? 4.4 : (face.highLossAlert ? 3.8 : 2.8);
+    dots.push(`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${dotR}" fill="${dotFill}" stroke="#0f172a" stroke-width="1.2" />`);
+
+    const labelR = maxR + 17;
+    const lx = cx + labelR * cosA;
+    const ly = cy + labelR * sinA + 3.5;
+    const labelColor = face.isBest ? '#6ee7b7' : (face.highLossAlert ? '#fda4af' : '#f8fafc');
+    const suffix = face.isBest ? '★' : (face.highLossAlert ? '!' : '');
+    labels.push(`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" fill="${labelColor}" font-size="10" font-weight="700" font-family="system-ui, sans-serif">${escapeHtml(face.code)}${suffix}</text>`);
+  }
+
+  return `<svg class="map-popup-roof-rose-svg" viewBox="0 0 220 220" role="img" aria-label="${escapeHtml(ariaLabel)}" xmlns="http://www.w3.org/2000/svg"><title>${escapeHtml(ariaLabel)}</title><rect x="0" y="0" width="220" height="220" rx="8" fill="#0f172a" />${ringsSvg}${spokes.join('')}<polygon points="${points.join(' ')}" fill="rgba(56,189,248,0.22)" stroke="#38bdf8" stroke-width="2" stroke-linejoin="round" />${dots.join('')}${ringLabelsSvg}${labels.join('')}</svg>`;
+}
+
+function renderRoofOrientationPopupInnerHtml(rose) {
+  if (!rose || !rose.available) return '';
+  const tiltStr = String(rose.tiltDeg);
+  const svgHtml = buildRoofOrientationRoseSvg(rose);
+  const alertHtml = rose.highLossFaces.length > 0
+    ? `<div class="map-popup-roof-rose-alert" role="status">⚠️ Perda &gt;15% nas faces: <b>${escapeHtml(rose.highLossFaces.join(', '))}</b></div>`
+    : `<div class="map-popup-roof-rose-alert is-ok" role="status">✓ Nenhuma face com perda &gt;15% nesta inclinação (${escapeHtml(tiltStr)}°)</div>`;
+
+  const rowsHtml = rose.faces.map((face) => {
+    const rowClass = face.isBest ? 'is-best' : (face.highLossAlert ? 'is-high-loss' : '');
+    const statusClass = face.isBest ? 'is-best' : (face.highLossAlert ? 'is-high-loss' : 'is-ok');
+    const yieldStr = face.specificYieldKwhKwp.toLocaleString('pt-BR');
+    const relStr = `${face.relativePct.toFixed(1).replace('.', ',')}%`;
+    return `<tr class="${rowClass}">
+      <td>${escapeHtml(face.code)} (${face.azimuthDeg}°)</td>
+      <td>${escapeHtml(yieldStr)}</td>
+      <td>${escapeHtml(relStr)}</td>
+      <td><span class="map-popup-roof-rose-status ${statusClass}">${escapeHtml(face.statusIcon)} ${escapeHtml(face.statusLabel)}</span></td>
+    </tr>`;
+  }).join('');
+
+  return `
+    <summary class="map-popup-roof-rose-summary">
+      <span class="map-popup-roof-rose-summary-title">🧭 Rosa de Orientação do Telhado (8 Faces)</span>
+      <span class="map-popup-roof-rose-pill">${escapeHtml(rose.bestFace.code)} ★ • ${escapeHtml(tiltStr)}°</span>
+    </summary>
+    <div class="map-popup-roof-rose-body">
+      <label class="map-popup-roof-rose-ctrl">
+        <span>Inclinação do telhado (0°–60°)</span>
+        <span class="map-popup-roof-rose-ctrl-inputs">
+          <input type="range" class="map-popup-roof-rose-range" min="0" max="60" step="1" value="${escapeHtml(tiltStr)}" data-roof-tilt-range aria-label="Inclinação do telhado em graus" />
+          <input type="number" class="map-popup-roof-rose-num" min="0" max="60" step="1" value="${escapeHtml(tiltStr)}" data-roof-tilt-input aria-label="Valor numérico da inclinação do telhado em graus" />
+        </span>
+      </label>
+      <div class="map-popup-roof-rose-meta-row">
+        <span>Hemisfério: <b>${escapeHtml(rose.hemisphere)}</b></span>
+        <span>Melhor: <b>★ ${escapeHtml(rose.bestFace.code)}</b> (${escapeHtml(rose.bestFace.specificYieldKwhKwp.toLocaleString('pt-BR'))} kWh/kWp·ano)</span>
+      </div>
+      ${alertHtml}
+      <div class="map-popup-roof-rose-svg-wrap">${svgHtml}</div>
+      <table class="map-popup-roof-rose-table" aria-label="Rendimento estimado por orientação do telhado em 8 faces">
+        <thead>
+          <tr>
+            <th scope="col">Face</th>
+            <th scope="col">kWh/kWp·ano</th>
+            <th scope="col">Rel.</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+      <div class="map-popup-roof-rose-ref">${escapeHtml(rose.referenceLabel)} • PR 80%</div>
+    </div>
+  `;
+}
+
+function renderRoofOrientationPopupHtml(rose) {
+  if (!rose || !rose.available) return '';
+  const openAttr = roofOrientationDetailsOpen ? ' open' : '';
+  return `<details class="map-popup-roof-rose" data-roof-rose-block${openAttr} aria-label="Rosa de rendimento por orientação de telhado">${renderRoofOrientationPopupInnerHtml(rose)}</details>`;
+}
+
+function handleRoofOrientationTiltEvent(targetEl, isCommit) {
+  if (!targetEl) return;
+  const raw = String(targetEl.value ?? '').trim();
+  if (raw === '') {
+    if (!isCommit) return;
+    currentRoofTiltDeg = ROOF_ORIENTATION_DEFAULT_TILT_DEG;
+  } else {
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) {
+      if (!isCommit) return;
+      currentRoofTiltDeg = ROOF_ORIENTATION_DEFAULT_TILT_DEG;
+    } else {
+      currentRoofTiltDeg = Math.round(
+        Math.min(ROOF_ORIENTATION_MAX_TILT_DEG, Math.max(ROOF_ORIENTATION_MIN_TILT_DEG, parsed)) * 10
+      ) / 10;
+    }
+  }
+
+  const nextRose = computeCurrentRoofOrientationRose(currentRoofTiltDeg);
+  currentMetrics.roofOrientation = nextRose && nextRose.available ? nextRose : null;
+
+  const isRange = targetEl.hasAttribute('data-roof-tilt-range');
+  const block = targetEl.closest ? targetEl.closest('[data-roof-rose-block]') : null;
+  if (block && currentMetrics.roofOrientation) {
+    roofOrientationDetailsOpen = true;
+    block.open = true;
+    block.innerHTML = renderRoofOrientationPopupInnerHtml(currentMetrics.roofOrientation);
+    const focusSelector = isRange ? '[data-roof-tilt-range]' : '[data-roof-tilt-input]';
+    const nextInput = block.querySelector(focusSelector);
+    if (nextInput && typeof nextInput.focus === 'function') {
+      try {
+        nextInput.focus({ preventScroll: true });
+      } catch {
+        nextInput.focus();
+      }
+    }
+  }
+
+  emitRenewHubUpdate('renewhub:updated');
 }
 
 function buildFloatingPvSimulatorUrl(rawKwp, points = null, customLoc = '') {
@@ -10997,8 +11549,18 @@ function exitAreaMeasureMode() {
   if (areaMeasureState.layerGroup) {
     areaMeasureState.layerGroup.clearLayers();
   }
+  if (currentLat !== null && currentLon !== null) {
+    const refreshedFvt = computeCurrentFixedVsTracker(null);
+    currentMetrics.fixedVsTracker = refreshedFvt && refreshedFvt.available ? refreshedFvt : null;
+  } else {
+    currentMetrics.fixedVsTracker = null;
+  }
+  if (marker) {
+    updateMarkerPopup();
+  }
   updateAreaMeasureButtonState();
   renderAreaMeasurePanel();
+  emitRenewHubUpdate('renewhub:updated');
 }
 
 function toggleAreaMeasureMode() {
@@ -13221,6 +13783,7 @@ function getRenewHubState() {
     nearestSubstation: currentMetrics.nearestSubstation,
     viabilityScore: currentMetrics.viabilityScore,
     fixedVsTracker: currentMetrics.fixedVsTracker || areaMeasureState.fvtLastMetrics || null,
+    roofOrientation: currentMetrics.roofOrientation || null,
     fpv: (areaMeasureState.active && areaMeasureState.mode === 'fpv') ? areaMeasureState.fpvLastMetrics : null,
     windFarm: (areaMeasureState.active && areaMeasureState.mode === 'wind') ? areaMeasureState.windFarmLastMetrics : null,
     routeElevation: (distanceMeasureState.active && distanceMeasureState.elevationStatus === 'ready' && distanceMeasureState.elevationData) ? distanceMeasureState.elevationData : null,
@@ -13245,6 +13808,7 @@ function emitRenewHubUpdate(eventName) {
     nearestSubstation: currentMetrics.nearestSubstation,
     viabilityScore: currentMetrics.viabilityScore,
     fixedVsTracker: currentMetrics.fixedVsTracker || areaMeasureState.fvtLastMetrics || null,
+    roofOrientation: currentMetrics.roofOrientation || null,
     hourly: latestOpenMeteoHourly
   };
   window.dispatchEvent(new CustomEvent(eventName, { detail: state }));
@@ -13395,6 +13959,11 @@ window.RenewHubContext = Object.defineProperties(window.RenewHubContext || {}, {
     enumerable: true,
     configurable: true,
     get() { return currentMetrics.fixedVsTracker || areaMeasureState.fvtLastMetrics || null; }
+  },
+  roofOrientation: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.roofOrientation || null; }
   },
   fpv: {
     enumerable: true,
