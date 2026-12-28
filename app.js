@@ -61,10 +61,10 @@ async function searchLocation() {
 
 async function fetchPowerData(lat, lon) {
   const panel = document.getElementById('results-panel');
+  const loading = document.getElementById('loading');
   panel.classList.remove('hidden');
+  if (loading) loading.classList.remove('hidden');
 
-  // NASA POWER API - dados de satélite (ALLSKY_SFC_SW_DWN = GHI)
-  // Últimos 30 dias para média recente
   const end = new Date();
   const start = new Date();
   start.setDate(end.getDate() - 30);
@@ -74,12 +74,18 @@ async function fetchPowerData(lat, lon) {
 
   try {
     const res = await fetch(url);
+    if (!res.ok) throw new Error('API error');
     const data = await res.json();
     processPowerData(data);
   } catch (err) {
     console.error(err);
     document.getElementById('ghi-value').textContent = 'Erro';
-    alert('Não foi possível buscar dados da NASA POWER. Tente novamente.');
+    document.getElementById('wind-value').textContent = '—';
+    document.getElementById('solar-potential').textContent = '—';
+    document.getElementById('score-value').textContent = '—';
+    alert('Não foi possível buscar dados da NASA POWER. Verifique a conexão ou tente outro local.');
+  } finally {
+    if (loading) loading.classList.add('hidden');
   }
 }
 
@@ -94,13 +100,24 @@ function processPowerData(data) {
   const avgGhi = ghiValues.length ? (ghiValues.reduce((a,b)=>a+b,0) / ghiValues.length).toFixed(2) : '—';
   const avgWind = windValues.length ? (windValues.reduce((a,b)=>a+b,0) / windValues.length).toFixed(2) : '—';
 
-  // Estimativa de produção solar: ~1000-1400 kWh/kWp/ano dependendo da irradiação
-  // Regra simples: avgGHI * 365 * 0.85 (performance ratio) ≈ kWh/kWp/ano
   const solarPotential = avgGhi !== '—' ? Math.round(parseFloat(avgGhi) * 365 * 0.85) : '—';
+
+  // Score simples de adequação (0-100)
+  let score = 0;
+  if (avgGhi !== '—') {
+    const ghiNum = parseFloat(avgGhi);
+    score += Math.min(70, (ghiNum / 6) * 70); // solar peso maior
+  }
+  if (avgWind !== '—') {
+    const windNum = parseFloat(avgWind);
+    score += Math.min(30, (windNum / 7) * 30); // vento complementar
+  }
+  const finalScore = Math.round(Math.min(100, score));
 
   document.getElementById('ghi-value').textContent = avgGhi;
   document.getElementById('wind-value').textContent = avgWind;
   document.getElementById('solar-potential').textContent = solarPotential;
+  document.getElementById('score-value').textContent = finalScore;
 
   // Chart dos últimos dias de GHI
   const labels = Object.keys(ghi).slice(-15).map(d => d.slice(6,8)+'/'+d.slice(4,6));
