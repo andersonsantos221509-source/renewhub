@@ -232,6 +232,18 @@
       title: 'BOM 1-Clique e Lista Consolidada de Materiais',
       tags: ['bom', '1-clique', 'lista', 'materiais', 'kit', 'modulos', 'inversor', 'baterias', 'cabeamento', 'stringbox', 'estrutura', 'exportar', 'biblioteca', 'catalogo'],
       content: 'A BOM 1-Clique consolida automaticamente módulos, inversor, baterias, cabeamento, string-box e estrutura com quantidades e subtotais estimados a partir do kit selecionado, pronta para exportação e cotação técnica.'
+    },
+    {
+      id: 'capa-proposta-ren1000',
+      title: 'Capa de Proposta Comercial e REN 1000 (ANEEL)',
+      tags: ['capa', 'proposta', 'comercial', 'pdf', 'ren1000', 'ren', '1000', 'aneel', 'parecer', 'acesso', 'vistoria', 'homologacao', 'distribuidora', 'prazos'],
+      content: 'A Capa de Proposta consolida resumo executivo, CAPEX, payback e premissas para impressão/PDF. Pela REN 1000/ANEEL, a distribuidora tem até 15 dias para orçamento de conexão de microgeração, 7 dias para vistoria e 7 dias para troca do medidor.'
+    },
+    {
+      id: 'credito-verde-br',
+      title: 'Linhas de Crédito Verde BR (BNDES, FNE, FNO, FCO, Pronaf)',
+      tags: ['credito', 'verde', 'financiamento', 'bndes', 'fundo', 'clima', 'finem', 'fne', 'sol', 'fno', 'fco', 'pronaf', 'eco', 'rural', 'pme', 'industria', 'nordeste', 'norte', 'centro-oeste'],
+      content: 'A triagem de Crédito Verde BR filtra linhas por perfil, região e CAPEX: BNDES Fundo Clima/Finem (nacional), FNE Sol (só NE), FNO (só N), FCO (só CO) e Pronaf Eco (rural nacional), com checklist documental e atalho ao Simulador Price/SAC.'
     }
   ];
 
@@ -269,7 +281,8 @@
     'iec', '61400', 'shear', 'alpha', 'cisalhamento', 'hub', 'declividade', 'slope', 'elevacao', 'kml', 'geojson',
     'weibull', 'aep', 'rayleigh', 'cf', 'equivalentes',
     'lv', 'hv', '48v', 'bms', 'eps', 'selic', 'cdi', 'descontado',
-    'orcamento', 'auditar', 'auditoria', 'fornecedor', 'proposta', 'wp'
+    'orcamento', 'auditar', 'auditoria', 'fornecedor', 'proposta', 'wp',
+    'credito', 'bndes', 'finem', 'fne', 'fno', 'fco', 'pronaf', 'eco', 'rural', 'pme', 'industria', 'pf', 'capa', 'homologacao'
   ]);
 
   let chatHistory = []; // Memória de janela deslizante (máx 6 mensagens)
@@ -5325,6 +5338,337 @@
     return { kwhMonth, kwp, profile };
   }
 
+  const GREEN_CREDIT_BASE_DATE = '2026';
+  const GREEN_CREDIT_SIMULATOR_HREF = './simulador.html';
+  const GREEN_CREDIT_DISCLAIMER = 'Aviso orientativo (data-base: 2026): enquadramento, prazos, carência e taxas efetivas dependem de análise cadastral e normas vigentes da instituição financeira.';
+
+  const GREEN_CREDIT_PROFILE_LABELS = {
+    pf: 'Pessoa Física (PF)',
+    pme: 'PME / Comercial',
+    industria: 'Indústria / Grande Porte',
+    rural: 'Produtor Rural / Agro'
+  };
+
+  const GREEN_CREDIT_REGION_LABELS = {
+    N: 'Norte (N)',
+    NE: 'Nordeste (NE)',
+    CO: 'Centro-Oeste (CO)',
+    SE: 'Sudeste (SE)',
+    S: 'Sul (S)'
+  };
+
+  const GREEN_CREDIT_CHECKLISTS = {
+    pf: [
+      'RG/CNH e CPF do titular da unidade consumidora',
+      'Comprovante de residência e última fatura de energia (UC)',
+      'Comprovante de renda (holerite, extrato bancário ou IRPF)',
+      'Orçamento/proposta técnica solar com ART/TRT e módulos/inversor com selo INMETRO'
+    ],
+    pme: [
+      'Contrato Social consolidado, Cartão CNPJ ativo e documentos dos sócios',
+      'Faturamento dos últimos 12 meses (DRE/balancete ou extrato Simples Nacional)',
+      'Fatura de energia da UC comercial e CND Federal / CRF-FGTS regulares',
+      'Proposta técnica/orçamento solar com ART/TRT e equipamentos homologados INMETRO'
+    ],
+    industria: [
+      'Contrato/Estatuto Social, Cartão CNPJ e balanços dos últimos 2–3 exercícios',
+      'Faturas de energia (Grupo A / demanda contratada) e estudo de fluxo de caixa (DSCR)',
+      'Projeto executivo com ART/CREA, parecer/orçamento de conexão e licença ambiental (se aplicável)',
+      'Certidões negativas (CND Federal, FGTS, trabalhista) e garantias reais/fidejussórias'
+    ],
+    rural: [
+      'RG/CPF (ou CNPJ rural) e CAF/DAP ativa (obrigatória para enquadramento no Pronaf Eco)',
+      'CAR (Cadastro Ambiental Rural) e matrícula/ITR ou contrato de arrendamento do imóvel',
+      'Fatura de energia da propriedade rural e comprovante de renda agropecuária',
+      'Projeto técnico/orçamento fotovoltaico com ART/CREA e equipamentos com selo INMETRO'
+    ]
+  };
+
+  const GREEN_CREDIT_LINES = [
+    {
+      id: 'fne-sol',
+      name: 'FNE Sol',
+      institution: 'Banco do Nordeste (BNB)',
+      scope: 'regional',
+      regions: ['NE'],
+      profiles: ['pf', 'pme', 'industria', 'rural'],
+      summaryTech: 'Fundo Constitucional do Nordeste (exclusivo região NE); financia até 100% do CAPEX de micro e minigeração FV com carência e prazo estendido.',
+      summaryDidactic: 'Linha exclusiva para a região Nordeste pelo Banco do Nordeste, voltada para instalar energia solar com prazo longo e carência.'
+    },
+    {
+      id: 'fno-energia-verde',
+      name: 'FNO Energia Verde',
+      institution: 'Banco da Amazônia (BASA)',
+      scope: 'regional',
+      regions: ['N'],
+      profiles: ['pf', 'pme', 'industria', 'rural'],
+      summaryTech: 'Fundo Constitucional do Norte (exclusivo região N); cobre equipamentos, instalação e projetos de geração distribuída renovável.',
+      summaryDidactic: 'Linha exclusiva para a região Norte pelo Banco da Amazônia, feita para financiar equipamentos e instalação solar.'
+    },
+    {
+      id: 'fco-empresarial-rural',
+      name: 'FCO Empresarial / Rural',
+      institution: 'Banco do Brasil (BB)',
+      scope: 'regional',
+      regions: ['CO'],
+      profiles: ['pme', 'industria', 'rural'],
+      summaryTech: 'Fundo Constitucional do Centro-Oeste (exclusivo região CO); atende PMEs, indústrias e produtores rurais em projetos de energia renovável.',
+      summaryDidactic: 'Linha exclusiva para o Centro-Oeste operada pelo Banco do Brasil para empresas, indústrias e produtores rurais.'
+    },
+    {
+      id: 'pronaf-eco',
+      name: 'Pronaf Eco / Pronaf Mais Alimentos',
+      institution: 'Bancos públicos e cooperativas de crédito rural (MCR)',
+      scope: 'nacional',
+      regions: ['N', 'NE', 'CO', 'SE', 'S'],
+      profiles: ['rural'],
+      summaryTech: 'Crédito rural nacional (exclusivo perfil Rural com CAF/DAP) voltado a energias renováveis, bombeamento solar e sustentabilidade na propriedade.',
+      summaryDidactic: 'Linha nacional voltada exclusivamente para produtores rurais familiares (com CAF/DAP) investirem em energia solar no campo.'
+    },
+    {
+      id: 'bndes-fundo-clima-finem',
+      name: 'BNDES Fundo Clima / Finem',
+      institution: 'BNDES e agentes financeiros credenciados',
+      scope: 'nacional',
+      regions: ['N', 'NE', 'CO', 'SE', 'S'],
+      profiles: ['pme', 'industria', 'rural'],
+      summaryTech: 'Abrangência nacional para PME, Indústria e Agro; operação indireta via agentes credenciados (menor porte) ou direta Finem/Fundo Clima (maior porte).',
+      summaryDidactic: 'Linha nacional do BNDES para empresas, indústrias e produtores rurais, contratada via bancos parceiros ou direto no BNDES em projetos maiores.'
+    }
+  ];
+
+  const GREEN_CREDIT_PRIVATE_PF_FALLBACK = {
+    id: 'financiamento-solar-privado-pf',
+    name: 'Financiamento Solar Bancário Privado (CDC / Crédito Verde Comercial)',
+    institution: 'Bancos comerciais, fintechs solares e cooperativas de crédito',
+    scope: 'nacional',
+    regions: ['CO', 'SE', 'S'],
+    profiles: ['pf'],
+    summaryTech: 'Para PF fora das áreas de fundos constitucionais (N/NE), a contratação ocorre via linhas privadas de CDC solar / cooperativas (Price ou SAC).',
+    summaryDidactic: 'Para Pessoa Física nesta região, a contratação é feita por financiamento solar em bancos comerciais ou cooperativas de crédito (Price ou SAC).'
+  };
+
+  function normalizeGreenCreditProfile(raw) {
+    const t = normalizeText(String(raw || '').trim());
+    if (!t) return null;
+    if (/^(pf|pessoa\s*fisica|residencial|fisica)$/.test(t)) return 'pf';
+    if (/^(pme|comercial|empresa|empresarial|pj|microempresa|pequena\s*empresa)$/.test(t)) return 'pme';
+    if (/^(industria|industrial|grande\s*porte|grande)$/.test(t)) return 'industria';
+    if (/^(rural|agro|agronegocio|produtor\s*rural|fazenda|campo)$/.test(t)) return 'rural';
+    return null;
+  }
+
+  function normalizeGreenCreditRegion(raw) {
+    const t = normalizeText(String(raw || '').trim());
+    if (!t) return null;
+    if (/^(n|norte)$/.test(t)) return 'N';
+    if (/^(ne|nordeste)$/.test(t)) return 'NE';
+    if (/^(co|centro[\s-]*oeste|centrooeste)$/.test(t)) return 'CO';
+    if (/^(se|sudeste)$/.test(t)) return 'SE';
+    if (/^(s|sul)$/.test(t)) return 'S';
+    return null;
+  }
+
+  function parseGreenCreditCapex(raw) {
+    if (typeof raw === 'number') {
+      return Number.isFinite(raw) && raw > 0 && raw <= 1e10 ? raw : null;
+    }
+    if (typeof raw !== 'string') return null;
+    const cleaned = stripHtmlForMarkdown(raw).trim();
+    if (!cleaned) return null;
+    const norm = normalizeText(cleaned).replace(/r\$/g, '').replace(/\s+/g, '');
+    const m = norm.match(/^(\d+(?:[.,]\d+)*)(k|mil|m|mi|milhao|milhoes)?$/);
+    if (!m) return null;
+    let numStr = m[1];
+    const multToken = m[2] || '';
+    if (numStr.includes('.') && numStr.includes(',')) {
+      if (numStr.lastIndexOf(',') > numStr.lastIndexOf('.')) {
+        numStr = numStr.replace(/\./g, '').replace(',', '.');
+      } else {
+        numStr = numStr.replace(/,/g, '');
+      }
+    } else if (/^\d{1,3}(\.\d{3})+$/.test(numStr)) {
+      numStr = numStr.replace(/\./g, '');
+    } else if (/^\d{1,3}(,\d{3})+$/.test(numStr)) {
+      numStr = numStr.replace(/,/g, '');
+    } else {
+      numStr = numStr.replace(',', '.');
+    }
+    let val = Number(numStr);
+    if (!Number.isFinite(val) || val <= 0) return null;
+    if (multToken === 'k' || multToken === 'mil') val *= 1000;
+    else if (multToken === 'm' || multToken === 'mi' || multToken === 'milhao' || multToken === 'milhoes') val *= 1000000;
+    return Number.isFinite(val) && val > 0 && val <= 1e10 ? val : null;
+  }
+
+  function formatBrlAmount(value) {
+    const num = Number(value);
+    if (!Number.isFinite(num) || num <= 0) return 'R$ 0';
+    return 'R$ ' + Math.round(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+
+  function classifyGreenCreditCapexBand(capexBrl) {
+    if (capexBrl <= 50000) return { code: 'micro', label: 'até R$ 50 mil (microgeração)' };
+    if (capexBrl <= 300000) return { code: 'pequeno', label: 'R$ 50 mil a R$ 300 mil (pequeno porte)' };
+    if (capexBrl <= 3000000) return { code: 'medio', label: 'R$ 300 mil a R$ 3 milhões (médio porte)' };
+    return { code: 'grande', label: 'acima de R$ 3 milhões (grande porte)' };
+  }
+
+  function triageGreenCredit(input) {
+    const raw = input && typeof input === 'object' ? input : {};
+    const profile = normalizeGreenCreditProfile(raw.profile);
+    const region = normalizeGreenCreditRegion(raw.region);
+    const capexBrl = parseGreenCreditCapex(raw.capexBrl ?? raw.capex);
+    const didactic = raw.tone ? normalizeText(String(raw.tone)) === 'didatico' : isDidacticTone();
+
+    const errors = [];
+    if (!profile) errors.push('perfil válido (PF, PME, Indústria ou Rural)');
+    if (!region) errors.push('região válida (N, NE, CO, SE ou S)');
+    if (capexBrl === null) errors.push('CAPEX válido em R$ (> 0)');
+
+    if (errors.length > 0) {
+      const errorMsg = 'Informe ' + errors.join(', ') + ' para realizar a triagem de Crédito Verde BR.';
+      return {
+        ok: false,
+        error: errorMsg,
+        tone: didactic ? 'didatico' : 'tecnico',
+        lines: [],
+        checklist: [],
+        disclaimer: GREEN_CREDIT_DISCLAIMER,
+        baseDate: GREEN_CREDIT_BASE_DATE,
+        simulatorHref: GREEN_CREDIT_SIMULATOR_HREF,
+        markdown: [
+          '- ' + errorMsg,
+          '- **Simulador Price/SAC:** ' + GREEN_CREDIT_SIMULATOR_HREF,
+          '- ' + GREEN_CREDIT_DISCLAIMER
+        ].join('\n')
+      };
+    }
+
+    const profileLabel = GREEN_CREDIT_PROFILE_LABELS[profile];
+    const regionLabel = GREEN_CREDIT_REGION_LABELS[region];
+    const capexBand = classifyGreenCreditCapexBand(capexBrl);
+    const capexFormatted = formatBrlAmount(capexBrl);
+
+    // Trava regional e de perfil estrita
+    let matched = GREEN_CREDIT_LINES.filter((line) => {
+      if (!line.regions.includes(region)) return false;
+      if (!line.profiles.includes(profile)) return false;
+      if (line.id === 'fne-sol' && region !== 'NE') return false;
+      if (line.id === 'fno-energia-verde' && region !== 'N') return false;
+      if (line.id === 'fco-empresarial-rural' && region !== 'CO') return false;
+      if (line.id === 'pronaf-eco' && profile !== 'rural') return false;
+      return true;
+    });
+
+    if (matched.length === 0 && profile === 'pf') {
+      matched = [GREEN_CREDIT_PRIVATE_PF_FALLBACK];
+    }
+
+    const mappedLines = matched.map((line) => {
+      let capexNote = '';
+      if (line.id === 'bndes-fundo-clima-finem') {
+        capexNote = capexBrl >= 10000000
+          ? (didactic ? 'Por ser um projeto de grande porte, pode ser avaliado diretamente no BNDES (Finem).' : 'Faixa elegível a operação direta BNDES Finem / Fundo Clima (>= R$ 10 mi).')
+          : (didactic ? 'Para este valor, a contratação costuma ser feita via banco parceiro credenciado ao BNDES.' : 'Para esta faixa de CAPEX, priorize operação indireta via agentes financeiros credenciados.');
+      } else if (line.id === 'pronaf-eco' && capexBrl > 500000) {
+        capexNote = didactic
+          ? 'Verifique o teto vigente por safra do Pronaf Eco no banco; valores acima do teto exigem enquadramento complementar.'
+          : 'Atenção aos limites por mutuário/safra do Manual de Crédito Rural (MCR) para CAPEX elevado.';
+      }
+      return {
+        id: line.id,
+        name: line.name,
+        institution: line.institution,
+        scope: line.scope,
+        regions: line.regions.slice(),
+        profiles: line.profiles.slice(),
+        summary: didactic ? line.summaryDidactic : line.summaryTech,
+        capexNote
+      };
+    });
+
+    const checklist = (GREEN_CREDIT_CHECKLISTS[profile] || []).slice();
+
+    const md = [];
+    if (didactic) {
+      md.push('- **Triagem de Crédito Verde BR (Modo Didático):** Perfil **' + profileLabel + '** · Região **' + regionLabel + '** · Investimento estimado **' + capexFormatted + '** (' + capexBand.label + ').');
+    } else {
+      md.push('- **Triagem de Crédito Verde BR (Modo Técnico):** Perfil **' + profileLabel + '** | Região **' + regionLabel + '** | CAPEX **' + capexFormatted + '** (' + capexBand.label + ').');
+    }
+
+    for (const item of mappedLines) {
+      const scopeTag = item.scope === 'regional' ? 'Regional (' + region + ')' : 'Nacional';
+      const notePart = item.capexNote ? ' ' + item.capexNote : '';
+      md.push('- **' + item.name + '** (' + item.institution + ' · ' + scopeTag + '): ' + item.summary + notePart);
+    }
+
+    md.push('- **Checklist documental (' + profileLabel + '):** ' + checklist.join('; ') + '.');
+    md.push('- **Simulador Price/SAC:** simule parcelas, carência e CET em ' + GREEN_CREDIT_SIMULATOR_HREF + '.');
+    md.push('- **' + GREEN_CREDIT_DISCLAIMER + '**');
+
+    return {
+      ok: true,
+      tone: didactic ? 'didatico' : 'tecnico',
+      inputs: {
+        profile,
+        profileLabel,
+        region,
+        regionLabel,
+        capexBrl,
+        capexFormatted,
+        capexBand
+      },
+      lines: mappedLines,
+      checklist,
+      disclaimer: GREEN_CREDIT_DISCLAIMER,
+      baseDate: GREEN_CREDIT_BASE_DATE,
+      simulatorHref: GREEN_CREDIT_SIMULATOR_HREF,
+      markdown: md.join('\n')
+    };
+  }
+
+  function parseGreenCreditQuery(query) {
+    const raw = stripHtmlForMarkdown(String(query || '')).trim();
+    if (!raw) return null;
+    const q = normalizeText(raw);
+
+    const hasExplicitCreditIntent = /\b(credito\s+verde|triagem\s+(de\s+)?credito|linhas?\s+de\s+credito|bndes|fundo\s+clima|finem|fne\s*sol|fne|fno|fco|pronaf)\b/.test(q);
+    const hasFinancingWord = /\b(financiamento|financiar|credito)\b/.test(q);
+
+    let profile = null;
+    if (/\b(produtor\s+rural|rural|agronegocio|agro)\b/.test(q)) profile = 'rural';
+    else if (/\b(industria|industrial|grande\s+porte)\b/.test(q)) profile = 'industria';
+    else if (/\b(pme|comercial|empresa|empresarial|pj)\b/.test(q)) profile = 'pme';
+    else if (/\b(pessoa\s+fisica|pf|residencial)\b/.test(q)) profile = 'pf';
+
+    let region = null;
+    if (/\bnordeste\b|\bne\b/.test(q)) region = 'NE';
+    else if (/\bcentro[\s-]*oeste\b|\bco\b/.test(q)) region = 'CO';
+    else if (/\bsudeste\b|\bse\b/.test(q)) region = 'SE';
+    else if (/\bnorte\b|\bn\b/.test(q)) region = 'N';
+    else if (/\bsul\b|\bs\b/.test(q)) region = 'S';
+
+    if (!hasExplicitCreditIntent && !(hasFinancingWord && profile && region)) {
+      return null;
+    }
+
+    let capexBrl = null;
+    const currencyMatches = raw.match(/(?:r\$\s*)?(\d+(?:[.,]\d+)*)\s*(k|mil|m|mi|milh[aã]o|milh[oõ]es)?\b/gi) || [];
+    for (const token of currencyMatches) {
+      const cleanToken = token.trim();
+      if (/^(19|20)\d{2}$/.test(cleanToken)) continue;
+      if (/^1000$/.test(cleanToken) && /\bren\s*1000\b/.test(q)) continue;
+      const parsed = parseGreenCreditCapex(cleanToken);
+      if (parsed !== null && parsed >= 1000) {
+        capexBrl = parsed;
+        break;
+      }
+    }
+
+    return { profile, region, capexBrl };
+  }
+
   function redactSecretsFromText(text) {
     return String(text || '')
       .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED]')
@@ -6399,6 +6743,18 @@
       ].join('\n');
     }
 
+    const parsedCredit = parseGreenCreditQuery(query);
+    if (parsedCredit) {
+      if (parsedCredit.profile && parsedCredit.region && parsedCredit.capexBrl) {
+        return triageGreenCredit(parsedCredit).markdown;
+      }
+      return [
+        '- Para fazer a triagem local de **Crédito Verde BR**, clique em **Crédito Verde** no topo do chat ou informe **perfil** (`PF`, `PME`, `Indústria` ou `Rural`), **região** (`N`, `NE`, `CO`, `SE` ou `S`) e **CAPEX (R$)**.',
+        '- Exemplo: `crédito verde PME NE 150000` ou `financiamento rural CO 80000`.',
+        '- **Simulador Price/SAC:** `./simulador.html`.'
+      ].join('\n');
+    }
+
     const asksQuoteAudit = /\b(auditar|auditoria)\b/.test(q) && /\b(orcamento|proposta|solar|kwp|fornecedor|preco|wp)\b/.test(q) ||
       (/\b(orcamento|proposta)\b/.test(q) && /\bkwp\b/.test(q) && /\bkwh\b/.test(q));
     if (asksQuoteAudit) {
@@ -6921,6 +7277,16 @@
       '.ai-kit-suggester-field input,.ai-kit-suggester-field select{padding:0.34rem 0.48rem;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:#0b1120;color:#f8fafc;font-size:0.78rem;min-width:0;}' +
       '.ai-kit-suggester-field input:focus-visible,.ai-kit-suggester-field select:focus-visible{border-color:#10b981;outline:none;}' +
       '.ai-kit-suggester-actions{display:flex;align-items:center;justify-content:space-between;gap:0.42rem;flex-wrap:wrap;}' +
+      '.ai-credit-triage{margin:0.35rem 0;padding:0.65rem;border-radius:10px;border:1px solid rgba(34,197,94,0.38);background:rgba(15,23,42,0.92);color:#e2e8f0;display:flex;flex-direction:column;gap:0.45rem;}' +
+      '.ai-credit-triage.hidden{display:none;}' +
+      '.ai-credit-triage-head{display:flex;align-items:center;justify-content:space-between;gap:0.5rem;font-size:0.8rem;font-weight:600;color:#86efac;}' +
+      '.ai-credit-triage-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.42rem;}' +
+      '.ai-credit-triage-field{display:flex;flex-direction:column;gap:0.16rem;font-size:0.72rem;color:#cbd5e1;}' +
+      '.ai-credit-triage-field input,.ai-credit-triage-field select{padding:0.34rem 0.48rem;border-radius:6px;border:1px solid rgba(148,163,184,0.35);background:#0b1120;color:#f8fafc;font-size:0.78rem;min-width:0;}' +
+      '.ai-credit-triage-field input:focus-visible,.ai-credit-triage-field select:focus-visible{border-color:#22c55e;outline:none;}' +
+      '.ai-credit-triage-actions{display:flex;align-items:center;justify-content:space-between;gap:0.42rem;flex-wrap:wrap;}' +
+      '.ai-credit-sim-link{display:inline-flex;align-items:center;padding:0.3rem 0.62rem;border-radius:6px;border:1px solid rgba(6,182,212,0.45);color:#67e8f9;font-size:0.75rem;font-weight:600;text-decoration:none;}' +
+      '.ai-credit-sim-link:hover,.ai-credit-sim-link:focus-visible{border-color:#22d3ee;color:#f8fafc;outline:none;}' +
       '.ai-clear-btn:hover,.ai-clear-btn:focus-visible,.ai-export-md-btn:hover,.ai-export-md-btn:focus-visible,.ai-memorial-btn:hover,.ai-memorial-btn:focus-visible,.ai-tone-toggle:hover,.ai-tone-toggle:focus-visible{border-color:#06b6d4;outline:none;}' +
       '.ai-export-md-btn[data-exported="true"],.ai-memorial-btn[data-exported="true"]{border-color:#10b981;color:#10b981;}' +
       '.ai-tone-toggle[aria-pressed="true"]{border-color:#06b6d4;color:#22d3ee;background:rgba(6,182,212,0.12);}' +
@@ -8309,6 +8675,211 @@
     }
   }
 
+  function mountGreenCreditTriage() {
+    if (typeof document === 'undefined') return null;
+    const chatRoot = document.getElementById('ai-assistant') || document.getElementById('ai-drawer') || document.getElementById('ai-assistant-panel') || document.querySelector('.ai-card');
+    const messagesBox = document.getElementById('ai-messages') || document.getElementById('ai-chat-messages');
+    if (!chatRoot && !messagesBox) return null;
+
+    let toggleBtn = document.getElementById('ai-credit-toggle-btn');
+    if (!toggleBtn) {
+      const kitBtn = document.getElementById('ai-kit-toggle-btn');
+      const auditBtn = document.getElementById('ai-audit-toggle-btn');
+      const headerActions =
+        (kitBtn && kitBtn.parentNode) ||
+        (auditBtn && auditBtn.parentNode) ||
+        (chatRoot && chatRoot.querySelector('.ai-header-actions')) ||
+        document.querySelector('.ai-header-actions') ||
+        (chatRoot && chatRoot.querySelector('.ai-card-header')) ||
+        document.querySelector('.ai-quick-prompts');
+
+      toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.id = 'ai-credit-toggle-btn';
+      toggleBtn.className = 'ai-btn-ghost ai-credit-btn';
+      toggleBtn.title = 'Triagem determinística de linhas de Crédito Verde BR (BNDES, FNE, FNO, FCO, Pronaf Eco)';
+      toggleBtn.setAttribute('aria-label', 'Triagem de Crédito Verde BR');
+      toggleBtn.setAttribute('aria-expanded', 'false');
+      toggleBtn.setAttribute('aria-controls', 'ai-credit-triage');
+      toggleBtn.textContent = 'Crédito Verde';
+
+      if (kitBtn && kitBtn.parentNode) {
+        kitBtn.parentNode.insertBefore(toggleBtn, kitBtn.nextSibling);
+      } else if (auditBtn && auditBtn.parentNode) {
+        auditBtn.parentNode.insertBefore(toggleBtn, auditBtn.nextSibling);
+      } else if (headerActions) {
+        headerActions.appendChild(toggleBtn);
+      } else if (messagesBox && messagesBox.parentNode) {
+        messagesBox.parentNode.insertBefore(toggleBtn, messagesBox);
+      }
+    }
+
+    let panel = document.getElementById('ai-credit-triage');
+    if (!panel) {
+      panel = document.createElement('form');
+      panel.id = 'ai-credit-triage';
+      panel.className = 'ai-credit-triage hidden';
+      panel.setAttribute('aria-label', 'Triagem determinística de Linhas de Crédito Verde BR');
+      panel.setAttribute('aria-hidden', 'true');
+      panel.noValidate = true;
+
+      const head = document.createElement('div');
+      head.className = 'ai-credit-triage-head';
+      const headTitle = document.createElement('span');
+      headTitle.textContent = 'Triagem de Crédito Verde BR (BNDES, FNE, FNO, FCO, Pronaf)';
+      head.appendChild(headTitle);
+
+      const grid = document.createElement('div');
+      grid.className = 'ai-credit-triage-grid';
+
+      function makeSelectField(id, labelText, options) {
+        const wrap = document.createElement('label');
+        wrap.className = 'ai-credit-triage-field';
+        wrap.setAttribute('for', id);
+        const span = document.createElement('span');
+        span.textContent = labelText;
+        const sel = document.createElement('select');
+        sel.id = id;
+        for (const [val, lbl] of options) {
+          const opt = document.createElement('option');
+          opt.value = val;
+          opt.textContent = lbl;
+          sel.appendChild(opt);
+        }
+        wrap.appendChild(span);
+        wrap.appendChild(sel);
+        return { wrap, sel };
+      }
+
+      const fProfile = makeSelectField('ai-credit-profile', 'Perfil', [
+        ['pf', 'PF (Pessoa Física)'],
+        ['pme', 'PME / Comercial'],
+        ['industria', 'Indústria / Grande'],
+        ['rural', 'Rural / Agro']
+      ]);
+
+      const fRegion = makeSelectField('ai-credit-region', 'Região', [
+        ['N', 'Norte (N)'],
+        ['NE', 'Nordeste (NE)'],
+        ['CO', 'Centro-Oeste (CO)'],
+        ['SE', 'Sudeste (SE)'],
+        ['S', 'Sul (S)']
+      ]);
+
+      const capexWrap = document.createElement('label');
+      capexWrap.className = 'ai-credit-triage-field';
+      capexWrap.setAttribute('for', 'ai-credit-capex');
+      const capexSpan = document.createElement('span');
+      capexSpan.textContent = 'CAPEX (R$)';
+      const capexInp = document.createElement('input');
+      capexInp.type = 'text';
+      capexInp.id = 'ai-credit-capex';
+      capexInp.placeholder = 'Ex.: 150000';
+      capexInp.autocomplete = 'off';
+      capexInp.setAttribute('inputmode', 'decimal');
+      capexWrap.appendChild(capexSpan);
+      capexWrap.appendChild(capexInp);
+
+      grid.appendChild(fProfile.wrap);
+      grid.appendChild(fRegion.wrap);
+      grid.appendChild(capexWrap);
+
+      const errEl = document.createElement('div');
+      errEl.id = 'ai-credit-error';
+      errEl.className = 'ai-audit-error';
+      errEl.setAttribute('role', 'alert');
+      errEl.setAttribute('aria-live', 'assertive');
+
+      const actions = document.createElement('div');
+      actions.className = 'ai-credit-triage-actions';
+
+      const submitBtn = document.createElement('button');
+      submitBtn.type = 'submit';
+      submitBtn.id = 'ai-credit-submit-btn';
+      submitBtn.className = 'ai-audit-submit';
+      submitBtn.textContent = 'Triar Crédito';
+
+      const simLink = document.createElement('a');
+      simLink.id = 'ai-credit-sim-link';
+      simLink.className = 'ai-credit-sim-link';
+      simLink.setAttribute('href', GREEN_CREDIT_SIMULATOR_HREF);
+      simLink.textContent = 'Simulador Price/SAC';
+
+      const noteEl = document.createElement('span');
+      noteEl.style.fontSize = '0.7rem';
+      noteEl.style.opacity = '0.8';
+      noteEl.textContent = '100% local · trava regional estrita (data-base: 2026)';
+
+      actions.appendChild(submitBtn);
+      actions.appendChild(simLink);
+      actions.appendChild(noteEl);
+
+      panel.appendChild(head);
+      panel.appendChild(grid);
+      panel.appendChild(errEl);
+      panel.appendChild(actions);
+
+      const kitPanel = document.getElementById('ai-kit-suggester');
+      const auditorPanel = document.getElementById('ai-quote-auditor');
+      if (kitPanel && kitPanel.parentNode) {
+        kitPanel.parentNode.insertBefore(panel, kitPanel.nextSibling);
+      } else if (auditorPanel && auditorPanel.parentNode) {
+        auditorPanel.parentNode.insertBefore(panel, auditorPanel.nextSibling);
+      } else if (messagesBox && messagesBox.parentNode) {
+        messagesBox.parentNode.insertBefore(panel, messagesBox);
+      } else if (chatRoot) {
+        chatRoot.appendChild(panel);
+      }
+    }
+
+    if (toggleBtn && !toggleBtn.dataset.rhBound) {
+      toggleBtn.dataset.rhBound = 'true';
+      toggleBtn.addEventListener('click', () => {
+        const isHidden = panel.classList.toggle('hidden');
+        panel.setAttribute('aria-hidden', isHidden ? 'true' : 'false');
+        toggleBtn.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
+        if (!isHidden) {
+          const firstInp = document.getElementById('ai-credit-profile');
+          if (firstInp && typeof firstInp.focus === 'function') firstInp.focus();
+        }
+      });
+    }
+
+    if (panel && !panel.dataset.rhBound) {
+      panel.dataset.rhBound = 'true';
+      panel.addEventListener('submit', (e) => {
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        const profInp = document.getElementById('ai-credit-profile');
+        const regInp = document.getElementById('ai-credit-region');
+        const capexEl = document.getElementById('ai-credit-capex');
+        const errBox = document.getElementById('ai-credit-error');
+
+        const result = triageGreenCredit({
+          profile: profInp ? profInp.value : '',
+          region: regInp ? regInp.value : '',
+          capexBrl: capexEl ? capexEl.value : ''
+        });
+
+        if (!result.ok) {
+          if (errBox) errBox.textContent = result.error;
+          return;
+        }
+
+        if (errBox) errBox.textContent = '';
+        panel.classList.add('hidden');
+        panel.setAttribute('aria-hidden', 'true');
+        toggleBtn.setAttribute('aria-expanded', 'false');
+
+        const userSummary = 'Triagem Crédito Verde BR: ' + result.inputs.profileLabel + ' · ' + result.inputs.regionLabel + ' · ' + result.inputs.capexFormatted;
+        appendMessage('user', userSummary);
+        pushHistory('user', userSummary);
+        appendMessage('bot', result.markdown, 'Triagem de Crédito Verde BR (local)');
+        pushHistory('model', result.markdown);
+      });
+    }
+    return panel;
+  }
+
   function updateOfflineBadge() {
     if (typeof document === 'undefined') return null;
     const badge = document.getElementById('ai-offline-badge');
@@ -8377,6 +8948,7 @@
     mountMemorialButton();
     mountQuoteAuditor();
     mountKitSuggester();
+    mountGreenCreditTriage();
     mountOfflineBadge();
     if (restoredLocationState) {
       renderRecommendations(getState());
@@ -8689,6 +9261,8 @@
       extractBomOneClickContext,
       recommendCatalogKit,
       parseKitSuggestionQuery,
+      triageGreenCredit,
+      parseGreenCreditQuery,
       auditSolarQuote,
       parseQuoteAuditQuery,
       copyAuditMarkdown,
