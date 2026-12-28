@@ -16,6 +16,9 @@ const OVERPASS_ENDPOINT = 'https://overpass.kumi.systems/api/interpreter';
 const POWER_GRID_MIN_ZOOM = 11;
 const POWER_GRID_TIMEOUT_MS = 10000;
 const LOCATION_FETCH_TIMEOUT_MS = 15000;
+const AIR_QUALITY_TIMEOUT_MS = 12000;
+const COORD_CACHE_TTL_MS = 15 * 60 * 1000;
+const COORD_CACHE_MAX_ENTRIES = 80;
 const POWER_GRID_DEBOUNCE_MS = 550;
 const POWER_GRID_LAYER_LABEL = 'Rede Elétrica (Subestações e Linhas)';
 const NASA_MONTH_KEYS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -73,8 +76,17 @@ let currentMetrics = {
   climatologyGhi: null,
   monthlyGhi: null,
   monthlyWind: null,
+  clearnessIndex: null,
+  tempAnnual: null,
+  windDir50m: null,
+  windDir50mCardinal: null,
   wind: null,
   ws50m: null,
+  dustAvg24h: null,
+  dustMax24h: null,
+  aodAvg24h: null,
+  aodMax24h: null,
+  soilingRisk: null,
   solarPotential: null,
   score: null,
   forecastGhi24h: null,
@@ -90,7 +102,8 @@ let currentMetrics = {
   windDirection80mCardinal: null,
   nasaError: false,
   climatologyError: false,
-  openMeteoError: false
+  openMeteoError: false,
+  airQualityError: false
 };
 
 let currentCalc = null;
@@ -255,9 +268,12 @@ function initMap() {
     comparePanel.className = 'map-compare-panel is-hidden';
     comparePanel.setAttribute('role', 'region');
     comparePanel.setAttribute('aria-label', 'Comparação de 2 locais');
+    comparePanel.setAttribute('aria-live', 'polite');
+    comparePanel.setAttribute('tabindex', '-1');
     L.DomEvent.disableClickPropagation(comparePanel);
     L.DomEvent.disableScrollPropagation(comparePanel);
     comparePanel.addEventListener('click', handleComparePanelClick);
+    comparePanel.addEventListener('keydown', handleComparePanelKeydown);
     mapContainer.appendChild(comparePanel);
     compareState.panelEl = comparePanel;
   }
@@ -982,6 +998,37 @@ function requestUserGeolocation() {
   );
 }
 
+const coordApiCache = new Map();
+
+function getCoordCacheKey(namespace, lat, lon) {
+  return `${namespace}:${Number(lat).toFixed(3)},${Number(lon).toFixed(3)}`;
+}
+
+function getCachedCoordData(namespace, lat, lon) {
+  const key = getCoordCacheKey(namespace, lat, lon);
+  const entry = coordApiCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.ts > COORD_CACHE_TTL_MS) {
+    coordApiCache.delete(key);
+    return null;
+  }
+  // Atualiza ordem LRU
+  coordApiCache.delete(key);
+  coordApiCache.set(key, entry);
+  return entry.data;
+}
+
+function setCachedCoordData(namespace, lat, lon, data) {
+  const key = getCoordCacheKey(namespace, lat, lon);
+  if (coordApiCache.has(key)) {
+    coordApiCache.delete(key);
+  } else if (coordApiCache.size >= COORD_CACHE_MAX_ENTRIES) {
+    const oldestKey = coordApiCache.keys().next().value;
+    if (oldestKey !== undefined) coordApiCache.delete(oldestKey);
+  }
+  coordApiCache.set(key, { ts: Date.now(), data });
+}
+
 async function fetchJsonWithTimeout(url, parentSignal, timeoutMs = LOCATION_FETCH_TIMEOUT_MS, label = 'API') {
   const controller = new AbortController();
   let timedOut = false;
@@ -1069,8 +1116,17 @@ async function fetchLocationData(lat, lon) {
     climatologyGhi: null,
     monthlyGhi: null,
     monthlyWind: null,
+    clearnessIndex: null,
+    tempAnnual: null,
+    windDir50m: null,
+    windDir50mCardinal: null,
     wind: null,
     ws50m: null,
+    dustAvg24h: null,
+    dustMax24h: null,
+    aodAvg24h: null,
+    aodMax24h: null,
+    soilingRisk: null,
     solarPotential: null,
     score: null,
     forecastGhi24h: null,
@@ -1086,7 +1142,8 @@ async function fetchLocationData(lat, lon) {
     windDirection80mCardinal: null,
     nasaError: false,
     climatologyError: false,
-    openMeteoError: false
+    openMeteoError: false,
+    airQualityError: false
   };
   document.getElementById('ghi-value').textContent = '—';
   document.getElementById('wind-value').textContent = '—';
@@ -1114,11 +1171,12 @@ async function fetchLocationData(lat, lon) {
     };
   }
 
-  // Busca NASA POWER (diário 30d + climatologia anual) e Open-Meteo em paralelo
+  // Busca NASA POWER (diário 30d + climatologia anual), Open-Meteo Forecast e Air Quality em paralelo
   await Promise.allSettled([
     fetchPowerData(lat, lon, requestId, locationController.signal),
     fetchClimatologyData(lat, lon, requestId, locationController.signal),
-    fetchForecastData(lat, lon, requestId, locationController.signal)
+    fetchForecastData(lat, lon, requestId, locationController.signal),
+    fetchAirQualityData(lat, lon, requestId, locationController.signal)
   ]);
 
   if (activeLocationAbortController === locationController) {
@@ -1149,13 +1207,20 @@ function saveLocationToStorage() {
       ws50m: currentMetrics.ws50m,
       monthlyGhi: currentMetrics.monthlyGhi,
       monthlyWind: currentMetrics.monthlyWind,
+      clearnessIndex: currentMetrics.clearnessIndex,
+      tempAnnual: currentMetrics.tempAnnual,
+      windDir50m: currentMetrics.windDir50m,
+      windDir50mCardinal: currentMetrics.windDir50mCardinal,
+      dustAvg24h: currentMetrics.dustAvg24h,
+      aodAvg24h: currentMetrics.aodAvg24h,
+      soilingRisk: currentMetrics.soilingRisk,
       solarPotential: currentMetrics.solarPotential
     }));
   } catch (_) {}
 }
 
-function parseNasaClimatologyValue(value, max = Infinity) {
-  if (typeof value === 'number' && Number.isFinite(value) && value > -900 && value >= 0 && value < max) {
+function parseNasaClimatologyValue(value, max = Infinity, min = 0) {
+  if (typeof value === 'number' && Number.isFinite(value) && value > -900 && value >= min && value < max) {
     return value;
   }
   return null;
@@ -1203,45 +1268,174 @@ function applySolarPotential() {
   }
 }
 
+function applyClimatologyMetrics(lat, lon, parsed) {
+  currentMetrics.climatologyError = false;
+  currentMetrics.climatologyGhi = parsed.climatologyGhi;
+  currentMetrics.ws50m = parsed.ws50m;
+  currentMetrics.clearnessIndex = parsed.clearnessIndex;
+  currentMetrics.tempAnnual = parsed.tempAnnual;
+  currentMetrics.windDir50m = parsed.windDir50m;
+  currentMetrics.windDir50mCardinal = parsed.windDir50mCardinal;
+  currentMetrics.monthlyGhi = parsed.monthlyGhi ? parsed.monthlyGhi.slice() : null;
+  currentMetrics.monthlyWind = parsed.monthlyWind ? parsed.monthlyWind.slice() : null;
+
+  window.dispatchEvent(new CustomEvent('renewhub:climatology', {
+    detail: {
+      lat,
+      lon,
+      label: currentLocationLabel || `${lat.toFixed(4)}, ${lon.toFixed(4)}`,
+      climatologyGhi: currentMetrics.climatologyGhi,
+      ws50m: currentMetrics.ws50m,
+      clearnessIndex: currentMetrics.clearnessIndex,
+      tempAnnual: currentMetrics.tempAnnual,
+      windDir50m: currentMetrics.windDir50m,
+      windDir50mCardinal: currentMetrics.windDir50mCardinal,
+      monthlyGhi: currentMetrics.monthlyGhi,
+      monthlyWind: currentMetrics.monthlyWind,
+      monthlyLabels: MONTHLY_LABELS_PT.slice()
+    }
+  }));
+}
+
 async function fetchClimatologyData(lat, lon, requestId, signal) {
-  const url = `https://power.larc.nasa.gov/api/temporal/climatology/point?parameters=ALLSKY_SFC_SW_DWN,WS50M&community=RE&longitude=${encodeURIComponent(lon)}&latitude=${encodeURIComponent(lat)}&format=JSON`;
+  const cached = getCachedCoordData('climatology', lat, lon);
+  if (cached) {
+    if (requestId !== activeRequestId) return;
+    applyClimatologyMetrics(lat, lon, cached);
+    return;
+  }
+
+  const url = `https://power.larc.nasa.gov/api/temporal/climatology/point?parameters=ALLSKY_SFC_SW_DWN,WS50M,ALLSKY_KT,T2M,WD50M&community=RE&longitude=${encodeURIComponent(lon)}&latitude=${encodeURIComponent(lat)}&format=JSON`;
 
   try {
     const data = await fetchJsonWithTimeout(url, signal, LOCATION_FETCH_TIMEOUT_MS, 'NASA POWER Climatology');
     if (requestId !== activeRequestId) return;
 
     const props = data?.properties?.parameter || {};
-    const annGhi = parseNasaClimatologyValue(props.ALLSKY_SFC_SW_DWN?.ANN, 100);
-    const annWs50m = parseNasaClimatologyValue(props.WS50M?.ANN, 100);
+    const annGhi = parseNasaClimatologyValue(props.ALLSKY_SFC_SW_DWN?.ANN, 100, 0);
+    const annWs50m = parseNasaClimatologyValue(props.WS50M?.ANN, 100, 0);
+    const annKt = parseNasaClimatologyValue(props.ALLSKY_KT?.ANN, 1.5, 0);
+    const annT2m = parseNasaClimatologyValue(props.T2M?.ANN, 70, -90);
+    const annWd50m = parseNasaClimatologyValue(props.WD50M?.ANN, 360.01, 0);
 
     const monthlyGhi = extractMonthlyClimatology(props.ALLSKY_SFC_SW_DWN, 100);
     const monthlyWind = extractMonthlyClimatology(props.WS50M, 100);
 
-    currentMetrics.climatologyGhi = annGhi !== null ? parseFloat(annGhi.toFixed(2)) : null;
-    currentMetrics.ws50m = annWs50m !== null ? parseFloat(annWs50m.toFixed(2)) : null;
-    currentMetrics.monthlyGhi = monthlyGhi;
-    currentMetrics.monthlyWind = monthlyWind;
+    const windDir50m = annWd50m !== null ? Math.round(annWd50m) % 360 : null;
+    const parsed = {
+      climatologyGhi: annGhi !== null ? parseFloat(annGhi.toFixed(2)) : null,
+      ws50m: annWs50m !== null ? parseFloat(annWs50m.toFixed(2)) : null,
+      clearnessIndex: annKt !== null ? parseFloat(annKt.toFixed(2)) : null,
+      tempAnnual: annT2m !== null ? parseFloat(annT2m.toFixed(1)) : null,
+      windDir50m,
+      windDir50mCardinal: windDir50m !== null ? degToCardinal(windDir50m) : null,
+      monthlyGhi,
+      monthlyWind
+    };
 
-    window.dispatchEvent(new CustomEvent('renewhub:climatology', {
-      detail: {
-        lat,
-        lon,
-        label: currentLocationLabel || `${lat.toFixed(4)}, ${lon.toFixed(4)}`,
-        climatologyGhi: currentMetrics.climatologyGhi,
-        ws50m: currentMetrics.ws50m,
-        monthlyGhi: currentMetrics.monthlyGhi,
-        monthlyWind: currentMetrics.monthlyWind,
-        monthlyLabels: MONTHLY_LABELS_PT.slice()
-      }
-    }));
+    const hasAnyClimatology = parsed.climatologyGhi !== null || parsed.ws50m !== null ||
+      parsed.clearnessIndex !== null || parsed.tempAnnual !== null || parsed.windDir50m !== null;
+    if (hasAnyClimatology) {
+      setCachedCoordData('climatology', lat, lon, parsed);
+    }
+
+    applyClimatologyMetrics(lat, lon, parsed);
   } catch (err) {
     if (requestId !== activeRequestId || (err && err.name === 'AbortError' && err.isSuperseded)) return;
     currentMetrics.climatologyError = true;
     currentMetrics.climatologyGhi = null;
     currentMetrics.ws50m = null;
+    currentMetrics.clearnessIndex = null;
+    currentMetrics.tempAnnual = null;
+    currentMetrics.windDir50m = null;
+    currentMetrics.windDir50mCardinal = null;
     currentMetrics.monthlyGhi = null;
     currentMetrics.monthlyWind = null;
     console.error('Erro NASA POWER Climatology:', err);
+  }
+}
+
+function computeHourlyPositiveStats(values, limit = 24) {
+  if (!Array.isArray(values) || values.length === 0) return { avg: null, max: null };
+  const slice = values.slice(0, limit);
+  let sum = 0;
+  let count = 0;
+  let max = -Infinity;
+  for (let i = 0; i < slice.length; i++) {
+    const v = slice[i];
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+      sum += v;
+      count++;
+      if (v > max) max = v;
+    }
+  }
+  if (count === 0) return { avg: null, max: null };
+  return { avg: sum / count, max };
+}
+
+function classifySoilingRisk(dustAvg, dustMax, aodAvg) {
+  const hasDust = typeof dustAvg === 'number' && Number.isFinite(dustAvg);
+  const hasDustMax = typeof dustMax === 'number' && Number.isFinite(dustMax);
+  const hasAod = typeof aodAvg === 'number' && Number.isFinite(aodAvg);
+  if (!hasDust && !hasAod) return null;
+  if ((hasDust && dustAvg >= 50) || (hasDustMax && dustMax >= 100) || (hasAod && aodAvg >= 0.45)) {
+    return 'Alto';
+  }
+  if ((hasDust && dustAvg >= 20) || (hasDustMax && dustMax >= 50) || (hasAod && aodAvg >= 0.2)) {
+    return 'Moderado';
+  }
+  return 'Baixo';
+}
+
+function applyAirQualityMetrics(parsed) {
+  currentMetrics.airQualityError = false;
+  currentMetrics.dustAvg24h = parsed.dustAvg24h;
+  currentMetrics.dustMax24h = parsed.dustMax24h;
+  currentMetrics.aodAvg24h = parsed.aodAvg24h;
+  currentMetrics.aodMax24h = parsed.aodMax24h;
+  currentMetrics.soilingRisk = parsed.soilingRisk;
+}
+
+async function fetchAirQualityData(lat, lon, requestId, signal) {
+  const cached = getCachedCoordData('airQuality', lat, lon);
+  if (cached) {
+    if (requestId !== activeRequestId) return;
+    applyAirQualityMetrics(cached);
+    return;
+  }
+
+  const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&hourly=dust,aerosol_optical_depth&forecast_days=1&timezone=auto`;
+
+  try {
+    const data = await fetchJsonWithTimeout(url, signal, AIR_QUALITY_TIMEOUT_MS, 'Open-Meteo Air Quality');
+    if (requestId !== activeRequestId) return;
+
+    const hourly = data?.hourly || {};
+    const dustStats = computeHourlyPositiveStats(hourly.dust, 24);
+    const aodStats = computeHourlyPositiveStats(hourly.aerosol_optical_depth, 24);
+
+    const parsed = {
+      dustAvg24h: dustStats.avg !== null ? parseFloat(dustStats.avg.toFixed(1)) : null,
+      dustMax24h: dustStats.max !== null ? parseFloat(dustStats.max.toFixed(1)) : null,
+      aodAvg24h: aodStats.avg !== null ? parseFloat(aodStats.avg.toFixed(2)) : null,
+      aodMax24h: aodStats.max !== null ? parseFloat(aodStats.max.toFixed(2)) : null,
+      soilingRisk: classifySoilingRisk(dustStats.avg, dustStats.max, aodStats.avg)
+    };
+
+    if (parsed.dustAvg24h !== null || parsed.aodAvg24h !== null) {
+      setCachedCoordData('airQuality', lat, lon, parsed);
+    }
+
+    applyAirQualityMetrics(parsed);
+  } catch (err) {
+    if (requestId !== activeRequestId || (err && err.name === 'AbortError' && err.isSuperseded)) return;
+    currentMetrics.airQualityError = true;
+    currentMetrics.dustAvg24h = null;
+    currentMetrics.dustMax24h = null;
+    currentMetrics.aodAvg24h = null;
+    currentMetrics.aodMax24h = null;
+    currentMetrics.soilingRisk = null;
+    console.warn('Open-Meteo Air Quality indisponível (fallback parcial):', err);
   }
 }
 
@@ -1253,9 +1447,17 @@ async function fetchPowerData(lat, lon, requestId, signal) {
 
   const url = `https://power.larc.nasa.gov/api/temporal/daily/point?parameters=ALLSKY_SFC_SW_DWN,WS10M&community=RE&longitude=${lon}&latitude=${lat}&start=${fmt(start)}&end=${fmt(end)}&format=JSON`;
 
+  const cachedPower = getCachedCoordData('power30d', lat, lon);
+  if (cachedPower) {
+    if (requestId !== activeRequestId) return;
+    processPowerData(cachedPower);
+    return;
+  }
+
   try {
     const data = await fetchJsonWithTimeout(url, signal, LOCATION_FETCH_TIMEOUT_MS, 'NASA POWER');
     if (requestId !== activeRequestId) return;
+    setCachedCoordData('power30d', lat, lon, data);
     processPowerData(data);
   } catch (err) {
     if (requestId !== activeRequestId || (err && err.name === 'AbortError' && err.isSuperseded)) return;
@@ -1622,7 +1824,16 @@ function updateMarkerPopup() {
   }
   rows.push(`<div class="map-popup-row"><span>Vento 10 m</span><b>${windStr}</b></div>`);
   if (ws50Str) {
-    rows.push(`<div class="map-popup-row"><span>Vento 50 m (clim.)</span><b>${ws50Str}</b></div>`);
+    const dir50Part = currentMetrics.windDir50m !== null
+      ? ` • ${Math.round(currentMetrics.windDir50m)}° ${currentMetrics.windDir50mCardinal || ''}`
+      : '';
+    rows.push(`<div class="map-popup-row"><span>Vento 50 m (clim.)</span><b>${ws50Str}${dir50Part}</b></div>`);
+  }
+  if (currentMetrics.clearnessIndex !== null) {
+    rows.push(`<div class="map-popup-row"><span>Claridade (KT)</span><b>${currentMetrics.clearnessIndex.toFixed(2)}</b></div>`);
+  }
+  if (currentMetrics.tempAnnual !== null) {
+    rows.push(`<div class="map-popup-row"><span>Temp. média (T2M)</span><b>${currentMetrics.tempAnnual.toFixed(1)} °C</b></div>`);
   }
   rows.push(`<div class="map-popup-row"><span>Prev. 24 h (Open-Meteo)</span><b>${forecastStr}</b></div>`);
   if (currentMetrics.forecastGti24h !== null) {
@@ -1635,6 +1846,12 @@ function updateMarkerPopup() {
       ? ` • ${Math.round(currentMetrics.windDirection80mDominant)}° ${currentMetrics.windDirection80mCardinal || ''}`
       : '';
     rows.push(`<div class="map-popup-row"><span>Vento 80 m (Open-Meteo)</span><b>${currentMetrics.windSpeed80mAvg.toFixed(1)} m/s${dirPart}</b></div>`);
+  }
+  if (currentMetrics.dustAvg24h !== null || currentMetrics.aodAvg24h !== null) {
+    const dustPart = currentMetrics.dustAvg24h !== null ? `${currentMetrics.dustAvg24h.toFixed(1)} µg/m³` : '—';
+    const aodPart = currentMetrics.aodAvg24h !== null ? `AOD ${currentMetrics.aodAvg24h.toFixed(2)}` : '';
+    const riskPart = currentMetrics.soilingRisk ? ` (${currentMetrics.soilingRisk})` : '';
+    rows.push(`<div class="map-popup-row"><span>Poeira / Soiling</span><b>${dustPart}${aodPart ? ' • ' + aodPart : ''}${riskPart}</b></div>`);
   }
   if (currentMetrics.elevation !== null) {
     rows.push(`<div class="map-popup-row"><span>Elevação</span><b>${Math.round(currentMetrics.elevation)} m</b></div>`);
@@ -1742,6 +1959,13 @@ function buildCsvContent() {
     ['Irradiação Solar (GHI - climatologia anual NASA)', currentMetrics.climatologyGhi !== null ? currentMetrics.climatologyGhi.toFixed(2) : 'N/D', 'kWh/m²/dia'],
     ['Velocidade do Vento (média 10m)', currentMetrics.wind !== null ? currentMetrics.wind.toFixed(2) : 'N/D', 'm/s'],
     ['Velocidade do Vento 50m (climatologia anual NASA)', currentMetrics.ws50m !== null ? currentMetrics.ws50m.toFixed(2) : 'N/D', 'm/s'],
+    ['Direção do Vento 50m (WD50M climatologia NASA)', currentMetrics.windDir50m !== null ? `${currentMetrics.windDir50m}° ${currentMetrics.windDir50mCardinal || ''}`.trim() : 'N/D', 'graus'],
+    ['Índice de Claridade Atmosférica (ALLSKY_KT NASA)', currentMetrics.clearnessIndex !== null ? currentMetrics.clearnessIndex.toFixed(2) : 'N/D', 'adimensional'],
+    ['Temperatura Média Anual (T2M NASA)', currentMetrics.tempAnnual !== null ? currentMetrics.tempAnnual.toFixed(1) : 'N/D', '°C'],
+    ['Poeira Média 24h (Open-Meteo Air Quality)', currentMetrics.dustAvg24h !== null ? currentMetrics.dustAvg24h.toFixed(1) : 'N/D', 'µg/m³'],
+    ['Poeira Pico 24h (Open-Meteo Air Quality)', currentMetrics.dustMax24h !== null ? currentMetrics.dustMax24h.toFixed(1) : 'N/D', 'µg/m³'],
+    ['Profundidade Óptica de Aerossol - AOD 24h', currentMetrics.aodAvg24h !== null ? currentMetrics.aodAvg24h.toFixed(2) : 'N/D', 'adimensional'],
+    ['Risco de Sujidade (Soiling)', currentMetrics.soilingRisk || 'N/D', 'classe'],
     ['Potencial Solar', currentMetrics.solarPotential !== null ? currentMetrics.solarPotential : 'N/D', 'kWh/kWp/ano'],
     ['Score de Adequação', currentMetrics.score !== null ? currentMetrics.score : 'N/D', '/ 100'],
     ['Previsão GHI 24h (Open-Meteo)', currentMetrics.forecastGhi24h !== null ? currentMetrics.forecastGhi24h.toFixed(2) : 'N/D', 'kWh/m²'],
@@ -1954,16 +2178,27 @@ function injectCompareStyles() {
     }
     .map-compare-panel {
       position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
-      z-index: 650; width: min(460px, calc(100% - 20px)); max-height: 58%;
+      z-index: 650; width: min(560px, calc(100% - 20px)); max-height: 66%;
       overflow-y: auto; border-radius: 12px;
-      background: rgba(7, 11, 20, 0.94); color: #eef4fb;
+      background: rgba(7, 11, 20, 0.95); color: #eef4fb;
       border: 1px solid rgba(0, 212, 255, 0.38);
       box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
       backdrop-filter: blur(10px);
       font: 400 12px/1.35 system-ui, -apple-system, sans-serif;
       padding: 10px 12px;
     }
+    .map-compare-panel:focus-visible,
+    .map-compare-table-wrap:focus-visible,
+    .map-compare-btn:focus-visible,
+    .map-compare-action-btn:focus-visible {
+      outline: 2px solid #00d4ff;
+      outline-offset: 2px;
+    }
     .map-compare-panel.is-hidden { display: none; }
+    .map-compare-sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
     .map-compare-banner {
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
     }
@@ -1976,26 +2211,33 @@ function injectCompareStyles() {
       flex-wrap: wrap;
     }
     .map-compare-title { font-weight: 700; font-size: 12.5px; color: #00d4ff; }
-    .map-compare-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .map-compare-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     .map-compare-action-btn {
-      padding: 4px 8px; border-radius: 6px;
+      padding: 4px 7px; border-radius: 6px;
       border: 1px solid rgba(148, 163, 184, 0.32);
       background: rgba(15, 23, 42, 0.85); color: #e2e8f0;
-      font: 600 11px/1.2 system-ui, -apple-system, sans-serif;
-      cursor: pointer; transition: border-color 0.15s ease, color 0.15s ease;
+      font: 600 10.5px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer; transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
     }
     .map-compare-action-btn:hover { border-color: #00d4ff; color: #00d4ff; }
+    .map-compare-action-btn.is-export { border-color: rgba(52, 211, 153, 0.42); color: #a7f3d0; }
+    .map-compare-action-btn.is-export:hover { border-color: #34d399; color: #34d399; background: rgba(52, 211, 153, 0.12); }
     .map-compare-action-btn.is-close:hover { border-color: #f87171; color: #f87171; }
+    .map-compare-table-wrap {
+      width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
+      border-radius: 6px;
+    }
     .map-compare-table {
-      width: 100%; border-collapse: collapse; table-layout: fixed;
+      width: 100%; min-width: 420px; border-collapse: collapse; table-layout: fixed;
     }
     .map-compare-table th, .map-compare-table td {
       padding: 5px 6px; border-bottom: 1px solid rgba(148, 163, 184, 0.14);
       vertical-align: middle; text-align: center;
     }
-    .map-compare-table tr:last-child td { border-bottom: none; }
-    .map-compare-table th { font-weight: 700; font-size: 11.5px; color: #9fb0c7; }
-    .map-compare-col-metric { width: 32%; text-align: left !important; color: #9fb0c7; font-weight: 600; }
+    .map-compare-table tbody tr:last-child th,
+    .map-compare-table tbody tr:last-child td { border-bottom: none; }
+    .map-compare-table thead th { font-weight: 700; font-size: 11.5px; color: #9fb0c7; }
+    .map-compare-col-metric { width: 31%; text-align: left !important; color: #9fb0c7; font-weight: 600; font-size: 11.5px; }
     .map-compare-loc-name {
       display: block; color: #eef4fb; font-weight: 700; font-size: 11.5px;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -2009,6 +2251,15 @@ function injectCompareStyles() {
     .map-compare-badge.is-b { background: rgba(0, 212, 255, 0.18); color: #00d4ff; border: 1px solid rgba(0, 212, 255, 0.45); }
     .map-compare-val { font-weight: 600; color: #e2e8f0; }
     .map-compare-val.is-winner { color: #34d399; font-weight: 700; }
+    .map-compare-sub { display: block; font-size: 10px; font-weight: 400; color: #94a3b8; margin-top: 1px; }
+    .map-compare-unavail { color: #64748b; font-weight: 500; font-style: italic; }
+    .map-compare-soiling {
+      display: inline-block; margin-left: 4px; padding: 1px 5px; border-radius: 4px;
+      font-size: 9.5px; font-weight: 700; vertical-align: middle;
+    }
+    .map-compare-soiling.is-low { background: rgba(52, 211, 153, 0.18); color: #34d399; }
+    .map-compare-soiling.is-mid { background: rgba(251, 191, 36, 0.18); color: #fbbf24; }
+    .map-compare-soiling.is-high { background: rgba(248, 113, 113, 0.2); color: #fca5a5; }
     .map-compare-delta {
       display: inline-block; margin-left: 4px; padding: 1px 4px; border-radius: 4px;
       font-size: 10px; font-weight: 700;
@@ -2018,9 +2269,9 @@ function injectCompareStyles() {
     .map-compare-delta.is-neg { background: rgba(248, 113, 113, 0.18); color: #fca5a5; }
     @media (max-width: 640px) {
       .map-compare-btn span { font-size: 11px; }
-      .map-compare-panel { bottom: 8px; padding: 8px 9px; font-size: 11px; }
-      .map-compare-table th, .map-compare-table td { padding: 4px 3px; }
-      .map-compare-col-metric { width: 30%; }
+      .map-compare-panel { bottom: 8px; padding: 8px 9px; font-size: 11px; width: calc(100% - 14px); }
+      .map-compare-table th, .map-compare-table td { padding: 4px 4px; }
+      .map-compare-action-btn { font-size: 10px; padding: 3px 6px; }
     }
   `;
   document.head.appendChild(style);
@@ -2053,6 +2304,15 @@ function captureCurrentLocationSnapshot() {
     label: currentLocationLabel || `${currentLat.toFixed(4)}, ${currentLon.toFixed(4)}`,
     ghiAnnual,
     ws50m,
+    windDir50m: currentMetrics.windDir50m,
+    windDir50mCardinal: currentMetrics.windDir50mCardinal,
+    clearnessIndex: currentMetrics.clearnessIndex,
+    tempAnnual: currentMetrics.tempAnnual,
+    dustAvg24h: currentMetrics.dustAvg24h,
+    dustMax24h: currentMetrics.dustMax24h,
+    aodAvg24h: currentMetrics.aodAvg24h,
+    aodMax24h: currentMetrics.aodMax24h,
+    soilingRisk: currentMetrics.soilingRisk,
     score: currentMetrics.score,
     solarPotential
   };
@@ -2160,10 +2420,13 @@ function formatCompareMetric(value, unit, digits = 2) {
   return unit ? `${formatted} ${unit}` : formatted;
 }
 
-function compareWinnerSide(valA, valB) {
+function compareWinnerSide(valA, valB, { lowerIsBetter = false } = {}) {
   const okA = typeof valA === 'number' && Number.isFinite(valA);
   const okB = typeof valB === 'number' && Number.isFinite(valB);
   if (!okA || !okB || valA === valB) return null;
+  if (lowerIsBetter) {
+    return valA < valB ? 'A' : 'B';
+  }
   return valA > valB ? 'A' : 'B';
 }
 
@@ -2175,6 +2438,39 @@ function formatDeltaPercent(valA, valB) {
   const sign = pct > 0 ? '+' : '';
   const cls = pct > 0.05 ? 'is-pos' : (pct < -0.05 ? 'is-neg' : '');
   return `<span class="map-compare-delta ${cls}" title="Diferença do Local B em relação ao Local A">${sign}${pct.toFixed(1)}%</span>`;
+}
+
+function formatCompareWindCell(loc) {
+  if (typeof loc.ws50m !== 'number' || !Number.isFinite(loc.ws50m)) {
+    return '<span class="map-compare-unavail">Indisponível</span>';
+  }
+  const speed = `${loc.ws50m.toFixed(2)} m/s`;
+  const dir = typeof loc.windDir50m === 'number' && Number.isFinite(loc.windDir50m)
+    ? `<span class="map-compare-sub">${Math.round(loc.windDir50m)}° ${escapeHtml(loc.windDir50mCardinal || '')}</span>`
+    : '';
+  return `${speed}${dir}`;
+}
+
+function formatCompareSoilingCell(loc) {
+  const hasDust = typeof loc.dustAvg24h === 'number' && Number.isFinite(loc.dustAvg24h);
+  const hasAod = typeof loc.aodAvg24h === 'number' && Number.isFinite(loc.aodAvg24h);
+  if (!hasDust && !hasAod) {
+    return '<span class="map-compare-unavail">Indisponível</span>';
+  }
+  const dustMain = hasDust ? `${loc.dustAvg24h.toFixed(1)} µg/m³` : '—';
+  const riskClass = loc.soilingRisk === 'Alto' ? 'is-high' : (loc.soilingRisk === 'Moderado' ? 'is-mid' : 'is-low');
+  const riskBadge = loc.soilingRisk
+    ? `<span class="map-compare-soiling ${riskClass}">${escapeHtml(loc.soilingRisk)}</span>`
+    : '';
+  const subParts = [];
+  if (typeof loc.dustMax24h === 'number' && Number.isFinite(loc.dustMax24h)) {
+    subParts.push(`pico ${loc.dustMax24h.toFixed(1)}`);
+  }
+  if (hasAod) {
+    subParts.push(`AOD ${loc.aodAvg24h.toFixed(2)}`);
+  }
+  const subLine = subParts.length ? `<span class="map-compare-sub">${subParts.join(' • ')}</span>` : '';
+  return `${dustMain}${riskBadge}${subLine}`;
 }
 
 function renderComparePanel() {
@@ -2212,58 +2508,203 @@ function renderComparePanel() {
   const a = compareState.locationA;
   const b = compareState.locationB;
   const winGhi = compareWinnerSide(a.ghiAnnual, b.ghiAnnual);
-  const winWind = compareWinnerSide(a.ws50m, b.ws50m);
-  const winScore = compareWinnerSide(a.score, b.score);
   const winPot = compareWinnerSide(a.solarPotential, b.solarPotential);
+  const winKt = compareWinnerSide(a.clearnessIndex, b.clearnessIndex);
+  const winWind = compareWinnerSide(a.ws50m, b.ws50m);
+  const winDust = compareWinnerSide(a.dustAvg24h, b.dustAvg24h, { lowerIsBetter: true });
+  const winScore = compareWinnerSide(a.score, b.score);
   const potDelta = formatDeltaPercent(a.solarPotential, b.solarPotential);
 
   panel.innerHTML = `
     <div class="map-compare-header">
-      <div class="map-compare-title">Comparação de 2 Locais</div>
+      <div class="map-compare-title">Comparação Pin A vs Pin B</div>
       <div class="map-compare-actions">
+        <button type="button" class="map-compare-action-btn is-export" data-compare-action="export-geojson" title="Baixar comparativo em formato GeoJSON">Exportar GeoJSON</button>
+        <button type="button" class="map-compare-action-btn is-export" data-compare-action="export-csv" title="Baixar comparativo em formato CSV">Exportar CSV</button>
         <button type="button" class="map-compare-action-btn" data-compare-action="swap" title="Inverter Local A e Local B">Inverter A/B</button>
         <button type="button" class="map-compare-action-btn" data-compare-action="new-a" title="Fixar o Local B atual como novo Local A">Novo Local A</button>
         <button type="button" class="map-compare-action-btn is-close" data-compare-action="close">Fechar</button>
       </div>
     </div>
-    <table class="map-compare-table">
-      <thead>
-        <tr>
-          <th class="map-compare-col-metric">Métrica</th>
-          <th>
-            <span class="map-compare-loc-name" title="${escapeHtml(a.label)}"><span class="map-compare-badge is-a">A</span>${escapeHtml(a.label)}</span>
-            <span class="map-compare-loc-coords">${a.lat.toFixed(3)}, ${a.lon.toFixed(3)}</span>
-          </th>
-          <th>
-            <span class="map-compare-loc-name" title="${escapeHtml(b.label)}"><span class="map-compare-badge is-b">B</span>${escapeHtml(b.label)}</span>
-            <span class="map-compare-loc-coords">${b.lat.toFixed(3)}, ${b.lon.toFixed(3)}</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td class="map-compare-col-metric">GHI anual</td>
-          <td class="map-compare-val ${winGhi === 'A' ? 'is-winner' : ''}">${formatCompareMetric(a.ghiAnnual, 'kWh/m²/d', 2)}</td>
-          <td class="map-compare-val ${winGhi === 'B' ? 'is-winner' : ''}">${formatCompareMetric(b.ghiAnnual, 'kWh/m²/d', 2)}</td>
-        </tr>
-        <tr>
-          <td class="map-compare-col-metric">Vento 50 m</td>
-          <td class="map-compare-val ${winWind === 'A' ? 'is-winner' : ''}">${formatCompareMetric(a.ws50m, 'm/s', 2)}</td>
-          <td class="map-compare-val ${winWind === 'B' ? 'is-winner' : ''}">${formatCompareMetric(b.ws50m, 'm/s', 2)}</td>
-        </tr>
-        <tr>
-          <td class="map-compare-col-metric">Score</td>
-          <td class="map-compare-val ${winScore === 'A' ? 'is-winner' : ''}">${formatCompareMetric(a.score, '/ 100', 0)}</td>
-          <td class="map-compare-val ${winScore === 'B' ? 'is-winner' : ''}">${formatCompareMetric(b.score, '/ 100', 0)}</td>
-        </tr>
-        <tr>
-          <td class="map-compare-col-metric">Potencial solar</td>
-          <td class="map-compare-val ${winPot === 'A' ? 'is-winner' : ''}">${formatCompareMetric(a.solarPotential, 'kWh/kWp/ano', 0)}</td>
-          <td class="map-compare-val ${winPot === 'B' ? 'is-winner' : ''}">${formatCompareMetric(b.solarPotential, 'kWh/kWp/ano', 0)}${potDelta}</td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="map-compare-table-wrap" tabindex="0" role="region" aria-label="Tabela comparativa de métricas entre Local A e Local B">
+      <table class="map-compare-table">
+        <caption class="map-compare-sr-only">Comparação de métricas renováveis e qualidade do ar entre Pin A e Pin B</caption>
+        <thead>
+          <tr>
+            <th scope="col" class="map-compare-col-metric">Métrica</th>
+            <th scope="col">
+              <span class="map-compare-loc-name" title="${escapeHtml(a.label)}"><span class="map-compare-badge is-a">A</span>${escapeHtml(a.label)}</span>
+              <span class="map-compare-loc-coords">${a.lat.toFixed(3)}, ${a.lon.toFixed(3)}</span>
+            </th>
+            <th scope="col">
+              <span class="map-compare-loc-name" title="${escapeHtml(b.label)}"><span class="map-compare-badge is-b">B</span>${escapeHtml(b.label)}</span>
+              <span class="map-compare-loc-coords">${b.lat.toFixed(3)}, ${b.lon.toFixed(3)}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row" class="map-compare-col-metric">GHI anual</th>
+            <td class="map-compare-val ${winGhi === 'A' ? 'is-winner' : ''}">${formatCompareMetric(a.ghiAnnual, 'kWh/m²/dia', 2)}</td>
+            <td class="map-compare-val ${winGhi === 'B' ? 'is-winner' : ''}">${formatCompareMetric(b.ghiAnnual, 'kWh/m²/dia', 2)}</td>
+          </tr>
+          <tr>
+            <th scope="row" class="map-compare-col-metric">Potencial solar</th>
+            <td class="map-compare-val ${winPot === 'A' ? 'is-winner' : ''}">${formatCompareMetric(a.solarPotential, 'kWh/kWp/ano', 0)}</td>
+            <td class="map-compare-val ${winPot === 'B' ? 'is-winner' : ''}">${formatCompareMetric(b.solarPotential, 'kWh/kWp/ano', 0)}${potDelta}</td>
+          </tr>
+          <tr>
+            <th scope="row" class="map-compare-col-metric">Claridade (KT)</th>
+            <td class="map-compare-val ${winKt === 'A' ? 'is-winner' : ''}">${a.clearnessIndex !== null && a.clearnessIndex !== undefined ? formatCompareMetric(a.clearnessIndex, '', 2) : '<span class="map-compare-unavail">Indisponível</span>'}</td>
+            <td class="map-compare-val ${winKt === 'B' ? 'is-winner' : ''}">${b.clearnessIndex !== null && b.clearnessIndex !== undefined ? formatCompareMetric(b.clearnessIndex, '', 2) : '<span class="map-compare-unavail">Indisponível</span>'}</td>
+          </tr>
+          <tr>
+            <th scope="row" class="map-compare-col-metric">Temp. média (T2M)</th>
+            <td class="map-compare-val">${a.tempAnnual !== null && a.tempAnnual !== undefined ? formatCompareMetric(a.tempAnnual, '°C', 1) : '<span class="map-compare-unavail">Indisponível</span>'}</td>
+            <td class="map-compare-val">${b.tempAnnual !== null && b.tempAnnual !== undefined ? formatCompareMetric(b.tempAnnual, '°C', 1) : '<span class="map-compare-unavail">Indisponível</span>'}</td>
+          </tr>
+          <tr>
+            <th scope="row" class="map-compare-col-metric">Vento 50 m</th>
+            <td class="map-compare-val ${winWind === 'A' ? 'is-winner' : ''}">${formatCompareWindCell(a)}</td>
+            <td class="map-compare-val ${winWind === 'B' ? 'is-winner' : ''}">${formatCompareWindCell(b)}</td>
+          </tr>
+          <tr>
+            <th scope="row" class="map-compare-col-metric">Poeira &amp; AOD</th>
+            <td class="map-compare-val ${winDust === 'A' ? 'is-winner' : ''}">${formatCompareSoilingCell(a)}</td>
+            <td class="map-compare-val ${winDust === 'B' ? 'is-winner' : ''}">${formatCompareSoilingCell(b)}</td>
+          </tr>
+          <tr>
+            <th scope="row" class="map-compare-col-metric">Score</th>
+            <td class="map-compare-val ${winScore === 'A' ? 'is-winner' : ''}">${formatCompareMetric(a.score, '/ 100', 0)}</td>
+            <td class="map-compare-val ${winScore === 'B' ? 'is-winner' : ''}">${formatCompareMetric(b.score, '/ 100', 0)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   `;
+}
+
+function triggerFileDownload(content, mimeType, filename) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function buildCompareGeoJson(a, b) {
+  const exportedAt = new Date().toISOString();
+  const potDeltaPct = (typeof a.solarPotential === 'number' && typeof b.solarPotential === 'number' && a.solarPotential > 0)
+    ? parseFloat((((b.solarPotential - a.solarPotential) / a.solarPotential) * 100).toFixed(2))
+    : null;
+
+  const makeFeature = (pin, loc) => ({
+    type: 'Feature',
+    id: `pin-${pin.toLowerCase()}`,
+    geometry: {
+      type: 'Point',
+      coordinates: [Number(loc.lon), Number(loc.lat)]
+    },
+    properties: {
+      pin,
+      label: loc.label,
+      latitude: Number(loc.lat),
+      longitude: Number(loc.lon),
+      ghiAnnualKwhM2Day: loc.ghiAnnual ?? null,
+      solarPotentialKwhKwpYear: loc.solarPotential ?? null,
+      clearnessIndexKt: loc.clearnessIndex ?? null,
+      temperatureAnnualC: loc.tempAnnual ?? null,
+      windSpeed50mMs: loc.ws50m ?? null,
+      windDirection50mDeg: loc.windDir50m ?? null,
+      windDirection50mCardinal: loc.windDir50mCardinal ?? null,
+      dustAvg24hUgM3: loc.dustAvg24h ?? null,
+      dustMax24hUgM3: loc.dustMax24h ?? null,
+      aodAvg24h: loc.aodAvg24h ?? null,
+      aodMax24h: loc.aodMax24h ?? null,
+      soilingRisk: loc.soilingRisk ?? null,
+      score: loc.score ?? null
+    }
+  });
+
+  return {
+    type: 'FeatureCollection',
+    metadata: {
+      source: 'RenewHub',
+      exportedAt,
+      comparison: {
+        solarPotentialDeltaPctBvsA: potDeltaPct
+      }
+    },
+    features: [makeFeature('A', a), makeFeature('B', b)]
+  };
+}
+
+function exportCompareGeoJson() {
+  if (!compareState.locationA || !compareState.locationB) return;
+  const geojson = buildCompareGeoJson(compareState.locationA, compareState.locationB);
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  triggerFileDownload(
+    JSON.stringify(geojson, null, 2),
+    'application/geo+json;charset=utf-8',
+    `renewhub-comparativo_${dateStamp}.geojson`
+  );
+}
+
+function buildCompareCsvContent(a, b) {
+  const exportedAt = new Date().toISOString();
+  const fmtNum = (v, d = 2) => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(d) : 'Indisponível');
+  const fmtDir = (loc) => (typeof loc.windDir50m === 'number' && Number.isFinite(loc.windDir50m)
+    ? `${Math.round(loc.windDir50m)}° ${loc.windDir50mCardinal || ''}`.trim()
+    : 'Indisponível');
+  const potDeltaPct = (typeof a.solarPotential === 'number' && typeof b.solarPotential === 'number' && a.solarPotential > 0)
+    ? `${(((b.solarPotential - a.solarPotential) / a.solarPotential) * 100).toFixed(1)}%`
+    : 'N/D';
+
+  const rows = [
+    ['Métrica', 'Pin A', 'Pin B', 'Unidade'],
+    ['Data da Exportação (UTC)', exportedAt, exportedAt, 'ISO 8601'],
+    ['Local', a.label, b.label, ''],
+    ['Latitude', fmtNum(a.lat, 6), fmtNum(b.lat, 6), 'graus'],
+    ['Longitude', fmtNum(a.lon, 6), fmtNum(b.lon, 6), 'graus'],
+    ['GHI anual (ALLSKY_SFC_SW_DWN)', fmtNum(a.ghiAnnual, 2), fmtNum(b.ghiAnnual, 2), 'kWh/m²/dia'],
+    ['Potencial solar estimado', fmtNum(a.solarPotential, 0), fmtNum(b.solarPotential, 0), 'kWh/kWp/ano'],
+    ['Diferença Potencial Solar (B vs A)', '—', potDeltaPct, '%'],
+    ['Índice de claridade (ALLSKY_KT)', fmtNum(a.clearnessIndex, 2), fmtNum(b.clearnessIndex, 2), 'adimensional'],
+    ['Temperatura média anual (T2M)', fmtNum(a.tempAnnual, 1), fmtNum(b.tempAnnual, 1), '°C'],
+    ['Vento 50 m (WS50M)', fmtNum(a.ws50m, 2), fmtNum(b.ws50m, 2), 'm/s'],
+    ['Direção vento 50 m (WD50M)', fmtDir(a), fmtDir(b), 'graus / cardeal'],
+    ['Poeira média 24h (dust)', fmtNum(a.dustAvg24h, 1), fmtNum(b.dustAvg24h, 1), 'µg/m³'],
+    ['Poeira pico 24h (dust)', fmtNum(a.dustMax24h, 1), fmtNum(b.dustMax24h, 1), 'µg/m³'],
+    ['AOD médio 24h (aerosol_optical_depth)', fmtNum(a.aodAvg24h, 2), fmtNum(b.aodAvg24h, 2), 'adimensional'],
+    ['AOD pico 24h (aerosol_optical_depth)', fmtNum(a.aodMax24h, 2), fmtNum(b.aodMax24h, 2), 'adimensional'],
+    ['Risco de sujidade (soiling)', a.soilingRisk || 'Indisponível', b.soilingRisk || 'Indisponível', 'classe'],
+    ['Score de adequação', fmtNum(a.score, 0), fmtNum(b.score, 0), '/ 100']
+  ];
+
+  return rows.map((row) => row.map(escapeCsvField).join(',')).join('\r\n');
+}
+
+function exportCompareCsv() {
+  if (!compareState.locationA || !compareState.locationB) return;
+  const csvContent = buildCompareCsvContent(compareState.locationA, compareState.locationB);
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  triggerFileDownload(
+    '\uFEFF' + csvContent,
+    'text/csv;charset=utf-8;',
+    `renewhub-comparativo_${dateStamp}.csv`
+  );
+}
+
+function handleComparePanelKeydown(ev) {
+  if (ev.key === 'Escape' && compareState.active) {
+    ev.preventDefault();
+    clearCompareMode();
+    if (compareState.controlBtn) compareState.controlBtn.focus();
+  }
 }
 
 function handleComparePanelClick(ev) {
@@ -2272,6 +2713,11 @@ function handleComparePanelClick(ev) {
   const action = btn.getAttribute('data-compare-action');
   if (action === 'close') {
     clearCompareMode();
+    if (compareState.controlBtn) compareState.controlBtn.focus();
+  } else if (action === 'export-geojson') {
+    exportCompareGeoJson();
+  } else if (action === 'export-csv') {
+    exportCompareCsv();
   } else if (action === 'swap' && compareState.locationA && compareState.locationB) {
     const prevA = compareState.locationA;
     compareState.locationA = compareState.locationB;
@@ -2357,6 +2803,41 @@ window.RenewHubContext = Object.defineProperties(window.RenewHubContext || {}, {
     enumerable: true,
     configurable: true,
     get() { return latestOpenMeteoHourly ? latestOpenMeteoHourly.wind_direction_80m : null; }
+  },
+  clearnessIndex: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.clearnessIndex; }
+  },
+  tempAnnual: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.tempAnnual; }
+  },
+  windDir50m: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.windDir50m; }
+  },
+  windDir50mCardinal: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.windDir50mCardinal; }
+  },
+  dustAvg24h: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.dustAvg24h; }
+  },
+  aodAvg24h: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.aodAvg24h; }
+  },
+  soilingRisk: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.soilingRisk; }
   },
   elevation: {
     enumerable: true,
