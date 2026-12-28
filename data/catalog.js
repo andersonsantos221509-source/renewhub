@@ -1222,6 +1222,7 @@
     },
     {
       id: 'inv-string-250kw-sungrow',
+      category: 'inversor',
       brand: 'Sungrow',
       name: 'Sungrow SG250HX (250 kW · 1500V DC · 12 MPPT)',
       subtype: 'string',

@@ -220,21 +220,22 @@
     if (g === "panels") {
       const w = item.watts || item.powerW;
       const tc = item.tempCoeff != null ? (typeof item.tempCoeff === "number" ? item.tempCoeff + " %/°C" : item.tempCoeff) : "-0,32 %/°C";
-      const gar = item.warrantyYears ? item.warrantyYears + " anos" : (item.warranty || "25 anos");
+      const vocIsc = (item.vocV != null && item.iscA != null) ? (item.vocV + "V / " + item.iscA + "A") : (item.warrantyYears ? item.warrantyYears + " anos" : "25 anos");
       return [
         ["Potência", w ? w + " Wp" : "—"],
         ["Eficiência", item.efficiency ? item.efficiency + " %" : "—"],
-        ["Área / Temp.", (item.areaM2 ? item.areaM2 + " m²" : "—") + " · " + tc],
-        ["Garantia", gar]
+        ["Voc / Isc", vocIsc],
+        ["Temp. / Área", tc + (item.areaM2 ? " · " + item.areaM2 + " m²" : "")]
       ];
     }
     if (g === "turbines") {
       const kw = item.ratedKw ?? item.powerKw;
+      const kwText = kw != null ? (kw >= 1000 ? (kw / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + " MW" : kw + " kW") : "—";
       return [
-        ["Potência", kw != null ? kw + " kW" : "—"],
-        ["Cut-in", item.cutInMs != null ? item.cutInMs + " m/s" : "—"],
-        ["Vento nom.", item.ratedMs != null ? item.ratedMs + " m/s" : "—"],
-        ["Rotor", item.rotorM != null ? item.rotorM + " m" : (item.towerM || "—")]
+        ["Potência", kwText],
+        ["Cut-in / Nom.", (item.cutInMs ?? "—") + " / " + (item.ratedMs ?? "—") + " m/s"],
+        ["Rotor", item.rotorM != null ? item.rotorM + " m" : "—"],
+        ["Torre / Classe", item.hubHeightM || item.iecClass || "IEC 61400"]
       ];
     }
     if (g === "cables") {
@@ -242,33 +243,164 @@
       return [
         ["Seção", mm != null ? mm + " mm²" : "—"],
         ["Ampacidade", (item.maxCurrentA ?? item.currentA ?? "—") + " A"],
-        ["Resistência", item.resistanceOhmKm != null ? item.resistanceOhmKm + " Ω/km" : (item.voltageRating || "1500 V DC")],
+        ["R (20 °C)", item.resistanceOhmKm != null ? item.resistanceOhmKm + " Ω/km" : "—"],
         ["Tensão", item.voltageRating || (item._subtype === "ca" ? "750 V / 1 kV" : "1500 V DC")]
       ];
     }
     if (g === "inverters") {
       const kw = item.ratedKw ?? item.powerKw;
+      const kwText = kw != null ? (kw >= 1000 ? (kw / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 3 }) + " MW" : kw + " kW") : "—";
       return [
-        ["Potência", kw != null ? kw + " kW" : "—"],
+        ["Potência", kwText],
         ["Eficiência", item.efficiency ? item.efficiency + " %" : "—"],
-        ["Tipo", item._subtype.toUpperCase()],
-        ["Detalhes", item.mppt ? item.mppt + " MPPT" : (item.voltageV || "220/380V")]
+        ["MPPT / Vmáx", (item.mppt ? item.mppt + " MPPT" : "—") + (item.maxInputV ? " · " + item.maxInputV + "V" : "")],
+        ["Rede / IP", (item.voltageV || "220/380V") + (item.ipRating ? " · " + item.ipRating : "")]
       ];
     }
     if (g === "batteries") {
+      const cap = item.capacityKwh ? (item.capacityKwh >= 1000 ? (item.capacityKwh / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + " MWh" : item.capacityKwh + " kWh") : "—";
       return [
-        ["Capacidade", item.capacityKwh ? item.capacityKwh + " kWh" : "—"],
-        ["Ciclos", item.cycles ? item.cycles.toLocaleString("pt-BR") : "6.000"],
-        ["Química", item._subtype.toUpperCase()],
-        ["Tensão", item.voltageV ? item.voltageV + " V" : "48 V / 51,2 V"]
+        ["Capacidade", cap],
+        ["Ciclos / DoD", (item.cycles ? item.cycles.toLocaleString("pt-BR") : "6.000") + (item.dodPct ? " · " + item.dodPct + "%" : "")],
+        ["Tensão", item.voltageV ? item.voltageV + " V" : "48 V / 51,2 V"],
+        ["Eficiência RT", item.roundTripEffPct ? item.roundTripEffPct + " %" : item._subtype.toUpperCase()]
+      ];
+    }
+    if (g === "structures") {
+      return [
+        ["Subtipo", item._subtype.toUpperCase()],
+        ["Vento máx.", item.windLoadMs ? item.windLoadMs + " m/s" : "45 m/s"],
+        ["Garantia", item.warrantyYears ? item.warrantyYears + " anos" : "12 anos"],
+        ["Norma", item.norm || "ABNT NBR 6123"]
+      ];
+    }
+    if (g === "protections") {
+      return [
+        ["Tensão", item.voltageRating || "1000 V DC"],
+        ["Capacidade", item.breakingCapacity || "Classe II 40 kA"],
+        ["Proteção IP", item.ipRating || "IP65 / DIN"],
+        ["Norma", item.norm || "ABNT NBR 16690"]
       ];
     }
     return [
       ["Categoria", GROUP_META[g] ? GROUP_META[g].label : g],
       ["Subtipo", item._subtype.toUpperCase()],
-      ["Norma / IP", item.norm || item.ipRating || "ABNT NBR"],
-      ["Aplicação", item.audience || "Residencial / Empresas"]
+      ["Norma / IP", item.norm || item.ipRating || "IEC / ABNT"],
+      ["Fabricante", item.brand || "Referência técnica"]
     ];
+  }
+
+  function fullSpecsForModal(item) {
+    const rows = [];
+    const add = (label, val) => { if (val != null && val !== "") rows.push([label, String(val)]); };
+    add("Fabricante", item.brand);
+    add("Categoria", GROUP_META[item._group] ? GROUP_META[item._group].label : item._group);
+    add("Subtipo / Tecnologia", item._subtype ? item._subtype.toUpperCase() : null);
+    if (item.watts != null) add("Potência Nominal (STC)", item.watts + " Wp");
+    if (item.ratedKw != null) add("Potência Nominal", item.ratedKw >= 1000 ? (item.ratedKw / 1000) + " MW (" + item.ratedKw + " kW)" : item.ratedKw + " kW");
+    if (item.efficiency != null) add("Eficiência Máxima", item.efficiency + " %");
+    if (item.tempCoeff != null) add("Coeficiente Térmico (Pmax)", item.tempCoeff + " %/°C");
+    if (item.vocV != null) add("Tensão Circuito Aberto (Voc)", item.vocV + " V");
+    if (item.iscA != null) add("Corrente Curto-Circuito (Isc)", item.iscA + " A");
+    if (item.vmpV != null) add("Tensão Máx. Potência (Vmp)", item.vmpV + " V");
+    if (item.impA != null) add("Corrente Máx. Potência (Imp)", item.impA + " A");
+    if (item.areaM2 != null) add("Área do Módulo", item.areaM2 + " m²");
+    add("Dimensões (mm)", item.dimensionsMm);
+    if (item.weightKg != null) add("Peso", item.weightKg + " kg");
+    if (item.degradationAnnualPct != null) add("Degradação Linear Anual", item.degradationAnnualPct + " %/ano");
+    if (item.cutInMs != null) add("Velocidade Cut-in", item.cutInMs + " m/s");
+    if (item.ratedMs != null) add("Velocidade Nominal", item.ratedMs + " m/s");
+    if (item.cutOutMs != null) add("Velocidade Cut-out", item.cutOutMs + " m/s");
+    if (item.rotorM != null) add("Diâmetro do Rotor", item.rotorM + " m");
+    if (item.sweptAreaM2 != null) add("Área Varrida", item.sweptAreaM2.toLocaleString("pt-BR") + " m²");
+    add("Altura de Torre (Hub)", item.hubHeightM);
+    add("Classe de Vento IEC", item.iecClass);
+    if (item.gaugeMm2 != null) add("Seção Nominal", item.gaugeMm2 + " mm²");
+    if (item.resistanceOhmKm != null) add("Resistência CC (20 °C)", item.resistanceOhmKm + " Ω/km");
+    if (item.maxCurrentA != null) add("Ampacidade Máxima", item.maxCurrentA + " A");
+    add("Tensão Nominal", item.voltageRating || (item.voltageV != null ? item.voltageV + " V" : null));
+    add("Isolação / Condutor", item.insulation);
+    add("Faixa de Temperatura", item.tempRangeC);
+    if (item.mppt) add("Rastreadores MPPT", item.mppt + " MPPT");
+    if (item.maxInputV != null) add("Tensão Máx. Entrada CC", item.maxInputV + " V");
+    if (item.capacityKwh != null) add("Capacidade Energética", item.capacityKwh + " kWh");
+    if (item.cycles != null) add("Vida Útil (Ciclos)", item.cycles.toLocaleString("pt-BR") + " ciclos");
+    if (item.dodPct != null) add("Profundidade de Descarga (DoD)", item.dodPct + " %");
+    if (item.roundTripEffPct != null) add("Eficiência Round-Trip", item.roundTripEffPct + " %");
+    add("Taxa de Carga/Descarga", item.cRate);
+    add("Material Estrutural", item.material);
+    if (item.windLoadMs != null) add("Resistência ao Vento", "Até " + item.windLoadMs + " m/s");
+    add("Capacidade / Proteção", item.breakingCapacity);
+    add("Grau de Proteção", item.ipRating);
+    if (item.warrantyYears != null) add("Garantia de Referência", item.warrantyYears + " anos");
+    add("Normas / Certificações", item.norm);
+    add("Fonte Técnica", item.source);
+    return rows;
+  }
+
+  function ensureModal() {
+    let modal = document.getElementById("rh-spec-modal");
+    if (modal) return modal;
+    modal = document.createElement("div");
+    modal.id = "rh-spec-modal";
+    modal.className = "spec-modal hidden";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-labelledby", "rh-spec-modal-title");
+    modal.innerHTML =
+      '<div class="spec-modal-backdrop" data-modal-close></div>' +
+      '<div class="spec-modal-panel">' +
+      '<div class="spec-modal-head">' +
+      '<div><span class="item-badge" id="rh-spec-modal-badge"></span>' +
+      '<h2 id="rh-spec-modal-title" class="spec-modal-title"></h2></div>' +
+      '<button type="button" class="spec-modal-close" data-modal-close aria-label="Fechar ficha técnica">×</button>' +
+      '</div>' +
+      '<div class="spec-modal-body" id="rh-spec-modal-body"></div>' +
+      '<div class="spec-modal-foot" id="rh-spec-modal-foot"></div>' +
+      '</div>';
+    document.body.appendChild(modal);
+    modal.addEventListener("click", (e) => {
+      if (e.target.closest("[data-modal-close]")) closeModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !modal.classList.contains("hidden")) closeModal();
+    });
+    return modal;
+  }
+
+  function closeModal() {
+    const modal = document.getElementById("rh-spec-modal");
+    if (modal) modal.classList.add("hidden");
+  }
+
+  function openSpecModal(item) {
+    const modal = ensureModal();
+    const badgeEl = document.getElementById("rh-spec-modal-badge");
+    const titleEl = document.getElementById("rh-spec-modal-title");
+    const bodyEl = document.getElementById("rh-spec-modal-body");
+    const footEl = document.getElementById("rh-spec-modal-foot");
+
+    badgeEl.textContent = item._badge + " · " + item._subtype.toUpperCase();
+    titleEl.textContent = item.name;
+
+    const priceText = item.priceLabel || (item.pricePerMBrl != null ? fmtBrl(item.pricePerMBrl, "/ m") : fmtBrl(item.priceBrl ?? item.costBrl, ""));
+    const rowsHtml = fullSpecsForModal(item)
+      .map(([k, v]) => "<div><dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd></div>")
+      .join("");
+
+    bodyEl.innerHTML =
+      (item.specs ? '<p class="spec-modal-summary">' + esc(item.specs) + "</p>" : "") +
+      '<dl class="spec-modal-grid">' + rowsHtml + "</dl>" +
+      (item.useCase ? '<p class="item-when"><strong>Aplicação recomendada:</strong> ' + esc(item.useCase) + "</p>" : "");
+
+    footEl.innerHTML =
+      '<div class="item-price"><span>Referência de mercado</span><strong>' + esc(priceText) + "</strong></div>" +
+      '<div class="spec-modal-actions">' +
+      '<button type="button" class="btn btn-secondary btn-sm" data-modal-close>Fechar</button>' +
+      '<button type="button" class="btn btn-primary btn-sm" data-use-kit="' + esc(item.id) + '">Usar no Simulador</button>' +
+      "</div>";
+
+    modal.classList.remove("hidden");
   }
 
   function renderCard(item) {
@@ -279,25 +411,27 @@
     const desc = item.specs || item.desc || item.description || "";
     const when = item.useCase || item.when || "";
     const priceText = item.priceLabel || (item.pricePerMBrl != null ? fmtBrl(item.pricePerMBrl, "/ m") : fmtBrl(item.priceBrl ?? item.costBrl, ""));
-    const searchBlob = [item.name, item._badge, item._group, item._subtype, desc, when, item.brand, item.norm]
+    const searchBlob = [item.name, item._badge, item._group, item._subtype, desc, when, item.brand, item.norm, item.source]
       .filter(Boolean).join(" ").toLowerCase();
 
-    return "<article class=\"item-card " + (isEmerald ? "accent-emerald" : "") + "\"" +
-      " data-filter-item data-group=\"" + esc(item._group) + "\"" +
-      " data-tag=\"" + esc(item._subtype) + "\"" +
-      " data-search=\"" + esc(searchBlob) + "\">" +
-      "<div><div class=\"item-head\">" +
-      "<span class=\"item-badge\">" + esc(item._badge) + "</span>" +
-      "<span class=\"item-audience\">" + esc(item._subtype.toUpperCase()) + "</span>" +
-      "</div><h3 class=\"item-title\">" + esc(item.name) + "</h3>" +
-      (desc ? "<p class=\"item-desc\">" + esc(desc) + "</p>" : "") +
+    return '<article class="item-card ' + (isEmerald ? "accent-emerald" : "") + '"' +
+      ' data-filter-item data-group="' + esc(item._group) + '"' +
+      ' data-tag="' + esc(item._subtype) + '"' +
+      ' data-search="' + esc(searchBlob) + '">' +
+      '<div><div class="item-head">' +
+      '<span class="item-badge">' + esc(item._badge) + "</span>" +
+      '<span class="item-audience">' + esc(item._subtype.toUpperCase()) + "</span>" +
+      '</div><h3 class="item-title">' + esc(item.name) + "</h3>" +
+      (desc ? '<p class="item-desc">' + esc(desc) + "</p>" : "") +
       "</div>" +
-      "<dl class=\"spec-list\">" + specs + "</dl>" +
-      (when ? "<p class=\"item-when\"><strong>Aplicação:</strong> " + esc(when) + "</p>" : "") +
-      "<div class=\"item-footer\">" +
-      "<div class=\"item-price\"><span>Referência de mercado</span><strong>" + esc(priceText) + "</strong></div>" +
-      "<button type=\"button\" class=\"btn btn-primary btn-sm\" data-use-kit=\"" + esc(item.id) + "\">Usar no Simulador</button>" +
-      "</div></article>";
+      '<dl class="spec-list">' + specs + "</dl>" +
+      (when ? '<p class="item-when"><strong>Aplicação:</strong> ' + esc(when) + "</p>" : "") +
+      '<div class="item-footer">' +
+      '<div class="item-price"><span>Referência de mercado</span><strong>' + esc(priceText) + "</strong></div>" +
+      '<div class="item-actions">' +
+      '<button type="button" class="btn btn-secondary btn-sm" data-view-spec="' + esc(item.id) + '">Ficha</button>' +
+      '<button type="button" class="btn btn-primary btn-sm" data-use-kit="' + esc(item.id) + '">Usar no Simulador</button>' +
+      "</div></div></article>";
   }
 
   function initNav() {
@@ -364,6 +498,12 @@
     }
 
     document.addEventListener("click", (e) => {
+      const specBtn = e.target.closest("[data-view-spec]");
+      if (specBtn) {
+        const item = byId.get(specBtn.getAttribute("data-view-spec"));
+        if (item) openSpecModal(item);
+        return;
+      }
       const btn = e.target.closest("[data-use-kit]");
       if (!btn) return;
       const id = btn.getAttribute("data-use-kit");
