@@ -841,6 +841,144 @@
         </div>
       </section>
 
+
+      <section class="section" id="montador-bom" aria-labelledby="bom-builder-title">
+        <div class="section-head">
+          <h2 id="bom-builder-title">Montador Rápido de Lista de Materiais (BOM) &amp; Exportação 1-Clique</h2>
+          <p class="section-sub">Selecione 1 modelo por categoria do catálogo, defina quantidades e exporte o memorial de materiais em <code>.csv</code> (planilha sanitizada) ou <code>.md</code> (relatório técnico) ou envie o kit direto ao Simulador.</p>
+        </div>
+
+        <div class="cable-calc-grid" data-bom-builder>
+          <form class="cable-calc-form" id="bom-builder-form" novalidate>
+            <div class="calc-field calc-field-full">
+              <span style="font-size:0.82rem;font-weight:600;display:block;margin-bottom:0.35rem;">Kits de referência rápidos</span>
+              <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                <button type="button" class="btn btn-secondary btn-sm" data-bom-preset="residencial">Residencial 5,5 kWp On-Grid</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-bom-preset="hibrido">Híbrido Backup 8 kWp + LFP</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-bom-preset="comercial">Comercial 15 kWp Trifásico HV</button>
+              </div>
+            </div>
+
+            <div class="calc-field calc-field-full">
+              <label for="bom-project-name">Nome do Projeto / Memorial</label>
+              <input type="text" id="bom-project-name" name="projectName" value="Residencial 5,5 kWp On-Grid" maxlength="120" autocomplete="off">
+            </div>
+
+            <div class="calc-field">
+              <label for="bom-panel-id">Módulo Fotovoltaico</label>
+              <select id="bom-panel-id" name="panelId"></select>
+            </div>
+            <div class="calc-field">
+              <label for="bom-panel-qty">Qtd. Módulos (un)</label>
+              <input type="number" id="bom-panel-qty" name="panelQty" value="10" min="0" step="1" inputmode="numeric">
+            </div>
+
+            <div class="calc-field">
+              <label for="bom-inverter-id">Inversor</label>
+              <select id="bom-inverter-id" name="inverterId"></select>
+            </div>
+            <div class="calc-field">
+              <label for="bom-inverter-qty">Qtd. Inversores (un)</label>
+              <input type="number" id="bom-inverter-qty" name="inverterQty" value="1" min="0" step="1" inputmode="numeric">
+            </div>
+
+            <div class="calc-field">
+              <label for="bom-battery-id">Bateria LFP (opcional)</label>
+              <select id="bom-battery-id" name="batteryId"></select>
+            </div>
+            <div class="calc-field">
+              <label for="bom-battery-qty">Qtd. Baterias (un)</label>
+              <input type="number" id="bom-battery-qty" name="batteryQty" value="0" min="0" step="1" inputmode="numeric">
+            </div>
+
+            <div class="calc-field">
+              <label for="bom-cable-id">Cabo Solar CC (NBR 16612)</label>
+              <select id="bom-cable-id" name="cableId"></select>
+            </div>
+            <div class="calc-field">
+              <label for="bom-cable-qty">Comprimento Cabo (m)</label>
+              <input type="number" id="bom-cable-qty" name="cableQty" value="50" min="0" step="5" inputmode="numeric">
+            </div>
+
+            <div class="calc-field">
+              <label for="bom-structure-id">Estrutura de Fixação</label>
+              <select id="bom-structure-id" name="structureId"></select>
+            </div>
+            <div class="calc-field">
+              <label for="bom-structure-qty">Qtd. Kits Estrutura (kit)</label>
+              <input type="number" id="bom-structure-qty" name="structureQty" value="3" min="0" step="1" inputmode="numeric">
+            </div>
+
+            <div class="calc-field">
+              <label for="bom-protection-id">Proteção / String Box / DPS</label>
+              <select id="bom-protection-id" name="protectionId"></select>
+            </div>
+            <div class="calc-field">
+              <label for="bom-protection-qty">Qtd. Proteções (un)</label>
+              <input type="number" id="bom-protection-qty" name="protectionQty" value="1" min="0" step="1" inputmode="numeric">
+            </div>
+
+            <div class="calc-field calc-field-full" style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.25rem;">
+              <button type="button" class="btn btn-primary btn-sm" data-bom-export-csv>Exportar BOM (.csv)</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-bom-export-md>Exportar BOM (.md)</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-bom-use-sim>Usar no Simulador</button>
+            </div>
+          </form>
+
+          <div class="cable-calc-result" id="bom-builder-result" aria-live="polite">
+            <div class="calc-status-row">
+              <span class="calc-status-badge calc-status-ok" data-bom-status>Calculando BOM...</span>
+              <span class="calc-norm-tag">BOM · CSV Anti-Fórmula &amp; Markdown</span>
+            </div>
+
+            <p class="calc-warn-note hidden" role="alert" data-bom-alert></p>
+
+            <div class="calc-kpi-grid calc-kpi-grid-4">
+              <div class="calc-kpi calc-kpi-primary">
+                <span>Potência FV &amp; Razão CC/CA</span>
+                <strong data-bom-kpi-pv>—</strong>
+                <small data-bom-kpi-pv-sub></small>
+              </div>
+              <div class="calc-kpi">
+                <span>Armazenamento &amp; ATS</span>
+                <strong data-bom-kpi-bat>—</strong>
+                <small data-bom-kpi-bat-sub></small>
+              </div>
+              <div class="calc-kpi">
+                <span>Massa Estimada</span>
+                <strong data-bom-kpi-weight>—</strong>
+                <small data-bom-kpi-weight-sub></small>
+              </div>
+              <div class="calc-kpi">
+                <span>Orçamento de Referência</span>
+                <strong data-bom-kpi-price>—</strong>
+                <small data-bom-kpi-price-sub></small>
+              </div>
+            </div>
+
+            <div class="compare-table-wrap" style="margin-top:0.85rem;">
+              <table class="spec-table compare-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Categoria</th>
+                    <th scope="col">Modelo / Marca</th>
+                    <th scope="col" class="num">Qtd.</th>
+                    <th scope="col" class="num">Massa (kg)</th>
+                    <th scope="col" class="num">Unitário (R$)</th>
+                    <th scope="col" class="num">Subtotal (R$)</th>
+                  </tr>
+                </thead>
+                <tbody data-bom-tbody>
+                  <tr><th scope="row">Carregando...</th><td colspan="5">—</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p class="calc-formula-note">Valores e massas de referência para triagem técnica, sujeitos a cotação comercial, frete e impostos.</p>
+          </div>
+        </div>
+      </section>
+
       <section class="section" id="normas-certificacoes" aria-labelledby="normas-title">
         <div class="section-head">
           <h2 id="normas-title">Normas e Certificações Aplicáveis</h2>

@@ -1609,6 +1609,8 @@
       maxBatteryChargeCurrentA: 22,
       maxBatteryDischargeCurrentA: 22,
       bmsProtocols: ['CAN', 'RS485'],
+      atsMs: 3000,
+      backupKw: 3,
       priceBrl: 11800,
       specs: '2 MPPT · PV Point (backup básico mesmo sem bateria) · Bateria HV 150–455V · IP66',
       useCase: 'Residências exigindo backup de emergência e integração nativa com BYD HVS'
@@ -1637,6 +1639,8 @@
       maxBatteryChargeCurrentA: 190,
       maxBatteryDischargeCurrentA: 190,
       bmsProtocols: ['CAN', 'RS485'],
+      atsMs: 4,
+      backupKw: 8,
       priceBrl: 9800,
       specs: 'Transferência UPS <4 ms · Carga/descarga 190 A @ 48V · Entrada gerador diesel · IP65',
       useCase: 'Projetos com backup de energia, zero-export e gestão de armazenamento 48V'
@@ -1665,6 +1669,8 @@
       maxBatteryChargeCurrentA: 240,
       maxBatteryDischargeCurrentA: 240,
       bmsProtocols: ['CAN', 'RS485'],
+      atsMs: 4,
+      backupKw: 12,
       priceBrl: 15900,
       specs: 'Saída trifásica desbalanceada 100% · Carga 240 A @ 48V · Paralelo até 10 un.',
       useCase: 'Residências de alto padrão, clínicas e pequenos comércios com backup trifásico'
@@ -1693,6 +1699,8 @@
       maxBatteryChargeCurrentA: 70,
       maxBatteryDischargeCurrentA: 100,
       bmsProtocols: ['CAN'],
+      atsMs: 20,
+      backupKw: 4,
       priceBrl: 8900,
       specs: '4.000 W contínuos (pico 9.000 W) · PowerAssist · Carregador 70 A · Transformador toroidal',
       useCase: 'Sistemas isolados críticos, fazendas remotas, embarcações e microrredes'
@@ -1743,6 +1751,8 @@
       maxBatteryChargeCurrentA: 135,
       maxBatteryDischargeCurrentA: 135,
       bmsProtocols: ['CAN', 'RS485'],
+      atsMs: 4,
+      backupKw: 6,
       priceBrl: 8900,
       specs: '2 MPPT 150–425V · Máx 500V DC · 135A carga/descarga 48V · Backup <4ms · Porta Gen',
       useCase: 'Residências com backup integral em bateria 48V LiFePO4 e compatibilidade com gerador'
@@ -1771,6 +1781,8 @@
       maxBatteryChargeCurrentA: 200,
       maxBatteryDischargeCurrentA: 200,
       bmsProtocols: ['CAN', 'RS485'],
+      atsMs: 10,
+      backupKw: 10,
       priceBrl: 15800,
       specs: '2 MPPT 150–850V · Máx 1000V DC · 100% desbalanceamento trifásico · Bat 48V · IP66',
       useCase: 'Residências de médio/alto padrão e pequenos comércios trifásicos com bancos LFP 48V'
@@ -1799,6 +1811,8 @@
       maxBatteryChargeCurrentA: 30,
       maxBatteryDischargeCurrentA: 30,
       bmsProtocols: ['CAN', 'RS485'],
+      atsMs: 20,
+      backupKw: 10,
       priceBrl: 17900,
       specs: '2 MPPT 200–950V · 27A/MPPT (36A Isc) · Eficiência 98,4% · Backup <20ms · HV',
       useCase: 'Sistemas híbridos trifásicos de alta eficiência com módulos 600–700W e baterias HV'
@@ -1827,6 +1841,8 @@
       maxBatteryChargeCurrentA: 40,
       maxBatteryDischargeCurrentA: 40,
       bmsProtocols: ['CAN', 'RS485'],
+      atsMs: 10,
+      backupKw: 15,
       priceBrl: 22900,
       specs: '3 MPPT 200–850V · 30A/MPPT · Até 24 kWp FV · Carga/descarga 40A HV · IP66',
       useCase: 'Comércios, clínicas e propriedades rurais trifásicas com peak shaving e backup crítico'
@@ -1855,6 +1871,8 @@
       maxBatteryChargeCurrentA: 50,
       maxBatteryDischargeCurrentA: 50,
       bmsProtocols: ['CAN', 'RS485'],
+      atsMs: 10,
+      backupKw: 15,
       priceBrl: 24500,
       specs: '3 MPPT 150–950V · 32A/MPPT · 100% backup desequilibrado (<10ms) · 50A HV · IP65',
       useCase: 'Residências de alto padrão e comércios trifásicos com backup integral e baterias HV Sungrow SBH'

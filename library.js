@@ -4611,7 +4611,7 @@
         if (kpiCo2El) kpiCo2El.textContent = "—";
         if (kpiCo2SubEl) kpiCo2SubEl.textContent = "";
         if (tbodyEl) {
-          tbodyEl.innerHTML = '<tr><th scope="row">Entrada inválida</th><td colspan="2">' + res.error + "</td></tr>";
+          tbodyEl.innerHTML = '<tr><th scope="row">Entrada inválida</th><td colspan="2">' + esc(res.error) + "</td></tr>";
         }
         return;
       }
@@ -5706,6 +5706,543 @@
     update();
   }
 
+
+  /* =========================================================
+     MONTADOR RÁPIDO DE LISTA DE MATERIAIS (BOM) + EXPORTAÇÃO
+     ========================================================= */
+  const BOM_SLOTS = [
+    { slot: "panel", catalogKey: "panels", label: "Módulo FV", unit: "un", fallbackWeightKg: 27 },
+    { slot: "inverter", catalogKey: "inverters", label: "Inversor", unit: "un", fallbackWeightKg: 22 },
+    { slot: "battery", catalogKey: "batteries", label: "Bateria", unit: "un", fallbackWeightKg: 50 },
+    { slot: "cable", catalogKey: "cables", label: "Cabo CC", unit: "m", fallbackWeightKg: 0.12 },
+    { slot: "structure", catalogKey: "structures", label: "Estrutura", unit: "kit", fallbackWeightKg: 18 },
+    { slot: "protection", catalogKey: "protections", label: "Proteção / BoS", unit: "un", fallbackWeightKg: 3.5 }
+  ];
+
+  function sanitizeMdCell(v) {
+    return String(v == null ? "" : v)
+      .replace(/[\r\n]+/g, " ")
+      .replace(/\|/g, "\\|")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .trim();
+  }
+
+  function buildKitBomExport(input, catalog) {
+    if (!input || typeof input !== "object") {
+      return { ok: false, error: "Dados de entrada inválidos para a BOM." };
+    }
+    const cat = catalog || (typeof window !== "undefined" ? window.RenewHubCatalog : null);
+    if (!cat || typeof cat !== "object") {
+      return { ok: false, error: "Catálogo RenewHub indisponível." };
+    }
+
+    const rawName = typeof input.projectName === "string" ? input.projectName.trim() : "";
+    const projectName = rawName || "Kit Fotovoltaico RenewHub";
+    const source = input.items && typeof input.items === "object" && !Array.isArray(input.items) ? input.items : input;
+
+    const rows = [];
+    let totalKwpRaw = 0;
+    let totalInverterKwRaw = 0;
+    let totalBatteryKwhRaw = 0;
+    let estimatedWeightRaw = 0;
+    let totalPriceRaw = 0;
+    let atsMs = null;
+    let backupKw = null;
+
+    for (const meta of BOM_SLOTS) {
+      const entry = source[meta.slot];
+      if (!entry || typeof entry !== "object") continue;
+
+      const rawId = entry.id == null ? "" : String(entry.id).trim();
+      const rawQty = entry.qty;
+
+      if (rawId === "" && (rawQty === undefined || rawQty === null || rawQty === "" || Number(rawQty) === 0)) {
+        continue;
+      }
+
+      const qty = Number(rawQty);
+      if (!Number.isFinite(qty) || !Number.isInteger(qty) || qty < 0) {
+        return { ok: false, error: "Quantidade inválida em " + meta.label + ": informe um número inteiro >= 0." };
+      }
+      if (qty === 0 || rawId === "") continue;
+
+      const list = Array.isArray(cat[meta.catalogKey]) ? cat[meta.catalogKey] : [];
+      const item = list.find((x) => x && x.id === rawId);
+      if (!item) {
+        return { ok: false, error: "Item não encontrado no catálogo (" + meta.label + ": " + rawId + ")." };
+      }
+
+      const unitPriceRaw = meta.slot === "cable"
+        ? (item.pricePerMBrl != null ? Number(item.pricePerMBrl) : Number(item.priceBrl))
+        : Number(item.priceBrl);
+      const unitPriceBrl = Number.isFinite(unitPriceRaw) && unitPriceRaw >= 0 ? unitPriceRaw : 0;
+
+      const weightRaw = Number(item.weightKg);
+      const unitWeightKg = Number.isFinite(weightRaw) && weightRaw > 0 ? weightRaw : meta.fallbackWeightKg;
+
+      const subtotalWeightKg = Math.round(qty * unitWeightKg * 100) / 100;
+      const subtotalPriceBrl = Math.round(qty * unitPriceBrl * 100) / 100;
+
+      if (meta.slot === "panel") {
+        const powerW = Number(item.watts != null ? item.watts : item.powerW);
+        if (Number.isFinite(powerW) && powerW > 0) totalKwpRaw += (qty * powerW) / 1000;
+      } else if (meta.slot === "inverter") {
+        const powerKw = Number(item.ratedKw != null ? item.ratedKw : item.powerKw);
+        if (Number.isFinite(powerKw) && powerKw > 0) totalInverterKwRaw += qty * powerKw;
+        if (Number.isFinite(Number(item.atsMs))) atsMs = Number(item.atsMs);
+        if (Number.isFinite(Number(item.backupKw))) backupKw = Math.round(qty * Number(item.backupKw) * 100) / 100;
+      } else if (meta.slot === "battery") {
+        const capKwh = Number(item.capacityKwh);
+        if (Number.isFinite(capKwh) && capKwh > 0) totalBatteryKwhRaw += qty * capKwh;
+      }
+
+      estimatedWeightRaw += qty * unitWeightKg;
+      totalPriceRaw += qty * unitPriceBrl;
+
+      rows.push({
+        slot: meta.slot,
+        category: meta.label,
+        id: item.id,
+        brand: item.brand || "",
+        name: item.name || item.id,
+        qty,
+        unit: meta.unit,
+        unitWeightKg: Math.round(unitWeightKg * 100) / 100,
+        subtotalWeightKg,
+        unitPriceBrl: Math.round(unitPriceBrl * 100) / 100,
+        subtotalPriceBrl
+      });
+    }
+
+    if (rows.length === 0) {
+      return { ok: false, error: "Selecione pelo menos um equipamento com quantidade maior que zero." };
+    }
+
+    const totalKwp = Math.round(totalKwpRaw * 1000) / 1000;
+    const totalInverterKw = Math.round(totalInverterKwRaw * 1000) / 1000;
+    const dcAcRatio = totalInverterKw > 0 ? Math.round((totalKwp / totalInverterKw) * 100) / 100 : null;
+    const totalBatteryKwh = Math.round(totalBatteryKwhRaw * 100) / 100;
+    const estimatedWeightKg = Math.round(estimatedWeightRaw * 100) / 100;
+    const totalPriceBrl = Math.round(totalPriceRaw * 100) / 100;
+    const pricePerWpBrl = totalKwp > 0 ? Math.round((totalPriceBrl / (totalKwp * 1000)) * 100) / 100 : null;
+
+    const summary = {
+      totalKwp,
+      totalInverterKw,
+      dcAcRatio,
+      totalBatteryKwh,
+      atsMs,
+      backupKw,
+      estimatedWeightKg,
+      totalPriceBrl,
+      pricePerWpBrl,
+      itemCount: rows.length
+    };
+
+    const csvRows = [
+      ["Projeto", projectName, "Potência FV (kWp)", totalKwp.toFixed(2), "Orçamento Ref. (R$)", totalPriceBrl.toFixed(2)],
+      ["Categoria", "Marca", "Modelo", "ID", "Qtd", "Unidade", "Massa Unit. (kg)", "Massa Total (kg)", "Unitário (R$)", "Subtotal (R$)"]
+    ];
+    for (const r of rows) {
+      csvRows.push([
+        r.category,
+        r.brand,
+        r.name,
+        r.id,
+        String(r.qty),
+        r.unit,
+        r.unitWeightKg.toFixed(2),
+        r.subtotalWeightKg.toFixed(2),
+        r.unitPriceBrl.toFixed(2),
+        r.subtotalPriceBrl.toFixed(2)
+      ]);
+    }
+    csvRows.push([
+      "TOTAL",
+      "",
+      rows.length + " itens",
+      "",
+      "",
+      "",
+      "",
+      estimatedWeightKg.toFixed(2),
+      pricePerWpBrl != null ? ("R$/Wp " + pricePerWpBrl.toFixed(2)) : "",
+      totalPriceBrl.toFixed(2)
+    ]);
+    const csv = "\uFEFF" + csvRows.map((row) => row.map(sanitizeCsvCell).join(";")).join("\r\n");
+
+    const mdLines = [
+      "# Lista de Materiais (BOM) — " + sanitizeMdCell(projectName),
+      "",
+      "## Resumo Técnico e Orçamentário",
+      "- **Potência FV:** " + fmtNumBr(totalKwp, 2) + " kWp" + (dcAcRatio != null ? " (Razão CC/CA: " + fmtNumBr(dcAcRatio, 2) + ")" : ""),
+      "- **Inversor(es):** " + fmtNumBr(totalInverterKw, 2) + " kW" + (atsMs != null ? " · ATS " + atsMs + " ms · Backup " + fmtNumBr(backupKw || 0, 1) + " kW" : ""),
+      "- **Armazenamento LFP:** " + (totalBatteryKwh > 0 ? fmtNumBr(totalBatteryKwh, 2) + " kWh" : "Sem bateria (On-Grid)"),
+      "- **Massa Estimada:** " + fmtNumBr(estimatedWeightKg, 1) + " kg",
+      "- **Orçamento de Referência:** " + fmtBrl(totalPriceBrl) + (pricePerWpBrl != null ? " (" + fmtBrl(pricePerWpBrl) + "/Wp)" : ""),
+      "",
+      "| Categoria | Modelo / Marca | Qtd. | Massa (kg) | Unitário (R$) | Subtotal (R$) |",
+      "| :--- | :--- | ---: | ---: | ---: | ---: |"
+    ];
+    for (const r of rows) {
+      mdLines.push(
+        "| " + sanitizeMdCell(r.category) +
+        " | " + sanitizeMdCell(r.name + (r.brand ? " (" + r.brand + ")" : "")) +
+        " | " + r.qty + " " + sanitizeMdCell(r.unit) +
+        " | " + fmtNumBr(r.subtotalWeightKg, 1) +
+        " | " + fmtBrl(r.unitPriceBrl) +
+        " | " + fmtBrl(r.subtotalPriceBrl) + " |"
+      );
+    }
+    mdLines.push(
+      "| **TOTAL** | **" + rows.length + " itens ativos** | — | **" + fmtNumBr(estimatedWeightKg, 1) + "** | — | **" + fmtBrl(totalPriceBrl) + "** |",
+      "",
+      "> Nota: Valores e massas de referência para triagem técnica, sujeitos a cotação comercial, frete e impostos."
+    );
+    const markdown = mdLines.join("\n");
+
+    return { ok: true, projectName, rows, summary, csv, markdown };
+  }
+
+  function triggerBomDownload(content, filename, mimeType) {
+    if (typeof Blob === "undefined" || typeof URL === "undefined" || typeof document === "undefined") return;
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => {
+      try { URL.revokeObjectURL(url); } catch {}
+    }, 1000);
+  }
+
+  function initKitBomBuilder(catalog) {
+    const root = document.querySelector("[data-bom-builder]");
+    if (!root || !catalog) return;
+
+    const nameEl = root.querySelector("#bom-project-name");
+    const selEls = {
+      panel: root.querySelector("#bom-panel-id"),
+      inverter: root.querySelector("#bom-inverter-id"),
+      battery: root.querySelector("#bom-battery-id"),
+      cable: root.querySelector("#bom-cable-id"),
+      structure: root.querySelector("#bom-structure-id"),
+      protection: root.querySelector("#bom-protection-id")
+    };
+    const qtyEls = {
+      panel: root.querySelector("#bom-panel-qty"),
+      inverter: root.querySelector("#bom-inverter-qty"),
+      battery: root.querySelector("#bom-battery-qty"),
+      cable: root.querySelector("#bom-cable-qty"),
+      structure: root.querySelector("#bom-structure-qty"),
+      protection: root.querySelector("#bom-protection-qty")
+    };
+
+    const statusEl = root.querySelector("[data-bom-status]");
+    const alertEl = root.querySelector("[data-bom-alert]");
+    const kpiPv = root.querySelector("[data-bom-kpi-pv]");
+    const kpiPvSub = root.querySelector("[data-bom-kpi-pv-sub]");
+    const kpiBat = root.querySelector("[data-bom-kpi-bat]");
+    const kpiBatSub = root.querySelector("[data-bom-kpi-bat-sub]");
+    const kpiWeight = root.querySelector("[data-bom-kpi-weight]");
+    const kpiWeightSub = root.querySelector("[data-bom-kpi-weight-sub]");
+    const kpiPrice = root.querySelector("[data-bom-kpi-price]");
+    const kpiPriceSub = root.querySelector("[data-bom-kpi-price-sub]");
+    const tbody = root.querySelector("[data-bom-tbody]");
+    const btnCsv = root.querySelector("[data-bom-export-csv]");
+    const btnMd = root.querySelector("[data-bom-export-md]");
+    const btnSim = root.querySelector("[data-bom-use-sim]");
+
+    if (!selEls.panel || !tbody) return;
+
+    function fillSelect(sel, list, allowEmpty, emptyLabel) {
+      if (!sel) return;
+      sel.textContent = "";
+      if (allowEmpty) {
+        const opt0 = document.createElement("option");
+        opt0.value = "";
+        opt0.textContent = emptyLabel;
+        sel.appendChild(opt0);
+      }
+      for (const item of (Array.isArray(list) ? list : [])) {
+        const opt = document.createElement("option");
+        opt.value = item.id;
+        opt.textContent = (item.name || item.id) + (item.brand ? " — " + item.brand : "");
+        sel.appendChild(opt);
+      }
+    }
+
+    fillSelect(selEls.panel, catalog.panels, false, "");
+    fillSelect(selEls.inverter, catalog.inverters, false, "");
+    fillSelect(selEls.battery, catalog.batteries, true, "Nenhuma (On-Grid sem bateria)");
+    fillSelect(selEls.cable, catalog.cables, false, "");
+    fillSelect(selEls.structure, catalog.structures, false, "");
+    fillSelect(selEls.protection, catalog.protections, false, "");
+
+    function pickId(list, preferredId) {
+      if (Array.isArray(list) && list.some((x) => x.id === preferredId)) return preferredId;
+      return Array.isArray(list) && list[0] ? list[0].id : "";
+    }
+
+    const BOM_PRESETS = {
+      residencial: {
+        projectName: "Residencial 5,5 kWp On-Grid",
+        panel: { id: pickId(catalog.panels, "panel-550-perc"), qty: 10 },
+        inverter: { id: pickId(catalog.inverters, "inv-string-5kw"), qty: 1 },
+        battery: { id: "", qty: 0 },
+        cable: { id: pickId(catalog.cables, "cable-solar-6mm"), qty: 50 },
+        structure: { id: pickId(catalog.structures, "mat-estrutura-aluminio"), qty: 3 },
+        protection: { id: pickId(catalog.protections, "mat-stringbox-dps"), qty: 1 }
+      },
+      hibrido: {
+        projectName: "Híbrido Backup 8 kWp + LFP",
+        panel: { id: pickId(catalog.panels, "panel-580-topcon"), qty: 14 },
+        inverter: { id: pickId(catalog.inverters, "inv-hibrido-8kw"), qty: 1 },
+        battery: { id: pickId(catalog.batteries, "mat-bateria-lifepo4"), qty: 2 },
+        cable: { id: pickId(catalog.cables, "cable-solar-6mm"), qty: 80 },
+        structure: { id: pickId(catalog.structures, "mat-estrutura-aluminio"), qty: 4 },
+        protection: { id: pickId(catalog.protections, "mat-stringbox-dps"), qty: 1 }
+      },
+      comercial: {
+        projectName: "Comercial 15 kWp Trifásico HV",
+        panel: { id: pickId(catalog.panels, "panel-580-topcon"), qty: 26 },
+        inverter: { id: pickId(catalog.inverters, "inv-hibrido-15kw-sungrow-sh15t"), qty: 1 },
+        battery: { id: pickId(catalog.batteries, "bat-byd-hvs-10"), qty: 1 },
+        cable: { id: pickId(catalog.cables, "cable-solar-6mm"), qty: 140 },
+        structure: { id: pickId(catalog.structures, "est-solargroup-minitrilho"), qty: 7 },
+        protection: { id: pickId(catalog.protections, "mat-stringbox-dps"), qty: 2 }
+      }
+    };
+
+    let lastResult = null;
+
+    function applyPreset(key) {
+      const p = BOM_PRESETS[key];
+      if (!p) return;
+      if (nameEl) nameEl.value = p.projectName;
+      for (const meta of BOM_SLOTS) {
+        const s = p[meta.slot];
+        if (selEls[meta.slot]) selEls[meta.slot].value = s.id;
+        if (qtyEls[meta.slot]) qtyEls[meta.slot].value = String(s.qty);
+      }
+      update();
+    }
+
+    function readInput() {
+      const items = {};
+      for (const meta of BOM_SLOTS) {
+        items[meta.slot] = {
+          id: selEls[meta.slot] ? selEls[meta.slot].value : "",
+          qty: qtyEls[meta.slot] ? qtyEls[meta.slot].value : 0
+        };
+      }
+      return {
+        projectName: nameEl ? nameEl.value : "",
+        items
+      };
+    }
+
+    function update() {
+      const res = buildKitBomExport(readInput(), catalog);
+      lastResult = res;
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Verifique os dados";
+          statusEl.className = "calc-status-badge calc-status-warn";
+        }
+        if (alertEl) {
+          alertEl.textContent = res.error;
+          alertEl.classList.remove("hidden");
+        }
+        tbody.textContent = "";
+        const tr = document.createElement("tr");
+        const th = document.createElement("th");
+        th.scope = "row";
+        th.textContent = "Aguardando entradas válidas";
+        const td = document.createElement("td");
+        td.colSpan = 5;
+        td.textContent = res.error;
+        tr.appendChild(th);
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        if (btnCsv) btnCsv.disabled = true;
+        if (btnMd) btnMd.disabled = true;
+        return;
+      }
+
+      if (alertEl) {
+        alertEl.textContent = "";
+        alertEl.classList.add("hidden");
+      }
+      if (statusEl) {
+        statusEl.textContent = res.summary.itemCount + " itens na BOM · Pronto para exportar";
+        statusEl.className = "calc-status-badge calc-status-ok";
+      }
+      if (btnCsv) btnCsv.disabled = false;
+      if (btnMd) btnMd.disabled = false;
+
+      if (kpiPv) kpiPv.textContent = fmtNumBr(res.summary.totalKwp, 2) + " kWp";
+      if (kpiPvSub) {
+        kpiPvSub.textContent = res.summary.dcAcRatio != null
+          ? "CC/CA: " + fmtNumBr(res.summary.dcAcRatio, 2) + " · Inv: " + fmtNumBr(res.summary.totalInverterKw, 1) + " kW"
+          : "Inversor: " + fmtNumBr(res.summary.totalInverterKw, 1) + " kW";
+      }
+      if (kpiBat) {
+        kpiBat.textContent = res.summary.totalBatteryKwh > 0
+          ? fmtNumBr(res.summary.totalBatteryKwh, 2) + " kWh"
+          : "Sem bateria";
+      }
+      if (kpiBatSub) {
+        kpiBatSub.textContent = res.summary.atsMs != null
+          ? "ATS " + res.summary.atsMs + " ms · Backup " + fmtNumBr(res.summary.backupKw || 0, 1) + " kW"
+          : "Operação On-Grid sem ATS";
+      }
+      if (kpiWeight) kpiWeight.textContent = fmtNumBr(res.summary.estimatedWeightKg, 1) + " kg";
+      if (kpiWeightSub) kpiWeightSub.textContent = res.summary.itemCount + " categorias ativas";
+      if (kpiPrice) kpiPrice.textContent = fmtBrl(res.summary.totalPriceBrl);
+      if (kpiPriceSub) {
+        kpiPriceSub.textContent = res.summary.pricePerWpBrl != null
+          ? fmtBrl(res.summary.pricePerWpBrl) + "/Wp de referência"
+          : "Orçamento de referência";
+      }
+
+      tbody.textContent = "";
+      for (const r of res.rows) {
+        const tr = document.createElement("tr");
+
+        const thCat = document.createElement("th");
+        thCat.scope = "row";
+        thCat.textContent = r.category;
+        tr.appendChild(thCat);
+
+        const tdModel = document.createElement("td");
+        tdModel.textContent = r.name + (r.brand ? " (" + r.brand + ")" : "");
+        tr.appendChild(tdModel);
+
+        const tdQty = document.createElement("td");
+        tdQty.className = "num";
+        tdQty.textContent = r.qty + " " + r.unit;
+        tr.appendChild(tdQty);
+
+        const tdMass = document.createElement("td");
+        tdMass.className = "num";
+        tdMass.textContent = fmtNumBr(r.subtotalWeightKg, 1);
+        tr.appendChild(tdMass);
+
+        const tdUnit = document.createElement("td");
+        tdUnit.className = "num";
+        tdUnit.textContent = fmtBrl(r.unitPriceBrl);
+        tr.appendChild(tdUnit);
+
+        const tdSub = document.createElement("td");
+        tdSub.className = "num";
+        tdSub.textContent = fmtBrl(r.subtotalPriceBrl);
+        tr.appendChild(tdSub);
+
+        tbody.appendChild(tr);
+      }
+
+      const trTot = document.createElement("tr");
+      const thTot = document.createElement("th");
+      thTot.scope = "row";
+      thTot.textContent = "TOTAL";
+      trTot.appendChild(thTot);
+
+      const tdTotName = document.createElement("td");
+      tdTotName.textContent = res.projectName;
+      trTot.appendChild(tdTotName);
+
+      const tdTotQty = document.createElement("td");
+      tdTotQty.className = "num";
+      tdTotQty.textContent = res.summary.itemCount + " itens";
+      trTot.appendChild(tdTotQty);
+
+      const tdTotMass = document.createElement("td");
+      tdTotMass.className = "num";
+      tdTotMass.textContent = fmtNumBr(res.summary.estimatedWeightKg, 1);
+      trTot.appendChild(tdTotMass);
+
+      const tdTotWp = document.createElement("td");
+      tdTotWp.className = "num";
+      tdTotWp.textContent = res.summary.pricePerWpBrl != null ? fmtBrl(res.summary.pricePerWpBrl) + "/Wp" : "—";
+      trTot.appendChild(tdTotWp);
+
+      const tdTotPrice = document.createElement("td");
+      tdTotPrice.className = "num";
+      tdTotPrice.textContent = fmtBrl(res.summary.totalPriceBrl);
+      trTot.appendChild(tdTotPrice);
+
+      tbody.appendChild(trTot);
+    }
+
+    function safeSlug(name) {
+      return String(name || "kit-renewhub")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 48) || "kit-renewhub";
+    }
+
+    if (nameEl) nameEl.addEventListener("input", update);
+    for (const meta of BOM_SLOTS) {
+      if (selEls[meta.slot]) {
+        selEls[meta.slot].addEventListener("change", () => {
+          if (meta.slot === "battery" && qtyEls.battery) {
+            if (!selEls.battery.value) qtyEls.battery.value = "0";
+            else if (Number(qtyEls.battery.value) <= 0) qtyEls.battery.value = "1";
+          }
+          update();
+        });
+      }
+      if (qtyEls[meta.slot]) qtyEls[meta.slot].addEventListener("input", update);
+    }
+
+    root.querySelectorAll("[data-bom-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        applyPreset(btn.getAttribute("data-bom-preset"));
+      });
+    });
+
+    if (btnCsv) {
+      btnCsv.addEventListener("click", () => {
+        if (!lastResult || !lastResult.ok) return;
+        triggerBomDownload(lastResult.csv, "bom-" + safeSlug(lastResult.projectName) + ".csv", "text/csv;charset=utf-8");
+      });
+    }
+    if (btnMd) {
+      btnMd.addEventListener("click", () => {
+        if (!lastResult || !lastResult.ok) return;
+        triggerBomDownload(lastResult.markdown, "bom-" + safeSlug(lastResult.projectName) + ".md", "text/markdown;charset=utf-8");
+      });
+    }
+    if (btnSim) {
+      btnSim.addEventListener("click", () => {
+        const kit = readKit();
+        if (selEls.panel && selEls.panel.value) kit.panelId = selEls.panel.value;
+        if (selEls.inverter && selEls.inverter.value) kit.inverterId = selEls.inverter.value;
+        if (selEls.battery && selEls.battery.value && Number(qtyEls.battery ? qtyEls.battery.value : 0) > 0) {
+          kit.batteryId = selEls.battery.value;
+          kit.batteryQty = Number(qtyEls.battery.value);
+        } else {
+          delete kit.batteryId;
+          delete kit.batteryQty;
+        }
+        if (selEls.cable && selEls.cable.value) kit.cableId = selEls.cable.value;
+        if (selEls.structure && selEls.structure.value) kit.structureId = selEls.structure.value;
+        kit.updatedAt = new Date().toISOString();
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(kit)); } catch {}
+        window.location.href = "simulador.html";
+      });
+    }
+
+    applyPreset("residencial");
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -5725,7 +6262,8 @@
       calculateSolarWaterPumping,
       calculateSolarThermal,
       calculateConduitAndGrounding,
-      calculateOffGridBatteryTco
+      calculateOffGridBatteryTco,
+      buildKitBomExport
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -5747,7 +6285,8 @@
       calculateSolarWaterPumping,
       calculateSolarThermal,
       calculateConduitAndGrounding,
-      calculateOffGridBatteryTco
+      calculateOffGridBatteryTco,
+      buildKitBomExport
     };
   }
 
@@ -5771,6 +6310,7 @@
       initSolarWaterPumpingCalculator(catalog);
       initSolarThermalCalculator();
       initConduitAndGroundingCalculator();
+      initKitBomBuilder(catalog);
       initEsgMctiTable();
       initComparator(catalog);
     });
