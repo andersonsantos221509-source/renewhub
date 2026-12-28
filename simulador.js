@@ -1662,7 +1662,8 @@ const SHARE_PARAM_KEYS = [
   'exp1', 'expy', 'expd', 'expm',
   'cmw', 'crc', 'cbr', 'crg',
   'fltv', 'fltk', 'fltd', 'flti', 'fltf', 'flte', 'flts', 'fltc',
-  'pspk', 'pssh', 'pshr', 'psdt', 'pssp', 'pscx'
+  'pspk', 'pssh', 'pshr', 'psdt', 'pssp', 'pscx',
+  'cmu', 'cms', 'cmp'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1852,6 +1853,15 @@ function serializeSimulationParams(state) {
   if (state.pscx != null && state.pscx !== '' && Number.isFinite(Number(state.pscx))) {
     params.set('pscx', String(Math.max(500, Math.min(10000, Math.round(Number(state.pscx))))));
   }
+  if (state.cmu != null && state.cmu !== '' && Number.isFinite(Number(state.cmu))) {
+    params.set('cmu', String(Math.max(20, Math.min(2000, Math.round(Number(state.cmu))))));
+  }
+  if (state.cms != null && state.cms !== '' && Number.isFinite(Number(state.cms))) {
+    params.set('cms', String(Math.max(0, Math.min(100, Math.round(Number(state.cms))))));
+  }
+  if (state.cmp != null && state.cmp !== '' && Number.isFinite(Number(state.cmp))) {
+    params.set('cmp', String(Math.max(1, Math.min(1000, Math.round(Number(state.cmp))))));
+  }
   return params;
 }
 
@@ -1941,6 +1951,9 @@ function parseSimulationParams(search) {
   const rawPsdt = numOrNull('psdt');
   const rawPssp = numOrNull('pssp');
   const rawPscx = numOrNull('pscx');
+  const rawCmu = numOrNull('cmu');
+  const rawCms = numOrNull('cms');
+  const rawCmp = numOrNull('cmp');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -2035,7 +2048,10 @@ function parseSimulationParams(search) {
     pshr: rawPshr !== null ? Math.max(1, Math.min(4, rawPshr)) : null,
     psdt: rawPsdt !== null ? Math.max(0, Math.min(300, rawPsdt)) : null,
     pssp: rawPssp !== null ? Math.max(0, Math.min(5, rawPssp)) : null,
-    pscx: rawPscx !== null ? Math.max(500, Math.min(10000, Math.round(rawPscx))) : null
+    pscx: rawPscx !== null ? Math.max(500, Math.min(10000, Math.round(rawPscx))) : null,
+    cmu: rawCmu !== null ? Math.max(20, Math.min(2000, Math.round(rawCmu))) : null,
+    cms: rawCms !== null ? Math.max(0, Math.min(100, Math.round(rawCms))) : null,
+    cmp: rawCmp !== null ? Math.max(1, Math.min(1000, Math.round(rawCmp))) : null
   };
 }
 
@@ -3421,6 +3437,95 @@ function computePeakShavingBess(params) {
   };
 }
 
+const COMMUNITY_DEFAULTS = {
+  unitMonthlyKwh: 150,
+  communitySharePct: 100,
+  sponsors: 5,
+  avoidedCo2KgPerKwh: 0.2870,
+  inventoryCo2KgPerKwh: 0.0461
+};
+
+function computeCommunitySolarImpact(params) {
+  const p = params || {};
+  const safeNum = (val, fallback) => {
+    const n = Number(val);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const unitMonthlyKwh = Math.max(
+    20,
+    Math.min(2000, Math.round(safeNum(p.unitMonthlyKwh, COMMUNITY_DEFAULTS.unitMonthlyKwh)))
+  );
+  const communitySharePct = Math.max(
+    0,
+    Math.min(100, safeNum(p.communitySharePct, COMMUNITY_DEFAULTS.communitySharePct))
+  );
+  const sponsors = Math.max(
+    1,
+    Math.min(1000, Math.round(safeNum(p.sponsors, COMMUNITY_DEFAULTS.sponsors)))
+  );
+  const annualKwh = Math.max(0, safeNum(p.annualKwh, 0));
+  const totalCapex = Math.max(0, safeNum(p.totalCapex, 0));
+  const tariffBrlPerKwh = Math.max(0, safeNum(p.tariffBrlPerKwh, 0));
+  const avoidedCo2KgPerKwh = Math.max(
+    0,
+    safeNum(p.avoidedCo2KgPerKwh, COMMUNITY_DEFAULTS.avoidedCo2KgPerKwh)
+  );
+  const inventoryCo2KgPerKwh = Math.max(
+    0,
+    safeNum(p.inventoryCo2KgPerKwh, COMMUNITY_DEFAULTS.inventoryCo2KgPerKwh)
+  );
+
+  const communityAnnualKwh = annualKwh * (communitySharePct / 100);
+  const communityMonthlyKwh = communityAnnualKwh / 12;
+  const beneficiaryUnitsExact = communityMonthlyKwh / unitMonthlyKwh;
+  const beneficiaryUnitsServed = Math.floor(beneficiaryUnitsExact);
+
+  const monthlySavingsPerUnitBrl = communityAnnualKwh <= 0
+    ? 0
+    : (beneficiaryUnitsServed >= 1
+      ? unitMonthlyKwh * tariffBrlPerKwh
+      : communityMonthlyKwh * tariffBrlPerKwh);
+  const annualSavingsPerUnitBrl = monthlySavingsPerUnitBrl * 12;
+  const totalCommunityAnnualSavingsBrl = communityAnnualKwh * tariffBrlPerKwh;
+
+  const communityCapexAllocatedBrl = totalCapex * (communitySharePct / 100);
+  const capexPerBeneficiaryBrl = beneficiaryUnitsServed > 0
+    ? (communityCapexAllocatedBrl / beneficiaryUnitsServed)
+    : null;
+  const capexPerSponsorBrl = communityCapexAllocatedBrl / sponsors;
+  const annualKwhPerSponsor = communityAnnualKwh / sponsors;
+
+  const avoidedTco2Year = (communityAnnualKwh * avoidedCo2KgPerKwh) / 1000;
+  const inventoryTco2Year = (communityAnnualKwh * inventoryCo2KgPerKwh) / 1000;
+
+  const tseeNote = 'Tarifa Social B1 (Lei 12.212/2010): descontos cumulativos de 65% até 30 kWh/mês, 40% de 31–100 kWh/mês e 10% de 101–220 kWh/mês (0% acima de 220 kWh/mês); calibrar créditos da geração compartilhada (Lei 14.300/2022) à fatura efetiva.';
+
+  return {
+    unitMonthlyKwh,
+    communitySharePct,
+    sponsors,
+    annualKwh,
+    totalCapex,
+    tariffBrlPerKwh,
+    avoidedCo2KgPerKwh,
+    inventoryCo2KgPerKwh,
+    communityAnnualKwh,
+    communityMonthlyKwh,
+    beneficiaryUnitsExact,
+    beneficiaryUnitsServed,
+    monthlySavingsPerUnitBrl,
+    annualSavingsPerUnitBrl,
+    totalCommunityAnnualSavingsBrl,
+    communityCapexAllocatedBrl,
+    capexPerBeneficiaryBrl,
+    capexPerSponsorBrl,
+    annualKwhPerSponsor,
+    avoidedTco2Year,
+    inventoryTco2Year,
+    tseeNote
+  };
+}
+
 function buildExecutiveSummary(sim, sel, location, shareUrl) {
   if (!sim || !sel) return '';
   const loc = location || { label: 'Localização personalizada', lat: null, lon: null };
@@ -3704,6 +3809,27 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
     'Payback: ' + psPbText + ' | VPL 10a: ' +
     (psPlan.npv10yBrl >= 0 ? '+' : '-') + fmtBrl(Math.abs(psPlan.npv10yBrl))
   );
+  const commPlan = sim.communitySolarImpact || computeCommunitySolarImpact({
+    annualKwh: sim.totalAnnualKwh,
+    totalCapex: sim.totalCostBrl,
+    tariffBrlPerKwh: sim.tariff,
+    unitMonthlyKwh: sel && sel.commUnitKwh != null ? sel.commUnitKwh : COMMUNITY_DEFAULTS.unitMonthlyKwh,
+    communitySharePct: sel && sel.commSharePct != null ? sel.commSharePct : COMMUNITY_DEFAULTS.communitySharePct,
+    sponsors: sel && sel.commSponsors != null ? sel.commSponsors : COMMUNITY_DEFAULTS.sponsors,
+    avoidedCo2KgPerKwh: sim.co2FactorKgPerKwh != null ? sim.co2FactorKgPerKwh : COMMUNITY_DEFAULTS.avoidedCo2KgPerKwh,
+    inventoryCo2KgPerKwh: sim.co2InventoryFactorKgPerKwh != null ? sim.co2InventoryFactorKgPerKwh : COMMUNITY_DEFAULTS.inventoryCo2KgPerKwh
+  });
+  const commCapexBenefText = commPlan.capexPerBeneficiaryBrl !== null
+    ? fmtBrl(commPlan.capexPerBeneficiaryBrl) + '/família'
+    : '—';
+  lines.push(
+    'Usina Comunitária & Impacto Social (' + fmtInt(Math.round(commPlan.communitySharePct)) + '% da geração, ' +
+    fmtInt(commPlan.unitMonthlyKwh) + ' kWh/mês/família): ' +
+    fmtInt(commPlan.beneficiaryUnitsServed) + ' famílias/unidades atendidas (' + fmtDec(commPlan.beneficiaryUnitsExact, 1) + ' equiv.) | ' +
+    'Economia/família: ' + fmtBrl(commPlan.monthlySavingsPerUnitBrl) + '/mês (' + fmtBrl(commPlan.annualSavingsPerUnitBrl) + '/ano) | ' +
+    'CAPEX/beneficiário: ' + commCapexBenefText + ' | Cota (' + fmtInt(commPlan.sponsors) + ' cotistas): ' +
+    fmtBrl(commPlan.capexPerSponsorBrl) + ' | ESG SIN: ' + fmtDec(commPlan.avoidedTco2Year, 2) + ' tCO₂/ano evitadas'
+  );
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
   }
@@ -3874,6 +4000,15 @@ function buildProjectJsonPayload(state, exportedAt) {
   }
   if (s.pscx != null && s.pscx !== '' && Number.isFinite(Number(s.pscx))) {
     params.pscx = Math.max(500, Math.min(10000, Math.round(Number(s.pscx))));
+  }
+  if (s.cmu != null && s.cmu !== '' && Number.isFinite(Number(s.cmu))) {
+    params.cmu = Math.max(20, Math.min(2000, Math.round(Number(s.cmu))));
+  }
+  if (s.cms != null && s.cms !== '' && Number.isFinite(Number(s.cms))) {
+    params.cms = Math.max(0, Math.min(100, Math.round(Number(s.cms))));
+  }
+  if (s.cmp != null && s.cmp !== '' && Number.isFinite(Number(s.cmp))) {
+    params.cmp = Math.max(1, Math.min(1000, Math.round(Number(s.cmp))));
   }
   return {
     schema: PROJECT_JSON_SCHEMA,
@@ -4086,7 +4221,10 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     pshr: clampNum('pshr', 1, 4, false),
     psdt: clampNum('psdt', 0, 300, false),
     pssp: clampNum('pssp', 0, 5, false),
-    pscx: clampNum('pscx', 500, 10000, true)
+    pscx: clampNum('pscx', 500, 10000, true),
+    cmu: clampNum('cmu', 20, 2000, true),
+    cms: clampNum('cms', 0, 100, true),
+    cmp: clampNum('cmp', 1, 1000, true)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -5545,6 +5683,16 @@ function runSimulationMath(input) {
       wacc: cashflow25y && Number.isFinite(Number(cashflow25y.waccPct)) ? (Number(cashflow25y.waccPct) / 100) : (waccPct / 100),
       tariffEscalationPct: cashflow25y && Number.isFinite(Number(cashflow25y.tariffEscalationPct)) ? Number(cashflow25y.tariffEscalationPct) : tariffEscalationPct
     }),
+    communitySolarImpact: computeCommunitySolarImpact({
+      annualKwh: totalAnnualKwh,
+      totalCapex: totalCostBrl,
+      tariffBrlPerKwh: tariff,
+      unitMonthlyKwh: input.commUnitKwh !== undefined ? input.commUnitKwh : COMMUNITY_DEFAULTS.unitMonthlyKwh,
+      communitySharePct: input.commSharePct !== undefined ? input.commSharePct : COMMUNITY_DEFAULTS.communitySharePct,
+      sponsors: input.commSponsors !== undefined ? input.commSponsors : COMMUNITY_DEFAULTS.sponsors,
+      avoidedCo2KgPerKwh: co2FactorKgPerKwh,
+      inventoryCo2KgPerKwh: co2InventoryFactorKgPerKwh
+    }),
     monthlySolar,
     monthlyWind,
     monthlyScee,
@@ -5891,6 +6039,9 @@ function initSimulatorPage() {
   const psDemandTariffInput = document.getElementById('sim-ps-demand-tariff');
   const psSpreadInput = document.getElementById('sim-ps-spread');
   const psBessCapexInput = document.getElementById('sim-ps-bess-capex');
+  const commUnitKwhInput = document.getElementById('sim-comm-unit-kwh');
+  const commSharePctInput = document.getElementById('sim-comm-share-pct');
+  const commSponsorsInput = document.getElementById('sim-comm-sponsors');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -6245,6 +6396,9 @@ function initSimulatorPage() {
     if (psDemandTariffInput && urlState.psdt != null) psDemandTariffInput.value = String(Math.max(0, Math.min(300, Number(urlState.psdt))));
     if (psSpreadInput && urlState.pssp != null) psSpreadInput.value = String(Math.max(0, Math.min(5, Number(urlState.pssp))));
     if (psBessCapexInput && urlState.pscx != null) psBessCapexInput.value = String(Math.max(500, Math.min(10000, Math.round(Number(urlState.pscx)))));
+    if (commUnitKwhInput && urlState.cmu != null) commUnitKwhInput.value = String(Math.max(20, Math.min(2000, Math.round(Number(urlState.cmu)))));
+    if (commSharePctInput && urlState.cms != null) commSharePctInput.value = String(Math.max(0, Math.min(100, Math.round(Number(urlState.cms)))));
+    if (commSponsorsInput && urlState.cmp != null) commSponsorsInput.value = String(Math.max(1, Math.min(1000, Math.round(Number(urlState.cmp)))));
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -6316,7 +6470,8 @@ function initSimulatorPage() {
     circModWeightInput, circRecycleCostInput, circBosReuseInput, circRepowerGainInput,
     fleetVehiclesInput, fleetKmDayInput, fleetDaysMonthInput, fleetIceKmlInput,
     fleetFuelPriceInput, fleetEvKwh100Input, fleetSolarPctInput, fleetChargerCapexInput,
-    psPeakKwInput, psShavePctInput, psPeakHoursInput, psDemandTariffInput, psSpreadInput, psBessCapexInput
+    psPeakKwInput, psShavePctInput, psPeakHoursInput, psDemandTariffInput, psSpreadInput, psBessCapexInput,
+    commUnitKwhInput, commSharePctInput, commSponsorsInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -6597,7 +6752,10 @@ function initSimulatorPage() {
       pshr: psPeakHoursInput ? psPeakHoursInput.value : String(PEAKSHAVING_DEFAULTS.peakHours),
       psdt: psDemandTariffInput ? psDemandTariffInput.value : String(PEAKSHAVING_DEFAULTS.demandTariffBrlPerKwMonth),
       pssp: psSpreadInput ? psSpreadInput.value : PEAKSHAVING_DEFAULTS.spreadBrlPerKwh.toFixed(2),
-      pscx: psBessCapexInput ? psBessCapexInput.value : String(PEAKSHAVING_DEFAULTS.bessCapexPerKwhBrl)
+      pscx: psBessCapexInput ? psBessCapexInput.value : String(PEAKSHAVING_DEFAULTS.bessCapexPerKwhBrl),
+      cmu: commUnitKwhInput ? commUnitKwhInput.value : String(COMMUNITY_DEFAULTS.unitMonthlyKwh),
+      cms: commSharePctInput ? commSharePctInput.value : String(COMMUNITY_DEFAULTS.communitySharePct),
+      cmp: commSponsorsInput ? commSponsorsInput.value : String(COMMUNITY_DEFAULTS.sponsors)
     };
   }
 
@@ -6817,6 +6975,9 @@ function initSimulatorPage() {
       if (psDemandTariffInput) psDemandTariffInput.value = String(PEAKSHAVING_DEFAULTS.demandTariffBrlPerKwMonth);
       if (psSpreadInput) psSpreadInput.value = PEAKSHAVING_DEFAULTS.spreadBrlPerKwh.toFixed(2);
       if (psBessCapexInput) psBessCapexInput.value = String(PEAKSHAVING_DEFAULTS.bessCapexPerKwhBrl);
+      if (commUnitKwhInput) commUnitKwhInput.value = String(COMMUNITY_DEFAULTS.unitMonthlyKwh);
+      if (commSharePctInput) commSharePctInput.value = String(COMMUNITY_DEFAULTS.communitySharePct);
+      if (commSponsorsInput) commSponsorsInput.value = String(COMMUNITY_DEFAULTS.sponsors);
     applyPreset('residencial-5kwp');
   });
 
@@ -7256,7 +7417,16 @@ function initSimulatorPage() {
         : PEAKSHAVING_DEFAULTS.spreadBrlPerKwh,
       psBessCapex: (psBessCapexInput && psBessCapexInput.value !== '' && Number.isFinite(Number(psBessCapexInput.value)))
         ? Math.max(500, Math.min(10000, Math.round(Number(psBessCapexInput.value))))
-        : PEAKSHAVING_DEFAULTS.bessCapexPerKwhBrl
+        : PEAKSHAVING_DEFAULTS.bessCapexPerKwhBrl,
+      commUnitKwh: (commUnitKwhInput && commUnitKwhInput.value !== '' && Number.isFinite(Number(commUnitKwhInput.value)))
+        ? Math.max(20, Math.min(2000, Math.round(Number(commUnitKwhInput.value))))
+        : COMMUNITY_DEFAULTS.unitMonthlyKwh,
+      commSharePct: (commSharePctInput && commSharePctInput.value !== '' && Number.isFinite(Number(commSharePctInput.value)))
+        ? Math.max(0, Math.min(100, Math.round(Number(commSharePctInput.value))))
+        : COMMUNITY_DEFAULTS.communitySharePct,
+      commSponsors: (commSponsorsInput && commSponsorsInput.value !== '' && Number.isFinite(Number(commSponsorsInput.value)))
+        ? Math.max(1, Math.min(1000, Math.round(Number(commSponsorsInput.value))))
+        : COMMUNITY_DEFAULTS.sponsors
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -7452,6 +7622,7 @@ function initSimulatorPage() {
     renderCircularSection(sim);
     renderFleetSection(sim);
     renderPeakShavingSection(sim);
+    renderCommunitySection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -9497,6 +9668,126 @@ function initSimulatorPage() {
 
 if (typeof document !== 'undefined') {
   document.addEventListener('DOMContentLoaded', initSimulatorPage);
+  function renderCommunitySection(sim) {
+    const bench = typeof window !== 'undefined' ? window.RenewHubBenchmarks : null;
+    const avoidedLive = (bench && typeof bench.getBrazilCo2Factor === 'function')
+      ? Number(bench.getBrazilCo2Factor('avoided'))
+      : COMMUNITY_DEFAULTS.avoidedCo2KgPerKwh;
+    const inventoryLive = (bench && typeof bench.getBrazilCo2Factor === 'function')
+      ? Number(bench.getBrazilCo2Factor('inventory'))
+      : COMMUNITY_DEFAULTS.inventoryCo2KgPerKwh;
+    const comm = (sim && sim.communitySolarImpact) || computeCommunitySolarImpact({
+      annualKwh: sim ? sim.totalAnnualKwh : 0,
+      totalCapex: sim ? sim.totalCostBrl : 0,
+      tariffBrlPerKwh: sim ? sim.tariff : 0,
+      unitMonthlyKwh: (commUnitKwhInput && commUnitKwhInput.value !== '') ? Number(commUnitKwhInput.value) : COMMUNITY_DEFAULTS.unitMonthlyKwh,
+      communitySharePct: (commSharePctInput && commSharePctInput.value !== '') ? Number(commSharePctInput.value) : COMMUNITY_DEFAULTS.communitySharePct,
+      sponsors: (commSponsorsInput && commSponsorsInput.value !== '') ? Number(commSponsorsInput.value) : COMMUNITY_DEFAULTS.sponsors,
+      avoidedCo2KgPerKwh: Number.isFinite(avoidedLive) ? avoidedLive : COMMUNITY_DEFAULTS.avoidedCo2KgPerKwh,
+      inventoryCo2KgPerKwh: Number.isFinite(inventoryLive) ? inventoryLive : COMMUNITY_DEFAULTS.inventoryCo2KgPerKwh
+    });
+
+    const setTxt = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+
+    const capexBenefText = comm.capexPerBeneficiaryBrl !== null
+      ? fmtBrl(comm.capexPerBeneficiaryBrl)
+      : '—';
+
+    setTxt(
+      'res-comm-summary-badge',
+      fmtInt(comm.beneficiaryUnitsServed) + ' famílias · ' + fmtBrl(comm.monthlySavingsPerUnitBrl) + '/mês · ' + fmtDec(comm.avoidedTco2Year, 2) + ' tCO₂/ano'
+    );
+
+    setTxt('res-comm-units', fmtInt(comm.beneficiaryUnitsServed) + ' famílias');
+    setTxt(
+      'res-comm-units-sub',
+      fmtDec(comm.beneficiaryUnitsExact, 2) + ' unid. equiv. a ' + fmtInt(comm.unitMonthlyKwh) + ' kWh/mês (' + fmtInt(Math.round(comm.communitySharePct)) + '% da usina)'
+    );
+
+    setTxt('res-comm-savings-unit', fmtBrl(comm.monthlySavingsPerUnitBrl) + '/mês');
+    setTxt(
+      'res-comm-savings-unit-sub',
+      fmtBrl(comm.annualSavingsPerUnitBrl) + '/ano por família · Total ' + fmtBrl(comm.totalCommunityAnnualSavingsBrl) + '/ano'
+    );
+
+    setTxt('res-comm-capex-sponsor', capexBenefText + ' / fam.');
+    setTxt(
+      'res-comm-capex-sponsor-sub',
+      'Cota (' + fmtInt(comm.sponsors) + ' cotistas): ' + fmtBrl(comm.capexPerSponsorBrl) + ' (' + fmtInt(Math.round(comm.annualKwhPerSponsor)) + ' kWh/ano)'
+    );
+
+    setTxt('res-comm-co2', fmtDec(comm.avoidedTco2Year, 2) + ' tCO₂/ano');
+    setTxt(
+      'res-comm-co2-sub',
+      'Margem SIN (' + fmtDec(comm.avoidedCo2KgPerKwh, 4) + ') · Inventário ' + fmtDec(comm.inventoryTco2Year, 2) + ' tCO₂/ano'
+    );
+
+    const tbody = document.getElementById('res-comm-table-body');
+    if (tbody) {
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      const rows = [
+        {
+          label: 'Geração Destinada à Comunidade',
+          value: fmtInt(Math.round(comm.communityMonthlyKwh)) + ' kWh/mês · ' + fmtInt(Math.round(comm.communityAnnualKwh)) + ' kWh/ano',
+          detail: fmtInt(Math.round(comm.communitySharePct)) + '% da geração anual total (' + fmtInt(Math.round(comm.annualKwh)) + ' kWh/ano)'
+        },
+        {
+          label: 'Famílias / Salas Atendidas',
+          value: fmtInt(comm.beneficiaryUnitsServed) + ' inteiras (' + fmtDec(comm.beneficiaryUnitsExact, 2) + ' equiv.)',
+          detail: 'Consumo médio de referência: ' + fmtInt(comm.unitMonthlyKwh) + ' kWh/mês por unidade beneficiada'
+        },
+        {
+          label: 'Economia Mensal / Anual por Família',
+          value: fmtBrl(comm.monthlySavingsPerUnitBrl) + '/mês · ' + fmtBrl(comm.annualSavingsPerUnitBrl) + '/ano',
+          detail: 'Tarifa de referência ' + fmtBrl(comm.tariffBrlPerKwh) + '/kWh (antes de ajustes da TSEE B1)'
+        },
+        {
+          label: 'Economia Comunitária Total',
+          value: fmtBrl(comm.totalCommunityAnnualSavingsBrl) + '/ano',
+          detail: 'Valor anual bruto dos créditos compensáveis pela comunidade (Lei 14.300/2022)'
+        },
+        {
+          label: 'CAPEX Alocado & CAPEX por Beneficiário',
+          value: fmtBrl(comm.communityCapexAllocatedBrl) + ' · ' + capexBenefText + '/família',
+          detail: comm.beneficiaryUnitsServed > 0
+            ? (fmtInt(Math.round(comm.communitySharePct)) + '% do CAPEX total dividido por ' + fmtInt(comm.beneficiaryUnitsServed) + ' famílias inteiras')
+            : 'Menos de 1 família inteira atendida na parcela selecionada'
+        },
+        {
+          label: 'Cota por Cotista / Patrocinador (' + fmtInt(comm.sponsors) + ')',
+          value: fmtBrl(comm.capexPerSponsorBrl) + ' · ' + fmtInt(Math.round(comm.annualKwhPerSponsor)) + ' kWh/ano',
+          detail: 'Rateio igualitário do CAPEX comunitário e da geração anual entre ' + fmtInt(comm.sponsors) + ' cotistas'
+        },
+        {
+          label: 'Emissões Evitadas vs. Inventário (SIN)',
+          value: fmtDec(comm.avoidedTco2Year, 2) + ' tCO₂/ano evitadas · ' + fmtDec(comm.inventoryTco2Year, 2) + ' tCO₂/ano inventário',
+          detail: 'MCTI/SIRENE 2025: Margem ' + fmtDec(comm.avoidedCo2KgPerKwh, 4) + ' kg/kWh vs. Inventário Escopo 2 ' + fmtDec(comm.inventoryCo2KgPerKwh, 4) + ' kg/kWh'
+        }
+      ];
+      rows.forEach((r) => {
+        const tr = document.createElement('tr');
+        const th = document.createElement('th');
+        th.setAttribute('scope', 'row');
+        th.textContent = r.label;
+        const tdVal = document.createElement('td');
+        tdVal.textContent = r.value;
+        const tdDet = document.createElement('td');
+        tdDet.textContent = r.detail;
+        tr.appendChild(th);
+        tr.appendChild(tdVal);
+        tr.appendChild(tdDet);
+        tbody.appendChild(tr);
+      });
+    }
+
+    setTxt(
+      'res-comm-footnote',
+      'Modelagem determinística para projetos de Geração Compartilhada (cooperativas, consórcios, associações e escolas — Lei 14.300/2022). Não substitui estatuto social, cadastro de unidades consumidoras na distribuidora nem verificação de enquadramento na TSEE B1 (Lei 12.212/2010).'
+    );
+  }
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -9555,6 +9846,8 @@ if (typeof module !== 'undefined' && module.exports) {
     computeEvFleetSolarCharging,
     PEAKSHAVING_DEFAULTS,
     computePeakShavingBess,
+    COMMUNITY_DEFAULTS,
+    computeCommunitySolarImpact,
     slugifyProjectName,
     computeTiltFactor,
     computeIrrPct,

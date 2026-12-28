@@ -1436,7 +1436,8 @@
       #sim-expansion-details,
       #sim-circular-details,
       #sim-fleet-details,
-      #sim-peakshaving-details {
+      #sim-peakshaving-details,
+      #sim-community-details {
         break-inside: avoid;
         page-break-inside: avoid;
       }
@@ -1445,7 +1446,8 @@
       .sim-exp-inputs-grid,
       .sim-circ-inputs-grid,
       .sim-fleet-inputs-grid,
-      .sim-ps-inputs-grid {
+      .sim-ps-inputs-grid,
+      .sim-comm-inputs-grid {
         display: none !important;
       }
     }
@@ -3320,6 +3322,78 @@
               </div>
 
               <p id="res-ps-footnote" class="sim-prop-tier-note"></p>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-community-details" aria-label="Usina Comunitária e Impacto Social (ESG / Cooperativas / Escolas — Lei 14.300 + Lei 12.212/2010)">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Usina Comunitária &amp; Impacto Social (ESG / Cooperativas / Escolas)</span>
+              <span id="res-comm-summary-badge" class="sim-cat-count">—</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div class="sim-bess-scope" role="note">
+                <strong>Escopo (Geração Compartilhada — Lei 14.300/2022):</strong>
+                vincula a geração estimada desta usina ao atendimento de famílias, escolas públicas, cooperativas ou associações comunitárias,
+                calculando unidades atendidas, economia mensal/anual por família, CAPEX por beneficiário, cota por patrocinador/cotista e impacto ESG no SIN.
+              </div>
+
+              <div class="sim-fin-inputs-grid sim-comm-inputs-grid">
+                <div class="sim-field">
+                  <label for="sim-comm-unit-kwh">Consumo médio por família / unidade (kWh/mês)</label>
+                  <input type="number" id="sim-comm-unit-kwh" min="20" max="2000" step="10" value="150" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-comm-share-pct">Parcela da geração para a comunidade (%)</label>
+                  <input type="number" id="sim-comm-share-pct" min="0" max="100" step="5" value="100" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-comm-sponsors">Nº de cotistas / patrocinadores</label>
+                  <input type="number" id="sim-comm-sponsors" min="1" max="1000" step="1" value="5" />
+                </div>
+              </div>
+
+              <div class="sim-subgrid-4" style="margin-bottom: 0.85rem;">
+                <div class="sim-metric-box accent-eco">
+                  <span>Famílias / Unidades Atendidas</span>
+                  <strong id="res-comm-units">—</strong>
+                  <small id="res-comm-units-sub">—</small>
+                </div>
+                <div class="sim-metric-box accent-eco">
+                  <span>Economia por Família (Mês / Ano)</span>
+                  <strong id="res-comm-savings-unit">—</strong>
+                  <small id="res-comm-savings-unit-sub">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>CAPEX / Beneficiário &amp; Cota</span>
+                  <strong id="res-comm-capex-sponsor">—</strong>
+                  <small id="res-comm-capex-sponsor-sub">—</small>
+                </div>
+                <div class="sim-metric-box accent-eco">
+                  <span>Impacto ESG Comunitário (SIN)</span>
+                  <strong id="res-comm-co2">—</strong>
+                  <small id="res-comm-co2-sub">—</small>
+                </div>
+              </div>
+
+              <div class="sim-table-wrap" style="margin-bottom: 0.75rem;">
+                <table class="sim-table" id="sim-comm-table" aria-label="Detalhamento de impacto social e ESG da usina comunitária">
+                  <thead>
+                    <tr>
+                      <th scope="col">Indicador Comunitário &amp; ESG</th>
+                      <th scope="col">Valor Estimado</th>
+                      <th scope="col">Memória de Cálculo / Referência</th>
+                    </tr>
+                  </thead>
+                  <tbody id="res-comm-table-body"></tbody>
+                </table>
+              </div>
+
+              <div class="sim-bess-scope" role="note" id="res-comm-tsee-note">
+                <strong>Nota Regulatória — Tarifa Social B1 (Lei 12.212/2010) &amp; Lei 14.300/2022:</strong>
+                famílias enquadradas na Subclasse Residencial Baixa Renda (TSEE B1) possuem descontos cumulativos de <strong>65%</strong> até <code>30 kWh/mês</code>, <strong>40%</strong> de <code>31 a 100 kWh/mês</code> e <strong>10%</strong> de <code>101 a 220 kWh/mês</code> (sem desconto acima de <code>220 kWh/mês</code>). Como a fatura efetiva B1 é menor que a tarifa B1 convencional, a alocação de créditos em geração compartilhada (cooperativa/consórcio/associação — Lei 14.300/2022) deve ser calibrada à fatura real de cada beneficiário.
+              </div>
+
+              <p id="res-comm-footnote" class="sim-prop-tier-note"></p>
             </div>
           </details>
 
