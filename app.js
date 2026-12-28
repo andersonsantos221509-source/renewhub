@@ -5,6 +5,12 @@ const CO2_FACTOR_KG_PER_KWH = 0.45; // Fator aproximado da rede brasileira (kg C
 const HOURS_PER_YEAR = 8760;
 
 const GLOBAL_VIEW = { center: [15, 0], zoom: 2 };
+const BRAZIL_FALLBACK = {
+  lat: -15.7939,
+  lon: -47.8828,
+  label: 'Brasília, DF, Brasil (fallback)',
+  zoom: 8
+};
 const MAP_LAYER_STORAGE_KEY = 'renewhub_map_layer';
 
 let map;
@@ -40,10 +46,11 @@ let currentCalc = null;
 
 document.addEventListener('DOMContentLoaded', () => {
   initMap();
-  document.getElementById('search-btn').addEventListener('click', searchLocation);
-  document.getElementById('location-input').addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') searchLocation();
-  });
+  setupGlobalSearch();
+  const geoBtn = document.getElementById('geolocate-btn');
+  if (geoBtn) {
+    geoBtn.addEventListener('click', requestUserGeolocation);
+  }
   document.getElementById('calc-btn').addEventListener('click', calculateEconomy);
   document.getElementById('export-btn').addEventListener('click', exportCsv);
 
@@ -58,7 +65,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function formatCurrentCoordsText() {
   if (currentLat === null || currentLon === null) {
-    return 'Clique no mapa ou busque um município para consultar as coordenadas';
+    return 'Clique no mapa, busque qualquer local no mundo ou use sua localização';
   }
   const coordsText = `Lat: ${currentLat.toFixed(4)} | Lon: ${currentLon.toFixed(4)}`;
   return currentLocationLabel ? `${currentLocationLabel} (${coordsText})` : coordsText;
@@ -171,6 +178,22 @@ function initMap() {
       return container;
     }
   });
+  const GeolocateControl = L.Control.extend({
+    options: { position: 'bottomright' },
+    onAdd() {
+      const container = L.DomUtil.create('div', 'leaflet-bar leaflet-control map-custom-control');
+      const btn = L.DomUtil.create('button', 'map-ctrl-btn', container);
+      btn.type = 'button';
+      btn.id = 'map-geolocate-ctrl';
+      btn.title = 'Minha localização (fallback Brasil)';
+      btn.setAttribute('aria-label', 'Centralizar na minha localização');
+      btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="7"/></svg>';
+      L.DomEvent.disableClickPropagation(container);
+      L.DomEvent.on(btn, 'click', () => requestUserGeolocation());
+      return container;
+    }
+  });
+  new GeolocateControl().addTo(map);
   new GlobalViewControl().addTo(map);
 
   map.on('baselayerchange', (e) => {
@@ -187,9 +210,18 @@ function initMap() {
   });
 }
 
-function setLocation(lat, lon, label = '') {
-  currentLat = lat;
-  currentLon = lon;
+let searchDebounceTimer = null;
+let activeSearchToken = 0;
+let lastSearchItems = [];
+let activeResultIndex = -1;
+
+function setLocation(lat, lon, label = '', options = {}) {
+  const coords = normalizeCoords(lat, lon);
+  const targetZoom = Number.isFinite(options.zoom) ? options.zoom : Math.max(map ? map.getZoom() : 10, 10);
+  const shouldFly = options.fly !== false;
+
+  currentLat = coords.lat;
+  currentLon = coords.lon;
   currentLocationLabel = label;
 
   clearCoordsFeedbackTimer();
@@ -201,43 +233,269 @@ function setLocation(lat, lon, label = '') {
   }
 
   if (marker) map.removeLayer(marker);
-  marker = L.marker([lat, lon]).addTo(map)
-    .bindPopup('Consultando ponto...').openPopup();
+  marker = L.marker([coords.lat, coords.lon]).addTo(map)
+    .bindPopup('Consultando NASA POWER e Open-Meteo...').openPopup();
 
-  map.setView([lat, lon], 10);
-  fetchLocationData(lat, lon);
+  if (map) {
+    if (shouldFly) {
+      map.flyTo([coords.lat, coords.lon], targetZoom, { duration: 1.05 });
+    } else {
+      map.setView([coords.lat, coords.lon], targetZoom);
+    }
+  }
+
+  fetchLocationData(coords.lat, coords.lon);
 }
 
-async function searchLocation() {
-  const query = document.getElementById('location-input').value.trim();
-  if (!query) {
-    showCoordsFeedback('Digite um município ou endereço para consultar, ou clique no mapa.', {
-      isError: false,
-      restoreAfterMs: currentLat !== null ? 5000 : 0
-    });
+function hideSearchResults() {
+  const list = document.getElementById('search-results');
+  if (!list) return;
+  list.classList.add('hidden');
+  list.innerHTML = '';
+  lastSearchItems = [];
+  activeResultIndex = -1;
+}
+
+function selectSearchResult(item) {
+  if (!item) return;
+  const input = document.getElementById('location-input');
+  if (input) input.value = item.label;
+  hideSearchResults();
+  setLocation(item.lat, item.lon, item.label, { zoom: 10, fly: true });
+}
+
+function renderSearchResults(items) {
+  const list = document.getElementById('search-results');
+  if (!list) return;
+  lastSearchItems = items;
+  activeResultIndex = -1;
+  list.innerHTML = '';
+
+  if (!items || items.length === 0) {
+    list.classList.add('hidden');
     return;
   }
 
+  items.forEach((item, index) => {
+    const li = document.createElement('li');
+    li.className = 'search-result-item';
+    li.setAttribute('role', 'option');
+    li.dataset.index = String(index);
+
+    const title = document.createElement('span');
+    title.className = 'search-result-name';
+    title.textContent = item.name;
+
+    const sub = document.createElement('span');
+    sub.className = 'search-result-sub';
+    sub.textContent = item.subtitle;
+
+    li.appendChild(title);
+    if (item.subtitle) li.appendChild(sub);
+    li.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      selectSearchResult(item);
+    });
+    list.appendChild(li);
+  });
+
+  list.classList.remove('hidden');
+}
+
+function highlightSearchResult(nextIndex) {
+  const list = document.getElementById('search-results');
+  if (!list || lastSearchItems.length === 0) return;
+  activeResultIndex = (nextIndex + lastSearchItems.length) % lastSearchItems.length;
+  const rows = list.querySelectorAll('.search-result-item');
+  rows.forEach((row, idx) => {
+    row.classList.toggle('is-active', idx === activeResultIndex);
+  });
+}
+
+async function geocodeGlobal(query) {
+  // Primário: Open-Meteo Geocoding API (rápido, global, sem chave)
   try {
-    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`);
-    if (!res.ok) throw new Error(`Nominatim HTTP ${res.status}`);
-    const data = await res.json();
-    if (data && data.length > 0) {
-      const { lat, lon, display_name } = data[0];
-      setLocation(parseFloat(lat), parseFloat(lon), display_name || query);
-    } else {
-      showCoordsFeedback('Município ou endereço não encontrado. Tente outro termo ou clique no mapa.', {
+    const omUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=6&language=pt&format=json`;
+    const res = await fetch(omUrl);
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data?.results) && data.results.length > 0) {
+        return data.results.map((r) => {
+          const parts = [r.admin1, r.country].filter(Boolean);
+          const subtitle = parts.join(', ');
+          return {
+            lat: Number(r.latitude),
+            lon: Number(r.longitude),
+            name: r.name,
+            subtitle,
+            label: subtitle ? `${r.name}, ${subtitle}` : r.name
+          };
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('Open-Meteo Geocoding indisponível, usando fallback Nominatim:', err);
+  }
+
+  // Fallback: Nominatim OpenStreetMap
+  const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=6&accept-language=pt`;
+  const res = await fetch(nomUrl);
+  if (!res.ok) throw new Error(`Nominatim HTTP ${res.status}`);
+  const data = await res.json();
+  if (!Array.isArray(data)) return [];
+  return data.map((r) => {
+    const full = String(r.display_name || query);
+    const parts = full.split(',').map((p) => p.trim()).filter(Boolean);
+    return {
+      lat: parseFloat(r.lat),
+      lon: parseFloat(r.lon),
+      name: parts[0] || full,
+      subtitle: parts.slice(1, 4).join(', '),
+      label: parts.slice(0, 3).join(', ') || full
+    };
+  });
+}
+
+function setupGlobalSearch() {
+  const input = document.getElementById('location-input');
+  const searchBtn = document.getElementById('search-btn');
+  if (!input || !searchBtn) return;
+
+  searchBtn.addEventListener('click', () => searchLocation(true));
+
+  input.addEventListener('input', () => {
+    const query = input.value.trim();
+    if (searchDebounceTimer !== null) clearTimeout(searchDebounceTimer);
+    if (query.length < 2) {
+      hideSearchResults();
+      return;
+    }
+    searchDebounceTimer = setTimeout(() => {
+      searchLocation(false);
+    }, 320);
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' && lastSearchItems.length > 0) {
+      e.preventDefault();
+      highlightSearchResult(activeResultIndex + 1);
+    } else if (e.key === 'ArrowUp' && lastSearchItems.length > 0) {
+      e.preventDefault();
+      highlightSearchResult(activeResultIndex <= 0 ? lastSearchItems.length - 1 : activeResultIndex - 1);
+    } else if (e.key === 'Escape') {
+      hideSearchResults();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (activeResultIndex >= 0 && lastSearchItems[activeResultIndex]) {
+        selectSearchResult(lastSearchItems[activeResultIndex]);
+      } else if (lastSearchItems.length > 0) {
+        selectSearchResult(lastSearchItems[0]);
+      } else {
+        searchLocation(true);
+      }
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.map-search-overlay')) {
+      hideSearchResults();
+    }
+  });
+}
+
+async function searchLocation(autoSelectFirst = true) {
+  const input = document.getElementById('location-input');
+  const query = input ? input.value.trim() : '';
+  if (!query) {
+    hideSearchResults();
+    if (autoSelectFirst) {
+      showCoordsFeedback('Digite uma cidade, país ou endereço para buscar, ou clique no mapa.', {
         isError: false,
+        restoreAfterMs: currentLat !== null ? 5000 : 0
+      });
+    }
+    return;
+  }
+
+  const token = ++activeSearchToken;
+  try {
+    const items = await geocodeGlobal(query);
+    if (token !== activeSearchToken) return;
+
+    if (items.length > 0) {
+      if (autoSelectFirst) {
+        selectSearchResult(items[0]);
+      } else {
+        renderSearchResults(items);
+      }
+    } else {
+      hideSearchResults();
+      if (autoSelectFirst) {
+        showCoordsFeedback('Local não encontrado. Tente outro termo ou clique no mapa.', {
+          isError: false,
+          restoreAfterMs: currentLat !== null ? 6000 : 0
+        });
+      }
+    }
+  } catch (err) {
+    if (token !== activeSearchToken) return;
+    console.error('Erro na busca global:', err);
+    hideSearchResults();
+    if (autoSelectFirst) {
+      showCoordsFeedback('Falha na geocodificação. Clique diretamente no mapa para selecionar o ponto.', {
+        isError: true,
         restoreAfterMs: currentLat !== null ? 6000 : 0
       });
     }
-  } catch (err) {
-    console.error('Erro na busca de local:', err);
-    showCoordsFeedback('Falha na geocodificação. Clique diretamente no mapa para selecionar o ponto.', {
-      isError: true,
-      restoreAfterMs: currentLat !== null ? 6000 : 0
-    });
   }
+}
+
+function setGeolocateBusy(isBusy) {
+  ['geolocate-btn', 'map-geolocate-ctrl'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.disabled = isBusy;
+    el.classList.toggle('is-loading', isBusy);
+    el.setAttribute('aria-busy', isBusy ? 'true' : 'false');
+  });
+}
+
+function applyBrazilFallback(reasonText) {
+  setGeolocateBusy(false);
+  setLocation(BRAZIL_FALLBACK.lat, BRAZIL_FALLBACK.lon, BRAZIL_FALLBACK.label, {
+    zoom: BRAZIL_FALLBACK.zoom,
+    fly: true
+  });
+  showCoordsFeedback(reasonText, {
+    isError: false,
+    restoreAfterMs: 7000
+  });
+}
+
+function requestUserGeolocation() {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    applyBrazilFallback('Geolocalização não suportada — exibindo fallback Brasil (Brasília, DF).');
+    return;
+  }
+
+  setGeolocateBusy(true);
+  showCoordsFeedback('Obtendo sua localização...', { isError: false, restoreAfterMs: 0 });
+
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      setGeolocateBusy(false);
+      const { latitude, longitude } = position.coords;
+      setLocation(latitude, longitude, 'Sua localização', { zoom: 11, fly: true });
+    },
+    () => {
+      applyBrazilFallback('Geolocalização indisponível ou negada — fallback Brasil (Brasília, DF).');
+    },
+    {
+      enableHighAccuracy: false,
+      timeout: 8000,
+      maximumAge: 300000
+    }
+  );
 }
 
 async function fetchLocationData(lat, lon) {

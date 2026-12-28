@@ -36,17 +36,26 @@
 
   <main>
     <section class="search-section">
-      <div class="search-box">
-        <input type="text" id="location-input" aria-label="Buscar município ou endereço" placeholder="Ex.: Petrolina, PE ou Campinas, SP — ou clique no mapa" />
-        <button id="search-btn">Consultar</button>
-      </div>
       <div class="coords">
-        <span id="current-coords">Clique no mapa ou busque um município para consultar as coordenadas</span>
+        <span id="current-coords">Clique no mapa, busque qualquer local no mundo ou use sua localização</span>
       </div>
+      <div class="map-status-hint" aria-hidden="true">Camadas: Escuro · Satélite · Ruas · Relevo</div>
     </section>
 
     <div class="layout">
-      <div id="map"></div>
+      <div class="map-stage">
+        <div class="map-search-overlay" role="search" aria-label="Busca global no mapa">
+          <div class="search-box">
+            <input type="text" id="location-input" aria-label="Buscar cidade, país ou endereço no mundo" placeholder="Buscar no mundo (ex.: Petrolina, Tóquio, Lisboa)..." autocomplete="off" />
+            <button type="button" id="geolocate-btn" class="icon-btn" title="Usar minha localização (fallback Brasil)" aria-label="Usar minha localização">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="7"/></svg>
+            </button>
+            <button type="button" id="search-btn">Buscar</button>
+          </div>
+          <ul id="search-results" class="search-results hidden" role="listbox" aria-label="Resultados da busca"></ul>
+        </div>
+        <div id="map"></div>
+      </div>
 
       <aside id="results-panel" class="hidden">
         <h2>Levantamento do ponto</h2>
