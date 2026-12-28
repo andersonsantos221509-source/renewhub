@@ -4723,7 +4723,7 @@
 
   /**
    * Calculadora determinística de Aquecimento Solar Térmico (ABNT NBR 15569)
-   * Coletor Plano / Tubo a Vácuo vs. Elétrico / GLP
+   * Coletor Plano / Tubo a Vácuo vs. Elétrico / GLP / Gás Natural (GN)
    */
   function calculateSolarThermal(input) {
     const src = input && typeof input === "object" ? input : {};
@@ -4749,13 +4749,20 @@
     const solarFractionPct = parseStrict(src.solarFractionPct, 75);
     const tariffBrlKwh = parseStrict(src.tariffBrlKwh, 0.95);
     const glpPriceBrlKg = parseStrict(src.glpPriceBrlKg, 8.50);
+    const glpPciKwhKg = parseStrict(src.glpPciKwhKg, 12.8);
+    const glpEfficiency = parseStrict(src.glpEfficiency, 0.84);
+    const glpCo2KgPerKg = parseStrict(src.glpCo2KgPerKg, 2.98);
+    const gnPriceBrlM3 = parseStrict(src.gnPriceBrlM3, 5.80);
+    const gnPciKwhM3 = parseStrict(src.gnPciKwhM3, 9.4);
+    const gnEfficiency = parseStrict(src.gnEfficiency, 0.85);
+    const gnCo2KgPerM3 = parseStrict(src.gnCo2KgPerM3, 2.02);
     const capexPerM2Brl = parseStrict(src.capexPerM2Brl, defaultCapexM2);
 
     if (!Number.isFinite(litersDay) || litersDay <= 0) {
       return { ok: false, error: "Demanda diária (L/dia) deve ser um número maior que zero." };
     }
-    if (!Number.isFinite(deltaTC) || deltaTC <= 0) {
-      return { ok: false, error: "Elevação de temperatura ΔT (°C) deve ser maior que zero." };
+    if (!Number.isFinite(deltaTC) || deltaTC < 5 || deltaTC > 65) {
+      return { ok: false, error: "Informe ΔT entre 5 °C e 65 °C (ABNT NBR 15569)." };
     }
     if (!Number.isFinite(hspHoursDay) || hspHoursDay <= 0) {
       return { ok: false, error: "Irradiação solar HSP (h/dia) deve ser maior que zero." };
@@ -4771,6 +4778,27 @@
     }
     if (!Number.isFinite(glpPriceBrlKg) || glpPriceBrlKg <= 0) {
       return { ok: false, error: "Preço do GLP (R$/kg) deve ser maior que zero." };
+    }
+    if (!Number.isFinite(glpPciKwhKg) || glpPciKwhKg <= 0) {
+      return { ok: false, error: "PCI do GLP (kWh/kg) deve ser maior que zero." };
+    }
+    if (!Number.isFinite(glpEfficiency) || glpEfficiency <= 0 || glpEfficiency > 1) {
+      return { ok: false, error: "Eficiência do aquecedor GLP deve ser maior que 0 e no máximo 1." };
+    }
+    if (!Number.isFinite(glpCo2KgPerKg) || glpCo2KgPerKg <= 0) {
+      return { ok: false, error: "Fator de emissão do GLP (kgCO₂/kg) deve ser maior que zero." };
+    }
+    if (!Number.isFinite(gnPriceBrlM3) || gnPriceBrlM3 <= 0) {
+      return { ok: false, error: "Tarifa de Gás Natural (R$/m³) deve ser maior que zero." };
+    }
+    if (!Number.isFinite(gnPciKwhM3) || gnPciKwhM3 <= 0) {
+      return { ok: false, error: "PCI do Gás Natural (kWh/m³) deve ser maior que zero." };
+    }
+    if (!Number.isFinite(gnEfficiency) || gnEfficiency <= 0 || gnEfficiency > 1) {
+      return { ok: false, error: "Eficiência do aquecedor a Gás Natural deve ser maior que 0 e no máximo 1." };
+    }
+    if (!Number.isFinite(gnCo2KgPerM3) || gnCo2KgPerM3 <= 0) {
+      return { ok: false, error: "Fator de emissão do Gás Natural (kgCO₂/m³) deve ser maior que zero." };
     }
     if (!Number.isFinite(capexPerM2Brl) || capexPerM2Brl <= 0) {
       return { ok: false, error: "CAPEX por m² (R$/m²) deve ser maior que zero." };
@@ -4791,11 +4819,17 @@
     const paybackElectricYears = annualSavingsElectricBrl > 0 ? capexBrl / annualSavingsElectricBrl : null;
     const co2AvoidedElectricTonsYear = (electricKwhYear * co2KgPerKwh) / 1000;
 
-    // vs. GLP (PCI 12.8 kWh/kg, aquecedor a gás η = 0.84, IPCC 2.98 kgCO2/kg)
-    const glpKgYear = (solarThermalKwhDay * 365) / (12.8 * 0.84);
+    // vs. GLP (PCI padrão 12.8 kWh/kg, η padrão 0.84, IPCC 2.98 kgCO2/kg)
+    const glpKgYear = (solarThermalKwhDay * 365) / (glpPciKwhKg * glpEfficiency);
     const annualSavingsGlpBrl = glpKgYear * glpPriceBrlKg;
     const paybackGlpYears = annualSavingsGlpBrl > 0 ? capexBrl / annualSavingsGlpBrl : null;
-    const co2AvoidedGlpTonsYear = (glpKgYear * 2.98) / 1000;
+    const co2AvoidedGlpTonsYear = (glpKgYear * glpCo2KgPerKg) / 1000;
+
+    // vs. Gás Natural (PCI padrão 9.4 kWh/m³, η padrão 0.85, IPCC/MCTI 2.02 kgCO2/m³)
+    const gnM3Year = (solarThermalKwhDay * 365) / (gnPciKwhM3 * gnEfficiency);
+    const annualSavingsGnBrl = gnM3Year * gnPriceBrlM3;
+    const paybackGnYears = annualSavingsGnBrl > 0 ? capexBrl / annualSavingsGnBrl : null;
+    const co2AvoidedGnTonsYear = (gnM3Year * gnCo2KgPerM3) / 1000;
 
     return {
       ok: true,
@@ -4808,6 +4842,13 @@
         solarFractionPct,
         tariffBrlKwh,
         glpPriceBrlKg,
+        glpPciKwhKg,
+        glpEfficiency,
+        glpCo2KgPerKg,
+        gnPriceBrlM3,
+        gnPciKwhM3,
+        gnEfficiency,
+        gnCo2KgPerM3,
         capexPerM2Brl
       },
       dailyThermalKwh,
@@ -4818,6 +4859,8 @@
       boilerVolumeL,
       capexBrl,
       co2KgPerKwh,
+      glpCo2KgPerKg,
+      gnCo2KgPerM3,
       electricKwhYear,
       annualSavingsElectricBrl,
       paybackElectricYears,
@@ -4825,7 +4868,11 @@
       glpKgYear,
       annualSavingsGlpBrl,
       paybackGlpYears,
-      co2AvoidedGlpTonsYear
+      co2AvoidedGlpTonsYear,
+      gnM3Year,
+      annualSavingsGnBrl,
+      paybackGnYears,
+      co2AvoidedGnTonsYear
     };
   }
 
@@ -4858,7 +4905,7 @@
 
     const getVal = (id) => {
       const el = document.getElementById(id);
-      return el ? el.value : "";
+      return el ? el.value : undefined;
     };
     const setVal = (id, v) => {
       const el = document.getElementById(id);
@@ -4881,6 +4928,11 @@
         solarFractionPct: getVal("st-fraction"),
         tariffBrlKwh: getVal("st-tariff"),
         glpPriceBrlKg: getVal("st-glp-price"),
+        glpPciKwhKg: getVal("st-glp-pci"),
+        glpEfficiency: getVal("st-glp-eff"),
+        gnPriceBrlM3: getVal("st-gn-price"),
+        gnPciKwhM3: getVal("st-gn-pci"),
+        gnEfficiency: getVal("st-gn-eff"),
         capexPerM2Brl: getVal("st-capex-m2")
       });
 
@@ -4917,19 +4969,27 @@
       if (boilerEl) boilerEl.textContent = res.boilerVolumeL.toLocaleString("pt-BR") + " L";
       if (capexEl) capexEl.textContent = "CAPEX est.: " + fmtBrl(res.capexBrl);
       if (savElecEl) savElecEl.textContent = fmtBrl(res.annualSavingsElectricBrl) + "/ano";
-      if (payElecEl) payElecEl.textContent = "Payback: " + fmt(res.paybackElectricYears, 1) + " anos";
-      if (savGlpEl) savGlpEl.textContent = fmtBrl(res.annualSavingsGlpBrl) + "/ano";
+      if (payElecEl) {
+        payElecEl.textContent =
+          "Payback: " + fmt(res.paybackElectricYears, 1) + " anos · " +
+          fmt(res.co2AvoidedElectricTonsYear, 2) + " tCO₂/ano";
+      }
+      if (savGlpEl) {
+        savGlpEl.textContent = "GLP " + fmtBrl(res.annualSavingsGlpBrl) + " · GN " + fmtBrl(res.annualSavingsGnBrl) + "/ano";
+      }
       if (co2El) {
         co2El.textContent =
-          "CO₂ evitado: " + fmt(res.co2AvoidedElectricTonsYear, 2) + " t/ano (elét.) · " +
-          fmt(res.co2AvoidedGlpTonsYear, 2) + " t/ano (GLP)";
+          "Payback GLP " + fmt(res.paybackGlpYears, 1) + "a / GN " + fmt(res.paybackGnYears, 1) + "a · " +
+          "CO₂: " + fmt(res.co2AvoidedGlpTonsYear, 2) + " / " + fmt(res.co2AvoidedGnTonsYear, 2) + " t/ano";
       }
       if (noteEl) {
         noteEl.textContent =
           "Demanda térmica diária: " + fmt(res.dailyThermalKwh, 2) + " kWh/dia (" +
           fmt(res.solarThermalKwhDay, 2) + " kWh/dia solares à fração de " +
-          fmt(res.inputs.solarFractionPct, 0) + "%). Fator de emissão SIN evitado: " +
-          fmt(res.co2KgPerKwh, 4) + " kgCO₂/kWh.";
+          fmt(res.inputs.solarFractionPct, 0) + "%). Fatores de emissão: SIN " +
+          fmt(res.co2KgPerKwh, 4) + " kgCO₂/kWh · GLP " +
+          fmt(res.glpCo2KgPerKg, 2) + " kgCO₂/kg · GN " +
+          fmt(res.gnCo2KgPerM3, 2) + " kgCO₂/m³ (IPCC/MCTI).";
       }
 
       if (tbody) {
@@ -4949,11 +5009,18 @@
             '<td class="num">' + fmt(res.co2AvoidedElectricTonsYear, 2) + " tCO₂/ano</td>" +
           "</tr>" +
           "<tr>" +
-            '<th scope="row">Aquecedor a Gás GLP (η = 84%)</th>' +
+            '<th scope="row">Aquecedor a Gás GLP (PCI ' + fmt(res.inputs.glpPciKwhKg, 1) + " kWh/kg · η = " + fmt(res.inputs.glpEfficiency * 100, 0) + "%)</th>" +
             '<td class="num">' + fmt(res.glpKgYear, 1) + " kg GLP/ano</td>" +
             '<td class="num">Economia ' + fmtBrl(res.annualSavingsGlpBrl) + "/ano</td>" +
             '<td class="num">' + fmt(res.paybackGlpYears, 1) + " anos</td>" +
             '<td class="num">' + fmt(res.co2AvoidedGlpTonsYear, 2) + " tCO₂/ano</td>" +
+          "</tr>" +
+          "<tr>" +
+            '<th scope="row">Aquecedor a Gás Natural (GN · PCI ' + fmt(res.inputs.gnPciKwhM3, 1) + " kWh/m³ · η = " + fmt(res.inputs.gnEfficiency * 100, 0) + "%)</th>" +
+            '<td class="num">' + fmt(res.gnM3Year, 1) + " m³ GN/ano</td>" +
+            '<td class="num">Economia ' + fmtBrl(res.annualSavingsGnBrl) + "/ano</td>" +
+            '<td class="num">' + fmt(res.paybackGnYears, 1) + " anos</td>" +
+            '<td class="num">' + fmt(res.co2AvoidedGnTonsYear, 2) + " tCO₂/ano</td>" +
           "</tr>";
       }
     }
@@ -5214,6 +5281,11 @@
     const groupSubEl = root.querySelector("[data-cg-group-sub]");
     const noteEl = root.querySelector("[data-cg-note]");
     const tbody = root.querySelector("[data-cg-table-body]");
+
+    const fmt = (v, d = 2) =>
+      Number.isFinite(v)
+        ? v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d })
+        : "—";
 
     const getVal = (id) => {
       const el = form.querySelector("#" + id);
