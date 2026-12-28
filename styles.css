@@ -739,31 +739,60 @@ button:focus-visible {
 #loading {
   display: flex;
   align-items: center;
-  gap: 0.7rem;
-  padding: 0.75rem 0.95rem;
+  gap: 0.75rem;
+  padding: 0.72rem 0.95rem;
   margin-bottom: 1.15rem;
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
+  border-left: 2px solid var(--cyan);
   border-radius: 8px;
   color: var(--text-secondary);
-  font-size: 0.86rem;
+  font-size: 0.85rem;
   font-weight: 500;
 }
 
-#loading::before {
-  content: "";
-  width: 16px;
-  height: 16px;
+.rh-logo-spinner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
-  border-radius: 50%;
-  border: 2px solid var(--border-strong);
-  border-top-color: var(--cyan);
-  animation: spin 0.75s linear infinite;
 }
 
-@keyframes spin {
+.rh-logo-spinner svg {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+
+.rh-logo-orbit {
+  transform-origin: 24px 24px;
+  animation: rhLogoOrbit 1.4s linear infinite;
+  will-change: transform;
+}
+
+.rh-logo-rays {
+  animation: rhLogoPulse 1.8s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.rh-loading-text {
+  line-height: 1.35;
+}
+
+@keyframes rhLogoOrbit {
   to {
     transform: rotate(360deg);
+  }
+}
+
+@keyframes rhLogoPulse {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
   }
 }
 
@@ -1183,8 +1212,125 @@ footer {
 }
 
 .ai-msg-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  background: #141c28;
+  border: 1px solid var(--border-strong);
+  border-left: 2px solid var(--cyan);
   color: var(--text-secondary);
-  font-style: italic;
+  font-style: normal;
+  padding: 0.52rem 0.78rem;
+}
+
+.ai-typing-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  line-height: 1.25;
+}
+
+.ai-typing-mascot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  animation: rhMascotBob 2.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ai-typing-mascot svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+
+.ai-typing-label {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  letter-spacing: 0.01em;
+}
+
+.ai-typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  padding-top: 1px;
+}
+
+.ai-typing-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cyan);
+  opacity: 0.35;
+  animation: rhTypingDot 1.15s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ai-typing-dot:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.ai-typing-dot:nth-child(3) {
+  animation-delay: 0.32s;
+  background: var(--emerald);
+}
+
+.rh-mascot-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+.rh-mascot-svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.rh-mascot-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rhMascotBlink 4.5s ease-in-out infinite;
+}
+
+.rh-mascot-spark {
+  animation: rhLogoPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes rhMascotBlink {
+  0%, 92%, 100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes rhMascotBob {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes rhTypingDot {
+  0%, 60%, 100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  30% {
+    transform: translateY(-3.5px);
+    opacity: 1;
+  }
 }
 
 .ai-msg-meta {
@@ -1225,8 +1371,11 @@ footer {
   right: 1.25rem;
   bottom: 1.25rem;
   z-index: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
   border-radius: 6px;
-  padding: 0.55rem 0.95rem;
+  padding: 0.48rem 0.88rem 0.48rem 0.65rem;
   font-size: 0.82rem;
   background: var(--bg-elevated);
   color: var(--text-primary);
@@ -1235,9 +1384,19 @@ footer {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
 
+.ai-fab-mascot {
+  width: 22px;
+  height: 22px;
+  transition: transform 160ms ease;
+}
+
 .ai-fab:hover {
   background: var(--bg-surface);
   border-color: var(--cyan);
+}
+
+.ai-fab:hover .ai-fab-mascot {
+  transform: translateY(-1px);
 }
 
 @media (prefers-reduced-motion: reduce) {
