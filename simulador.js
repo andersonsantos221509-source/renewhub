@@ -1667,7 +1667,8 @@ const SHARE_PARAM_KEYS = [
   'ppat', 'ppay', 'ppae', 'ppax',
   'omsi', 'omsl', 'omsd', 'omso',
   'crte', 'crtm', 'crts',
-  'txrg', 'txrt', 'txdp', 'txic'
+  'txrg', 'txrt', 'txdp', 'txic',
+  'hvit', 'hvpu', 'hvtr', 'hvcp', 'hvhr'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1912,6 +1913,21 @@ function serializeSimulationParams(state) {
   if (state.txic === 'exempt' || state.txic === 'partial_tusd' || state.txic === 'full_icms') {
     params.set('txic', state.txic);
   }
+  if (state.hvit != null && state.hvit !== '' && Number.isFinite(Number(state.hvit))) {
+    params.set('hvit', String(Math.max(0, Math.min(10000, Number(state.hvit)))));
+  }
+  if (state.hvpu != null && state.hvpu !== '' && Number.isFinite(Number(state.hvpu))) {
+    params.set('hvpu', Number(Math.max(1.05, Math.min(3.5, Number(state.hvpu)))).toFixed(2));
+  }
+  if (state.hvtr != null && state.hvtr !== '' && Number.isFinite(Number(state.hvtr))) {
+    params.set('hvtr', String(Math.max(0, Math.min(5000, Number(state.hvtr)))));
+  }
+  if (state.hvcp != null && state.hvcp !== '' && Number.isFinite(Number(state.hvcp))) {
+    params.set('hvcp', Number(Math.max(1.5, Math.min(6.5, Number(state.hvcp)))).toFixed(1));
+  }
+  if (state.hvhr != null && state.hvhr !== '' && Number.isFinite(Number(state.hvhr))) {
+    params.set('hvhr', Number(Math.max(1, Math.min(16, Number(state.hvhr)))).toFixed(1));
+  }
   return params;
 }
 
@@ -2019,6 +2035,11 @@ function parseSimulationParams(search) {
   const rawTxrt = numOrNull('txrt');
   const rawTxdp = numOrNull('txdp');
   const rawTxic = params.has('txic') ? String(params.get('txic') || '').toLowerCase() : null;
+  const rawHvit = numOrNull('hvit');
+  const rawHvpu = numOrNull('hvpu');
+  const rawHvtr = numOrNull('hvtr');
+  const rawHvcp = numOrNull('hvcp');
+  const rawHvhr = numOrNull('hvhr');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -2131,7 +2152,12 @@ function parseSimulationParams(search) {
     txrg: (rawTxrg === 'lucro_real' || rawTxrg === 'simples_presumido') ? rawTxrg : null,
     txrt: rawTxrt !== null ? Math.max(0, Math.min(40, rawTxrt)) : null,
     txdp: rawTxdp !== null ? Math.max(5, Math.min(25, Math.round(rawTxdp))) : null,
-    txic: (rawTxic === 'exempt' || rawTxic === 'partial_tusd' || rawTxic === 'full_icms') ? rawTxic : null
+    txic: (rawTxic === 'exempt' || rawTxic === 'partial_tusd' || rawTxic === 'full_icms') ? rawTxic : null,
+    hvit: rawHvit !== null ? Math.max(0, Math.min(10000, rawHvit)) : null,
+    hvpu: rawHvpu !== null ? Math.max(1.05, Math.min(3.5, rawHvpu)) : null,
+    hvtr: rawHvtr !== null ? Math.max(0, Math.min(5000, rawHvtr)) : null,
+    hvcp: rawHvcp !== null ? Math.max(1.5, Math.min(6.5, rawHvcp)) : null,
+    hvhr: rawHvhr !== null ? Math.max(1, Math.min(16, rawHvhr)) : null
   };
 }
 
@@ -4418,6 +4444,134 @@ function computeB2bAfterTaxCashflow(params) {
   };
 }
 
+const HVAC_DC_DEFAULTS = {
+  itKw: 10,
+  pue: 1.60,
+  hvacTr: 20,
+  cop: 3.2,
+  dayHours: 8
+};
+
+const HVAC_TR_TO_BTUH = 12000;
+const HVAC_TR_TO_KW_THERMAL = 3.517;
+const HVAC_FALLBACK_SPECIFIC_YIELD = 1480;
+
+function computeHvacAndDataCenterSolar(params) {
+  const p = params || {};
+  const safeNum = (v, fb) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fb;
+  };
+
+  const itKw = Math.max(0, Math.min(10000, safeNum(p.itKw, HVAC_DC_DEFAULTS.itKw)));
+  const pue = Math.max(1.05, Math.min(3.5, safeNum(p.pue, HVAC_DC_DEFAULTS.pue)));
+  const hvacTr = Math.max(0, Math.min(5000, safeNum(p.hvacTr, HVAC_DC_DEFAULTS.hvacTr)));
+  const cop = Math.max(1.5, Math.min(6.5, safeNum(p.cop, HVAC_DC_DEFAULTS.cop)));
+  const dayHours = Math.max(1, Math.min(16, safeNum(p.dayHours, HVAC_DC_DEFAULTS.dayHours)));
+
+  const btuh = hvacTr * HVAC_TR_TO_BTUH;
+  const hvacThermalKw = hvacTr * HVAC_TR_TO_KW_THERMAL;
+  const hvacElectricKw = hvacThermalKw / cop;
+
+  const dcTotalKw = itKw * pue;
+  const dcOverheadKw = Math.max(0, dcTotalKw - itKw);
+  const totalElectricKw = dcTotalKw + hvacElectricKw;
+
+  const dcMonthlyKwh = dcTotalKw * dayHours * 30;
+  const hvacMonthlyKwh = hvacElectricKw * dayHours * 30;
+  const coincidentMonthlyKwh = totalElectricKw * dayHours * 30;
+  const coincidentAnnualKwh = coincidentMonthlyKwh * 12;
+
+  const pvAnnualKwh = Math.max(0, safeNum(p.annualKwh, 0));
+  const solarKwp = Math.max(0, safeNum(p.solarKwp, 0));
+  const tariff = Math.max(0, safeNum(p.tariffBrlPerKwh, 0));
+  const baseSimultaneityPct = Math.max(0, Math.min(100, safeNum(p.baseSimultaneityPct, 35)));
+  const fioBYear = p.fioBYear != null ? String(p.fioBYear) : '2026';
+  const fioBSharePct = Math.max(10, Math.min(45, safeNum(p.fioBSharePct, 28)));
+
+  let effectiveSelfConsumptionPct = baseSimultaneityPct;
+  if (pvAnnualKwh > 0 && coincidentAnnualKwh > 0) {
+    const baseSelfKwh = pvAnnualKwh * (baseSimultaneityPct / 100);
+    const boostedSelfKwh = Math.min(pvAnnualKwh, baseSelfKwh + coincidentAnnualKwh);
+    effectiveSelfConsumptionPct = Math.min(100, (boostedSelfKwh / pvAnnualKwh) * 100);
+  }
+  effectiveSelfConsumptionPct = Math.max(0, Math.min(100, effectiveSelfConsumptionPct));
+  const selfConsumptionGainPp = Math.max(0, effectiveSelfConsumptionPct - baseSimultaneityPct);
+
+  const leiBase = computeLei14300Metrics({
+    annualKwh: pvAnnualKwh,
+    tariff,
+    totalCost: 0,
+    fioBYear,
+    simultaneityPct: baseSimultaneityPct,
+    fioBSharePct
+  });
+  const leiEffective = computeLei14300Metrics({
+    annualKwh: pvAnnualKwh,
+    tariff,
+    totalCost: 0,
+    fioBYear,
+    simultaneityPct: effectiveSelfConsumptionPct,
+    fioBSharePct
+  });
+  const avoidedFioBAnnualBrl = Math.max(0, leiBase.annualFioBCost - leiEffective.annualFioBCost);
+
+  let specificYieldKwhPerKwpYear = HVAC_FALLBACK_SPECIFIC_YIELD;
+  if (solarKwp > 0 && pvAnnualKwh > 0) {
+    specificYieldKwhPerKwpYear = pvAnnualKwh / solarKwp;
+  } else if (safeNum(p.ghiRef, 0) > 0) {
+    specificYieldKwhPerKwpYear = safeNum(p.ghiRef, 5.2) * 365 * 0.78;
+  }
+  if (!Number.isFinite(specificYieldKwhPerKwpYear) || specificYieldKwhPerKwpYear <= 0) {
+    specificYieldKwhPerKwpYear = HVAC_FALLBACK_SPECIFIC_YIELD;
+  }
+
+  const suggestedKwp = coincidentAnnualKwh > 0 ? (coincidentAnnualKwh / specificYieldKwhPerKwpYear) : 0;
+  const directEnergySavingsAnnualBrl = coincidentAnnualKwh * tariff;
+  const annualSavingsBrl = directEnergySavingsAnnualBrl;
+
+  const sinCo2 = resolveSinCo2Factor();
+  const rawCo2 = Number(p.co2FactorKgPerKwh);
+  const fallbackCo2 = (sinCo2 && Number.isFinite(Number(sinCo2.factorKgPerKwh)) && Number(sinCo2.factorKgPerKwh) > 0) ? Number(sinCo2.factorKgPerKwh) : 0.35;
+  const co2FactorKgPerKwh = (Number.isFinite(rawCo2) && rawCo2 > 0) ? rawCo2 : fallbackCo2;
+  const co2AvoidedTonsYear = (coincidentAnnualKwh * co2FactorKgPerKwh) / 1000;
+
+  return {
+    itKw,
+    pue,
+    hvacTr,
+    cop,
+    dayHours,
+    btuh,
+    hvacThermalKw,
+    hvacElectricKw,
+    dcTotalKw,
+    dcOverheadKw,
+    totalElectricKw,
+    dcMonthlyKwh,
+    hvacMonthlyKwh,
+    coincidentMonthlyKwh,
+    coincidentAnnualKwh,
+    baseSimultaneityPct,
+    effectiveSelfConsumptionPct,
+    selfConsumptionGainPp,
+    fioBYear,
+    fioBSharePct,
+    fioBMultiplier: leiBase.fioBMultiplier,
+    fioBCostPerKwh: leiBase.fioBCostPerKwh,
+    baseAnnualFioBCostBrl: leiBase.annualFioBCost,
+    effectiveAnnualFioBCostBrl: leiEffective.annualFioBCost,
+    avoidedFioBAnnualBrl,
+    specificYieldKwhPerKwpYear,
+    suggestedKwp,
+    tariffBrlPerKwh: tariff,
+    directEnergySavingsAnnualBrl,
+    annualSavingsBrl,
+    co2FactorKgPerKwh,
+    co2AvoidedTonsYear
+  };
+}
+
 function buildExecutiveSummary(sim, sel, location, shareUrl) {
   if (!sim || !sel) return '';
   const loc = location || { label: 'Localização personalizada', lat: null, lon: null };
@@ -4798,6 +4952,30 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
     'Payback pós ' + taxPbText + ' | ' +
     'Escudo fiscal: ' + fmtBrl(b2bTax.totalTaxShield25yBrl)
   );
+  const hvacDc = sim.hvacDc || computeHvacAndDataCenterSolar({
+    annualKwh: sim.totalAnnualKwh,
+    solarKwp: sim.solarKwp,
+    ghiRef: sim.ghiRef,
+    tariffBrlPerKwh: sim.tariff,
+    baseSimultaneityPct: sim.lei14300 ? sim.lei14300.simultaneityPct : 35,
+    fioBYear: sim.lei14300 ? sim.lei14300.ruleKey : '2026',
+    fioBSharePct: sim.lei14300 ? sim.lei14300.fioBSharePct : 28,
+    co2FactorKgPerKwh: sim.co2FactorKgPerKwh,
+    itKw: sel && sel.hvacItKw != null ? sel.hvacItKw : HVAC_DC_DEFAULTS.itKw,
+    pue: sel && sel.hvacPue != null ? sel.hvacPue : HVAC_DC_DEFAULTS.pue,
+    hvacTr: sel && sel.hvacTr != null ? sel.hvacTr : HVAC_DC_DEFAULTS.hvacTr,
+    cop: sel && sel.hvacCop != null ? sel.hvacCop : HVAC_DC_DEFAULTS.cop,
+    dayHours: sel && sel.hvacDayHours != null ? sel.hvacDayHours : HVAC_DC_DEFAULTS.dayHours
+  });
+  lines.push(
+    'Climatização & TI / Data Center (' + fmtDec(hvacDc.itKw, 1) + ' kW TI · PUE ' + fmtDec(hvacDc.pue, 2) + ' · ' +
+    fmtDec(hvacDc.hvacTr, 1) + ' TR / COP ' + fmtDec(hvacDc.cop, 1) + ' · ' + fmtDec(hvacDc.dayHours, 1) + ' h/dia): ' +
+    fmtInt(hvacDc.coincidentMonthlyKwh) + ' kWh/mês (' + fmtDec(hvacDc.totalElectricKw, 1) + ' kW_e) | ' +
+    'Autoconsumo: ' + fmtDec(hvacDc.effectiveSelfConsumptionPct, 1) + '% (+' + fmtDec(hvacDc.selfConsumptionGainPp, 1) + ' p.p.) | ' +
+    'FV sugerido: ' + fmtDec(hvacDc.suggestedKwp, 1) + ' kWp | ' +
+    'Economia: ' + fmtBrl(hvacDc.annualSavingsBrl) + '/ano | ' +
+    fmtDec(hvacDc.co2AvoidedTonsYear, 2) + ' tCO₂/ano'
+  );
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
   }
@@ -5022,6 +5200,21 @@ function buildProjectJsonPayload(state, exportedAt) {
   }
   if (s.txic === 'exempt' || s.txic === 'partial_tusd' || s.txic === 'full_icms') {
     params.txic = s.txic;
+  }
+  if (s.hvit != null && s.hvit !== '' && Number.isFinite(Number(s.hvit))) {
+    params.hvit = Number(Math.max(0, Math.min(10000, Number(s.hvit))).toFixed(2));
+  }
+  if (s.hvpu != null && s.hvpu !== '' && Number.isFinite(Number(s.hvpu))) {
+    params.hvpu = Number(Math.max(1.05, Math.min(3.5, Number(s.hvpu))).toFixed(2));
+  }
+  if (s.hvtr != null && s.hvtr !== '' && Number.isFinite(Number(s.hvtr))) {
+    params.hvtr = Number(Math.max(0, Math.min(5000, Number(s.hvtr))).toFixed(2));
+  }
+  if (s.hvcp != null && s.hvcp !== '' && Number.isFinite(Number(s.hvcp))) {
+    params.hvcp = Number(Math.max(1.5, Math.min(6.5, Number(s.hvcp))).toFixed(2));
+  }
+  if (s.hvhr != null && s.hvhr !== '' && Number.isFinite(Number(s.hvhr))) {
+    params.hvhr = Number(Math.max(1, Math.min(16, Number(s.hvhr))).toFixed(1));
   }
   return {
     schema: PROJECT_JSON_SCHEMA,
@@ -5258,7 +5451,12 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     txdp: clampNum('txdp', 5, 25, true),
     txic: (has('txic') && (String(source.txic).toLowerCase() === 'exempt' || String(source.txic).toLowerCase() === 'partial_tusd' || String(source.txic).toLowerCase() === 'full_icms'))
       ? String(source.txic).toLowerCase()
-      : null
+      : null,
+    hvit: clampNum('hvit', 0, 10000, false),
+    hvpu: clampNum('hvpu', 1.05, 3.5, false),
+    hvtr: clampNum('hvtr', 0, 5000, false),
+    hvcp: clampNum('hvcp', 1.5, 6.5, false),
+    hvhr: clampNum('hvhr', 1, 16, false)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -6767,6 +6965,21 @@ function runSimulationMath(input) {
       depYears: input.taxDepYears !== undefined ? input.taxDepYears : B2B_TAX_DEFAULTS.depYears,
       icmsMode: input.taxIcmsMode !== undefined ? input.taxIcmsMode : B2B_TAX_DEFAULTS.icmsMode
     }),
+    hvacDc: computeHvacAndDataCenterSolar({
+      annualKwh: totalAnnualKwh,
+      solarKwp,
+      ghiRef,
+      tariffBrlPerKwh: tariff,
+      baseSimultaneityPct: simultaneityPct,
+      fioBYear,
+      fioBSharePct,
+      co2FactorKgPerKwh,
+      itKw: input.hvacItKw !== undefined ? input.hvacItKw : HVAC_DC_DEFAULTS.itKw,
+      pue: input.hvacPue !== undefined ? input.hvacPue : HVAC_DC_DEFAULTS.pue,
+      hvacTr: input.hvacTr !== undefined ? input.hvacTr : HVAC_DC_DEFAULTS.hvacTr,
+      cop: input.hvacCop !== undefined ? input.hvacCop : HVAC_DC_DEFAULTS.cop,
+      dayHours: input.hvacDayHours !== undefined ? input.hvacDayHours : HVAC_DC_DEFAULTS.dayHours
+    }),
     monthlySolar,
     monthlyWind,
     monthlyScee,
@@ -7131,6 +7344,11 @@ function initSimulatorPage() {
   const taxRateInput = document.getElementById('sim-tax-rate');
   const taxDepYearsInput = document.getElementById('sim-tax-dep-years');
   const taxIcmsModeInput = document.getElementById('sim-tax-icms-mode');
+  const hvacItKwInput = document.getElementById('sim-hvac-it-kw');
+  const hvacPueInput = document.getElementById('sim-hvac-pue');
+  const hvacTrInput = document.getElementById('sim-hvac-tr');
+  const hvacCopInput = document.getElementById('sim-hvac-cop');
+  const hvacHoursInput = document.getElementById('sim-hvac-hours');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -7503,6 +7721,11 @@ function initSimulatorPage() {
     if (taxRateInput && urlState.txrt != null) taxRateInput.value = String(Math.max(0, Math.min(40, Number(urlState.txrt))));
     if (taxDepYearsInput && urlState.txdp != null) taxDepYearsInput.value = String(Math.max(5, Math.min(25, Math.round(Number(urlState.txdp)))));
     if (taxIcmsModeInput && (urlState.txic === 'exempt' || urlState.txic === 'partial_tusd' || urlState.txic === 'full_icms')) taxIcmsModeInput.value = urlState.txic;
+    if (hvacItKwInput && urlState.hvit != null) hvacItKwInput.value = String(Math.max(0, Math.min(10000, Number(urlState.hvit))));
+    if (hvacPueInput && urlState.hvpu != null) hvacPueInput.value = Number(Math.max(1.05, Math.min(3.5, Number(urlState.hvpu)))).toFixed(2);
+    if (hvacTrInput && urlState.hvtr != null) hvacTrInput.value = String(Math.max(0, Math.min(5000, Number(urlState.hvtr))));
+    if (hvacCopInput && urlState.hvcp != null) hvacCopInput.value = Number(Math.max(1.5, Math.min(6.5, Number(urlState.hvcp)))).toFixed(1);
+    if (hvacHoursInput && urlState.hvhr != null) hvacHoursInput.value = Number(Math.max(1, Math.min(16, Number(urlState.hvhr)))).toFixed(1);
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -7579,7 +7802,8 @@ function initSimulatorPage() {
     ppaTariffInput, ppaTermInput, ppaEscalationInput, ppaTransferInput,
     omSlaInsuranceInput, omSlaSlaInput, omSlaDowntimeInput, omSlaOmInput,
     curtExportLimitInput, curtMonthlyCutInput, curtSelfConsInput,
-    taxRegimeInput, taxRateInput, taxDepYearsInput, taxIcmsModeInput
+    taxRegimeInput, taxRateInput, taxDepYearsInput, taxIcmsModeInput,
+    hvacItKwInput, hvacPueInput, hvacTrInput, hvacCopInput, hvacHoursInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -7878,7 +8102,12 @@ function initSimulatorPage() {
       txrg: taxRegimeInput ? taxRegimeInput.value : B2B_TAX_DEFAULTS.regime,
       txrt: taxRateInput ? taxRateInput.value : String(B2B_TAX_DEFAULTS.taxRatePct),
       txdp: taxDepYearsInput ? taxDepYearsInput.value : String(B2B_TAX_DEFAULTS.depYears),
-      txic: taxIcmsModeInput ? taxIcmsModeInput.value : B2B_TAX_DEFAULTS.icmsMode
+      txic: taxIcmsModeInput ? taxIcmsModeInput.value : B2B_TAX_DEFAULTS.icmsMode,
+      hvit: hvacItKwInput ? hvacItKwInput.value : String(HVAC_DC_DEFAULTS.itKw),
+      hvpu: hvacPueInput ? hvacPueInput.value : HVAC_DC_DEFAULTS.pue.toFixed(2),
+      hvtr: hvacTrInput ? hvacTrInput.value : String(HVAC_DC_DEFAULTS.hvacTr),
+      hvcp: hvacCopInput ? hvacCopInput.value : HVAC_DC_DEFAULTS.cop.toFixed(1),
+      hvhr: hvacHoursInput ? hvacHoursInput.value : HVAC_DC_DEFAULTS.dayHours.toFixed(1)
     };
   }
 
@@ -8116,6 +8345,11 @@ function initSimulatorPage() {
       if (taxRateInput) taxRateInput.value = String(B2B_TAX_DEFAULTS.taxRatePct);
       if (taxDepYearsInput) taxDepYearsInput.value = String(B2B_TAX_DEFAULTS.depYears);
       if (taxIcmsModeInput) taxIcmsModeInput.value = B2B_TAX_DEFAULTS.icmsMode;
+      if (hvacItKwInput) hvacItKwInput.value = String(HVAC_DC_DEFAULTS.itKw);
+      if (hvacPueInput) hvacPueInput.value = HVAC_DC_DEFAULTS.pue.toFixed(2);
+      if (hvacTrInput) hvacTrInput.value = String(HVAC_DC_DEFAULTS.hvacTr);
+      if (hvacCopInput) hvacCopInput.value = HVAC_DC_DEFAULTS.cop.toFixed(1);
+      if (hvacHoursInput) hvacHoursInput.value = String(HVAC_DC_DEFAULTS.dayHours);
     applyPreset('residencial-5kwp');
   });
 
@@ -8607,7 +8841,22 @@ function initSimulatorPage() {
         : B2B_TAX_DEFAULTS.depYears,
       taxIcmsMode: (taxIcmsModeInput && (taxIcmsModeInput.value === 'exempt' || taxIcmsModeInput.value === 'partial_tusd' || taxIcmsModeInput.value === 'full_icms'))
         ? taxIcmsModeInput.value
-        : B2B_TAX_DEFAULTS.icmsMode
+        : B2B_TAX_DEFAULTS.icmsMode,
+      hvacItKw: (hvacItKwInput && hvacItKwInput.value !== '' && Number.isFinite(Number(hvacItKwInput.value)))
+        ? Math.max(0, Math.min(10000, Number(hvacItKwInput.value)))
+        : HVAC_DC_DEFAULTS.itKw,
+      hvacPue: (hvacPueInput && hvacPueInput.value !== '' && Number.isFinite(Number(hvacPueInput.value)))
+        ? Math.max(1.05, Math.min(3.5, Number(hvacPueInput.value)))
+        : HVAC_DC_DEFAULTS.pue,
+      hvacTr: (hvacTrInput && hvacTrInput.value !== '' && Number.isFinite(Number(hvacTrInput.value)))
+        ? Math.max(0, Math.min(5000, Number(hvacTrInput.value)))
+        : HVAC_DC_DEFAULTS.hvacTr,
+      hvacCop: (hvacCopInput && hvacCopInput.value !== '' && Number.isFinite(Number(hvacCopInput.value)))
+        ? Math.max(1.5, Math.min(6.5, Number(hvacCopInput.value)))
+        : HVAC_DC_DEFAULTS.cop,
+      hvacDayHours: (hvacHoursInput && hvacHoursInput.value !== '' && Number.isFinite(Number(hvacHoursInput.value)))
+        ? Math.max(1, Math.min(16, Number(hvacHoursInput.value)))
+        : HVAC_DC_DEFAULTS.dayHours
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -8808,6 +9057,7 @@ function initSimulatorPage() {
     renderOmSlaSection(sim);
     renderCurtailmentSection(sim);
     renderTaxSection(sim);
+    renderHvacDcSection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -11495,6 +11745,119 @@ if (typeof document !== 'undefined') {
     );
   }
 
+  function renderHvacDcSection(sim) {
+    if (!sim) return;
+    const h = computeHvacAndDataCenterSolar({
+      annualKwh: sim.totalAnnualKwh,
+      solarKwp: sim.solarKwp,
+      ghiRef: sim.ghiRef,
+      tariffBrlPerKwh: sim.tariff,
+      baseSimultaneityPct: sim.lei14300 ? sim.lei14300.simultaneityPct : 35,
+      fioBYear: sim.lei14300 ? sim.lei14300.ruleKey : '2026',
+      fioBSharePct: sim.lei14300 ? sim.lei14300.fioBSharePct : 28,
+      co2FactorKgPerKwh: sim.co2FactorKgPerKwh,
+      itKw: (hvacItKwInput && hvacItKwInput.value !== '') ? Number(hvacItKwInput.value) : HVAC_DC_DEFAULTS.itKw,
+      pue: (hvacPueInput && hvacPueInput.value !== '') ? Number(hvacPueInput.value) : HVAC_DC_DEFAULTS.pue,
+      hvacTr: (hvacTrInput && hvacTrInput.value !== '') ? Number(hvacTrInput.value) : HVAC_DC_DEFAULTS.hvacTr,
+      cop: (hvacCopInput && hvacCopInput.value !== '') ? Number(hvacCopInput.value) : HVAC_DC_DEFAULTS.cop,
+      dayHours: (hvacHoursInput && hvacHoursInput.value !== '') ? Number(hvacHoursInput.value) : HVAC_DC_DEFAULTS.dayHours
+    });
+
+    setTxt(
+      'res-hvac-summary-badge',
+      fmtDec(h.totalElectricKw, 1) + ' kW_e · ' + fmtInt(h.coincidentMonthlyKwh) + ' kWh/mês · ' + fmtDec(h.suggestedKwp, 1) + ' kWp'
+    );
+    setTxt(
+      'res-hvac-tr-equiv',
+      fmtDec(h.hvacTr, 1) + ' TR = ' + fmtInt(h.btuh) + ' BTU/h = ' + fmtDec(h.hvacThermalKw, 2) + ' kW_t (1 TR = 12.000 BTU/h = 3,517 kW_t)'
+    );
+
+    setTxt('res-hvac-monthly-kwh', fmtInt(h.coincidentMonthlyKwh) + ' kWh/mês');
+    setTxt(
+      'res-hvac-demand-kw',
+      'Demanda elétrica: ' + fmtDec(h.totalElectricKw, 2) + ' kW_e (' + fmtDec(h.dayHours, 1) + ' h/dia)'
+    );
+
+    setTxt('res-hvac-selfcons', fmtDec(h.effectiveSelfConsumptionPct, 1) + '%');
+    setTxt(
+      'res-hvac-selfcons-gain',
+      '+' + fmtDec(h.selfConsumptionGainPp, 1) + ' p.p. vs. base (' + fmtDec(h.baseSimultaneityPct, 0) + '%) · Fio B evitado: ' + fmtBrl(h.avoidedFioBAnnualBrl) + '/ano'
+    );
+
+    setTxt('res-hvac-suggested-kwp', fmtDec(h.suggestedKwp, 1) + ' kWp');
+    setTxt(
+      'res-hvac-suggested-kwp-sub',
+      'Produtividade ref.: ' + fmtInt(h.specificYieldKwhPerKwpYear) + ' kWh/kWp·ano'
+    );
+
+    setTxt('res-hvac-annual-savings', fmtBrl(h.annualSavingsBrl) + '/ano');
+    setTxt(
+      'res-hvac-co2',
+      fmtDec(h.co2AvoidedTonsYear, 2) + ' tCO₂/ano evitadas (SIN ' + fmtDec(h.co2FactorKgPerKwh, 4) + ' kg/kWh)'
+    );
+
+    const tbody = document.getElementById('res-hvac-table-body');
+    if (tbody) {
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      const rows = [
+        {
+          label: 'Carga TI + Infraestrutura (PUE)',
+          param: fmtDec(h.itKw, 1) + ' kW TI × PUE ' + fmtDec(h.pue, 2) + ' = ' + fmtDec(h.dcTotalKw, 2) + ' kW_e (infra: +' + fmtDec(h.dcOverheadKw, 2) + ' kW)',
+          energy: fmtInt(h.dcMonthlyKwh) + ' kWh/mês (' + fmtInt(h.dcMonthlyKwh * 12) + ' kWh/ano)',
+          impact: fmtBrl(h.dcMonthlyKwh * 12 * h.tariffBrlPerKwh) + '/ano em energia evitável'
+        },
+        {
+          label: 'Climatização HVAC (TR → BTU/h → kW_t → kW_e)',
+          param: fmtDec(h.hvacTr, 1) + ' TR · ' + fmtInt(h.btuh) + ' BTU/h · ' + fmtDec(h.hvacThermalKw, 2) + ' kW_t ÷ COP ' + fmtDec(h.cop, 1) + ' = ' + fmtDec(h.hvacElectricKw, 2) + ' kW_e',
+          energy: fmtInt(h.hvacMonthlyKwh) + ' kWh/mês (' + fmtInt(h.hvacMonthlyKwh * 12) + ' kWh/ano)',
+          impact: fmtBrl(h.hvacMonthlyKwh * 12 * h.tariffBrlPerKwh) + '/ano em energia evitável'
+        },
+        {
+          label: 'Total Diurno Coincidente (Solar)',
+          param: fmtDec(h.totalElectricKw, 2) + ' kW_e × ' + fmtDec(h.dayHours, 1) + ' h/dia × 30 d',
+          energy: fmtInt(h.coincidentMonthlyKwh) + ' kWh/mês (' + fmtInt(h.coincidentAnnualKwh) + ' kWh/ano)',
+          impact: 'FV sugerido: ' + fmtDec(h.suggestedKwp, 1) + ' kWp · ' + fmtBrl(h.annualSavingsBrl) + '/ano'
+        },
+        {
+          label: 'Impacto no Autoconsumo e Fio B (Lei 14.300)',
+          param: 'Base ' + fmtDec(h.baseSimultaneityPct, 0) + '% → Efetivo ' + fmtDec(h.effectiveSelfConsumptionPct, 1) + '% (+' + fmtDec(h.selfConsumptionGainPp, 1) + ' p.p.)',
+          energy: 'Regra ' + h.fioBYear + ' (' + fmtDec(h.fioBMultiplier * 100, 0) + '% Fio B · ' + fmtDec(h.fioBSharePct, 0) + '% TUSD)',
+          impact: 'Fio B evitado na usina: ' + fmtBrl(h.avoidedFioBAnnualBrl) + '/ano'
+        },
+        {
+          label: 'Emissões Evitadas (Fator SIN)',
+          param: fmtDec(h.co2FactorKgPerKwh, 4) + ' kgCO₂/kWh (margem operativa SIN)',
+          energy: fmtInt(h.coincidentAnnualKwh) + ' kWh/ano solarizados',
+          impact: fmtDec(h.co2AvoidedTonsYear, 2) + ' tCO₂/ano evitadas'
+        }
+      ];
+      rows.forEach((r) => {
+        const tr = document.createElement('tr');
+        const th = document.createElement('th');
+        th.setAttribute('scope', 'row');
+        th.textContent = r.label;
+        const tdParam = document.createElement('td');
+        tdParam.textContent = r.param;
+        const tdEnergy = document.createElement('td');
+        tdEnergy.textContent = r.energy;
+        const tdImpact = document.createElement('td');
+        tdImpact.textContent = r.impact;
+        tr.appendChild(th);
+        tr.appendChild(tdParam);
+        tr.appendChild(tdEnergy);
+        tr.appendChild(tdImpact);
+        tbody.appendChild(tr);
+      });
+    }
+
+    setTxt(
+      'res-hvac-footnote',
+      'Premissas aplicadas: TI ' + fmtDec(h.itKw, 1) + ' kW · PUE ' + fmtDec(h.pue, 2) +
+      ' · HVAC ' + fmtDec(h.hvacTr, 1) + ' TR (' + fmtInt(h.btuh) + ' BTU/h · ' + fmtDec(h.hvacThermalKw, 2) + ' kW_t) · COP ' + fmtDec(h.cop, 1) +
+      ' · ' + fmtDec(h.dayHours, 1) + ' h/dia · Tarifa ' + fmtBrl(h.tariffBrlPerKwh) + '/kWh · Lei 14.300 (' + h.fioBYear + ').'
+    );
+  }
+
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -11563,6 +11926,8 @@ if (typeof module !== 'undefined' && module.exports) {
     computeCurtailmentAndZeroGrid,
     B2B_TAX_DEFAULTS,
     computeB2bAfterTaxCashflow,
+    HVAC_DC_DEFAULTS,
+    computeHvacAndDataCenterSolar,
     slugifyProjectName,
     computeTiltFactor,
     computeIrrPct,
