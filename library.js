@@ -9499,6 +9499,386 @@
     render();
   }
 
+
+  function calculateSolarColdStorage(input) {
+    const src = input && typeof input === "object" ? input : {};
+    const parseNum = (raw, fallback) => {
+      if (raw === undefined) return fallback;
+      if (raw === null || raw === "" || typeof raw === "boolean") return NaN;
+      return Number(raw);
+    };
+
+    const volumeM3 = parseNum(src.volumeM3, 30);
+    const tIntC = parseNum(src.tIntC, 4);
+    const tExtC = parseNum(src.tExtC, 32);
+    const dailyProductKg = parseNum(src.dailyProductKg, 500);
+    const cop = parseNum(src.cop, 2.6);
+    const hsp = parseNum(src.hsp, 5.2);
+    const pr = parseNum(src.pr, 0.78);
+    const autonomyHours = parseNum(src.autonomyHours, 36);
+    const uValueWm2K = parseNum(src.uValueWm2K, 0.25);
+    const productCpKjKgK = parseNum(src.productCpKjKgK, 3.7);
+    const tariffBrlKwh = parseNum(src.tariffBrlKwh, 0.85);
+    const dieselPriceBrlL = parseNum(src.dieselPriceBrlL, 6.20);
+    const dieselLitersPerKwh = parseNum(src.dieselLitersPerKwh, 0.35);
+
+    if (!Number.isFinite(volumeM3) || volumeM3 <= 0 || volumeM3 > 10000) {
+      return { ok: false, error: "Volume da câmara fria deve ser um número finito maior que 0 e até 10.000 m³." };
+    }
+    if (!Number.isFinite(tIntC) || tIntC < -18 || tIntC > 10) {
+      return { ok: false, error: "Temperatura interna (T_int) deve estar entre -18 °C e +10 °C." };
+    }
+    if (!Number.isFinite(tExtC) || tExtC < -10 || tExtC > 55) {
+      return { ok: false, error: "Temperatura externa ambiente (T_ext) deve estar entre -10 °C e +55 °C." };
+    }
+    if (tExtC <= tIntC) {
+      return { ok: false, error: "Temperatura externa (T_ext) deve ser estritamente maior que a temperatura interna (T_int)." };
+    }
+    if (!Number.isFinite(dailyProductKg) || dailyProductKg <= 0 || dailyProductKg > 500000) {
+      return { ok: false, error: "Carga diária de produto deve ser um número finito maior que 0 e até 500.000 kg/dia." };
+    }
+    if (!Number.isFinite(cop) || cop < 1.2 || cop > 4.5) {
+      return { ok: false, error: "COP do sistema de refrigeração deve estar entre 1,2 e 4,5." };
+    }
+    if (!Number.isFinite(hsp) || hsp < 2.0 || hsp > 8.0) {
+      return { ok: false, error: "Irradiação solar (HSP) deve estar entre 2,0 e 8,0 kWh/m²·dia." };
+    }
+    if (!Number.isFinite(pr) || pr < 0.60 || pr > 0.90) {
+      return { ok: false, error: "Performance Ratio (PR) do sistema FV deve estar entre 0,60 e 0,90." };
+    }
+    if (!Number.isFinite(autonomyHours) || autonomyHours < 24 || autonomyHours > 48) {
+      return { ok: false, error: "Autonomia térmica deve estar entre 24 h e 48 h." };
+    }
+    if (!Number.isFinite(uValueWm2K) || uValueWm2K < 0.10 || uValueWm2K > 1.20) {
+      return { ok: false, error: "Coeficiente global de transferência térmica (U) deve estar entre 0,10 e 1,20 W/m²·K." };
+    }
+    if (!Number.isFinite(productCpKjKgK) || productCpKjKgK < 1.0 || productCpKjKgK > 4.2) {
+      return { ok: false, error: "Calor específico do produto (Cp) deve estar entre 1,0 e 4,2 kJ/kg·K." };
+    }
+    if (!Number.isFinite(tariffBrlKwh) || tariffBrlKwh <= 0) {
+      return { ok: false, error: "Tarifa de energia elétrica da rede (R$/kWh) deve ser um número finito maior que 0." };
+    }
+    if (!Number.isFinite(dieselPriceBrlL) || dieselPriceBrlL <= 0) {
+      return { ok: false, error: "Preço do diesel (R$/L) deve ser um número finito maior que 0." };
+    }
+    if (!Number.isFinite(dieselLitersPerKwh) || dieselLitersPerKwh < 0.20 || dieselLitersPerKwh > 0.60) {
+      return { ok: false, error: "Consumo específico do gerador diesel deve estar entre 0,20 e 0,60 L/kWh." };
+    }
+
+    const deltaTC = tExtC - tIntC;
+    const surfaceAreaM2 = 6 * Math.pow(volumeM3, 2 / 3);
+    const transmissionKwhDay = (uValueWm2K * surfaceAreaM2 * deltaTC * 24) / 1000;
+
+    const sensibleProductKj = dailyProductKg * productCpKjKgK * deltaTC;
+    const freezingProductKj = tIntC < 0 ? dailyProductKg * 250 : 0;
+    const productKwhDay = (sensibleProductKj + freezingProductKj) / 3600;
+
+    const serviceKwhDay = (transmissionKwhDay + productKwhDay) * 0.20;
+    const totalThermalKwhDay = transmissionKwhDay + productKwhDay + serviceKwhDay;
+
+    const elecKwhDay = totalThermalKwhDay / cop;
+    const elecKwhYear = elecKwhDay * 365;
+    const pvKwp = elecKwhDay / (hsp * pr);
+
+    const autonomyThermalKwh = totalThermalKwhDay * (autonomyHours / 24);
+    const ICE_LATENT_KJ_KG = 334;
+    let iceBankApplicable = false;
+    let iceMassKg = null;
+    let thermalStorageNote = "";
+
+    if (tIntC >= 0) {
+      iceBankApplicable = true;
+      iceMassKg = (autonomyThermalKwh * 3600) / ICE_LATENT_KJ_KG;
+      thermalStorageNote =
+        "Banco de gelo d'água (calor latente 334 kJ/kg a 0 °C) aplicável para T_int ≥ 0 °C, permitindo deslocar carga elétrica do compressor para as horas de pico solar e reduzir/eliminar baterias.";
+    } else {
+      iceBankApplicable = false;
+      iceMassKg = null;
+      thermalStorageNote =
+        "Aviso técnico (T_int < 0 °C): gelo d'água puro (fusão a 0 °C, 334 kJ/kg) NÃO se aplica para congelados. Utilize PCM eutético (placas eutéticas / salmoura com ponto de fusão abaixo de T_int) ou banco de baterias BESS (LFP) para garantir autonomia de " +
+        autonomyHours +
+        " h.";
+    }
+
+    const annualSavingsVsGridBrl = elecKwhYear * tariffBrlKwh;
+    const dieselLitersYear = elecKwhYear * dieselLitersPerKwh;
+    const annualSavingsVsDieselBrl = dieselLitersYear * dieselPriceBrlL;
+
+    const gridFactorTco2Mwh =
+      typeof window !== "undefined" &&
+      window.RenewHubBenchmarks &&
+      typeof window.RenewHubBenchmarks.getBrazilCo2Factor === "function"
+        ? window.RenewHubBenchmarks.getBrazilCo2Factor("avoided")
+        : 0.2870;
+
+    const avoidedTco2YearVsGrid = (elecKwhYear / 1000) * gridFactorTco2Mwh;
+    const avoidedTco2YearVsDiesel = (dieselLitersYear * 2.68) / 1000;
+
+    return {
+      ok: true,
+      inputs: {
+        volumeM3,
+        tIntC,
+        tExtC,
+        dailyProductKg,
+        cop,
+        hsp,
+        pr,
+        autonomyHours,
+        uValueWm2K,
+        productCpKjKgK,
+        tariffBrlKwh,
+        dieselPriceBrlL,
+        dieselLitersPerKwh
+      },
+      deltaTC,
+      surfaceAreaM2,
+      transmissionKwhDay,
+      sensibleProductKj,
+      freezingProductKj,
+      productKwhDay,
+      serviceKwhDay,
+      totalThermalKwhDay,
+      elecKwhDay,
+      elecKwhYear,
+      pvKwp,
+      autonomyThermalKwh,
+      iceBankApplicable,
+      iceMassKg,
+      thermalStorageNote,
+      annualSavingsVsGridBrl,
+      dieselLitersYear,
+      annualSavingsVsDieselBrl,
+      gridFactorTco2Mwh,
+      avoidedTco2YearVsGrid,
+      avoidedTco2YearVsDiesel
+    };
+  }
+
+  function initSolarColdStorageCalculator() {
+    const root = document.querySelector("[data-cold-calc]");
+    if (!root) return;
+
+    const form = root.querySelector("#cold-form");
+    const volumeInput = root.querySelector("#cold-volume");
+    const tIntInput = root.querySelector("#cold-tint");
+    const tExtInput = root.querySelector("#cold-text");
+    const productInput = root.querySelector("#cold-product");
+    const copInput = root.querySelector("#cold-cop");
+    const hspInput = root.querySelector("#cold-hsp");
+    const autonomyInput = root.querySelector("#cold-autonomy");
+    const tariffInput = root.querySelector("#cold-tariff");
+    const dieselInput = root.querySelector("#cold-diesel");
+
+    const statusEl = root.querySelector("[data-cold-status]");
+    const alertEl = root.querySelector("[data-cold-alert]");
+    const kpiLoad = root.querySelector("[data-cold-kpi-load]");
+    const kpiLoadSub = root.querySelector("[data-cold-kpi-load-sub]");
+    const kpiPv = root.querySelector("[data-cold-kpi-pv]");
+    const kpiPvSub = root.querySelector("[data-cold-kpi-pv-sub]");
+    const kpiStorage = root.querySelector("[data-cold-kpi-storage]");
+    const kpiStorageSub = root.querySelector("[data-cold-kpi-storage-sub]");
+    const kpiSavings = root.querySelector("[data-cold-kpi-savings]");
+    const kpiSavingsSub = root.querySelector("[data-cold-kpi-savings-sub]");
+    const tbodyEl = root.querySelector("[data-cold-tbody]");
+    const noteEl = root.querySelector("[data-cold-note]");
+
+    if (!form) return;
+
+    function setAlert(msg, isError) {
+      if (!alertEl) return;
+      if (!msg) {
+        alertEl.textContent = "";
+        alertEl.classList.add("hidden");
+        alertEl.classList.remove("calc-warn-danger");
+      } else {
+        alertEl.textContent = msg;
+        alertEl.classList.remove("hidden");
+        alertEl.classList.toggle("calc-warn-danger", Boolean(isError));
+      }
+    }
+
+    function render() {
+      const res = calculateSolarColdStorage({
+        volumeM3: volumeInput ? volumeInput.value : 30,
+        tIntC: tIntInput ? tIntInput.value : 4,
+        tExtC: tExtInput ? tExtInput.value : 32,
+        dailyProductKg: productInput ? productInput.value : 500,
+        cop: copInput ? copInput.value : 2.6,
+        hsp: hspInput ? hspInput.value : 5.2,
+        autonomyHours: autonomyInput ? autonomyInput.value : 36,
+        tariffBrlKwh: tariffInput ? tariffInput.value : 0.85,
+        dieselPriceBrlL: dieselInput ? dieselInput.value : 6.20
+      });
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Parâmetro inválido";
+          statusEl.className = "calc-status-badge calc-status-err";
+        }
+        setAlert(res.error, true);
+        if (kpiLoad) kpiLoad.textContent = "—";
+        if (kpiLoadSub) kpiLoadSub.textContent = "";
+        if (kpiPv) kpiPv.textContent = "—";
+        if (kpiPvSub) kpiPvSub.textContent = "";
+        if (kpiStorage) kpiStorage.textContent = "—";
+        if (kpiStorageSub) kpiStorageSub.textContent = "";
+        if (kpiSavings) kpiSavings.textContent = "—";
+        if (kpiSavingsSub) kpiSavingsSub.textContent = "";
+        if (noteEl) noteEl.textContent = "";
+        if (tbodyEl) {
+          tbodyEl.textContent = "";
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = "Corrija os campos";
+          const td = document.createElement("td");
+          td.setAttribute("colspan", "2");
+          td.textContent = res.error;
+          tr.appendChild(th);
+          tr.appendChild(td);
+          tbodyEl.appendChild(tr);
+        }
+        return;
+      }
+
+      if (statusEl) {
+        statusEl.textContent = res.iceBankApplicable
+          ? "Banco de gelo aplicável (T_int ≥ 0 °C)"
+          : "Subzero (T_int < 0 °C): usar PCM eutético / BESS";
+        statusEl.className =
+          "calc-status-badge " + (res.iceBankApplicable ? "calc-status-ok" : "calc-status-warn");
+      }
+
+      setAlert(res.iceBankApplicable ? "" : res.thermalStorageNote, false);
+
+      if (kpiLoad) kpiLoad.textContent = fmtNumBr(res.totalThermalKwhDay, 1) + " kWh_t/dia";
+      if (kpiLoadSub) {
+        kpiLoadSub.textContent =
+          "Elétrica: " + fmtNumBr(res.elecKwhDay, 1) + " kWh_e/dia (" + fmtNumBr(res.elecKwhYear, 0) + " kWh/ano)";
+      }
+
+      if (kpiPv) kpiPv.textContent = fmtNumBr(res.pvKwp, 2) + " kWp";
+      if (kpiPvSub) {
+        kpiPvSub.textContent =
+          "HSP " + fmtNumBr(res.inputs.hsp, 1) + " · PR " + fmtNumBr(res.inputs.pr * 100, 0) + "% · COP " + fmtNumBr(res.inputs.cop, 1);
+      }
+
+      if (res.iceBankApplicable) {
+        if (kpiStorage) kpiStorage.textContent = fmtNumBr(res.iceMassKg, 0) + " kg gelo";
+        if (kpiStorageSub) {
+          kpiStorageSub.textContent =
+            "Autonomia " + fmtNumBr(res.inputs.autonomyHours, 0) + " h (" + fmtNumBr(res.autonomyThermalKwh, 1) + " kWh_t · 334 kJ/kg)";
+        }
+      } else {
+        if (kpiStorage) kpiStorage.textContent = "PCM Eutético / BESS";
+        if (kpiStorageSub) {
+          kpiStorageSub.textContent =
+            "Gelo d'água N/A (< 0 °C) · Autonomia " + fmtNumBr(res.inputs.autonomyHours, 0) + " h (" + fmtNumBr(res.autonomyThermalKwh, 1) + " kWh_t)";
+        }
+      }
+
+      if (kpiSavings) kpiSavings.textContent = "R$ " + fmtNumBr(res.annualSavingsVsGridBrl, 0) + "/ano";
+      if (kpiSavingsSub) {
+        kpiSavingsSub.textContent =
+          "vs. Diesel: R$ " + fmtNumBr(res.annualSavingsVsDieselBrl, 0) + "/ano (" + fmtNumBr(res.dieselLitersYear, 0) + " L/ano)";
+      }
+
+      if (noteEl) noteEl.textContent = res.thermalStorageNote;
+
+      if (tbodyEl) {
+        tbodyEl.textContent = "";
+        const rows = [
+          [
+            "Transmissão térmica pelas paredes/teto/piso",
+            fmtNumBr(res.transmissionKwhDay, 2) + " kWh_t/dia",
+            "Área est. " + fmtNumBr(res.surfaceAreaM2, 1) + " m² · U = " + fmtNumBr(res.inputs.uValueWm2K, 2) + " W/m²·K · ΔT = " + fmtNumBr(res.deltaTC, 1) + " °C"
+          ],
+          [
+            "Resfriamento do produto (+ congelamento se < 0 °C)",
+            fmtNumBr(res.productKwhDay, 2) + " kWh_t/dia",
+            fmtNumBr(res.inputs.dailyProductKg, 0) + " kg/dia · Cp = " + fmtNumBr(res.inputs.productCpKjKgK, 1) + " kJ/kg·K" + (res.freezingProductKj > 0 ? " + latente 250 kJ/kg" : "")
+          ],
+          [
+            "Infiltração, portas, ventiladores e iluminação (20%)",
+            fmtNumBr(res.serviceKwhDay, 2) + " kWh_t/dia",
+            "Fator de serviço ASHRAE (20% sobre transmissão + produto)"
+          ],
+          [
+            "Carga térmica total / Demanda elétrica",
+            fmtNumBr(res.totalThermalKwhDay, 2) + " kWh_t/dia · " + fmtNumBr(res.elecKwhDay, 2) + " kWh_e/dia",
+            "COP = " + fmtNumBr(res.inputs.cop, 2) + " · " + fmtNumBr(res.elecKwhYear, 0) + " kWh_e/ano"
+          ],
+          [
+            "Sistema fotovoltaico dedicado",
+            fmtNumBr(res.pvKwp, 2) + " kWp",
+            "HSP = " + fmtNumBr(res.inputs.hsp, 1) + " kWh/m²·dia · PR = " + fmtNumBr(res.inputs.pr, 2)
+          ],
+          [
+            "Armazenamento térmico (" + fmtNumBr(res.inputs.autonomyHours, 0) + " h)",
+            res.iceBankApplicable
+              ? fmtNumBr(res.iceMassKg, 0) + " kg de gelo d'água"
+              : "Não aplicável (usar PCM eutético ou BESS)",
+            res.iceBankApplicable
+              ? "334 kJ/kg a 0 °C · " + fmtNumBr(res.autonomyThermalKwh, 1) + " kWh_t"
+              : "T_int = " + fmtNumBr(res.inputs.tIntC, 1) + " °C (< 0 °C) · " + fmtNumBr(res.autonomyThermalKwh, 1) + " kWh_t"
+          ],
+          [
+            "Economia anual vs. Rede elétrica",
+            "R$ " + fmtNumBr(res.annualSavingsVsGridBrl, 0) + "/ano",
+            "Tarifa R$ " + fmtNumBr(res.inputs.tariffBrlKwh, 2) + "/kWh"
+          ],
+          [
+            "Economia anual vs. Gerador Diesel",
+            "R$ " + fmtNumBr(res.annualSavingsVsDieselBrl, 0) + "/ano",
+            fmtNumBr(res.dieselLitersYear, 0) + " L/ano · " + fmtNumBr(res.inputs.dieselLitersPerKwh, 2) + " L/kWh · R$ " + fmtNumBr(res.inputs.dieselPriceBrlL, 2) + "/L"
+          ],
+          [
+            "Emissões evitadas (Rede SIN vs. Diesel)",
+            fmtNumBr(res.avoidedTco2YearVsGrid, 2) + " tCO₂/ano (SIN) · " + fmtNumBr(res.avoidedTco2YearVsDiesel, 2) + " tCO₂/ano (Diesel)",
+            "SIN = " + fmtNumBr(res.gridFactorTco2Mwh, 4) + " tCO₂/MWh · Diesel = 2,68 kgCO₂/L (IPCC/MCTI)"
+          ]
+        ];
+
+        rows.forEach((r) => {
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = r[0];
+          const tdVal = document.createElement("td");
+          tdVal.className = "num";
+          tdVal.textContent = r[1];
+          const tdNote = document.createElement("td");
+          tdNote.textContent = r[2];
+          tr.appendChild(th);
+          tr.appendChild(tdVal);
+          tr.appendChild(tdNote);
+          tbodyEl.appendChild(tr);
+        });
+      }
+    }
+
+    form.addEventListener("input", render);
+    form.addEventListener("change", render);
+
+    root.querySelectorAll("[data-cold-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const parts = String(btn.getAttribute("data-cold-preset") || "").split(",");
+        if (parts.length >= 6) {
+          if (volumeInput) volumeInput.value = parts[0];
+          if (tIntInput) tIntInput.value = parts[1];
+          if (tExtInput) tExtInput.value = parts[2];
+          if (productInput) productInput.value = parts[3];
+          if (copInput) copInput.value = parts[4];
+          if (autonomyInput) autonomyInput.value = parts[5];
+        }
+        render();
+      });
+    });
+
+    render();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -9527,7 +9907,8 @@
       calculateMicroHydroCgh,
       calculatePowerFactorCorrection,
       calculateAgrivoltaicsLer,
-      calculateMvTransformerSizing
+      calculateMvTransformerSizing,
+      calculateSolarColdStorage
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -9558,7 +9939,8 @@
       calculateMicroHydroCgh,
       calculatePowerFactorCorrection,
       calculateAgrivoltaicsLer,
-      calculateMvTransformerSizing
+      calculateMvTransformerSizing,
+      calculateSolarColdStorage
     };
   }
 
@@ -9591,6 +9973,7 @@
       initPowerFactorCorrectionCalculator();
       initMvTransformerSizingCalculator();
       initAgrivoltaicsLerCalculator();
+      initSolarColdStorageCalculator();
       initEsgMctiTable();
       initComparator(catalog);
     });
