@@ -4,7 +4,9 @@
  * - NREL ATB 2024 v3.0.0 (OEDI Data Lake, cenário Moderate, caso R&D, CRP 30 anos, USD 2022)
  * - NREL PVWatts v8 (parâmetros padrão de perdas do sistema)
  * - PVLIB-Python, PVGIS (EU JRC), NREL reView, PUDL (Catalyst Cooperative),
- *   awesome-energy-tools (BiaPri) e awesome-energy-models (rebase-energy).
+ *   awesome-energy-tools (BiaPri), awesome-energy-models (rebase-energy)
+ * - MCTI / SIRENE (Fatores oficiais de emissão de CO₂ do SIN — Brasil, 2025)
+ * - Perfis horários 24h de carga (EPE/ANEEL/NREL) e espaçamento inter-fileiras (PVLIB).
  */
 (function (global) {
   "use strict";
@@ -288,8 +290,231 @@
         type: "Biblioteca Física FV",
         description: "Conjunto documentado de funções Python para simulação física FV (Sandia SAPM, CEC, Perez, temperatura e sombreamento).",
         url: "https://github.com/pvlib/pvlib-python"
+      }      ,
+      {
+        id: "src-mcti-sirene",
+        name: "MCTI / SIRENE (Fatores de Emissão SIN)",
+        maintainer: "Ministério da Ciência, Tecnologia e Inovação (Brasil)",
+        type: "Fatores Oficiais de CO₂ (ESG)",
+        description: "Fatores oficiais de emissão de CO₂ do Sistema Interligado Nacional (Fator Médio para inventários Escopo 2 e Margem de Operação para emissões evitadas).",
+        url: "https://www.gov.br/mcti/pt-br/acompanhe-o-mcti/cgcl/paginas/fator-medio-inventarios-corporativos"
       }
-    ]
+    ],
+
+    /**
+     * Dataset oficial ESG de emissão de CO₂ do Sistema Interligado Nacional (SIN) — Brasil
+     * Fonte: MCTI / SIRENE (ano-base completo oficial: 2025; planilhas publicadas no portal gov.br/mcti).
+     * - Fator Médio (0,0461 tCO2/MWh = 0,0461 kgCO2/kWh): uso em inventários corporativos de GEE (Escopo 2 / GHG Protocol).
+     * - Margem de Operação — Método Simples Ajustado (0,2870 tCO2/MWh = 0,2870 kgCO2/kWh): uso em emissões evitadas por projetos de geração renovável (MDL / VCS / ESG).
+     */
+    co2GridBrazil: {
+      source: "MCTI / SIRENE",
+      year: 2025,
+      updated: "2026-06-18",
+      url: "https://www.gov.br/mcti/pt-br/acompanhe-o-mcti/cgcl/paginas/fator-medio-inventarios-corporativos",
+      operatingMarginUrl: "https://www.gov.br/mcti/pt-br/acompanhe-o-mcti/cgcl/paginas/metodo-simples-ajustado",
+      methodologyNote: "Fator Médio considera todas as usinas gerando no SIN e deve ser usado em inventários corporativos (Escopo 2 / GHG Protocol). Margem de Operação (Método Simples Ajustado) reflete as usinas despachadas na margem e deve ser usada para quantificar emissões evitadas por projetos de geração renovável, substituindo o fator fixo genérico de 0,45 kgCO2/kWh.",
+      averageFactor: {
+        label: "Fator Médio Anual (SIN)",
+        tCO2PerMWh: 0.0461,
+        kgCO2PerKwh: 0.0461,
+        useCase: "Inventários corporativos de GEE (Escopo 2 / GHG Protocol)"
+      },
+      operatingMargin: {
+        label: "Margem de Operação (Método Simples Ajustado)",
+        tCO2PerMWh: 0.2870,
+        kgCO2PerKwh: 0.2870,
+        useCase: "Emissões evitadas por projetos de geração renovável (MDL / VCS / ESG)"
+      },
+      historicalAnnual: [
+        { year: 2018, averageFactorTco2Mwh: 0.0740, operatingMarginTco2Mwh: 0.3932 },
+        { year: 2019, averageFactorTco2Mwh: 0.0750, operatingMarginTco2Mwh: 0.3896 },
+        { year: 2020, averageFactorTco2Mwh: 0.0617, operatingMarginTco2Mwh: 0.3490 },
+        { year: 2021, averageFactorTco2Mwh: 0.1263, operatingMarginTco2Mwh: 0.5004 },
+        { year: 2022, averageFactorTco2Mwh: 0.0426, operatingMarginTco2Mwh: 0.2453 },
+        { year: 2023, averageFactorTco2Mwh: 0.0385, operatingMarginTco2Mwh: 0.2601 },
+        { year: 2024, averageFactorTco2Mwh: 0.0545, operatingMarginTco2Mwh: 0.2749 },
+        { year: 2025, averageFactorTco2Mwh: 0.0461, operatingMarginTco2Mwh: 0.2870 }
+      ],
+      getBrazilCo2Factor: function (mode) {
+        const key = String(mode || "avoided").toLowerCase().trim();
+        if (key === "inventory" || key === "average" || key === "scope2" || key === "fator_medio" || key === "medio") {
+          return this.averageFactor.kgCO2PerKwh;
+        }
+        return this.operatingMargin.kgCO2PerKwh;
+      }
+    },
+
+    getBrazilCo2Factor: function (mode) {
+      return this.co2GridBrazil.getBrazilCo2Factor(mode);
+    },
+
+    /**
+     * Perfis horários normalizados de carga (24h: horas 0..23, soma exata = 1.0000)
+     * Baseados em curvas típicas brasileiras (EPE / ANEEL / NREL) para alimentar simulador e gráfico 24h.
+     */
+    loadProfiles24h: {
+      source: "Curvas típicas de carga Brasil (EPE / ANEEL / NREL)",
+      residential: {
+        id: "residential",
+        name: "Residencial (Pico Noturno 18h–21h)",
+        description: "Consumo baixo na madrugada, leve alta no almoço e pico acentuado no início da noite (chuveiro elétrico, iluminação, TV e climatização).",
+        peakHours: [18, 19, 20, 21],
+        hourlyShares: [0.022,0.019,0.018,0.017,0.018,0.022,0.032,0.04,0.038,0.035,0.034,0.038,0.044,0.041,0.037,0.036,0.04,0.052,0.078,0.088,0.084,0.072,0.056,0.039]
+      },
+      commercial: {
+        id: "commercial",
+        name: "Comercial / Serviços (Diurno 09h–18h)",
+        description: "Carga base noturna (refrigeração/TI) com patamar elevado durante o expediente comercial (climatização, iluminação e equipamentos).",
+        peakHours: [10, 11, 13, 14, 15, 16],
+        hourlyShares: [0.016,0.015,0.015,0.015,0.015,0.017,0.022,0.036,0.055,0.068,0.073,0.07,0.064,0.07,0.075,0.075,0.071,0.062,0.045,0.034,0.027,0.023,0.02,0.017]
+      },
+      rural: {
+        id: "rural",
+        name: "Rural / Irrigação (Manhã + Fim de Tarde)",
+        description: "Acionamento de irrigação e ordenha pela manhã (06h–10h), carga moderada à tarde e segundo pico doméstico/refrigeração no início da noite (18h–20h).",
+        peakHours: [6, 7, 8, 9, 18, 19],
+        hourlyShares: [0.018,0.016,0.015,0.015,0.018,0.032,0.068,0.076,0.072,0.062,0.05,0.044,0.04,0.038,0.038,0.04,0.046,0.056,0.066,0.062,0.046,0.034,0.026,0.022]
+      },
+      scaleLoadProfile24h: function (profileKey, dailyKwh) {
+        const key = String(profileKey || "residential").toLowerCase().trim();
+        const profile = (key === "commercial" || key === "rural" || key === "residential")
+          ? this[key]
+          : this.residential;
+        const parsed = Number(dailyKwh);
+        const safeDaily = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+        return profile.hourlyShares.map(function (share) {
+          return Number((share * safeDaily).toFixed(4));
+        });
+      }
+    },
+
+    scaleLoadProfile24h: function (profileKey, dailyKwh) {
+      return this.loadProfiles24h.scaleLoadProfile24h(profileKey, dailyKwh);
+    },
+
+    /**
+     * Mini-calculadora determinística de espaçamento entre fileiras contra sombreamento inter-fileiras (PVLIB)
+     * Geometria solar no solstício de inverno (janela solar configurável, padrão ±3h em torno do meio-dia solar).
+     * Protegida contra latitudes extremas (círculo polar), inclinações extremas e divisão por zero.
+     */
+    calculateRowSpacing: function (params) {
+      const input = params && typeof params === "object" ? params : {};
+      const warnings = [];
+      const DEG2RAD = Math.PI / 180;
+      const RAD2DEG = 180 / Math.PI;
+      const MIN_SAFE_ELEV_DEG = 5;
+
+      const rawLength = input.moduleLengthM === undefined || input.moduleLengthM === null ? 2.278 : Number(input.moduleLengthM);
+      const rawTilt = input.tiltDeg === undefined || input.tiltDeg === null ? 20 : Number(input.tiltDeg);
+      const rawLat = input.latitudeDeg === undefined || input.latitudeDeg === null ? -23.5 : Number(input.latitudeDeg);
+      const rawWindow = input.solarWindowHours === undefined || input.solarWindowHours === null ? 6 : Number(input.solarWindowHours);
+      const rawMinElev = input.minSunElevationDeg === undefined || input.minSunElevationDeg === null ? null : Number(input.minSunElevationDeg);
+
+      if (!Number.isFinite(rawLength) || rawLength <= 0) {
+        warnings.push("Comprimento do módulo/fileira inválido ou <= 0 m; cálculo interrompido com geometria zerada.");
+        return {
+          ok: false,
+          minPitchM: 0,
+          clearGapM: 0,
+          panelHeightM: 0,
+          panelFootprintM: 0,
+          gcr: 0,
+          sunElevationDeg: MIN_SAFE_ELEV_DEG,
+          solsticeNote: "Entrada inválida de comprimento do módulo.",
+          warnings: warnings,
+          standard: "PVLIB / Geometria Solar Solstício de Inverno"
+        };
+      }
+
+      let tiltDeg = Number.isFinite(rawTilt) ? rawTilt : 20;
+      if (!Number.isFinite(rawTilt)) {
+        warnings.push("Inclinação inválida; aplicado padrão de 20°.");
+      }
+      if (tiltDeg < 0) {
+        warnings.push("Inclinação negativa ajustada para 0°.");
+        tiltDeg = 0;
+      } else if (tiltDeg > 90) {
+        warnings.push("Inclinação acima de 90° ajustada para 90°.");
+        tiltDeg = 90;
+      } else if (tiltDeg > 60) {
+        warnings.push("Inclinação elevada (>60°) gera sombra longa e reduz a taxa de ocupação (GCR).");
+      }
+
+      let latDeg = Number.isFinite(rawLat) ? rawLat : -23.5;
+      if (!Number.isFinite(rawLat)) {
+        warnings.push("Latitude inválida; aplicado padrão de -23,5° (Brasil Sudeste).");
+      }
+      if (Math.abs(latDeg) > 89) {
+        warnings.push("Latitude extrema (>|89°|) limitada a ±89° para estabilidade numérica.");
+        latDeg = latDeg > 0 ? 89 : -89;
+      }
+      if (Math.abs(latDeg) > 66.5) {
+        warnings.push("Latitude acima do círculo polar (|lat| > 66,5°): no solstício de inverno o sol pode não nascer; aplicada elevação solar mínima de segurança.");
+      }
+
+      let windowHours = Number.isFinite(rawWindow) ? rawWindow : 6;
+      if (windowHours < 0) {
+        warnings.push("Janela solar negativa ajustada para 0 h (meio-dia solar).");
+        windowHours = 0;
+      } else if (windowHours > 10) {
+        warnings.push("Janela solar acima de 10 h limitada a 10 h.");
+        windowHours = 10;
+      }
+
+      // Declinação no solstício de inverno: -23,44° (Hemisfério Norte, 21/dez) ou +23,44° (Hemisfério Sul, 21/jun)
+      const deltaDeg = latDeg >= 0 ? -23.44 : 23.44;
+      const solsticeDateLabel = latDeg >= 0 ? "21 de dezembro (Hemisfério Norte)" : "21 de junho (Hemisfério Sul)";
+      const hourAngleDeg = (windowHours / 2) * 15;
+
+      const phiRad = latDeg * DEG2RAD;
+      const deltaRad = deltaDeg * DEG2RAD;
+      const omegaRad = hourAngleDeg * DEG2RAD;
+
+      const sinAlpha = Math.max(-1, Math.min(1,
+        Math.sin(phiRad) * Math.sin(deltaRad) +
+        Math.cos(phiRad) * Math.cos(deltaRad) * Math.cos(omegaRad)
+      ));
+      let sunElevationDeg = Math.asin(sinAlpha) * RAD2DEG;
+
+      if (rawMinElev !== null && Number.isFinite(rawMinElev) && rawMinElev > 0) {
+        const clampedCustom = Math.min(89, Math.max(MIN_SAFE_ELEV_DEG, rawMinElev));
+        if (rawMinElev < MIN_SAFE_ELEV_DEG) {
+          warnings.push("Elevação solar mínima informada (<5°) limitada a 5° para evitar sombra infinita.");
+        }
+        sunElevationDeg = clampedCustom;
+      } else if (!Number.isFinite(sunElevationDeg) || sunElevationDeg < MIN_SAFE_ELEV_DEG) {
+        warnings.push("Elevação solar calculada abaixo de 5° na borda da janela de solstício; limitada a 5° para evitar divisão por zero e espaçamento irreal.");
+        sunElevationDeg = MIN_SAFE_ELEV_DEG;
+      }
+
+      const tiltRad = tiltDeg * DEG2RAD;
+      const elevRad = sunElevationDeg * DEG2RAD;
+
+      const panelHeightM = rawLength * Math.sin(tiltRad);
+      const panelFootprintM = rawLength * Math.cos(tiltRad);
+      const tanElev = Math.tan(elevRad);
+      const shadowLengthM = panelHeightM <= 1e-9 || tanElev <= 1e-9 ? 0 : panelHeightM / tanElev;
+      const minPitchM = Math.max(0, panelFootprintM + shadowLengthM);
+      const gcr = minPitchM > 0 ? Math.min(1, rawLength / minPitchM) : 0;
+
+      const round4 = function (n) {
+        return Number.isFinite(n) ? Number(n.toFixed(4)) : 0;
+      };
+
+      return {
+        ok: true,
+        minPitchM: round4(minPitchM),
+        clearGapM: round4(shadowLengthM),
+        panelHeightM: round4(panelHeightM),
+        panelFootprintM: round4(panelFootprintM),
+        gcr: round4(gcr),
+        sunElevationDeg: round4(sunElevationDeg),
+        solsticeNote: "Solstício de inverno em " + solsticeDateLabel + " (δ = " + (deltaDeg > 0 ? "+" : "") + deltaDeg + "°, janela solar " + windowHours + "h).",
+        warnings: warnings,
+        standard: "PVLIB / Geometria Solar Solstício de Inverno"
+      };
+    }
   };
 
   global.RenewHubBenchmarks = RenewHubBenchmarks;
