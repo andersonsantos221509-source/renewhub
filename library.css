@@ -2120,9 +2120,6 @@ body.has-compare-bar {
   }
 }
 
-/* ============================================================
-   Executive Print Stylesheet (@media print)
-   ============================================================ */
 
 /* === Battery Bank Calculator & String/MPPT Checker === */
 .calc-match-grid {
@@ -2453,5 +2450,120 @@ body.has-compare-bar {
   .footer-brand p,
   .footer-bottom {
     color: #334155 !important;
+  }
+}
+
+
+/* Row-Spacing Calculator (PVLIB) & ESG MCTI/SIRENE Block */
+.rs-geo-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+
+.rs-geo-item {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.6rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.rs-geo-item span {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.rs-geo-item strong {
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  color: var(--text);
+}
+
+.rs-warnings {
+  margin: 0.75rem 0 0;
+  padding: 0.65rem 0.85rem 0.65rem 1.75rem;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fcd34d;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.rs-warnings.hidden {
+  display: none;
+}
+
+.esg-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+  margin: 0.75rem 0 1rem;
+}
+
+.esg-kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.15rem;
+}
+
+.esg-kpi-card-highlight {
+  border-color: rgba(16, 185, 129, 0.4);
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.08), var(--surface));
+}
+
+.esg-kpi-value {
+  font-family: var(--font-mono);
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--cyan);
+  margin: 0.35rem 0 0.2rem;
+}
+
+.esg-kpi-card-highlight .esg-kpi-value {
+  color: var(--emerald);
+}
+
+.esg-kpi-sub {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin: 0 0 0.45rem;
+}
+
+.esg-kpi-desc {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  margin: 0;
+  line-height: 1.5;
+}
+
+.esg-row-latest {
+  background: rgba(16, 185, 129, 0.07);
+  font-weight: 600;
+}
+
+.esg-sources-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0.5rem 0 1.25rem;
+  font-size: 0.82rem;
+}
+
+.esg-sources-row a {
+  color: var(--cyan);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .rs-geo-strip {
+    grid-template-columns: 1fr;
   }
 }

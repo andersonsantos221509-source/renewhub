@@ -401,7 +401,56 @@
           </div>
         </div>
 
-        <h3 style="margin:1.25rem 0 0.25rem;font-size:1rem;">4. Repositórios GitHub e Ferramentas Abertas de Referência</h3>
+        <div id="esg-sin-mcti" style="margin-top:1.5rem;">
+          <h3 style="margin:0 0 0.35rem;font-size:1rem;">4. Fatores Oficiais de Emissão de CO₂ do SIN — MCTI / SIRENE (2018–2025)</h3>
+          <p class="bench-note" style="margin:0 0 0.75rem;">Dataset oficial do <strong>Ministério da Ciência, Tecnologia e Inovação (MCTI / SIRENE)</strong> exposto em <code>window.RenewHubBenchmarks.co2GridBrazil</code>. Diferencia rigorosamente o <strong>Fator Médio</strong> (inventários corporativos Escopo 2) da <strong>Margem de Operação</strong> (emissões evitadas por projetos renováveis, substituindo o fator genérico de 0,45 kgCO₂/kWh).</p>
+
+          <div class="esg-kpi-grid">
+            <article class="esg-kpi-card">
+              <span class="bench-badge">Escopo 2 · GHG Protocol</span>
+              <div class="esg-kpi-value" data-esg-avg-2025>0,0461 tCO₂/MWh</div>
+              <p class="esg-kpi-sub">0,0461 kgCO₂/kWh · Ano-base 2025</p>
+              <p class="esg-kpi-desc"><strong>Fator Médio Anual (SIN):</strong> considera todas as usinas gerando no Sistema Interligado Nacional. Uso obrigatório em <strong>Inventários Corporativos de GEE (Escopo 2)</strong>.</p>
+            </article>
+            <article class="esg-kpi-card esg-kpi-card-highlight">
+              <span class="bench-badge bench-badge-em">Emissões Evitadas · MDL / VCS / ESG</span>
+              <div class="esg-kpi-value" data-esg-om-2025>0,2870 tCO₂/MWh</div>
+              <p class="esg-kpi-sub">0,2870 kgCO₂/kWh · Ano-base 2025</p>
+              <p class="esg-kpi-desc"><strong>Margem de Operação (Método Simples Ajustado):</strong> reflete as usinas despachadas na margem do SIN. Uso recomendado para quantificar <strong>emissões evitadas por geração solar e eólica</strong>.</p>
+            </article>
+          </div>
+
+          <div class="bench-table-wrap">
+            <table class="bench-table" aria-label="Série histórica oficial de fatores de emissão de CO2 do SIN MCTI SIRENE 2018 a 2025">
+              <thead>
+                <tr>
+                  <th scope="col">Ano</th>
+                  <th scope="col" style="text-align:right">Fator Médio Anual (tCO₂/MWh)</th>
+                  <th scope="col" style="text-align:right">Margem de Operação (tCO₂/MWh)</th>
+                  <th scope="col" style="text-align:right">Razão MO / FM</th>
+                </tr>
+              </thead>
+              <tbody data-esg-mcti-tbody>
+                <tr><th scope="row">2018</th><td class="num">0,0740</td><td class="num">0,3932</td><td class="num">5,3×</td></tr>
+                <tr><th scope="row">2019</th><td class="num">0,0750</td><td class="num">0,3896</td><td class="num">5,2×</td></tr>
+                <tr><th scope="row">2020</th><td class="num">0,0617</td><td class="num">0,3490</td><td class="num">5,7×</td></tr>
+                <tr><th scope="row">2021</th><td class="num">0,1263</td><td class="num">0,5004</td><td class="num">4,0×</td></tr>
+                <tr><th scope="row">2022</th><td class="num">0,0426</td><td class="num">0,2453</td><td class="num">5,8×</td></tr>
+                <tr><th scope="row">2023</th><td class="num">0,0385</td><td class="num">0,2601</td><td class="num">6,8×</td></tr>
+                <tr><th scope="row">2024</th><td class="num">0,0545</td><td class="num">0,2749</td><td class="num">5,0×</td></tr>
+                <tr class="esg-row-latest"><th scope="row">2025 <span class="bench-badge bench-badge-em">Atual</span></th><td class="num">0,0461</td><td class="num">0,2870</td><td class="num">6,2×</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="esg-sources-row">
+            <span>Fontes oficiais MCTI / SIRENE:</span>
+            <a href="https://www.gov.br/mcti/pt-br/acompanhe-o-mcti/cgcl/paginas/fator-medio-inventarios-corporativos" target="_blank" rel="noopener noreferrer">gov.br/mcti — Fator Médio (Inventários Corporativos) ↗</a>
+            <a href="https://www.gov.br/mcti/pt-br/acompanhe-o-mcti/cgcl/paginas/metodo-simples-ajustado" target="_blank" rel="noopener noreferrer">gov.br/mcti — Margem de Operação (Método Simples Ajustado) ↗</a>
+          </div>
+        </div>
+
+        <h3 style="margin:1.25rem 0 0.25rem;font-size:1rem;">5. Repositórios GitHub e Ferramentas Abertas de Referência</h3>
         <div class="bench-sources-grid">
           <a class="bench-source-card" href="https://github.com/BiaPri/awesome-energy-tools" target="_blank" rel="noopener noreferrer">
             <div>
@@ -473,6 +522,15 @@
               <p>Biblioteca física documentada em Python para simulação solar (Sandia SAPM, CEC, De Soto, Perez e inversores).</p>
             </div>
             <div class="bench-source-foot"><span>Simulação Física FV</span><span>Abrir ↗</span></div>
+          </a>
+
+          <a class="bench-source-card" href="https://www.gov.br/mcti/pt-br/acompanhe-o-mcti/cgcl/paginas/fator-medio-inventarios-corporativos" target="_blank" rel="noopener noreferrer">
+            <div>
+              <span class="bench-badge bench-badge-em">Oficial · Brasil</span>
+              <h4 style="margin-top:0.45rem;">MCTI / SIRENE (SIN)</h4>
+              <p>Fatores oficiais de emissão de CO₂ do Sistema Interligado Nacional (Fator Médio Escopo 2 e Margem de Operação).</p>
+            </div>
+            <div class="bench-source-foot"><span>Fatores CO₂ ESG</span><span>Abrir ↗</span></div>
           </a>
         </div>
       </section>

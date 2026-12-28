@@ -1661,15 +1661,177 @@
     update();
   }
 
+
+  function parsePanelLengthM(panel) {
+    if (!panel || typeof panel !== "object") return 2.278;
+    const raw = String(panel.dimensionsMm || panel.dimensions || "");
+    const m = raw.match(/(\d{3,4}(?:[.,]\d+)?)/);
+    if (m) {
+      const mm = Number(m[1].replace(",", "."));
+      if (Number.isFinite(mm) && mm >= 500 && mm <= 5000) {
+        return Number((mm / 1000).toFixed(3));
+      }
+    }
+    return 2.278;
+  }
+
+  function initRowSpacingCalculator(catalog) {
+    const root = document.querySelector("[data-row-spacing-calc]");
+    if (!root) return;
+    const benchmarks = typeof window !== "undefined" ? window.RenewHubBenchmarks : null;
+    if (!benchmarks || typeof benchmarks.calculateRowSpacing !== "function") return;
+
+    const panelSel = root.querySelector("#rs-panel");
+    const lengthEl = root.querySelector("#rs-length");
+    const latEl = root.querySelector("#rs-lat");
+    const tiltEl = root.querySelector("#rs-tilt");
+    const windowEl = root.querySelector("#rs-window");
+
+    const statusEl = root.querySelector("[data-rs-status]");
+    const pitchEl = root.querySelector("[data-rs-pitch]");
+    const gapEl = root.querySelector("[data-rs-gap]");
+    const gcrEl = root.querySelector("[data-rs-gcr]");
+    const elevEl = root.querySelector("[data-rs-elev]");
+    const heightEl = root.querySelector("[data-rs-height]");
+    const footprintEl = root.querySelector("[data-rs-footprint]");
+    const noteEl = root.querySelector("[data-rs-note]");
+    const warnEl = root.querySelector("[data-rs-warnings]");
+
+    const panels = (catalog && Array.isArray(catalog.panels)) ? catalog.panels : [];
+    if (panelSel && panels.length) {
+      const opts = ['<option value="__custom__">Personalizado (entrada manual em metros)</option>']
+        .concat(panels.map((p) => {
+          const lenM = parsePanelLengthM(p);
+          const wattsTxt = p.watts ? " · " + p.watts + "W" : "";
+          return '<option value="' + esc(p.id) + '">' + esc(p.name) + wattsTxt + " (" + lenM.toFixed(3).replace(".", ",") + " m)</option>";
+        }));
+      panelSel.innerHTML = opts.join("");
+    }
+
+    function fmtNum(val, digits) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return "0";
+      return n.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    }
+
+    function update() {
+      const res = benchmarks.calculateRowSpacing({
+        moduleLengthM: lengthEl ? Number(lengthEl.value) : 2.278,
+        latitudeDeg: latEl ? Number(latEl.value) : -23.5,
+        tiltDeg: tiltEl ? Number(tiltEl.value) : 20,
+        solarWindowHours: windowEl ? Number(windowEl.value) : 6
+      });
+
+      const hasWarnings = Array.isArray(res.warnings) && res.warnings.length > 0;
+      if (statusEl) {
+        if (!res.ok) {
+          statusEl.textContent = "Entrada inválida";
+          statusEl.className = "calc-status-badge status-error";
+        } else if (hasWarnings) {
+          statusEl.textContent = "Calculado com alerta geométrico";
+          statusEl.className = "calc-status-badge status-warn";
+        } else {
+          statusEl.textContent = "Layout livre de sombreamento";
+          statusEl.className = "calc-status-badge status-ok";
+        }
+      }
+
+      if (pitchEl) pitchEl.textContent = fmtNum(res.minPitchM, 2) + " m";
+      if (gapEl) gapEl.textContent = fmtNum(res.clearGapM, 2) + " m";
+      if (gcrEl) gcrEl.textContent = fmtNum(res.gcr, 2) + " (" + fmtNum(res.gcr * 100, 1) + "%)";
+      if (elevEl) elevEl.textContent = fmtNum(res.sunElevationDeg, 1) + "°";
+      if (heightEl) heightEl.textContent = fmtNum(res.panelHeightM, 2) + " m";
+      if (footprintEl) footprintEl.textContent = fmtNum(res.panelFootprintM, 2) + " m";
+      if (noteEl) noteEl.textContent = res.solsticeNote || "";
+
+      if (warnEl) {
+        if (hasWarnings) {
+          warnEl.innerHTML = res.warnings.map((w) => "<li>" + esc(w) + "</li>").join("");
+          warnEl.classList.remove("hidden");
+        } else {
+          warnEl.innerHTML = "";
+          warnEl.classList.add("hidden");
+        }
+      }
+    }
+
+    if (panelSel) {
+      panelSel.addEventListener("change", () => {
+        if (panelSel.value !== "__custom__") {
+          const found = panels.find((p) => p.id === panelSel.value);
+          if (found && lengthEl) {
+            lengthEl.value = String(parsePanelLengthM(found));
+          }
+        }
+        update();
+      });
+    }
+
+    if (lengthEl) {
+      lengthEl.addEventListener("input", () => {
+        if (panelSel) panelSel.value = "__custom__";
+        update();
+      });
+    }
+
+    [latEl, tiltEl, windowEl].filter(Boolean).forEach((el) => {
+      el.addEventListener("input", update);
+      el.addEventListener("change", update);
+    });
+
+    root.querySelectorAll("[data-rs-lat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const lat = btn.getAttribute("data-rs-lat");
+        const tilt = btn.getAttribute("data-rs-tilt");
+        if (latEl && lat != null) latEl.value = lat;
+        if (tiltEl && tilt != null) tiltEl.value = tilt;
+        update();
+      });
+    });
+
+    update();
+  }
+
+  function initEsgMctiTable() {
+    const tbody = document.querySelector("[data-esg-mcti-tbody]");
+    if (!tbody) return;
+    const benchmarks = typeof window !== "undefined" ? window.RenewHubBenchmarks : null;
+    const data = benchmarks && benchmarks.co2GridBrazil;
+    if (!data || !Array.isArray(data.historicalAnnual) || !data.historicalAnnual.length) return;
+
+    const avgEl = document.querySelector("[data-esg-avg-2025]");
+    const omEl = document.querySelector("[data-esg-om-2025]");
+    if (avgEl && data.averageFactor && Number.isFinite(data.averageFactor.tCO2PerMWh)) {
+      avgEl.textContent = data.averageFactor.tCO2PerMWh.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 }) + " tCO₂/MWh";
+    }
+    if (omEl && data.operatingMargin && Number.isFinite(data.operatingMargin.tCO2PerMWh)) {
+      omEl.textContent = data.operatingMargin.tCO2PerMWh.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 }) + " tCO₂/MWh";
+    }
+
+    tbody.innerHTML = data.historicalAnnual.map((row) => {
+      const avg = Number(row.averageFactorTco2Mwh);
+      const om = Number(row.operatingMarginTco2Mwh);
+      const ratio = (Number.isFinite(avg) && avg > 0 && Number.isFinite(om)) ? (om / avg) : 0;
+      const isLatest = row.year === data.year;
+      return '<tr' + (isLatest ? ' class="esg-row-latest"' : '') + '>' +
+        '<th scope="row">' + esc(String(row.year)) + (isLatest ? ' <span class="bench-badge bench-badge-em">Atual</span>' : '') + '</th>' +
+        '<td class="num">' + avg.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 }) + '</td>' +
+        '<td class="num">' + om.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 }) + '</td>' +
+        '<td class="num">' + ratio.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '×</td>' +
+        '</tr>';
+    }).join("");
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
       calculatePanelFaimanDerating,
-      calculateBatteryBank
+      calculateBatteryBank,
+      parsePanelLengthM
     });
   }
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { calculateCableDrop, calculatePanelFaimanDerating, calculateBatteryBank };
+    module.exports = { calculateCableDrop, calculatePanelFaimanDerating, calculateBatteryBank, parsePanelLengthM };
   }
 
   if (typeof document !== "undefined") {
@@ -1680,6 +1842,8 @@
       initCableCalculator(catalog);
       initBatteryCalculator(catalog);
       initStringMpptChecker(catalog);
+      initRowSpacingCalculator(catalog);
+      initEsgMctiTable();
       initComparator(catalog);
     });
   }
