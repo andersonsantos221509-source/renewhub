@@ -15,6 +15,7 @@ const MAP_LAYER_STORAGE_KEY = 'renewhub_map_layer';
 const OVERPASS_ENDPOINT = 'https://overpass.kumi.systems/api/interpreter';
 const POWER_GRID_MIN_ZOOM = 11;
 const POWER_GRID_TIMEOUT_MS = 10000;
+const LOCATION_FETCH_TIMEOUT_MS = 15000;
 const POWER_GRID_DEBOUNCE_MS = 550;
 const POWER_GRID_LAYER_LABEL = 'Rede Elétrica (Subestações e Linhas)';
 const NASA_MONTH_KEYS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -50,6 +51,7 @@ let currentLon = null;
 let currentLocationLabel = '';
 let chart = null;
 let activeRequestId = 0;
+let activeLocationAbortController = null;
 let feedbackTimer = null;
 
 const compareState = {
@@ -222,6 +224,7 @@ function initMap() {
     }
   ).addTo(map);
 
+  injectMapCoreStyles();
   injectCompareStyles();
 
   const CompareControl = L.Control.extend({
@@ -265,19 +268,6 @@ function initMap() {
       const container = L.DomUtil.create('div', 'leaflet-control map-powergrid-notice');
       container.setAttribute('role', 'status');
       container.setAttribute('aria-live', 'polite');
-      container.style.cssText = [
-        'display:none',
-        'background:rgba(10,18,30,0.9)',
-        'color:#e2e8f0',
-        'border:1px solid rgba(245,158,11,0.45)',
-        'border-radius:6px',
-        'padding:6px 10px',
-        'font-size:12px',
-        'line-height:1.35',
-        'max-width:310px',
-        'box-shadow:0 4px 12px rgba(0,0,0,0.35)',
-        'backdrop-filter:blur(6px)'
-      ].join(';');
       L.DomEvent.disableClickPropagation(container);
       powerGridNoticeEl = container;
       return container;
@@ -358,7 +348,7 @@ function initMap() {
     }
   });
 
-  map.on('moveend zoomend', () => {
+  map.on('moveend', () => {
     if (powerGridActive) {
       schedulePowerGridFetch(false);
     }
@@ -410,7 +400,7 @@ function updateCoordsBadge(lat, lon, isSelected = false) {
   if (!coordsBadgeEl) return;
   const coords = normalizeCoords(lat, lon);
   const latHem = coords.lat >= 0 ? 'N' : 'S';
-  const lonHem = coords.lon >= 0 ? 'E' : 'W';
+  const lonHem = coords.lon >= 0 ? 'L' : 'O';
   coordsBadgeEl.textContent = `${Math.abs(coords.lat).toFixed(4)}°${latHem}, ${Math.abs(coords.lon).toFixed(4)}°${lonHem}`;
   coordsBadgeEl.classList.toggle('is-selected', Boolean(isSelected));
 }
@@ -459,20 +449,15 @@ function createRenewableHubsLayer() {
 
 function showPowerGridNotice(message, tone = 'info') {
   if (!powerGridNoticeEl) return;
-  const borderColors = {
-    info: 'rgba(245,158,11,0.5)',
-    warn: 'rgba(251,146,60,0.75)',
-    error: 'rgba(248,113,113,0.75)',
-    ok: 'rgba(52,211,153,0.6)'
-  };
-  powerGridNoticeEl.style.borderColor = borderColors[tone] || borderColors.info;
+  const safeTone = ['info', 'warn', 'error', 'ok'].includes(tone) ? tone : 'info';
+  powerGridNoticeEl.classList.remove('is-info', 'is-warn', 'is-error', 'is-ok');
+  powerGridNoticeEl.classList.add('is-visible', `is-${safeTone}`);
   powerGridNoticeEl.textContent = message;
-  powerGridNoticeEl.style.display = 'block';
 }
 
 function hidePowerGridNotice() {
   if (!powerGridNoticeEl) return;
-  powerGridNoticeEl.style.display = 'none';
+  powerGridNoticeEl.classList.remove('is-visible', 'is-info', 'is-warn', 'is-error', 'is-ok');
   powerGridNoticeEl.textContent = '';
 }
 
@@ -600,11 +585,27 @@ async function fetchPowerGridForCurrentView() {
       showPowerGridNotice('Overpass API com limite de requisições (HTTP 429). Aguarde e mova o mapa novamente.', 'warn');
       return;
     }
+    if (res.status === 504) {
+      showPowerGridNotice('Overpass API sobrecarregada (HTTP 504). Aproxime mais o mapa e tente novamente.', 'warn');
+      return;
+    }
     if (!res.ok) {
       throw new Error(`Overpass HTTP ${res.status}`);
     }
 
-    const data = await res.json();
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (contentType && !contentType.includes('json')) {
+      showPowerGridNotice('Overpass API retornou resposta fora do padrão JSON. Mapa operando normalmente.', 'warn');
+      return;
+    }
+
+    let data;
+    try {
+      data = await res.json();
+    } catch (_) {
+      showPowerGridNotice('Não foi possível interpretar a resposta da Overpass API. Mapa operando normalmente.', 'warn');
+      return;
+    }
     if (!powerGridActive || powerGridAbortController !== controller) return;
 
     const elements = Array.isArray(data?.elements) ? data.elements : [];
@@ -981,7 +982,66 @@ function requestUserGeolocation() {
   );
 }
 
+async function fetchJsonWithTimeout(url, parentSignal, timeoutMs = LOCATION_FETCH_TIMEOUT_MS, label = 'API') {
+  const controller = new AbortController();
+  let timedOut = false;
+  let abortedByParent = false;
+
+  const onParentAbort = () => {
+    abortedByParent = true;
+    try {
+      controller.abort();
+    } catch (_) {}
+  };
+
+  if (parentSignal) {
+    if (parentSignal.aborted) {
+      const abortErr = new Error('Requisição substituída');
+      abortErr.name = 'AbortError';
+      abortErr.isSuperseded = true;
+      throw abortErr;
+    }
+    parentSignal.addEventListener('abort', onParentAbort, { once: true });
+  }
+
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    try {
+      controller.abort();
+    } catch (_) {}
+  }, timeoutMs);
+
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) throw new Error(`${label} HTTP ${res.status}`);
+    return await res.json();
+  } catch (err) {
+    if (abortedByParent || (parentSignal && parentSignal.aborted)) {
+      const abortErr = new Error('Requisição substituída');
+      abortErr.name = 'AbortError';
+      abortErr.isSuperseded = true;
+      throw abortErr;
+    }
+    if (timedOut) {
+      throw new Error(`${label} tempo esgotado (${Math.round(timeoutMs / 1000)} s)`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+    if (parentSignal) {
+      parentSignal.removeEventListener('abort', onParentAbort);
+    }
+  }
+}
+
 async function fetchLocationData(lat, lon) {
+  if (activeLocationAbortController) {
+    try {
+      activeLocationAbortController.abort();
+    } catch (_) {}
+  }
+  const locationController = new AbortController();
+  activeLocationAbortController = locationController;
   const requestId = ++activeRequestId;
   const panel = document.getElementById('results-panel');
   const loading = document.getElementById('loading');
@@ -998,7 +1058,9 @@ async function fetchLocationData(lat, lon) {
 
   destroyChart();
 
-  // Reseta estado para a nova localização
+  // Reseta estado para a nova localização (evita vento 80 m / contexto obsoleto)
+  window.renewHubWindData = null;
+  latestOpenMeteoHourly = null;
   currentMetrics = {
     ghi: null,
     ghiMin: null,
@@ -1040,13 +1102,28 @@ async function fetchLocationData(lat, lon) {
     forecastEl.removeAttribute('title');
   }
 
+  if (window.renewHubLatestData) {
+    window.renewHubLatestData = {
+      ...getRenewHubState(),
+      elevation: null,
+      tilt: null,
+      azimuth: null,
+      gti24h: null,
+      wind80m: null,
+      hourly: null
+    };
+  }
+
   // Busca NASA POWER (diário 30d + climatologia anual) e Open-Meteo em paralelo
   await Promise.allSettled([
-    fetchPowerData(lat, lon, requestId),
-    fetchClimatologyData(lat, lon, requestId),
-    fetchForecastData(lat, lon, requestId)
+    fetchPowerData(lat, lon, requestId, locationController.signal),
+    fetchClimatologyData(lat, lon, requestId, locationController.signal),
+    fetchForecastData(lat, lon, requestId, locationController.signal)
   ]);
 
+  if (activeLocationAbortController === locationController) {
+    activeLocationAbortController = null;
+  }
   if (requestId !== activeRequestId) return;
 
   applySolarPotential();
@@ -1126,13 +1203,11 @@ function applySolarPotential() {
   }
 }
 
-async function fetchClimatologyData(lat, lon, requestId) {
+async function fetchClimatologyData(lat, lon, requestId, signal) {
   const url = `https://power.larc.nasa.gov/api/temporal/climatology/point?parameters=ALLSKY_SFC_SW_DWN,WS50M&community=RE&longitude=${encodeURIComponent(lon)}&latitude=${encodeURIComponent(lat)}&format=JSON`;
 
   try {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`NASA POWER Climatology HTTP ${res.status}`);
-    const data = await res.json();
+    const data = await fetchJsonWithTimeout(url, signal, LOCATION_FETCH_TIMEOUT_MS, 'NASA POWER Climatology');
     if (requestId !== activeRequestId) return;
 
     const props = data?.properties?.parameter || {};
@@ -1160,7 +1235,7 @@ async function fetchClimatologyData(lat, lon, requestId) {
       }
     }));
   } catch (err) {
-    if (requestId !== activeRequestId) return;
+    if (requestId !== activeRequestId || (err && err.name === 'AbortError' && err.isSuperseded)) return;
     currentMetrics.climatologyError = true;
     currentMetrics.climatologyGhi = null;
     currentMetrics.ws50m = null;
@@ -1170,7 +1245,7 @@ async function fetchClimatologyData(lat, lon, requestId) {
   }
 }
 
-async function fetchPowerData(lat, lon, requestId) {
+async function fetchPowerData(lat, lon, requestId, signal) {
   const end = new Date();
   const start = new Date();
   start.setDate(end.getDate() - 30);
@@ -1179,13 +1254,11 @@ async function fetchPowerData(lat, lon, requestId) {
   const url = `https://power.larc.nasa.gov/api/temporal/daily/point?parameters=ALLSKY_SFC_SW_DWN,WS10M&community=RE&longitude=${lon}&latitude=${lat}&start=${fmt(start)}&end=${fmt(end)}&format=JSON`;
 
   try {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`NASA POWER HTTP ${res.status}`);
-    const data = await res.json();
+    const data = await fetchJsonWithTimeout(url, signal, LOCATION_FETCH_TIMEOUT_MS, 'NASA POWER');
     if (requestId !== activeRequestId) return;
     processPowerData(data);
   } catch (err) {
-    if (requestId !== activeRequestId) return;
+    if (requestId !== activeRequestId || (err && err.name === 'AbortError' && err.isSuperseded)) return;
     currentMetrics.nasaError = true;
     destroyChart();
     console.error('Erro NASA POWER:', err);
@@ -1294,15 +1367,13 @@ function computeWind80mSummary(data, nowMs = Date.now()) {
 
 let latestOpenMeteoHourly = null;
 
-async function fetchForecastData(lat, lon, requestId) {
+async function fetchForecastData(lat, lon, requestId, signal) {
   const forecastEl = document.getElementById('forecast-ghi');
   const { tilt, azimuth } = computeSolarPanelAngles(lat);
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&hourly=shortwave_radiation,global_tilted_irradiance,temperature_2m,wind_speed_80m,wind_direction_80m&tilt=${tilt}&azimuth=${azimuth}&wind_speed_unit=ms&forecast_days=2&timezone=auto`;
 
   try {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`Open-Meteo HTTP ${res.status}`);
-    const data = await res.json();
+    const data = await fetchJsonWithTimeout(url, signal, LOCATION_FETCH_TIMEOUT_MS, 'Open-Meteo');
     if (requestId !== activeRequestId) return;
 
     const forecastKwh = computeNext24hGhiKwh(data);
@@ -1369,13 +1440,14 @@ async function fetchForecastData(lat, lon, requestId) {
 
     if (forecastEl) {
       forecastEl.textContent = forecastKwh.toFixed(2);
+      const orientLabel = azimuth === 180 ? 'N' : 'S';
       const gtiHint = currentMetrics.forecastGti24h !== null
-        ? ` | GTI (${tilt}°): ${currentMetrics.forecastGti24h.toFixed(2)} kWh/m²`
+        ? ` | GTI (${tilt}° ${orientLabel}): ${currentMetrics.forecastGti24h.toFixed(2)} kWh/m²`
         : '';
       forecastEl.title = `Soma de shortwave_radiation nas próximas 24 horas (Open-Meteo)${gtiHint}`;
     }
   } catch (err) {
-    if (requestId !== activeRequestId) return;
+    if (requestId !== activeRequestId || (err && err.name === 'AbortError' && err.isSuperseded)) return;
     console.error('Erro Open-Meteo:', err);
     currentMetrics.openMeteoError = true;
     currentMetrics.forecastGhi24h = null;
@@ -1389,6 +1461,7 @@ async function fetchForecastData(lat, lon, requestId) {
     currentMetrics.windDirection80mCardinal = null;
     latestOpenMeteoHourly = null;
     window.renewHubWindData = null;
+    window.dispatchEvent(new CustomEvent('renewhub:wind80m', { detail: null }));
     if (forecastEl) {
       forecastEl.textContent = 'N/D';
       forecastEl.title = 'Não foi possível obter a previsão do Open-Meteo';
@@ -1397,46 +1470,17 @@ async function fetchForecastData(lat, lon, requestId) {
 }
 
 function computeNext24hGhiKwh(data, nowMs = Date.now()) {
-  const times = data?.hourly?.time;
-  const radiation = data?.hourly?.shortwave_radiation;
-  if (!Array.isArray(times) || !Array.isArray(radiation) || times.length === 0 || radiation.length === 0) {
-    return null;
-  }
-
-  const offsetSeconds = typeof data.utc_offset_seconds === 'number' ? data.utc_offset_seconds : 0;
-  const localNow = new Date(nowMs + offsetSeconds * 1000);
-  const currentHourIso = localNow.toISOString().slice(0, 13) + ':00';
-
-  let startIdx = times.findIndex((t) => t >= currentHourIso);
-  if (startIdx === -1) {
-    startIdx = Math.max(0, radiation.length - 24);
-  } else if (startIdx > radiation.length - 24) {
-    startIdx = Math.max(0, radiation.length - 24);
-  }
-
-  const next24 = radiation
-    .slice(startIdx, startIdx + 24)
-    .filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
-
-  if (next24.length === 0) return null;
-
-  const totalWhPerM2 = next24.reduce((sum, val) => sum + val, 0);
-  return totalWhPerM2 / 1000;
+  return computeNext24hHourlySumKwh(data, 'shortwave_radiation', nowMs);
 }
 
 function computeNext24hTempStats(data, nowMs = Date.now()) {
   const times = data?.hourly?.time;
   const temps = data?.hourly?.temperature_2m;
-  if (!Array.isArray(times) || !Array.isArray(temps) || temps.length === 0) {
+  if (!Array.isArray(times) || !Array.isArray(temps) || times.length === 0 || temps.length === 0) {
     return { avg: null, max: null };
   }
   const offsetSeconds = typeof data.utc_offset_seconds === 'number' ? data.utc_offset_seconds : 0;
-  const localNow = new Date(nowMs + offsetSeconds * 1000);
-  const currentHourIso = localNow.toISOString().slice(0, 13) + ':00';
-  let startIdx = times.findIndex((t) => t >= currentHourIso);
-  if (startIdx === -1 || startIdx > temps.length - 24) {
-    startIdx = Math.max(0, temps.length - 24);
-  }
+  const startIdx = getNext24hStartIndex(times, temps.length, offsetSeconds, nowMs);
   const next24 = temps
     .slice(startIdx, startIdx + 24)
     .filter((v) => typeof v === 'number' && Number.isFinite(v));
@@ -1582,7 +1626,8 @@ function updateMarkerPopup() {
   }
   rows.push(`<div class="map-popup-row"><span>Prev. 24 h (Open-Meteo)</span><b>${forecastStr}</b></div>`);
   if (currentMetrics.forecastGti24h !== null) {
-    const tiltLabel = currentMetrics.tiltAngle !== null ? ` (${currentMetrics.tiltAngle}°)` : '';
+    const orientLabel = currentMetrics.azimuthAngle === 180 ? ' N' : (currentMetrics.azimuthAngle === 0 ? ' S' : '');
+    const tiltLabel = currentMetrics.tiltAngle !== null ? ` (${currentMetrics.tiltAngle}°${orientLabel})` : '';
     rows.push(`<div class="map-popup-row"><span>GTI inclinado 24 h${tiltLabel}</span><b>${currentMetrics.forecastGti24h.toFixed(2)} kWh/m²</b></div>`);
   }
   if (currentMetrics.windSpeed80mAvg !== null) {
@@ -1748,6 +1793,135 @@ function exportCsv() {
   document.body.removeChild(link);
 
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function injectMapCoreStyles() {
+  if (document.getElementById('renewhub-map-core-style')) return;
+  const style = document.createElement('style');
+  style.id = 'renewhub-map-core-style';
+  style.textContent = `
+    .renew-map-pin-wrapper {
+      background: transparent;
+      border: none;
+    }
+    .renew-map-pin-svg {
+      display: block;
+      width: 30px;
+      height: 38px;
+      filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55));
+    }
+    .renew-hub-pin-wrapper {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 14px;
+      height: 14px;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+    }
+    .renew-hub-dot {
+      display: block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 2px solid #04131c;
+      background: #f59e0b;
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35), 0 2px 6px rgba(0, 0, 0, 0.5);
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .renew-hub-pin-wrapper:hover .renew-hub-dot {
+      transform: scale(1.25);
+    }
+    .renew-hub-pin-wrapper.is-solar .renew-hub-dot,
+    .renew-hub-dot.is-solar {
+      background: #f59e0b;
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.38), 0 2px 6px rgba(0, 0, 0, 0.5);
+    }
+    .renew-hub-pin-wrapper.is-wind .renew-hub-dot,
+    .renew-hub-dot.is-wind {
+      background: #06b6d4;
+      box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.38), 0 2px 6px rgba(0, 0, 0, 0.5);
+    }
+    .renew-hub-pin-wrapper.is-hybrid .renew-hub-dot,
+    .renew-hub-dot.is-hybrid {
+      background: #10b981;
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.38), 0 2px 6px rgba(0, 0, 0, 0.5);
+    }
+    .leaflet-tooltip.renew-hub-tooltip {
+      background: rgba(7, 13, 24, 0.94);
+      color: #f1f5f9;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 8px;
+      padding: 6px 10px;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(8px);
+    }
+    .leaflet-tooltip-top.renew-hub-tooltip::before {
+      border-top-color: rgba(7, 13, 24, 0.94);
+    }
+    .hub-tooltip {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-family: system-ui, -apple-system, sans-serif;
+      line-height: 1.3;
+    }
+    .hub-tooltip strong {
+      font-size: 12px;
+      font-weight: 600;
+      color: #f8fafc;
+    }
+    .hub-tooltip span {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    .map-coords-badge {
+      background: rgba(7, 13, 24, 0.88);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font: 500 11.5px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: 0.01em;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(6px);
+      white-space: nowrap;
+    }
+    .map-coords-badge.is-selected {
+      color: #38bdf8;
+      border-color: rgba(56, 189, 248, 0.5);
+    }
+    .map-powergrid-notice {
+      display: none;
+      box-sizing: border-box;
+      background: rgba(10, 18, 30, 0.92);
+      color: #e2e8f0;
+      border: 1px solid rgba(245, 158, 11, 0.5);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font: 500 12px/1.35 system-ui, -apple-system, sans-serif;
+      max-width: min(310px, calc(100vw - 24px));
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(6px);
+    }
+    .map-powergrid-notice.is-visible {
+      display: block;
+    }
+    .map-powergrid-notice.is-info {
+      border-color: rgba(245, 158, 11, 0.5);
+    }
+    .map-powergrid-notice.is-warn {
+      border-color: rgba(251, 146, 60, 0.78);
+    }
+    .map-powergrid-notice.is-error {
+      border-color: rgba(248, 113, 113, 0.8);
+    }
+    .map-powergrid-notice.is-ok {
+      border-color: rgba(52, 211, 153, 0.65);
+    }
+  `;
+  document.head.appendChild(style);
 }
 
 function injectCompareStyles() {
@@ -2163,6 +2337,36 @@ window.RenewHubContext = Object.defineProperties(window.RenewHubContext || {}, {
     enumerable: true,
     configurable: true,
     value: MONTHLY_LABELS_PT.slice()
+  },
+  global_tilted_irradiance: {
+    enumerable: true,
+    configurable: true,
+    get() { return latestOpenMeteoHourly ? latestOpenMeteoHourly.global_tilted_irradiance : null; }
+  },
+  forecastGti24h: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.forecastGti24h; }
+  },
+  wind_speed_80m: {
+    enumerable: true,
+    configurable: true,
+    get() { return latestOpenMeteoHourly ? latestOpenMeteoHourly.wind_speed_80m : null; }
+  },
+  wind_direction_80m: {
+    enumerable: true,
+    configurable: true,
+    get() { return latestOpenMeteoHourly ? latestOpenMeteoHourly.wind_direction_80m : null; }
+  },
+  elevation: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.elevation; }
+  },
+  wind80m: {
+    enumerable: true,
+    configurable: true,
+    get() { return window.renewHubWindData || null; }
   },
   getState: {
     enumerable: true,
