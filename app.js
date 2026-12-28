@@ -1,7 +1,17 @@
 // RenewHub - Avaliação de Potencial Renovável com dados NASA POWER + Open-Meteo
 // Inspirado em projetos open source como Helio, Open Site Energy e dashboards de energia
 
-const CO2_FACTOR_KG_PER_KWH = 0.45; // Fator aproximado da rede brasileira (kg CO2/kWh)
+const CO2_FACTOR_FALLBACK_KG_PER_KWH = 0.2870; // MCTI/SIRENE 2025 (fator evitado SIN, kg CO2/kWh)
+
+function getCo2FactorKgPerKwh() {
+  try {
+    const v = window.RenewHubBenchmarks?.getBrazilCo2Factor?.('avoided');
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      return v;
+    }
+  } catch (_) {}
+  return CO2_FACTOR_FALLBACK_KG_PER_KWH;
+}
 const HOURS_PER_YEAR = 8760;
 
 const GLOBAL_VIEW = { center: [15, 0], zoom: 2 };
@@ -520,14 +530,29 @@ function initMap() {
     setLocation(coords.lat, coords.lon);
   });
 
+  const mapElForLinks = document.getElementById('map');
+  if (mapElForLinks) {
+    mapElForLinks.addEventListener('click', (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest('[data-copy-point-link]') : null;
+      if (!btn) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      copyCurrentPointLink(btn);
+    });
+  }
+
   if (typeof ResizeObserver === 'function') {
-    const mapEl = document.getElementById('map');
-    if (mapEl) {
+    if (mapElForLinks) {
       const resizeObserver = new ResizeObserver(() => {
         if (map) map.invalidateSize({ animate: false });
       });
-      resizeObserver.observe(mapEl);
+      resizeObserver.observe(mapElForLinks);
     }
+  }
+
+  const deepLink = parseMapDeepLink();
+  if (deepLink) {
+    setLocation(deepLink.lat, deepLink.lon, '', { zoom: deepLink.zoom, fly: false });
   }
 }
 
@@ -868,7 +893,7 @@ function setLocation(lat, lon, label = '', options = {}) {
   if (marker) map.removeLayer(marker);
   const titleText = label ? escapeHtml(label) : 'Ponto selecionado';
   marker = L.marker([coords.lat, coords.lon], { icon: createMapMarkerIcon() }).addTo(map)
-    .bindPopup(`<div class="map-popup"><strong>${titleText}</strong><div class="map-popup-coords">${coords.lat.toFixed(4)}, ${coords.lon.toFixed(4)}</div><div class="map-popup-loading">Consultando NASA POWER e Open-Meteo...</div></div>`)
+    .bindPopup(`<div class="map-popup"><strong>${titleText}</strong><div class="map-popup-coords">${coords.lat.toFixed(4)}, ${coords.lon.toFixed(4)}</div><div class="map-popup-loading">Consultando NASA POWER e Open-Meteo...</div><div class="map-popup-actions"><button type="button" class="map-popup-copy-link-btn" data-copy-point-link aria-label="Copiar link deste ponto no mapa">Copiar link</button></div></div>`)
     .openPopup();
 
   if (map) {
@@ -891,12 +916,173 @@ function hideSearchResults() {
   activeResultIndex = -1;
 }
 
+function parseCoordinateQuery(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 80) return null;
+
+  let parts;
+  if (/[,;]/.test(trimmed)) {
+    if (/^[,;]|[,;]$/.test(trimmed)) return null;
+    parts = trimmed.split(/\s*[,;]\s*/).filter(Boolean);
+    if (parts.length !== 2) return null;
+  } else {
+    const pairRe = /^\s*([+-]?\d+(?:\.\d+)?\s*[°º]?\s*[NSns]?|[NSns]\s*\d+(?:\.\d+)?\s*[°º]?)\s+([+-]?\d+(?:\.\d+)?\s*[°º]?\s*[EWOewoLl]?|[EWOewoLl]\s*\d+(?:\.\d+)?\s*[°º]?)\s*$/;
+    const m = trimmed.match(pairRe);
+    if (!m) return null;
+    parts = [m[1].trim(), m[2].trim()];
+  }
+
+  if (parts.length !== 2) return null;
+
+  const parseAxis = (token, posChars, negChars) => {
+    const clean = token.trim();
+    const suffixRe = /^([+-]?)(\d+(?:\.\d+)?)\s*[°º]?\s*([A-Za-z]?)$/;
+    const prefixRe = /^([A-Za-z])\s*(\d+(?:\.\d+)?)\s*[°º]?$/;
+    let sign = '';
+    let numStr = '';
+    let hem = '';
+
+    const sm = clean.match(suffixRe);
+    if (sm) {
+      sign = sm[1];
+      numStr = sm[2];
+      hem = sm[3].toUpperCase();
+    } else {
+      const pm = clean.match(prefixRe);
+      if (!pm) return null;
+      hem = pm[1].toUpperCase();
+      numStr = pm[2];
+    }
+
+    const val = Number(numStr);
+    if (!Number.isFinite(val)) return null;
+
+    if (hem) {
+      if (sign === '-') return null;
+      if (posChars.includes(hem)) return val;
+      if (negChars.includes(hem)) return val === 0 ? 0 : -val;
+      return null;
+    }
+
+    return sign === '-' ? (val === 0 ? 0 : -val) : val;
+  };
+
+  const lat = parseAxis(parts[0], ['N'], ['S']);
+  const lon = parseAxis(parts[1], ['E', 'L'], ['W', 'O']);
+
+  if (lat === null || lon === null || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+
+  const latHem = lat >= 0 ? 'N' : 'S';
+  const lonHem = lon >= 0 ? 'L' : 'O';
+  const label = `${Math.abs(lat).toFixed(4)}°${latHem}, ${Math.abs(lon).toFixed(4)}°${lonHem}`;
+  return { lat, lon, label };
+}
+
+function parseMapDeepLink(searchStr = typeof window !== 'undefined' ? window.location.search : '') {
+  try {
+    const params = new URLSearchParams(searchStr || '');
+    const latRaw = params.get('lat');
+    const lonRaw = params.get('lon');
+    if (latRaw === null || lonRaw === null) return null;
+    const latTrim = latRaw.trim();
+    const lonTrim = lonRaw.trim();
+    if (!latTrim || !lonTrim) return null;
+
+    const latNum = Number(latTrim);
+    const lonNum = Number(lonTrim);
+    if (!Number.isFinite(latNum) || !Number.isFinite(lonNum)) return null;
+
+    const lat = clampNumber(latNum, -90, 90);
+    const lon = clampNumber(lonNum, -180, 180);
+
+    const zoomRaw = params.get('zoom');
+    let zoom = 11;
+    if (zoomRaw !== null && zoomRaw.trim() !== '') {
+      const zoomNum = Number(zoomRaw.trim());
+      if (Number.isFinite(zoomNum)) {
+        zoom = Math.round(clampNumber(zoomNum, 2, 18));
+      }
+    }
+
+    return { lat, lon, zoom };
+  } catch (_) {
+    return null;
+  }
+}
+
+function buildPointShareUrl(lat, lon, zoom) {
+  const latNum = Number(lat);
+  const lonNum = Number(lon);
+  if (!Number.isFinite(latNum) || !Number.isFinite(lonNum)) return null;
+  const safeLat = clampNumber(latNum, -90, 90).toFixed(5);
+  const safeLon = clampNumber(lonNum, -180, 180).toFixed(5);
+  const rawZoom = Number.isFinite(Number(zoom)) ? Number(zoom) : (map ? map.getZoom() : 11);
+  const safeZoom = Math.round(clampNumber(rawZoom, 2, 18));
+
+  const base = (window.location.origin && window.location.origin !== 'null')
+    ? `${window.location.origin}${window.location.pathname}`
+    : window.location.href.split('?')[0].split('#')[0];
+  return `${base}?lat=${safeLat}&lon=${safeLon}&zoom=${safeZoom}`;
+}
+
+async function copyTextToClipboard(text) {
+  if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_) {}
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.left = '-9999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return Boolean(ok);
+  } catch (_) {
+    return false;
+  }
+}
+
+async function copyCurrentPointLink(triggerBtn = null) {
+  if (currentLat === null || currentLon === null) return;
+  const url = buildPointShareUrl(currentLat, currentLon, map ? map.getZoom() : 11);
+  if (!url) return;
+  const ok = await copyTextToClipboard(url);
+  if (triggerBtn) {
+    const prevText = triggerBtn.dataset.origLabel || triggerBtn.textContent || 'Copiar link';
+    triggerBtn.dataset.origLabel = prevText;
+    triggerBtn.textContent = ok ? 'Link copiado!' : 'Erro ao copiar';
+    triggerBtn.classList.toggle('is-copied', ok);
+    if (triggerBtn._copyTimer) clearTimeout(triggerBtn._copyTimer);
+    triggerBtn._copyTimer = setTimeout(() => {
+      triggerBtn.textContent = prevText;
+      triggerBtn.classList.remove('is-copied');
+      triggerBtn._copyTimer = null;
+    }, 2200);
+  }
+  showCoordsFeedback(ok ? 'Link copiado! Compartilhe para abrir este ponto exato.' : 'Não foi possível copiar o link automaticamente.', {
+    isError: !ok,
+    restoreAfterMs: 3500
+  });
+}
+
 function selectSearchResult(item) {
   if (!item) return;
   const input = document.getElementById('location-input');
   if (input) input.value = item.label;
   hideSearchResults();
-  setLocation(item.lat, item.lon, item.label, { zoom: 10, fly: true });
+  const targetZoom = Number.isFinite(item.zoom) ? item.zoom : 10;
+  setLocation(item.lat, item.lon, item.label, { zoom: targetZoom, fly: true });
 }
 
 function renderSearchResults(items) {
@@ -1048,6 +1234,31 @@ async function searchLocation(autoSelectFirst = true) {
         isError: false,
         restoreAfterMs: currentLat !== null ? 5000 : 0
       });
+    }
+    return;
+  }
+
+  const parsedCoord = parseCoordinateQuery(query);
+  if (parsedCoord) {
+    const targetZoom = Math.max(map ? map.getZoom() : 11, 11);
+    const coordItem = {
+      lat: parsedCoord.lat,
+      lon: parsedCoord.lon,
+      name: `Ir para ${parsedCoord.label}`,
+      subtitle: `Coordenada direta (${parsedCoord.lat.toFixed(5)}, ${parsedCoord.lon.toFixed(5)})`,
+      label: parsedCoord.label,
+      zoom: targetZoom,
+      isDirectCoord: true
+    };
+    activeSearchToken++;
+    if (autoSelectFirst) {
+      selectSearchResult(coordItem);
+      showCoordsFeedback(`Coordenada localizada: ${parsedCoord.label}`, {
+        isError: false,
+        restoreAfterMs: 3500
+      });
+    } else {
+      renderSearchResults([coordItem]);
     }
     return;
   }
@@ -1674,6 +1885,7 @@ function computeSolarTelemetry(lat, lon, date = new Date()) {
   const hemisphere = isSouthHemisphere ? 'Sul' : 'Norte';
 
   const elevationToday = Number(clampNumber(90 - Math.abs(safeLat - declTodayDeg), 0, 90).toFixed(1));
+  const elevationEquinox = Number(clampNumber(90 - Math.abs(safeLat), 0, 90).toFixed(1));
   const elevationSummerSolstice = Number(clampNumber(90 - Math.abs(safeLat - summerDeclDeg), 0, 90).toFixed(1));
   const elevationWinterSolstice = Number(clampNumber(90 - Math.abs(safeLat - winterDeclDeg), 0, 90).toFixed(1));
 
@@ -1691,6 +1903,7 @@ function computeSolarTelemetry(lat, lon, date = new Date()) {
     optimalAzimuth,
     optimalAzimuthLabel,
     elevationToday,
+    elevationEquinox,
     elevationSummerSolstice,
     elevationWinterSolstice,
     dayLengthTodayHours,
@@ -2125,7 +2338,7 @@ function updateMarkerPopup() {
       <div class="map-popup-astro">
         <div class="map-popup-astro-title">Telemetria Astronômica (Hem. ${escapeHtml(astro.hemisphere)})</div>
         <div class="map-popup-row"><span>Inclinação / Azimute ótimo</span><b>${astro.optimalTilt}° • ${escapeHtml(astro.optimalAzimuthLabel)}</b></div>
-        <div class="map-popup-row"><span>Elevação solstícios (V / I)</span><b>${astro.elevationSummerSolstice.toFixed(1)}° / ${astro.elevationWinterSolstice.toFixed(1)}°</b></div>
+        <div class="map-popup-row"><span>Elevação solar (V / Eq / I)</span><b>${astro.elevationSummerSolstice.toFixed(1)}° / ${(Number.isFinite(astro.elevationEquinox) ? astro.elevationEquinox : clampNumber(90 - Math.abs(astro.lat), 0, 90)).toFixed(1)}° / ${astro.elevationWinterSolstice.toFixed(1)}°</b></div>
         <div class="map-popup-row"><span>Duração do dia (hoje)</span><b>${escapeHtml(astro.dayLengthTodayLabel)}</b></div>
         <div class="map-popup-row"><span>Solstício Verão / Inverno</span><b>${escapeHtml(astro.dayLengthSummerLabel)} / ${escapeHtml(astro.dayLengthWinterLabel)}</b></div>
         ${simAstroUrl ? `<a class="map-popup-sim-link" href="${escapeHtml(simAstroUrl)}">Simular com inclinação ótima (${astro.optimalTilt}°)</a>` : ''}
@@ -2141,6 +2354,9 @@ function updateMarkerPopup() {
     ${coordsLine ? `<div class="map-popup-coords">${coordsLine}</div>` : ''}
     <div class="map-popup-grid">${rows.join('')}</div>
     ${astroHtml}
+    <div class="map-popup-actions">
+      <button type="button" class="map-popup-copy-link-btn" data-copy-point-link aria-label="Copiar link deste ponto no mapa">Copiar link</button>
+    </div>
   </div>`;
 
   marker.setPopupContent(html);
@@ -2175,7 +2391,8 @@ function calculateEconomy() {
   const annualSavings = annualProduction * tariff;
   const estimatedCost = size * costPerKwp;
   const payback = annualSavings > 0 ? estimatedCost / annualSavings : null;
-  const co2SavingsKg = annualProduction * CO2_FACTOR_KG_PER_KWH;
+  const co2Factor = getCo2FactorKgPerKwh();
+  const co2SavingsKg = annualProduction * co2Factor;
   const co2SavingsTons = co2SavingsKg / 1000;
   const capacityFactor = (potential / HOURS_PER_YEAR) * 100;
 
@@ -2188,6 +2405,7 @@ function calculateEconomy() {
     annualSavings,
     estimatedCost,
     payback,
+    co2Factor,
     co2SavingsKg,
     co2SavingsTons,
     capacityFactor
@@ -2206,7 +2424,7 @@ function calculateEconomy() {
     <div class="calc-row"><strong>Economia anual estimada</strong> <span>R$ ${fmtInt(annualSavings)}</span></div>
     <div class="calc-row"><strong>Investimento estimado</strong> <span>R$ ${fmtInt(estimatedCost)} (R$ ${fmtInt(costPerKwp)}/kWp)</span></div>
     <div class="calc-row"><strong>Payback simples</strong> <span>${payback !== null ? fmtDec(payback, 1) + ' anos' : '—'}</span></div>
-    <div class="calc-row calc-eco"><strong>CO₂ evitado (~0,45 kg/kWh)</strong> <span>${fmtInt(co2SavingsKg)} kg/ano (${fmtDec(co2SavingsTons, 2)} t/ano)</span></div>
+    <div class="calc-row calc-eco"><strong>CO₂ evitado (~${fmtDec(co2Factor, 3)} kg/kWh)</strong> <span>${fmtInt(co2SavingsKg)} kg/ano (${fmtDec(co2SavingsTons, 2)} t/ano)</span></div>
     <div class="calc-row"><strong>Fator de capacidade</strong> <span>${fmtDec(capacityFactor, 1)}%</span></div>
   `;
   emitRenewHubUpdate('renewhub:calc-updated');
@@ -2402,7 +2620,7 @@ function injectMapCoreStyles() {
       border-radius: 6px;
       padding: 6px 10px;
       font: 500 12px/1.35 system-ui, -apple-system, sans-serif;
-      max-width: min(310px, calc(100vw - 24px));
+      max-width: min(310px, calc(100% - 24px));
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
       backdrop-filter: blur(6px);
     }
@@ -2679,6 +2897,40 @@ function injectMapCoreStyles() {
       border-color: #34d399;
       color: #ffffff !important;
     }
+    .map-popup-actions {
+      margin-top: 7px;
+      display: flex;
+      gap: 6px;
+    }
+    .map-popup-copy-link-btn {
+      flex: 1 1 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 28px;
+      padding: 4px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(0, 212, 255, 0.45);
+      background: rgba(15, 23, 42, 0.9);
+      color: #bae6fd;
+      font: 600 11px/1.2 system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .map-popup-copy-link-btn:hover {
+      border-color: #00d4ff;
+      color: #ffffff;
+      background: rgba(0, 212, 255, 0.16);
+    }
+    .map-popup-copy-link-btn.is-copied {
+      border-color: #34d399;
+      color: #ecfdf5;
+      background: rgba(16, 185, 129, 0.25);
+    }
+    .map-popup-copy-link-btn:focus-visible {
+      outline: 2px solid #00d4ff;
+      outline-offset: 2px;
+    }
     .map-favs-control {
       margin-top: 6px;
       display: flex;
@@ -2851,6 +3103,28 @@ function injectMapCoreStyles() {
     .map-favs-mini-btn.is-remove:hover {
       border-color: #f87171;
       color: #f87171;
+    }
+    .map-favs-mini-btn.is-export {
+      border-color: rgba(52, 211, 153, 0.45);
+      color: #a7f3d0;
+    }
+    .map-favs-mini-btn.is-export:hover:not(:disabled) {
+      border-color: #34d399;
+      color: #ecfdf5;
+      background: rgba(16, 185, 129, 0.2);
+    }
+    .map-favs-mini-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+    .map-favs-footer {
+      margin-top: 9px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
     }
     .map-favs-btn:focus-visible,
     .map-favs-save-btn:focus-visible,
@@ -4005,6 +4279,7 @@ function renderSavedLocationsPanel() {
         `;
       }).join('')}</ul>`;
 
+  const exportDisabled = items.length === 0 ? 'disabled' : '';
   panel.innerHTML = `
     <div class="map-favs-header">
       <h3 class="map-favs-title">Favoritos (${items.length}/${SAVED_LOCATIONS_MAX})</h3>
@@ -4015,7 +4290,71 @@ function renderSavedLocationsPanel() {
     </div>
     ${noticeHtml}
     ${listHtml}
+    <div class="map-favs-footer" role="group" aria-label="Exportar locais favoritos">
+      <button type="button" class="map-favs-mini-btn is-export" data-fav-action="export-geojson" aria-label="Exportar favoritos em GeoJSON" ${exportDisabled}>Exportar GeoJSON</button>
+      <button type="button" class="map-favs-mini-btn is-export" data-fav-action="export-csv" aria-label="Exportar favoritos em CSV" ${exportDisabled}>Exportar CSV</button>
+    </div>
   `;
+}
+
+function exportSavedLocationsGeoJson() {
+  const items = savedLocationsState.items;
+  if (!items || items.length === 0) return;
+  const geojson = {
+    type: 'FeatureCollection',
+    metadata: {
+      source: 'RenewHub',
+      exportedAt: new Date().toISOString(),
+      count: items.length
+    },
+    features: items.map((item) => ({
+      type: 'Feature',
+      id: item.id,
+      geometry: {
+        type: 'Point',
+        coordinates: [Number(item.lon), Number(item.lat)]
+      },
+      properties: {
+        name: item.name,
+        latitude: Number(item.lat),
+        longitude: Number(item.lon),
+        ghi_annual_kwh_m2_day: item.ghi !== null ? Number(item.ghi) : null,
+        wind_50m_ms: item.wind !== null ? Number(item.wind) : null,
+        saved_at: item.savedAt
+      }
+    }))
+  };
+  triggerFileDownload(
+    JSON.stringify(geojson, null, 2),
+    'application/geo+json;charset=utf-8',
+    'renewhub-favoritos.geojson'
+  );
+  savedLocationsState.notice = 'GeoJSON dos favoritos exportado.';
+  renderSavedLocationsPanel();
+}
+
+function exportSavedLocationsCsv() {
+  const items = savedLocationsState.items;
+  if (!items || items.length === 0) return;
+  const rows = [
+    ['Nome', 'Latitude', 'Longitude', 'GHI Anual (kWh/m²/dia)', 'Vento 50 m (m/s)', 'Salvo em (UTC)'],
+    ...items.map((item) => [
+      item.name,
+      Number(item.lat).toFixed(6),
+      Number(item.lon).toFixed(6),
+      item.ghi !== null ? Number(item.ghi).toFixed(2) : '',
+      item.wind !== null ? Number(item.wind).toFixed(2) : '',
+      item.savedAt || ''
+    ])
+  ];
+  const csvContent = rows.map((row) => row.map(escapeCsvField).join(',')).join('\r\n');
+  triggerFileDownload(
+    '\uFEFF' + csvContent,
+    'text/csv;charset=utf-8;',
+    'renewhub-favoritos.csv'
+  );
+  savedLocationsState.notice = 'CSV dos favoritos exportado.';
+  renderSavedLocationsPanel();
 }
 
 function handleSavedLocationsPanelClick(ev) {
@@ -4029,6 +4368,14 @@ function handleSavedLocationsPanelClick(ev) {
   }
   if (action === 'save-current') {
     saveCurrentLocationToFavorites();
+    return;
+  }
+  if (action === 'export-geojson') {
+    exportSavedLocationsGeoJson();
+    return;
+  }
+  if (action === 'export-csv') {
+    exportSavedLocationsCsv();
     return;
   }
   const idx = Number(btn.getAttribute('data-fav-idx'));
