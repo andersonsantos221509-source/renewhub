@@ -11,19 +11,23 @@ let currentLon = null;
 let currentLocationLabel = '';
 let chart = null;
 let activeRequestId = 0;
+let feedbackTimer = null;
 
 let currentMetrics = {
   ghi: null,
   ghiMin: null,
   ghiMax: null,
   validGhiDays: 0,
+  climatologyGhi: null,
   wind: null,
+  ws50m: null,
   solarPotential: null,
   score: null,
   forecastGhi24h: null,
   forecastTemp24h: null,
   forecastMaxTemp24h: null,
   nasaError: false,
+  climatologyError: false,
   openMeteoError: false
 };
 
@@ -47,6 +51,41 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
+function formatCurrentCoordsText() {
+  if (currentLat === null || currentLon === null) {
+    return 'Clique no mapa ou busque um município para consultar as coordenadas';
+  }
+  const coordsText = `Lat: ${currentLat.toFixed(4)} | Lon: ${currentLon.toFixed(4)}`;
+  return currentLocationLabel ? `${currentLocationLabel} (${coordsText})` : coordsText;
+}
+
+function clearCoordsFeedbackTimer() {
+  if (feedbackTimer !== null) {
+    clearTimeout(feedbackTimer);
+    feedbackTimer = null;
+  }
+}
+
+function showCoordsFeedback(message, { isError = false, restoreAfterMs = 0 } = {}) {
+  const el = document.getElementById('current-coords');
+  if (!el) return;
+  clearCoordsFeedbackTimer();
+
+  el.setAttribute('aria-live', 'polite');
+  el.dataset.status = isError ? 'error' : 'info';
+  el.style.color = isError ? '#f87171' : '#fbbf24';
+  el.textContent = message;
+
+  if (restoreAfterMs > 0) {
+    feedbackTimer = setTimeout(() => {
+      feedbackTimer = null;
+      el.removeAttribute('data-status');
+      el.style.color = '';
+      el.textContent = formatCurrentCoordsText();
+    }, restoreAfterMs);
+  }
+}
+
 function initMap() {
   map = L.map('map').setView([-15.78, -47.93], 4); // Brasil center
   L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
@@ -65,10 +104,13 @@ function setLocation(lat, lon, label = '') {
   currentLon = lon;
   currentLocationLabel = label;
 
-  const coordsText = `Lat: ${lat.toFixed(4)} | Lon: ${lon.toFixed(4)}`;
-  document.getElementById('current-coords').textContent = label
-    ? `${label} (${coordsText})`
-    : coordsText;
+  clearCoordsFeedbackTimer();
+  const coordsEl = document.getElementById('current-coords');
+  if (coordsEl) {
+    coordsEl.removeAttribute('data-status');
+    coordsEl.style.color = '';
+    coordsEl.textContent = formatCurrentCoordsText();
+  }
 
   if (marker) map.removeLayer(marker);
   marker = L.marker([lat, lon]).addTo(map)
@@ -80,7 +122,13 @@ function setLocation(lat, lon, label = '') {
 
 async function searchLocation() {
   const query = document.getElementById('location-input').value.trim();
-  if (!query) return;
+  if (!query) {
+    showCoordsFeedback('Digite um município ou endereço para consultar, ou clique no mapa.', {
+      isError: false,
+      restoreAfterMs: currentLat !== null ? 5000 : 0
+    });
+    return;
+  }
 
   try {
     const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`);
@@ -90,11 +138,17 @@ async function searchLocation() {
       const { lat, lon, display_name } = data[0];
       setLocation(parseFloat(lat), parseFloat(lon), display_name || query);
     } else {
-      alert('Município ou endereço não encontrado. Tente outro termo ou clique diretamente no mapa.');
+      showCoordsFeedback('Município ou endereço não encontrado. Tente outro termo ou clique no mapa.', {
+        isError: false,
+        restoreAfterMs: currentLat !== null ? 6000 : 0
+      });
     }
   } catch (err) {
     console.error('Erro na busca de local:', err);
-    alert('Falha na geocodificação. Clique diretamente no mapa para selecionar o ponto.');
+    showCoordsFeedback('Falha na geocodificação. Clique diretamente no mapa para selecionar o ponto.', {
+      isError: true,
+      restoreAfterMs: currentLat !== null ? 6000 : 0
+    });
   }
 }
 
@@ -103,6 +157,14 @@ async function fetchLocationData(lat, lon) {
   const panel = document.getElementById('results-panel');
   const loading = document.getElementById('loading');
   panel.classList.remove('hidden');
+  if (map) {
+    map.invalidateSize();
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        if (map) map.invalidateSize();
+      });
+    }
+  }
   if (loading) loading.classList.remove('hidden');
 
   // Reseta estado para a nova localização
@@ -111,18 +173,25 @@ async function fetchLocationData(lat, lon) {
     ghiMin: null,
     ghiMax: null,
     validGhiDays: 0,
+    climatologyGhi: null,
     wind: null,
+    ws50m: null,
     solarPotential: null,
     score: null,
     forecastGhi24h: null,
     forecastTemp24h: null,
     forecastMaxTemp24h: null,
     nasaError: false,
+    climatologyError: false,
     openMeteoError: false
   };
   document.getElementById('ghi-value').textContent = '—';
   document.getElementById('wind-value').textContent = '—';
-  document.getElementById('solar-potential').textContent = '—';
+  const potentialEl = document.getElementById('solar-potential');
+  if (potentialEl) {
+    potentialEl.textContent = '—';
+    potentialEl.removeAttribute('title');
+  }
   document.getElementById('score-value').textContent = '—';
   const forecastEl = document.getElementById('forecast-ghi');
   if (forecastEl) {
@@ -130,18 +199,85 @@ async function fetchLocationData(lat, lon) {
     forecastEl.removeAttribute('title');
   }
 
-  // Busca NASA POWER e Open-Meteo em paralelo e de forma independente
+  // Busca NASA POWER (diário 30d + climatologia anual) e Open-Meteo em paralelo
   await Promise.allSettled([
     fetchPowerData(lat, lon, requestId),
+    fetchClimatologyData(lat, lon, requestId),
     fetchForecastData(lat, lon, requestId)
   ]);
 
   if (requestId !== activeRequestId) return;
 
+  applySolarPotential();
+
   if (loading) loading.classList.add('hidden');
   updateMarkerPopup();
   calculateEconomy();
   emitRenewHubUpdate('renewhub:data-updated');
+}
+
+function parseNasaClimatologyValue(value, max = Infinity) {
+  if (typeof value === 'number' && Number.isFinite(value) && value > -900 && value >= 0 && value < max) {
+    return value;
+  }
+  return null;
+}
+
+function computeSolarPotential(climatologyGhi, avgGhi30d) {
+  if (typeof climatologyGhi === 'number' && Number.isFinite(climatologyGhi) && climatologyGhi > 0) {
+    return {
+      value: Math.round(climatologyGhi * 365 * 0.85),
+      source: 'climatology'
+    };
+  }
+  if (typeof avgGhi30d === 'number' && Number.isFinite(avgGhi30d) && avgGhi30d > 0) {
+    return {
+      value: Math.round(avgGhi30d * 365 * 0.85),
+      source: 'daily30d'
+    };
+  }
+  return { value: null, source: null };
+}
+
+function applySolarPotential() {
+  const result = computeSolarPotential(currentMetrics.climatologyGhi, currentMetrics.ghi);
+  currentMetrics.solarPotential = result.value;
+
+  const potentialEl = document.getElementById('solar-potential');
+  if (!potentialEl) return;
+
+  potentialEl.textContent = result.value !== null ? result.value : '—';
+  if (result.source === 'climatology') {
+    potentialEl.title = 'Potencial estimado pela climatologia anual NASA POWER (ALLSKY_SFC_SW_DWN ANN)';
+  } else if (result.source === 'daily30d') {
+    potentialEl.title = 'Potencial estimado pela média dos últimos 30 dias (fallback)';
+  } else {
+    potentialEl.removeAttribute('title');
+  }
+}
+
+async function fetchClimatologyData(lat, lon, requestId) {
+  const url = `https://power.larc.nasa.gov/api/temporal/climatology/point?parameters=ALLSKY_SFC_SW_DWN,WS50M&community=RE&longitude=${encodeURIComponent(lon)}&latitude=${encodeURIComponent(lat)}&format=JSON`;
+
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`NASA POWER Climatology HTTP ${res.status}`);
+    const data = await res.json();
+    if (requestId !== activeRequestId) return;
+
+    const props = data?.properties?.parameter || {};
+    const annGhi = parseNasaClimatologyValue(props.ALLSKY_SFC_SW_DWN?.ANN, 100);
+    const annWs50m = parseNasaClimatologyValue(props.WS50M?.ANN, 100);
+
+    currentMetrics.climatologyGhi = annGhi !== null ? parseFloat(annGhi.toFixed(2)) : null;
+    currentMetrics.ws50m = annWs50m !== null ? parseFloat(annWs50m.toFixed(2)) : null;
+  } catch (err) {
+    if (requestId !== activeRequestId) return;
+    currentMetrics.climatologyError = true;
+    currentMetrics.climatologyGhi = null;
+    currentMetrics.ws50m = null;
+    console.error('Erro NASA POWER Climatology:', err);
+  }
 }
 
 async function fetchPowerData(lat, lon, requestId) {
@@ -166,7 +302,9 @@ async function fetchPowerData(lat, lon, requestId) {
     document.getElementById('wind-value').textContent = '—';
     document.getElementById('solar-potential').textContent = '—';
     document.getElementById('score-value').textContent = '—';
-    alert('Não foi possível consultar a NASA POWER agora. Verifique a conexão ou tente outra coordenada.');
+    showCoordsFeedback(`${formatCurrentCoordsText()} — Falha ao consultar NASA POWER. Tente novamente ou escolha outro ponto.`, {
+      isError: true
+    });
   }
 }
 
@@ -262,16 +400,14 @@ function processPowerData(data) {
   const ghi = props.ALLSKY_SFC_SW_DWN || {};
   const wind = props.WS10M || {};
 
-  const ghiValues = Object.values(ghi).filter((v) => typeof v === 'number' && v > 0 && v < 100);
-  const windValues = Object.values(wind).filter((v) => typeof v === 'number' && v > 0 && v < 50);
+  const ghiValues = Object.values(ghi).filter((v) => typeof v === 'number' && Number.isFinite(v) && v > -900 && v > 0 && v < 100);
+  const windValues = Object.values(wind).filter((v) => typeof v === 'number' && Number.isFinite(v) && v > -900 && v >= 0 && v < 50);
 
   const avgGhiNum = ghiValues.length ? ghiValues.reduce((a, b) => a + b, 0) / ghiValues.length : null;
   const avgWindNum = windValues.length ? windValues.reduce((a, b) => a + b, 0) / windValues.length : null;
 
   const avgGhi = avgGhiNum !== null ? avgGhiNum.toFixed(2) : '—';
   const avgWind = avgWindNum !== null ? avgWindNum.toFixed(2) : '—';
-  const solarPotentialNum = avgGhiNum !== null ? Math.round(avgGhiNum * 365 * 0.85) : null;
-  const solarPotential = solarPotentialNum !== null ? solarPotentialNum : '—';
 
   // Score simples de adequação (0-100)
   let score = 0;
@@ -290,13 +426,12 @@ function processPowerData(data) {
   currentMetrics.ghiMax = ghiValues.length ? parseFloat(Math.max(...ghiValues).toFixed(2)) : null;
   currentMetrics.validGhiDays = ghiValues.length;
   currentMetrics.wind = avgWindNum !== null ? parseFloat(avgWind) : null;
-  currentMetrics.solarPotential = solarPotentialNum;
   currentMetrics.score = finalScore;
 
   document.getElementById('ghi-value').textContent = avgGhi;
   document.getElementById('wind-value').textContent = avgWind;
-  document.getElementById('solar-potential').textContent = solarPotential;
   document.getElementById('score-value').textContent = finalScore !== null ? finalScore : '—';
+  applySolarPotential();
 
   // Chart dos últimos 15 dias válidos de GHI (filtra -999 da NASA POWER antes do slice)
   const validEntries = Object.entries(ghi)
@@ -368,11 +503,21 @@ function processPowerData(data) {
 function updateMarkerPopup() {
   if (!marker) return;
   const ghiStr = currentMetrics.ghi !== null ? `${currentMetrics.ghi.toFixed(2)} kWh/m²/dia` : '—';
+  const climStr = currentMetrics.climatologyGhi !== null ? `${currentMetrics.climatologyGhi.toFixed(2)} kWh/m²/dia` : null;
+  const ws50Str = currentMetrics.ws50m !== null ? `${currentMetrics.ws50m.toFixed(2)} m/s` : null;
   const forecastStr = currentMetrics.forecastGhi24h !== null ? `${currentMetrics.forecastGhi24h.toFixed(2)} kWh/m²` : 'N/D';
   const scoreStr = currentMetrics.score !== null ? `${currentMetrics.score}/100` : '—';
-  marker.setPopupContent(
-    `<strong>Ponto analisado</strong><br>GHI 30 d: ${ghiStr}<br>Prev. 24 h: ${forecastStr}<br>Índice: ${scoreStr}`
-  );
+
+  const lines = [
+    '<strong>Ponto analisado</strong>',
+    `GHI 30 d: ${ghiStr}`
+  ];
+  if (climStr) lines.push(`GHI anual (clim.): ${climStr}`);
+  if (ws50Str) lines.push(`Vento 50 m (clim.): ${ws50Str}`);
+  lines.push(`Prev. 24 h: ${forecastStr}`);
+  lines.push(`Índice: ${scoreStr}`);
+
+  marker.setPopupContent(lines.join('<br>'));
 }
 
 function calculateEconomy() {
@@ -386,9 +531,9 @@ function calculateEconomy() {
 
   const potentialText = document.getElementById('solar-potential')?.textContent;
   const parsedPotential = parseFloat(potentialText);
-  const potential = Number.isFinite(parsedPotential) && parsedPotential > 0
-    ? parsedPotential
-    : (currentMetrics.solarPotential || 1400);
+  const potential = (typeof currentMetrics.solarPotential === 'number' && Number.isFinite(currentMetrics.solarPotential) && currentMetrics.solarPotential > 0)
+    ? currentMetrics.solarPotential
+    : (Number.isFinite(parsedPotential) && parsedPotential > 0 ? parsedPotential : 1400);
 
   const annualProduction = size * potential;
   const annualSavings = annualProduction * tariff;
@@ -450,7 +595,9 @@ function buildCsvContent() {
     ['Latitude', currentLat !== null ? currentLat.toFixed(6) : '', 'graus'],
     ['Longitude', currentLon !== null ? currentLon.toFixed(6) : '', 'graus'],
     ['Irradiação Solar (GHI - média 30d NASA)', currentMetrics.ghi !== null ? currentMetrics.ghi.toFixed(2) : 'N/D', 'kWh/m²/dia'],
+    ['Irradiação Solar (GHI - climatologia anual NASA)', currentMetrics.climatologyGhi !== null ? currentMetrics.climatologyGhi.toFixed(2) : 'N/D', 'kWh/m²/dia'],
     ['Velocidade do Vento (média 10m)', currentMetrics.wind !== null ? currentMetrics.wind.toFixed(2) : 'N/D', 'm/s'],
+    ['Velocidade do Vento 50m (climatologia anual NASA)', currentMetrics.ws50m !== null ? currentMetrics.ws50m.toFixed(2) : 'N/D', 'm/s'],
     ['Potencial Solar', currentMetrics.solarPotential !== null ? currentMetrics.solarPotential : 'N/D', 'kWh/kWp/ano'],
     ['Score de Adequação', currentMetrics.score !== null ? currentMetrics.score : 'N/D', '/ 100'],
     ['Previsão GHI 24h (Open-Meteo)', currentMetrics.forecastGhi24h !== null ? currentMetrics.forecastGhi24h.toFixed(2) : 'N/D', 'kWh/m²'],
@@ -471,7 +618,9 @@ function buildCsvContent() {
 
 function exportCsv() {
   if (currentLat === null || currentLon === null) {
-    alert('Selecione um local no mapa ou faça uma busca antes de exportar o CSV.');
+    showCoordsFeedback('Selecione um ponto no mapa ou faça uma busca antes de exportar o CSV.', {
+      isError: false
+    });
     return;
   }
 
@@ -503,6 +652,8 @@ function getRenewHubState() {
     lat: currentLat,
     lon: currentLon,
     locationLabel: currentLocationLabel,
+    climatologyGhi: currentMetrics.climatologyGhi,
+    ws50m: currentMetrics.ws50m,
     metrics: { ...currentMetrics },
     calc: currentCalc ? { ...currentCalc } : null
   };
@@ -513,6 +664,12 @@ function emitRenewHubUpdate(eventName) {
 }
 
 window.RenewHubContext = {
+  get climatologyGhi() {
+    return currentMetrics.climatologyGhi;
+  },
+  get ws50m() {
+    return currentMetrics.ws50m;
+  },
   getState: getRenewHubState,
   applySystemSize(kwp) {
     const input = document.getElementById('system-size');
