@@ -54,18 +54,79 @@
         </div>
         <div class="toolbar">
           <div class="search-wrap">
-            <input type="search" class="search-input" data-search-input placeholder="Buscar por alumínio, torre, String Box, DPS, gPV, MPPT, wallbox, smart meter..." aria-label="Buscar estruturas, proteções e acessórios">
+            <input type="search" class="search-input" data-search-input placeholder="Buscar por K2, Schletter, SolarGroup, Romagnole, Nextracker, Clamper, ABB, Schneider, WEG, Phoenix..." aria-label="Buscar estruturas, proteções e acessórios">
           </div>
           <div class="filter-group" role="group" aria-label="Filtrar categoria">
             <button type="button" class="filter-btn active" data-filter-btn="all">Todos</button>
             <button type="button" class="filter-btn" data-filter-btn="structures">Estruturas / Torres</button>
             <button type="button" class="filter-btn" data-filter-btn="protections">Proteções Elétricas</button>
+            <button type="button" class="filter-btn" data-filter-btn="telhado">Telhado / Laje</button>
+            <button type="button" class="filter-btn" data-filter-btn="solo">Solo / Trackers</button>
+            <button type="button" class="filter-btn" data-filter-btn="stringbox">String Box / Secc.</button>
+            <button type="button" class="filter-btn" data-filter-btn="dps">DPS / Disjuntores</button>
             <button type="button" class="filter-btn" data-filter-btn="accessories">Acessórios / Controle</button>
           </div>
           <span class="result-count" data-result-count></span>
         </div>
         <div class="item-grid" data-catalog-mount="structures,protections,accessories"></div>
         <div class="empty-state" data-empty-state style="display:none">Nenhum item encontrado para esse filtro.</div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Matriz normativa de proteções (ABNT NBR 16690 / NBR 5410 / NBR 5419)</h2>
+          <p class="section-sub">Requisitos obrigatórios de segurança elétrica para projetos residenciais, comerciais e usinas.</p>
+        </div>
+        <div class="table-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>Componente</th>
+                <th>Lado</th>
+                <th>Norma aplicável</th>
+                <th>Critério técnico mínimo</th>
+                <th>Quando é obrigatório</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>DPS Classe II (40 kA)</strong></td>
+                <td>CC (1000/1500V)</td>
+                <td>IEC 61643-31 / NBR 16690</td>
+                <td>Ucpv ≥ 1,2 × Voc máx. (frio) · Topologia Y</td>
+                <td>Sempre na entrada do inversor (e próximo ao arranjo se cabo &gt; 10 m).</td>
+              </tr>
+              <tr>
+                <td><strong class="tag-cyan">DPS Classe I+II (10/350 µs)</strong></td>
+                <td>CC / CA</td>
+                <td>NBR 5419 / EN 50539-11</td>
+                <td>Iimp ≥ 5 kA (onda 10/350 µs)</td>
+                <td>Edificações com SPDA externo (para-raios) sem distância de separação.</td>
+              </tr>
+              <tr>
+                <td><strong>Seccionadora CC (DC-PV2)</strong></td>
+                <td>CC</td>
+                <td>IEC 60947-3 / NBR 16690</td>
+                <td>Corte sob carga bipolar · Travável c/ cadeado</td>
+                <td>Todo sistema fotovoltaico (externa ou integrada certificada).</td>
+              </tr>
+              <tr>
+                <td><strong>Fusível gPV (10×38 / 10×85)</strong></td>
+                <td>CC</td>
+                <td>IEC 60269-6 / NBR 16690</td>
+                <td>1,5 × Isc ≤ In ≤ 2,4 × Isc (curva gPV)</td>
+                <td>Obrigatório com 3 ou mais strings em paralelo no mesmo MPPT.</td>
+              </tr>
+              <tr>
+                <td><strong class="tag-ok">Disjuntor CA + IDR Tipo A</strong></td>
+                <td>CA (220/380V)</td>
+                <td>NBR 5410 / IEC 61008-1</td>
+                <td>Curva C (Icn ≥ 3–6 kA) + IDR 30 mA Tipo A</td>
+                <td>Saída CA de todo inversor FV e circuitos de carregador Wallbox EV.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section class="section">

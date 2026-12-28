@@ -82,8 +82,22 @@
                 <td><strong class="tag-ok">Inversor Híbrido</strong></td>
                 <td class="num">97,0 – 98,0%</td>
                 <td>Média / Alta</td>
-                <td>Sim (&lt; 10 ms)</td>
+                <td>Sim (&lt; 4–10 ms)</td>
                 <td>Casas com home office, clínicas, agro e tarifa branca/ponta.</td>
+              </tr>
+              <tr data-filter-row data-tag="offgrid">
+                <td><strong>Off-Grid / ESS (Toroidal)</strong></td>
+                <td class="num">94,0 – 96,0%</td>
+                <td>Depende do MPPT</td>
+                <td>Sim (100% isolado)</td>
+                <td>Fazendas remotas, embarcações, telecom e microrredes críticas (Victron).</td>
+              </tr>
+              <tr data-filter-row data-tag="central">
+                <td><strong class="tag-cyan">Inversor Central Skid (1500V)</strong></td>
+                <td class="num">98,8 – 99,0%</td>
+                <td>Baixa (solo aberto)</td>
+                <td>Com BESS</td>
+                <td>Usinas utility-scale ≥ 10 MWp com transformador MT integrado (Sungrow).</td>
               </tr>
             </tbody>
           </table>
@@ -97,7 +111,7 @@
         </div>
         <div class="toolbar">
           <div class="search-wrap">
-            <input type="search" class="search-input" data-search-input placeholder="Buscar por 5 kW, microinversor, híbrido, LiFePO4, 48V..." aria-label="Buscar inversores e baterias">
+            <input type="search" class="search-input" data-search-input placeholder="Buscar por Fronius, SMA, Huawei, Growatt, Sungrow, Deye, BYD, Tesla, Pylontech, CATL, BESS..." aria-label="Buscar inversores e baterias">
           </div>
           <div class="filter-group" role="group" aria-label="Filtrar inversores e baterias">
             <button type="button" class="filter-btn active" data-filter-btn="all">Todos</button>
@@ -105,7 +119,12 @@
             <button type="button" class="filter-btn" data-filter-btn="string">String</button>
             <button type="button" class="filter-btn" data-filter-btn="micro">Micro</button>
             <button type="button" class="filter-btn" data-filter-btn="hibrido">Híbrido</button>
-            <button type="button" class="filter-btn" data-filter-btn="batteries">Baterias</button>
+            <button type="button" class="filter-btn" data-filter-btn="offgrid">Off-Grid</button>
+            <button type="button" class="filter-btn" data-filter-btn="central">Central</button>
+            <button type="button" class="filter-btn" data-filter-btn="batteries">Todas Baterias</button>
+            <button type="button" class="filter-btn" data-filter-btn="lifepo4">LiFePO4</button>
+            <button type="button" class="filter-btn" data-filter-btn="chumbo">VRLA / OPzV</button>
+            <button type="button" class="filter-btn" data-filter-btn="bess">BESS Utility</button>
           </div>
           <span class="result-count" data-result-count></span>
         </div>
