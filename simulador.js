@@ -1671,7 +1671,8 @@ const SHARE_PARAM_KEYS = [
   'hvit', 'hvpu', 'hvtr', 'hvcp', 'hvhr',
   'sswg', 'sacx', 'sagn', 'satf',
   'eflq', 'eflo', 'efln', 'eflh', 'efmq', 'efmc', 'efml', 'efmo', 'efmn', 'efmh', 'efcx',
-  'cpsp', 'cpar', 'cppr', 'cpeq', 'cpep'
+  'cpsp', 'cpar', 'cppr', 'cpeq', 'cpep',
+  'llar', 'lltc', 'llmd', 'llfx', 'llrv', 'llpp', 'lltm', 'llci', 'llds'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1991,6 +1992,33 @@ function serializeSimulationParams(state) {
   if (state.cpep != null && state.cpep !== '' && Number.isFinite(Number(state.cpep))) {
     params.set('cpep', Number(Math.max(0, Math.min(10, Number(state.cpep)))).toFixed(2));
   }
+  if (state.llar != null && state.llar !== '' && Number.isFinite(Number(state.llar))) {
+    params.set('llar', String(Math.round(Math.max(1, Math.min(5000, Number(state.llar))))));
+  }
+  if (state.lltc === 'solar' || state.lltc === 'wind') {
+    params.set('lltc', state.lltc);
+  }
+  if (state.llmd === 'fixed' || state.llmd === 'revshare') {
+    params.set('llmd', state.llmd);
+  }
+  if (state.llfx != null && state.llfx !== '' && Number.isFinite(Number(state.llfx))) {
+    params.set('llfx', String(Math.round(Math.max(0, Math.min(50000, Number(state.llfx))))));
+  }
+  if (state.llrv != null && state.llrv !== '' && Number.isFinite(Number(state.llrv))) {
+    params.set('llrv', Number(Math.max(0, Math.min(25, Number(state.llrv)))).toFixed(2));
+  }
+  if (state.llpp != null && state.llpp !== '' && Number.isFinite(Number(state.llpp))) {
+    params.set('llpp', String(Math.round(Math.max(50, Math.min(1000, Number(state.llpp))))));
+  }
+  if (state.lltm != null && state.lltm !== '' && Number.isFinite(Number(state.lltm))) {
+    params.set('lltm', String(Math.round(Math.max(5, Math.min(35, Number(state.lltm))))));
+  }
+  if (state.llci != null && state.llci !== '' && Number.isFinite(Number(state.llci))) {
+    params.set('llci', String(Math.round(Math.max(0, Math.min(50000, Number(state.llci))))));
+  }
+  if (state.llds != null && state.llds !== '' && Number.isFinite(Number(state.llds))) {
+    params.set('llds', Number(Math.max(0, Math.min(30, Number(state.llds)))).toFixed(1));
+  }
   return params;
 }
 
@@ -2123,6 +2151,15 @@ function parseSimulationParams(search) {
   const rawCppr = numOrNull('cppr');
   const rawCpeq = numOrNull('cpeq');
   const rawCpep = numOrNull('cpep');
+  const rawLlar = numOrNull('llar');
+  const rawLltc = params.has('lltc') ? String(params.get('lltc')).toLowerCase() : null;
+  const rawLlmd = params.has('llmd') ? String(params.get('llmd')).toLowerCase() : null;
+  const rawLlfx = numOrNull('llfx');
+  const rawLlrv = numOrNull('llrv');
+  const rawLlpp = numOrNull('llpp');
+  const rawLltm = numOrNull('lltm');
+  const rawLlci = numOrNull('llci');
+  const rawLlds = numOrNull('llds');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -2260,7 +2297,16 @@ function parseSimulationParams(search) {
     cpar: rawCpar !== null ? Math.max(10, Math.min(25, rawCpar)) : null,
     cppr: rawCppr !== null ? Math.max(0, Math.min(100, Math.round(rawCppr))) : null,
     cpeq: rawCpeq !== null ? Math.max(0, Math.min(100, rawCpeq)) : null,
-    cpep: rawCpep !== null ? Math.max(0, Math.min(10, rawCpep)) : null
+    cpep: rawCpep !== null ? Math.max(0, Math.min(10, rawCpep)) : null,
+    llar: rawLlar !== null ? Math.max(1, Math.min(5000, Math.round(rawLlar))) : null,
+    lltc: (rawLltc === 'solar' || rawLltc === 'wind') ? rawLltc : null,
+    llmd: (rawLlmd === 'fixed' || rawLlmd === 'revshare') ? rawLlmd : null,
+    llfx: rawLlfx !== null ? Math.max(0, Math.min(50000, Math.round(rawLlfx))) : null,
+    llrv: rawLlrv !== null ? Math.max(0, Math.min(25, rawLlrv)) : null,
+    llpp: rawLlpp !== null ? Math.max(50, Math.min(1000, Math.round(rawLlpp))) : null,
+    lltm: rawLltm !== null ? Math.max(5, Math.min(35, Math.round(rawLltm))) : null,
+    llci: rawLlci !== null ? Math.max(0, Math.min(50000, Math.round(rawLlci))) : null,
+    llds: rawLlds !== null ? Math.max(0, Math.min(30, rawLlds)) : null
   };
 }
 
@@ -5163,6 +5209,184 @@ function computeSolarCarport(params) {
   };
 }
 
+const LAND_LEASE_FALLBACK_SOLAR_YIELD_MWH_PER_MWP = 1650;
+const LAND_LEASE_TECH_SPECS = {
+  solar: {
+    key: 'solar',
+    label: 'Solar Solo (UFV)',
+    unit: 'MWp',
+    densityMwPerHa: 0.50,
+    freeAreaPct: 15,
+    directFootprintPct: 85
+  },
+  wind: {
+    key: 'wind',
+    label: 'Eólica Onshore (EOL)',
+    unit: 'MW',
+    densityMwPerHa: 0.08,
+    freeAreaPct: 95,
+    directFootprintPct: 5,
+    capacityFactor: 0.42
+  }
+};
+const LAND_LEASE_DEFAULTS = {
+  areaHa: 50,
+  tech: 'solar',
+  payModel: 'fixed',
+  fixedRatePerHaYear: 3500,
+  revSharePct: 2.5,
+  energyPriceMwh: 220,
+  termYears: 25,
+  currentIncomePerHaYear: 1200,
+  discountRatePct: 10
+};
+
+function computeLandLeaseB2b(params) {
+  const p = params || {};
+  const safeNum = (v, fb) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fb;
+  };
+
+  const areaHa = Math.max(1, Math.min(5000, safeNum(p.areaHa, LAND_LEASE_DEFAULTS.areaHa)));
+  const rawTech = typeof p.tech === 'string' ? p.tech.toLowerCase() : LAND_LEASE_DEFAULTS.tech;
+  const tech = rawTech === 'wind' ? 'wind' : 'solar';
+  const rawPayModel = typeof p.payModel === 'string' ? p.payModel.toLowerCase() : LAND_LEASE_DEFAULTS.payModel;
+  const payModel = rawPayModel === 'revshare' ? 'revshare' : 'fixed';
+  const fixedRatePerHaYear = Math.max(0, Math.min(50000, safeNum(p.fixedRatePerHaYear, LAND_LEASE_DEFAULTS.fixedRatePerHaYear)));
+  const revSharePct = Math.max(0, Math.min(25, safeNum(p.revSharePct, LAND_LEASE_DEFAULTS.revSharePct)));
+  const energyPriceMwh = Math.max(50, Math.min(1000, safeNum(p.energyPriceMwh, LAND_LEASE_DEFAULTS.energyPriceMwh)));
+  const termYears = Math.max(5, Math.min(35, Math.round(safeNum(p.termYears, LAND_LEASE_DEFAULTS.termYears))));
+  const currentIncomePerHaYear = Math.max(0, Math.min(50000, safeNum(p.currentIncomePerHaYear, LAND_LEASE_DEFAULTS.currentIncomePerHaYear)));
+  const discountRatePct = Math.max(0, Math.min(30, safeNum(p.discountRatePct, LAND_LEASE_DEFAULTS.discountRatePct)));
+
+  const baseKwp = Math.max(0, safeNum(p.baseKwp, 0));
+  const baseAnnualGenKwh = Math.max(0, safeNum(p.baseAnnualGenKwh, 0));
+  const explicitSolarYield = safeNum(p.solarSpecificYieldMwhPerMwpYear, 0);
+  let solarSpecificYieldMwhPerMwpYear = LAND_LEASE_FALLBACK_SOLAR_YIELD_MWH_PER_MWP;
+  if (explicitSolarYield > 0) {
+    solarSpecificYieldMwhPerMwpYear = Math.max(500, Math.min(3000, explicitSolarYield));
+  } else if (baseKwp > 0 && baseAnnualGenKwh > 0) {
+    const derived = baseAnnualGenKwh / baseKwp;
+    if (Number.isFinite(derived) && derived > 0) {
+      solarSpecificYieldMwhPerMwpYear = Math.max(500, Math.min(3000, derived));
+    }
+  }
+
+  const sinCo2 = resolveSinCo2Factor();
+  const rawCo2 = Number(p.co2FactorKgPerKwh);
+  const fallbackCo2 = (sinCo2 && Number.isFinite(Number(sinCo2.factorKgPerKwh)) && Number(sinCo2.factorKgPerKwh) > 0)
+    ? Number(sinCo2.factorKgPerKwh)
+    : 0.35;
+  const co2FactorKgPerKwh = (Number.isFinite(rawCo2) && rawCo2 > 0) ? rawCo2 : fallbackCo2;
+
+  const r = discountRatePct / 100;
+  const pvFactor = r > 0 ? ((1 - Math.pow(1 + r, -termYears)) / r) : termYears;
+
+  const currentTotalAnnualIncome = areaHa * currentIncomePerHaYear;
+  const currentIncomeNpv = currentTotalAnnualIncome * pvFactor;
+  const currentIncomeTotalNominal = currentTotalAnnualIncome * termYears;
+
+  const evalModality = (modKey) => {
+    const spec = LAND_LEASE_TECH_SPECS[modKey];
+    const capacityMw = areaHa * spec.densityMwPerHa;
+    const annualGenMwh = modKey === 'solar'
+      ? (capacityMw * solarSpecificYieldMwhPerMwpYear)
+      : (capacityMw * 8760 * spec.capacityFactor);
+    const annualGenGwh = annualGenMwh / 1000;
+    const plantGrossRevenueYear = annualGenMwh * energyPriceMwh;
+    const leaseAnnualRevenue = payModel === 'revshare'
+      ? (plantGrossRevenueYear * (revSharePct / 100))
+      : (areaHa * fixedRatePerHaYear);
+    const leasePerHaYear = leaseAnnualRevenue / areaHa;
+    const freeAreaPct = spec.freeAreaPct;
+    const directFootprintPct = spec.directFootprintPct;
+    const freeAreaHa = areaHa * (freeAreaPct / 100);
+    const occupiedAreaHa = areaHa - freeAreaHa;
+    const retainedAgriIncomeYear = currentTotalAnnualIncome * (freeAreaPct / 100);
+    const incrementalAnnualGain = leaseAnnualRevenue - currentTotalAnnualIncome;
+    const incrementalGainPct = currentTotalAnnualIncome > 0
+      ? ((incrementalAnnualGain / currentTotalAnnualIncome) * 100)
+      : null;
+    const incrementalWithCoexistenceGain = leaseAnnualRevenue + retainedAgriIncomeYear - currentTotalAnnualIncome;
+    const contractNpv = leaseAnnualRevenue * pvFactor;
+    const incrementalNpv = incrementalAnnualGain * pvFactor;
+    const incrementalWithCoexistenceNpv = incrementalWithCoexistenceGain * pvFactor;
+    const totalNominalRevenue = leaseAnnualRevenue * termYears;
+    const co2AvoidedTonYear = annualGenMwh * co2FactorKgPerKwh;
+    return {
+      tech: spec.key,
+      label: spec.label,
+      unit: spec.unit,
+      densityMwPerHa: spec.densityMwPerHa,
+      capacityMw,
+      annualGenMwh,
+      annualGenGwh,
+      plantGrossRevenueYear,
+      leaseAnnualRevenue,
+      leasePerHaYear,
+      freeAreaPct,
+      directFootprintPct,
+      freeAreaHa,
+      occupiedAreaHa,
+      retainedAgriIncomeYear,
+      incrementalAnnualGain,
+      incrementalGainPct,
+      incrementalWithCoexistenceGain,
+      contractNpv,
+      incrementalNpv,
+      incrementalWithCoexistenceNpv,
+      totalNominalRevenue,
+      co2AvoidedTonYear
+    };
+  };
+
+  const selected = evalModality(tech);
+  const altModality = evalModality(tech === 'solar' ? 'wind' : 'solar');
+
+  return {
+    areaHa,
+    tech,
+    techLabel: selected.label,
+    capacityUnit: selected.unit,
+    payModel,
+    fixedRatePerHaYear,
+    revSharePct,
+    energyPriceMwh,
+    termYears,
+    currentIncomePerHaYear,
+    discountRatePct,
+    pvFactor,
+    solarSpecificYieldMwhPerMwpYear,
+    windCapacityFactor: LAND_LEASE_TECH_SPECS.wind.capacityFactor,
+    co2FactorKgPerKwh,
+    currentTotalAnnualIncome,
+    currentIncomeNpv,
+    currentIncomeTotalNominal,
+    densityMwPerHa: selected.densityMwPerHa,
+    capacityMw: selected.capacityMw,
+    annualGenMwh: selected.annualGenMwh,
+    annualGenGwh: selected.annualGenGwh,
+    plantGrossRevenueYear: selected.plantGrossRevenueYear,
+    leaseAnnualRevenue: selected.leaseAnnualRevenue,
+    leasePerHaYear: selected.leasePerHaYear,
+    freeAreaPct: selected.freeAreaPct,
+    directFootprintPct: selected.directFootprintPct,
+    freeAreaHa: selected.freeAreaHa,
+    occupiedAreaHa: selected.occupiedAreaHa,
+    retainedAgriIncomeYear: selected.retainedAgriIncomeYear,
+    incrementalAnnualGain: selected.incrementalAnnualGain,
+    incrementalGainPct: selected.incrementalGainPct,
+    incrementalWithCoexistenceGain: selected.incrementalWithCoexistenceGain,
+    contractNpv: selected.contractNpv,
+    incrementalNpv: selected.incrementalNpv,
+    incrementalWithCoexistenceNpv: selected.incrementalWithCoexistenceNpv,
+    totalNominalRevenue: selected.totalNominalRevenue,
+    co2AvoidedTonYear: selected.co2AvoidedTonYear,
+    altModality
+  };
+}
+
 function buildExecutiveSummary(sim, sel, location, shareUrl) {
   if (!sim || !sel) return '';
   const loc = location || { label: 'Localização personalizada', lat: null, lon: null };
@@ -5653,6 +5877,28 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
     'Payback Carport+EV: ' + cpPbTxt + ' vs. Telhado: ' + cpRoofPbTxt + ' | ' +
     'CO₂ SIN: ' + fmtDec(carport.co2AvoidedTonYear, 2) + ' t/ano'
   );
+  const ll = sim.landLeaseB2b || computeLandLeaseB2b({
+    baseKwp: sim.solarKwp || 0,
+    baseAnnualGenKwh: sim.solarAnnualKwh || sim.totalAnnualKwh || 0,
+    co2FactorKgPerKwh: sim.co2FactorKgPerKwh,
+    areaHa: (sel && sel.llAreaHa != null) ? sel.llAreaHa : LAND_LEASE_DEFAULTS.areaHa,
+    tech: (sel && sel.llTech) ? sel.llTech : LAND_LEASE_DEFAULTS.tech,
+    payModel: (sel && sel.llPayModel) ? sel.llPayModel : LAND_LEASE_DEFAULTS.payModel,
+    fixedRatePerHaYear: (sel && sel.llFixedRate != null) ? sel.llFixedRate : LAND_LEASE_DEFAULTS.fixedRatePerHaYear,
+    revSharePct: (sel && sel.llRevPct != null) ? sel.llRevPct : LAND_LEASE_DEFAULTS.revSharePct,
+    energyPriceMwh: (sel && sel.llPpaMwh != null) ? sel.llPpaMwh : LAND_LEASE_DEFAULTS.energyPriceMwh,
+    termYears: (sel && sel.llTermYears != null) ? sel.llTermYears : LAND_LEASE_DEFAULTS.termYears,
+    currentIncomePerHaYear: (sel && sel.llCurrentIncome != null) ? sel.llCurrentIncome : LAND_LEASE_DEFAULTS.currentIncomePerHaYear,
+    discountRatePct: (sel && sel.llDiscountPct != null) ? sel.llDiscountPct : LAND_LEASE_DEFAULTS.discountRatePct
+  });
+  const llSign = ll.incrementalAnnualGain >= 0 ? '+' : '−';
+  lines.push(
+    'Arrendamento de Terras UFV/EOL (Land Lease B2B — NREL): ' +
+    fmtDec(ll.areaHa, 0) + ' ha · ' + ll.techLabel + ' (' + fmtDec(ll.capacityMw, 1) + ' ' + ll.capacityUnit + ', ' + fmtDec(ll.annualGenGwh, 2) + ' GWh/ano) | ' +
+    'Receita: ' + fmtBrl(ll.leaseAnnualRevenue) + '/ano (' + llSign + fmtBrl(Math.abs(ll.incrementalAnnualGain)) + '/ano vs. uso atual) | ' +
+    'VPL (' + fmtInt(ll.termYears) + 'a @ ' + fmtDec(ll.discountRatePct, 1) + '%): ' + fmtBrl(ll.contractNpv) + ' | ' +
+    'Área livre: ' + fmtInt(ll.freeAreaPct) + '% (' + fmtDec(ll.freeAreaHa, 1) + ' ha) vs. ' + ll.altModality.label + ' ' + fmtInt(ll.altModality.freeAreaPct) + '%'
+  );
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
   }
@@ -5953,6 +6199,33 @@ function buildProjectJsonPayload(state, exportedAt) {
   if (s.cpep != null && s.cpep !== '' && Number.isFinite(Number(s.cpep))) {
     params.cpep = Number(Math.max(0, Math.min(10, Number(s.cpep))).toFixed(2));
   }
+  if (s.llar != null && s.llar !== '' && Number.isFinite(Number(s.llar))) {
+    params.llar = Math.round(Math.max(1, Math.min(5000, Number(s.llar))));
+  }
+  if (s.lltc === 'solar' || s.lltc === 'wind') {
+    params.lltc = s.lltc;
+  }
+  if (s.llmd === 'fixed' || s.llmd === 'revshare') {
+    params.llmd = s.llmd;
+  }
+  if (s.llfx != null && s.llfx !== '' && Number.isFinite(Number(s.llfx))) {
+    params.llfx = Math.round(Math.max(0, Math.min(50000, Number(s.llfx))));
+  }
+  if (s.llrv != null && s.llrv !== '' && Number.isFinite(Number(s.llrv))) {
+    params.llrv = Number(Math.max(0, Math.min(25, Number(s.llrv))).toFixed(2));
+  }
+  if (s.llpp != null && s.llpp !== '' && Number.isFinite(Number(s.llpp))) {
+    params.llpp = Math.round(Math.max(50, Math.min(1000, Number(s.llpp))));
+  }
+  if (s.lltm != null && s.lltm !== '' && Number.isFinite(Number(s.lltm))) {
+    params.lltm = Math.round(Math.max(5, Math.min(35, Number(s.lltm))));
+  }
+  if (s.llci != null && s.llci !== '' && Number.isFinite(Number(s.llci))) {
+    params.llci = Math.round(Math.max(0, Math.min(50000, Number(s.llci))));
+  }
+  if (s.llds != null && s.llds !== '' && Number.isFinite(Number(s.llds))) {
+    params.llds = Number(Math.max(0, Math.min(30, Number(s.llds))).toFixed(1));
+  }
   return {
     schema: PROJECT_JSON_SCHEMA,
     exportedAt: exportedAt || new Date().toISOString(),
@@ -6213,7 +6486,20 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     cpar: clampNum('cpar', 10, 25, false),
     cppr: clampNum('cppr', 0, 100, true),
     cpeq: clampNum('cpeq', 0, 100, false),
-    cpep: clampNum('cpep', 0, 10, false)
+    cpep: clampNum('cpep', 0, 10, false),
+    llar: clampNum('llar', 1, 5000, true),
+    lltc: (has('lltc') && (String(source.lltc).toLowerCase() === 'solar' || String(source.lltc).toLowerCase() === 'wind'))
+      ? String(source.lltc).toLowerCase()
+      : null,
+    llmd: (has('llmd') && (String(source.llmd).toLowerCase() === 'fixed' || String(source.llmd).toLowerCase() === 'revshare'))
+      ? String(source.llmd).toLowerCase()
+      : null,
+    llfx: clampNum('llfx', 0, 50000, true),
+    llrv: clampNum('llrv', 0, 25, false),
+    llpp: clampNum('llpp', 50, 1000, true),
+    lltm: clampNum('lltm', 5, 35, true),
+    llci: clampNum('llci', 0, 50000, true),
+    llds: clampNum('llds', 0, 30, false)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -7780,6 +8066,20 @@ function runSimulationMath(input) {
       evKwhPerSpaceDay: input.carportEvKwhPerSpaceDay !== undefined ? input.carportEvKwhPerSpaceDay : CARPORT_DEFAULTS.evKwhPerSpaceDay,
       evPricePerKwh: input.carportEvPricePerKwh !== undefined ? input.carportEvPricePerKwh : CARPORT_DEFAULTS.evPricePerKwh
     }),
+    landLeaseB2b: computeLandLeaseB2b({
+      baseKwp: solarKwp,
+      baseAnnualGenKwh: solarAnnualKwh > 0 ? solarAnnualKwh : totalAnnualKwh,
+      co2FactorKgPerKwh,
+      areaHa: input.llAreaHa !== undefined ? input.llAreaHa : LAND_LEASE_DEFAULTS.areaHa,
+      tech: input.llTech !== undefined ? input.llTech : LAND_LEASE_DEFAULTS.tech,
+      payModel: input.llPayModel !== undefined ? input.llPayModel : LAND_LEASE_DEFAULTS.payModel,
+      fixedRatePerHaYear: input.llFixedRate !== undefined ? input.llFixedRate : LAND_LEASE_DEFAULTS.fixedRatePerHaYear,
+      revSharePct: input.llRevPct !== undefined ? input.llRevPct : LAND_LEASE_DEFAULTS.revSharePct,
+      energyPriceMwh: input.llPpaMwh !== undefined ? input.llPpaMwh : LAND_LEASE_DEFAULTS.energyPriceMwh,
+      termYears: input.llTermYears !== undefined ? input.llTermYears : LAND_LEASE_DEFAULTS.termYears,
+      currentIncomePerHaYear: input.llCurrentIncome !== undefined ? input.llCurrentIncome : LAND_LEASE_DEFAULTS.currentIncomePerHaYear,
+      discountRatePct: input.llDiscountPct !== undefined ? input.llDiscountPct : LAND_LEASE_DEFAULTS.discountRatePct
+    }),
     monthlySolar,
     monthlyWind,
     monthlyScee,
@@ -8169,6 +8469,15 @@ function initSimulatorPage() {
   const carportPremiumInput = document.getElementById('sim-carport-premium-pct');
   const carportEvKwhInput = document.getElementById('sim-carport-ev-kwh');
   const carportEvPriceInput = document.getElementById('sim-carport-ev-price');
+  const llAreaInput = document.getElementById('sim-ll-area');
+  const llTechInput = document.getElementById('sim-ll-tech');
+  const llModelInput = document.getElementById('sim-ll-model');
+  const llFixedRateInput = document.getElementById('sim-ll-fixed-rate');
+  const llRevPctInput = document.getElementById('sim-ll-rev-pct');
+  const llPpaMwhInput = document.getElementById('sim-ll-ppa-mwh');
+  const llTermInput = document.getElementById('sim-ll-term');
+  const llCurrentIncomeInput = document.getElementById('sim-ll-current-income');
+  const llDiscountInput = document.getElementById('sim-ll-discount');
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -8566,6 +8875,15 @@ function initSimulatorPage() {
     if (carportPremiumInput && urlState.cppr != null) carportPremiumInput.value = String(Math.round(Math.max(0, Math.min(100, Number(urlState.cppr)))));
     if (carportEvKwhInput && urlState.cpeq != null) carportEvKwhInput.value = Number(Math.max(0, Math.min(100, Number(urlState.cpeq)))).toFixed(1);
     if (carportEvPriceInput && urlState.cpep != null) carportEvPriceInput.value = Number(Math.max(0, Math.min(10, Number(urlState.cpep)))).toFixed(2);
+    if (llAreaInput && urlState.llar != null) llAreaInput.value = String(Math.round(Math.max(1, Math.min(5000, Number(urlState.llar)))));
+    if (llTechInput && (urlState.lltc === 'solar' || urlState.lltc === 'wind')) llTechInput.value = urlState.lltc;
+    if (llModelInput && (urlState.llmd === 'fixed' || urlState.llmd === 'revshare')) llModelInput.value = urlState.llmd;
+    if (llFixedRateInput && urlState.llfx != null) llFixedRateInput.value = String(Math.round(Math.max(0, Math.min(50000, Number(urlState.llfx)))));
+    if (llRevPctInput && urlState.llrv != null) llRevPctInput.value = Number(Math.max(0, Math.min(25, Number(urlState.llrv)))).toFixed(2);
+    if (llPpaMwhInput && urlState.llpp != null) llPpaMwhInput.value = String(Math.round(Math.max(50, Math.min(1000, Number(urlState.llpp)))));
+    if (llTermInput && urlState.lltm != null) llTermInput.value = String(Math.round(Math.max(5, Math.min(35, Number(urlState.lltm)))));
+    if (llCurrentIncomeInput && urlState.llci != null) llCurrentIncomeInput.value = String(Math.round(Math.max(0, Math.min(50000, Number(urlState.llci)))));
+    if (llDiscountInput && urlState.llds != null) llDiscountInput.value = Number(Math.max(0, Math.min(30, Number(urlState.llds)))).toFixed(1);
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -8647,7 +8965,8 @@ function initSimulatorPage() {
     sensSwingInput, sensAdvCapexInput, sensAdvGenInput, sensAdvTariffInput,
     effLedQtyInput, effLedOldWInput, effLedNewWInput, effLedHoursInput,
     effMotQtyInput, effMotCvInput, effMotLoadInput, effMotEtaOldInput, effMotEtaNewInput, effMotHoursInput, effCapexInput,
-    carportSpacesInput, carportAreaInput, carportPremiumInput, carportEvKwhInput, carportEvPriceInput
+    carportSpacesInput, carportAreaInput, carportPremiumInput, carportEvKwhInput, carportEvPriceInput,
+    llAreaInput, llTechInput, llModelInput, llFixedRateInput, llRevPctInput, llPpaMwhInput, llTermInput, llCurrentIncomeInput, llDiscountInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -8971,7 +9290,16 @@ function initSimulatorPage() {
       cpar: carportAreaInput ? carportAreaInput.value : String(CARPORT_DEFAULTS.areaPerSpaceM2),
       cppr: carportPremiumInput ? carportPremiumInput.value : String(CARPORT_DEFAULTS.structuralPremiumPct),
       cpeq: carportEvKwhInput ? carportEvKwhInput.value : String(CARPORT_DEFAULTS.evKwhPerSpaceDay),
-      cpep: carportEvPriceInput ? carportEvPriceInput.value : String(CARPORT_DEFAULTS.evPricePerKwh)
+      cpep: carportEvPriceInput ? carportEvPriceInput.value : String(CARPORT_DEFAULTS.evPricePerKwh),
+      llar: llAreaInput ? llAreaInput.value : String(LAND_LEASE_DEFAULTS.areaHa),
+      lltc: llTechInput ? llTechInput.value : LAND_LEASE_DEFAULTS.tech,
+      llmd: llModelInput ? llModelInput.value : LAND_LEASE_DEFAULTS.payModel,
+      llfx: llFixedRateInput ? llFixedRateInput.value : String(LAND_LEASE_DEFAULTS.fixedRatePerHaYear),
+      llrv: llRevPctInput ? llRevPctInput.value : String(LAND_LEASE_DEFAULTS.revSharePct),
+      llpp: llPpaMwhInput ? llPpaMwhInput.value : String(LAND_LEASE_DEFAULTS.energyPriceMwh),
+      lltm: llTermInput ? llTermInput.value : String(LAND_LEASE_DEFAULTS.termYears),
+      llci: llCurrentIncomeInput ? llCurrentIncomeInput.value : String(LAND_LEASE_DEFAULTS.currentIncomePerHaYear),
+      llds: llDiscountInput ? llDiscountInput.value : String(LAND_LEASE_DEFAULTS.discountRatePct)
     };
   }
 
@@ -9234,6 +9562,15 @@ function initSimulatorPage() {
       if (carportPremiumInput) carportPremiumInput.value = String(CARPORT_DEFAULTS.structuralPremiumPct);
       if (carportEvKwhInput) carportEvKwhInput.value = String(CARPORT_DEFAULTS.evKwhPerSpaceDay);
       if (carportEvPriceInput) carportEvPriceInput.value = String(CARPORT_DEFAULTS.evPricePerKwh);
+      if (llAreaInput) llAreaInput.value = String(LAND_LEASE_DEFAULTS.areaHa);
+      if (llTechInput) llTechInput.value = LAND_LEASE_DEFAULTS.tech;
+      if (llModelInput) llModelInput.value = LAND_LEASE_DEFAULTS.payModel;
+      if (llFixedRateInput) llFixedRateInput.value = String(LAND_LEASE_DEFAULTS.fixedRatePerHaYear);
+      if (llRevPctInput) llRevPctInput.value = String(LAND_LEASE_DEFAULTS.revSharePct);
+      if (llPpaMwhInput) llPpaMwhInput.value = String(LAND_LEASE_DEFAULTS.energyPriceMwh);
+      if (llTermInput) llTermInput.value = String(LAND_LEASE_DEFAULTS.termYears);
+      if (llCurrentIncomeInput) llCurrentIncomeInput.value = String(LAND_LEASE_DEFAULTS.currentIncomePerHaYear);
+      if (llDiscountInput) llDiscountInput.value = String(LAND_LEASE_DEFAULTS.discountRatePct);
     applyPreset('residencial-5kwp');
   });
 
@@ -9800,7 +10137,34 @@ function initSimulatorPage() {
         : CARPORT_DEFAULTS.evKwhPerSpaceDay,
       carportEvPricePerKwh: (carportEvPriceInput && carportEvPriceInput.value !== '' && Number.isFinite(Number(carportEvPriceInput.value)))
         ? Math.max(0, Math.min(10, Number(carportEvPriceInput.value)))
-        : CARPORT_DEFAULTS.evPricePerKwh
+        : CARPORT_DEFAULTS.evPricePerKwh,
+      llAreaHa: (llAreaInput && llAreaInput.value !== '' && Number.isFinite(Number(llAreaInput.value)))
+        ? Math.max(1, Math.min(5000, Number(llAreaInput.value)))
+        : LAND_LEASE_DEFAULTS.areaHa,
+      llTech: (llTechInput && (llTechInput.value === 'solar' || llTechInput.value === 'wind'))
+        ? llTechInput.value
+        : LAND_LEASE_DEFAULTS.tech,
+      llPayModel: (llModelInput && (llModelInput.value === 'fixed' || llModelInput.value === 'revshare'))
+        ? llModelInput.value
+        : LAND_LEASE_DEFAULTS.payModel,
+      llFixedRate: (llFixedRateInput && llFixedRateInput.value !== '' && Number.isFinite(Number(llFixedRateInput.value)))
+        ? Math.max(0, Math.min(50000, Number(llFixedRateInput.value)))
+        : LAND_LEASE_DEFAULTS.fixedRatePerHaYear,
+      llRevPct: (llRevPctInput && llRevPctInput.value !== '' && Number.isFinite(Number(llRevPctInput.value)))
+        ? Math.max(0, Math.min(25, Number(llRevPctInput.value)))
+        : LAND_LEASE_DEFAULTS.revSharePct,
+      llPpaMwh: (llPpaMwhInput && llPpaMwhInput.value !== '' && Number.isFinite(Number(llPpaMwhInput.value)))
+        ? Math.max(50, Math.min(1000, Number(llPpaMwhInput.value)))
+        : LAND_LEASE_DEFAULTS.energyPriceMwh,
+      llTermYears: (llTermInput && llTermInput.value !== '' && Number.isFinite(Number(llTermInput.value)))
+        ? Math.max(5, Math.min(35, Math.round(Number(llTermInput.value))))
+        : LAND_LEASE_DEFAULTS.termYears,
+      llCurrentIncome: (llCurrentIncomeInput && llCurrentIncomeInput.value !== '' && Number.isFinite(Number(llCurrentIncomeInput.value)))
+        ? Math.max(0, Math.min(50000, Number(llCurrentIncomeInput.value)))
+        : LAND_LEASE_DEFAULTS.currentIncomePerHaYear,
+      llDiscountPct: (llDiscountInput && llDiscountInput.value !== '' && Number.isFinite(Number(llDiscountInput.value)))
+        ? Math.max(0, Math.min(30, Number(llDiscountInput.value)))
+        : LAND_LEASE_DEFAULTS.discountRatePct
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -10005,6 +10369,7 @@ function initSimulatorPage() {
     renderSensitivitySection(sim);
     renderEfficiencySection(sim);
     renderCarportSection(sim);
+    renderLandLeaseSection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -13066,6 +13431,134 @@ if (typeof document !== 'undefined') {
     setTxt('res-carport-footnote', footnote);
   }
 
+  function renderLandLeaseSection(sim) {
+    const ll = (sim && sim.landLeaseB2b) || computeLandLeaseB2b({
+      baseKwp: sim ? sim.solarKwp : 0,
+      baseAnnualGenKwh: sim ? (sim.solarAnnualKwh || sim.totalAnnualKwh || 0) : 0,
+      co2FactorKgPerKwh: sim ? sim.co2FactorKgPerKwh : undefined,
+      areaHa: (llAreaInput && llAreaInput.value !== '') ? Number(llAreaInput.value) : LAND_LEASE_DEFAULTS.areaHa,
+      tech: (llTechInput && (llTechInput.value === 'solar' || llTechInput.value === 'wind')) ? llTechInput.value : LAND_LEASE_DEFAULTS.tech,
+      payModel: (llModelInput && (llModelInput.value === 'fixed' || llModelInput.value === 'revshare')) ? llModelInput.value : LAND_LEASE_DEFAULTS.payModel,
+      fixedRatePerHaYear: (llFixedRateInput && llFixedRateInput.value !== '') ? Number(llFixedRateInput.value) : LAND_LEASE_DEFAULTS.fixedRatePerHaYear,
+      revSharePct: (llRevPctInput && llRevPctInput.value !== '') ? Number(llRevPctInput.value) : LAND_LEASE_DEFAULTS.revSharePct,
+      energyPriceMwh: (llPpaMwhInput && llPpaMwhInput.value !== '') ? Number(llPpaMwhInput.value) : LAND_LEASE_DEFAULTS.energyPriceMwh,
+      termYears: (llTermInput && llTermInput.value !== '') ? Number(llTermInput.value) : LAND_LEASE_DEFAULTS.termYears,
+      currentIncomePerHaYear: (llCurrentIncomeInput && llCurrentIncomeInput.value !== '') ? Number(llCurrentIncomeInput.value) : LAND_LEASE_DEFAULTS.currentIncomePerHaYear,
+      discountRatePct: (llDiscountInput && llDiscountInput.value !== '') ? Number(llDiscountInput.value) : LAND_LEASE_DEFAULTS.discountRatePct
+    });
+
+    const fmtSignedBrl = (val) => {
+      const n = Number.isFinite(val) ? val : 0;
+      return (n >= 0 ? '+' : '−') + fmtBrl(Math.abs(n));
+    };
+
+    const alt = ll.altModality;
+    setTxt(
+      'res-ll-badge',
+      fmtDec(ll.areaHa, 0) + ' ha · ' + fmtDec(ll.capacityMw, 1) + ' ' + ll.capacityUnit + ' · ' + fmtInt(ll.freeAreaPct) + '% livre'
+    );
+    setTxt('res-ll-capacity', fmtDec(ll.capacityMw, 2) + ' ' + ll.capacityUnit);
+    setTxt(
+      'res-ll-gen',
+      fmtDec(ll.annualGenGwh, 2) + ' GWh/ano · ' + fmtDec(ll.co2AvoidedTonYear, 0) + ' tCO₂/ano'
+    );
+    setTxt('res-ll-annual-rev', fmtBrl(ll.leaseAnnualRevenue) + '/ano');
+    const incPctTxt = ll.incrementalGainPct != null
+      ? (' (' + (ll.incrementalGainPct >= 0 ? '+' : '−') + fmtDec(Math.abs(ll.incrementalGainPct), 0) + '%)')
+      : '';
+    setTxt(
+      'res-ll-incremental',
+      'Ganho vs. uso atual: ' + fmtSignedBrl(ll.incrementalAnnualGain) + '/ano' + incPctTxt
+    );
+    setTxt('res-ll-npv', fmtBrl(ll.contractNpv));
+    setTxt(
+      'res-ll-nominal',
+      fmtInt(ll.termYears) + ' anos @ ' + fmtDec(ll.discountRatePct, 1) + '% · Nominal: ' + fmtBrl(ll.totalNominalRevenue)
+    );
+    setTxt(
+      'res-ll-free-area',
+      fmtInt(ll.freeAreaPct) + '% (' + fmtDec(ll.freeAreaHa, 1) + ' ha)'
+    );
+    setTxt(
+      'res-ll-free-compare',
+      'Eólica ~95% livre vs. Solar Solo ~15% livre · ' + alt.label + ': ' + fmtInt(alt.freeAreaPct) + '%'
+    );
+
+    const tbody = document.getElementById('res-ll-table-body');
+    if (tbody) {
+      while (tbody.firstChild) tbody.removeChild(tbody.firstChild);
+      const rows = [
+        {
+          label: 'Uso Atual da Terra (Base · R$ ' + fmtInt(Math.round(ll.currentIncomePerHaYear)) + '/ha·ano)',
+          power: fmtDec(ll.areaHa, 0) + ' ha (uso agropecuário)',
+          annualRev: fmtBrl(ll.currentTotalAnnualIncome) + '/ano',
+          gain: 'Base (0%)',
+          npv: fmtBrl(ll.currentIncomeNpv),
+          freeArea: '100% (' + fmtDec(ll.areaHa, 1) + ' ha)'
+        },
+        {
+          label: 'Arrendamento Selecionado — ' + ll.techLabel + (ll.payModel === 'revshare' ? (' (' + fmtDec(ll.revSharePct, 2) + '% rec. bruta)') : (' (Fixo R$ ' + fmtInt(Math.round(ll.fixedRatePerHaYear)) + '/ha·ano)')),
+          power: fmtDec(ll.capacityMw, 2) + ' ' + ll.capacityUnit + ' · ' + fmtDec(ll.annualGenGwh, 2) + ' GWh/ano',
+          annualRev: fmtBrl(ll.leaseAnnualRevenue) + '/ano',
+          gain: fmtSignedBrl(ll.incrementalAnnualGain) + '/ano' + incPctTxt,
+          npv: fmtBrl(ll.contractNpv),
+          freeArea: fmtInt(ll.freeAreaPct) + '% (' + fmtDec(ll.freeAreaHa, 1) + ' ha livres)',
+          highlight: true
+        },
+        {
+          label: 'Comparativo Alternativo — ' + alt.label + ' (mesma área)',
+          power: fmtDec(alt.capacityMw, 2) + ' ' + alt.unit + ' · ' + fmtDec(alt.annualGenGwh, 2) + ' GWh/ano',
+          annualRev: fmtBrl(alt.leaseAnnualRevenue) + '/ano',
+          gain: fmtSignedBrl(alt.incrementalAnnualGain) + '/ano' + (alt.incrementalGainPct != null ? (' (' + (alt.incrementalGainPct >= 0 ? '+' : '−') + fmtDec(Math.abs(alt.incrementalGainPct), 0) + '%)') : ''),
+          npv: fmtBrl(alt.contractNpv),
+          freeArea: fmtInt(alt.freeAreaPct) + '% (' + fmtDec(alt.freeAreaHa, 1) + ' ha livres)'
+        },
+        {
+          label: 'Ganho Incremental (Arrendamento Selecionado vs. Uso Atual)',
+          power: 'R$ ' + fmtInt(Math.round(ll.leasePerHaYear)) + '/ha·ano vs. R$ ' + fmtInt(Math.round(ll.currentIncomePerHaYear)) + '/ha·ano',
+          annualRev: fmtSignedBrl(ll.incrementalAnnualGain) + '/ano',
+          gain: ll.incrementalAnnualGain >= 0 ? 'Acima do uso atual' : 'Abaixo do uso atual',
+          npv: fmtSignedBrl(ll.incrementalNpv),
+          freeArea: 'Ocupação direta: ' + fmtInt(ll.directFootprintPct) + '% (' + fmtDec(ll.occupiedAreaHa, 1) + ' ha)'
+        },
+        {
+          label: 'Coexistência / Área Livre Remanescente (Arrendamento + Agro)',
+          power: 'Eólica ~95% livre vs. Solar Solo ~15% livre',
+          annualRev: fmtBrl(ll.leaseAnnualRevenue + ll.retainedAgriIncomeYear) + '/ano',
+          gain: fmtSignedBrl(ll.incrementalWithCoexistenceGain) + '/ano (com coexistência)',
+          npv: fmtBrl(ll.contractNpv + ll.retainedAgriIncomeYear * ll.pvFactor),
+          freeArea: fmtDec(ll.freeAreaHa, 1) + ' ha mantidos (+' + fmtBrl(ll.retainedAgriIncomeYear) + '/ano)'
+        }
+      ];
+
+      rows.forEach((r) => {
+        const tr = document.createElement('tr');
+        if (r.highlight) tr.className = 'sim-orient-best-row';
+        const th = document.createElement('th');
+        th.setAttribute('scope', 'row');
+        th.textContent = r.label;
+        tr.appendChild(th);
+        [r.power, r.annualRev, r.gain, r.npv, r.freeArea].forEach((val) => {
+          const td = document.createElement('td');
+          td.textContent = val;
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+
+    const modeDesc = ll.payModel === 'revshare'
+      ? ('Modelo % da receita bruta (' + fmtDec(ll.revSharePct, 2) + '% de ' + fmtBrl(ll.plantGrossRevenueYear) + '/ano @ R$ ' + fmtInt(Math.round(ll.energyPriceMwh)) + '/MWh)')
+      : ('Modelo fixo (R$ ' + fmtInt(Math.round(ll.fixedRatePerHaYear)) + '/ha·ano)');
+    const rateNote = ll.discountRatePct === 0
+      ? ' Com taxa de desconto 0%, o VPL equivale à receita nominal acumulada (' + fmtBrl(ll.totalNominalRevenue) + ').'
+      : '';
+    setTxt(
+      'res-ll-footnote',
+      modeDesc + '. Em ' + ll.techLabel + ', ' + fmtInt(ll.freeAreaPct) + '% da propriedade (' + fmtDec(ll.freeAreaHa, 1) + ' ha) permanece livre para coexistência (contra ' + fmtInt(alt.freeAreaPct) + '% / ' + fmtDec(alt.freeAreaHa, 1) + ' ha em ' + alt.label + '), podendo reter até ' + fmtBrl(ll.retainedAgriIncomeYear) + '/ano da atividade atual.' + rateNote
+    );
+  }
+
   function renderSensitivitySection(sim) {
     const s = (sim && sim.sensitivityStressTest) || computeSensitivityStressTest({
       annualKwh: sim ? sim.totalAnnualKwh : 0,
@@ -13322,6 +13815,8 @@ if (typeof module !== 'undefined' && module.exports) {
     computeEnergyEfficiencyFirst,
     CARPORT_DEFAULTS,
     computeSolarCarport,
+    LAND_LEASE_DEFAULTS,
+    computeLandLeaseB2b,
     slugifyProjectName,
     computeTiltFactor,
     computeIrrPct,

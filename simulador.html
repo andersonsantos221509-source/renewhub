@@ -1445,7 +1445,8 @@
       #sim-hvac-dc-details,
       #sim-sensitivity-details,
       #sim-efficiency-details,
-      #sim-carport-details {
+      #sim-carport-details,
+      #sim-landlease-details {
         break-inside: avoid;
         page-break-inside: avoid;
       }
@@ -1463,7 +1464,8 @@
       .sim-hvac-inputs-grid,
       .sim-sens-inputs-grid,
       .sim-eff-inputs-grid,
-      .sim-carport-inputs-grid {
+      .sim-carport-inputs-grid,
+      .sim-ll-inputs-grid {
         display: none !important;
       }
     }
@@ -4138,6 +4140,112 @@
               </div>
 
               <p id="res-carport-footnote" class="sim-prop-tier-note"></p>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-landlease-details" aria-label="Arrendamento de Terras para UFV/EOL (Land Lease B2B — NREL Land-Use/ATB)">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Arrendamento de Terras para UFV/EOL (Land Lease B2B — NREL Land-Use/ATB)</span>
+              <span id="res-ll-badge" class="sim-cat-count">—</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div class="sim-bess-scope" role="note">
+                <strong>Avaliação para proprietários rurais e desenvolvedores de usinas:</strong>
+                estime a potência instalável, a receita anual, o ganho incremental sobre o uso atual da terra, o VPL do contrato e a <strong>área livre remanescente</strong> para coexistência agropecuária (ref. NREL Land-Use / ATB).
+              </div>
+
+              <div class="sim-fin-inputs-grid sim-ll-inputs-grid">
+                <div class="sim-field">
+                  <label for="sim-ll-area">Área disponível (ha)</label>
+                  <input type="number" id="sim-ll-area" min="1" max="5000" step="1" value="50" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ll-tech">Modalidade da usina</label>
+                  <select id="sim-ll-tech">
+                    <option value="solar" selected>Solar Solo (UFV)</option>
+                    <option value="wind">Eólica Onshore (EOL)</option>
+                  </select>
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ll-model">Modelo de remuneração</label>
+                  <select id="sim-ll-model">
+                    <option value="fixed" selected>Fixo (R$/ha·ano)</option>
+                    <option value="revshare">% da Receita Bruta da Usina</option>
+                  </select>
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ll-fixed-rate">Valor fixo do arrendamento (R$/ha·ano)</label>
+                  <input type="number" id="sim-ll-fixed-rate" min="0" max="50000" step="100" value="3500" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ll-rev-pct">Participação na receita bruta (%)</label>
+                  <input type="number" id="sim-ll-rev-pct" min="0" max="25" step="0.25" value="2.5" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ll-ppa-mwh">Preço médio de venda de energia (R$/MWh)</label>
+                  <input type="number" id="sim-ll-ppa-mwh" min="50" max="1000" step="10" value="220" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ll-term">Prazo do contrato (anos)</label>
+                  <input type="number" id="sim-ll-term" min="5" max="35" step="1" value="25" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ll-current-income">Renda líquida atual da terra (R$/ha·ano)</label>
+                  <input type="number" id="sim-ll-current-income" min="0" max="50000" step="100" value="1200" />
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ll-discount">Taxa de desconto real (% a.a.)</label>
+                  <input type="number" id="sim-ll-discount" min="0" max="30" step="0.5" value="10" />
+                </div>
+              </div>
+
+              <div class="sim-subgrid-4" style="margin-bottom: 0.85rem;">
+                <div class="sim-metric-box accent-eco">
+                  <span>Potência &amp; Geração Estimada</span>
+                  <strong id="res-ll-capacity">—</strong>
+                  <small id="res-ll-gen">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Receita Anual &amp; Ganho Incremental</span>
+                  <strong id="res-ll-annual-rev">—</strong>
+                  <small id="res-ll-incremental">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>VPL do Contrato &amp; Total Nominal</span>
+                  <strong id="res-ll-npv">—</strong>
+                  <small id="res-ll-nominal">—</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Área Livre Remanescente (Coexistência)</span>
+                  <strong id="res-ll-free-area">—</strong>
+                  <small id="res-ll-free-compare">—</small>
+                </div>
+              </div>
+
+              <div class="sim-table-wrap" style="margin-bottom: 0.75rem;">
+                <table class="sim-table" id="sim-ll-table" aria-label="Comparativo de Arrendamento de Terras para UFV Solar Solo e EOL Eólica Onshore versus Uso Atual">
+                  <thead>
+                    <tr>
+                      <th scope="col">Cenário / Modalidade</th>
+                      <th scope="col">Potência &amp; Geração</th>
+                      <th scope="col">Receita Anual (R$/ano)</th>
+                      <th scope="col">Ganho vs. Uso Atual</th>
+                      <th scope="col">VPL no Prazo (R$)</th>
+                      <th scope="col">Área Livre (Coexistência)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="res-ll-table-body"></tbody>
+                </table>
+              </div>
+
+              <div class="sim-bess-scope" role="note" id="res-ll-tech-note">
+                <strong>Nota Técnica (NREL Land-Use &amp; ATB / EPE):</strong>
+                <strong>Solar Solo (UFV)</strong> adota densidade típica de <code>~0,50 MWp/ha</code> (<code>~2,0 ha/MWp</code>), com <code>~85%</code> de ocupação pelos arranjos/ruas técnicas e <code>~15%</code> de área livre (corredores e preservação), utilizando o rendimento específico local do simulador (fallback <code>1.650 MWh/MWp·ano</code>).
+                <strong>Eólica Onshore (EOL)</strong> considera densidade bruta de parque de <code>~0,08 MW/ha</code> (<code>~12,5 ha/MW</code>), fator de capacidade de referência <code>42%</code> (Brasil/NE) e ocupação direta de apenas <code>~5%</code> por torres e acessos — preservando <code>~95%</code> de área livre para agricultura ou pecuária.
+                Para taxa de desconto <code>0%</code>, o VPL corresponde exatamente à soma nominal (<code>Receita Anual × Prazo</code>), sem divisão por zero.
+              </div>
+
+              <p id="res-ll-footnote" class="sim-prop-tier-note"></p>
             </div>
           </details>
 
