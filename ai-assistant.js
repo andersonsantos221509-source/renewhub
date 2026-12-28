@@ -286,6 +286,48 @@
       title: 'Cargas de Vento em Estruturas FV (ABNT NBR 6123)',
       tags: ['6123', 'nbr6123', 'nbr', 'vento', 'estrutura', 'estruturas', 'v0', 's1', 's2', 's3', 'succao', 'arrancamento', 'telhado', 'solo', 'fixacao', 'rajada', 'pressao'],
       content: 'A ABNT NBR 6123 define a velocidade básica do vento V0 e os fatores S1 (topografia), S2 (rugosidade/altura) e S3 (estatístico) para dimensionar cargas de sucção e arrancamento em estruturas FV de telhado e solo.'
+    },
+    {
+      id: 'micro-hidro-cgh-ren875',
+      title: 'Micro-Hidro CGH (REN 875/ANEEL)',
+      tags: ['cgh', 'microhidro', 'micro-hidro', 'hidro', 'hidreletrica', '875', 'ren875', 'aneel', 'vazao', 'queda', 'turbina', 'pelton', 'francis', 'kaplan', 'registro'],
+      content: 'Centrais Geradoras Hidrelétricas (CGH) até 5 MW dispensam outorga/concessão, exigindo apenas registro na ANEEL (REN 875). A potência segue P = rho * g * Q * H * eta, usando vazão firme Q, queda líquida H e rendimento global da turbina/gerador.'
+    },
+    {
+      id: 'frota-ev-recarga-solar',
+      title: 'Frota EV + Recarga Solar',
+      tags: ['frota', 'frotas', 'fleet', 'ev', 'eletrico', 'eletricos', 'recarga', 'wallbox', 'carregador', 'ac', 'dc', 'rapido', 'comercial', 'veiculo', 'veiculos', 'bess'],
+      content: 'O módulo Frota EV + Recarga Solar dimensiona o arranjo FV para frotas comerciais via kWh/km, demanda simultânea e gestão de carga (wallbox AC vs. DC rápido), acoplando FV+BESS para cortar picos e comparar economia frente a diesel/gasolina.'
+    },
+    {
+      id: 'peak-shaving-bess-grupo-a',
+      title: 'Peak Shaving BESS (Grupo A)',
+      tags: ['peak', 'shaving', 'peakshaving', 'bess', 'grupoa', 'demanda', 'ponta', 'ultrapassagem', 'multa', 'verde', 'azul', 'arbitragem', 'lfp', 'corte', 'pico'],
+      content: 'Peak Shaving com BESS LFP no Grupo A (Verde/Azul) abate a demanda contratada na ponta cortando picos em kW, evitando multa de ultrapassagem (>5% acima da contratada) e combinando arbitragem tarifária entre ponta e fora-ponta.'
+    },
+    {
+      id: 'fator-potencia-prodist-mod8',
+      title: 'Fator de Potência (PRODIST Módulo 8)',
+      tags: ['fp', 'fator', 'potencia', 'prodist', 'modulo8', 'reativa', 'reativo', 'ere', 'dre', '092', 'capacitor', 'capacitores', 'kvar', 'indutivo', 'capacitivo', 'qu'],
+      content: 'O PRODIST Módulo 8 exige fator de potência FP >= 0,92 (indutivo diurno e capacitivo noturno). Abaixo disso há cobrança de energia/demanda reativa excedente (ERE/DRE), corrigida com banco de capacitores ou inversor FV com controle Q(U).'
+    },
+    {
+      id: 'agrivoltaico-apv-ler',
+      title: 'Agrivoltaico (APV / LER)',
+      tags: ['agrivoltaico', 'agrivoltaica', 'apv', 'ler', 'agro', 'cultivo', 'pastagem', 'solo', 'dual', 'evapotranspiracao', 'sombreamento', 'microclima', 'rural'],
+      content: 'O sistema Agrivoltaico (APV) combina cultivo ou pastagem sob módulos elevados/espaçados, buscando Land Equivalent Ratio (LER > 1,0). O sombreamento parcial controlado reduz estresse térmico e evapotranspiração, elevando produtividade total do solo.'
+    },
+    {
+      id: 'usina-comunitaria-esg',
+      title: 'Usina Comunitária ESG (Geração Compartilhada)',
+      tags: ['comunitaria', 'comunitario', 'usina', 'esg', 'social', 'compartilhada', 'cooperativa', 'consorcio', 'condominio', 'rateio', 'familias', '14300', 'emissoes'],
+      content: 'A Usina Comunitária ESG aplica geração compartilhada (cooperativa, consórcio ou condomínio na Lei 14.300) com rateio de créditos para famílias ou entidades, gerando redução na conta de luz e indicadores ESG de emissões de CO2 evitadas.'
+    },
+    {
+      id: 'solar-flutuante-fpv',
+      title: 'Solar Flutuante (FPV)',
+      tags: ['fpv', 'flutuante', 'flutuantes', 'reservatorio', 'acude', 'lagoa', 'evaporacao', 'resfriamento', 'hdpe', 'ancoragem', 'maritimo', 'ip68', 'hidrica', 'agua'],
+      content: 'Solar Flutuante (FPV) sobre reservatórios, açudes ou lagoas industriais entrega +3% a +8% de ganho térmico por resfriamento evaporativo e reduz evaporação hídrica. Exige flutuadores HDPE UV, ancoragem dimensionada e cabos/conectores IP68.'
     }
   ];
 
@@ -328,7 +370,13 @@
     'h2v', 'hidrogenio', '14948', 'eletrolise', 'biogas', 'biometano', 'cibiogas', 'biodigestor',
     'circular', 'pnrs', '12305', 'repowering', 'reciclagem', 'soiling', 'limpeza', 'lavagem', 'estiagem',
     'assinatura', 'ranking', 'multisitios', 'sitios', '6123', 'nbr6123', 'v0', 's1', 's2', 's3', 'succao', 'arrancamento',
-    'rfp', 'termo', 'referencia', 'cotacao', 'edital', 'b2b', 'equalizacao', 'proponente', 'turnkey', 'epc', '16274'
+    'rfp', 'termo', 'referencia', 'cotacao', 'edital', 'b2b', 'equalizacao', 'proponente', 'turnkey', 'epc', '16274',
+    'cgh', 'microhidro', 'ren875', '875', 'vazao', 'queda', 'pelton', 'francis', 'kaplan',
+    'frota', 'frotas', 'fleet', 'peak', 'shaving', 'peakshaving', 'ultrapassagem', 'multa',
+    'prodist', 'modulo8', 'reativa', 'reativo', 'ere', 'dre', 'capacitor', 'capacitores', 'kvar', 'indutivo', 'capacitivo',
+    'agrivoltaico', 'agrivoltaica', 'apv', 'ler', 'pastagem', 'evapotranspiracao',
+    'comunitaria', 'comunitario', 'fpv', 'flutuante', 'flutuantes', 'reservatorio', 'acude', 'lagoa', 'hdpe', 'ancoragem', 'ip68',
+    'compliance', 'conformidade', 'normativo', 'diagnostico'
   ]);
 
   let chatHistory = []; // Memória de janela deslizante (máx 6 mensagens)
@@ -3289,6 +3337,357 @@
     return hasAny ? out : null;
   }
 
+  function extractMicroHidroCghContext(state) {
+    const out = {
+      flow: null,
+      flowUnit: null,
+      headM: null,
+      efficiencyPct: null,
+      capacityFactorPct: null,
+      powerKw: null,
+      annualMwh: null,
+      lcoeText: null,
+      ren875Eligible: null,
+      summaryText: null
+    };
+    const ctx = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+    const src = (state && (state.microHidro || state.cgh)) ||
+      (ctx && (ctx.microHidro || ctx.cgh)) || null;
+    const n = (v) => readValidNumericInput(v);
+    const s = (v) => (typeof v === 'string' && isMeaningfulDisplayText(v) ? sanitizeCatalogText(v) : null);
+
+    if (src && typeof src === 'object') {
+      out.flow = n(src.flow ?? src.vazao ?? src.q);
+      out.flowUnit = s(src.flowUnit ?? src.unit);
+      out.headM = n(src.headM ?? src.head ?? src.queda);
+      out.efficiencyPct = n(src.efficiencyPct ?? src.efficiency ?? src.eta);
+      out.capacityFactorPct = n(src.capacityFactorPct ?? src.fc);
+      out.powerKw = n(src.powerKw ?? src.kw);
+      out.annualMwh = n(src.annualMwh ?? src.mwhYear);
+      out.lcoeText = s(src.lcoeText);
+      if (typeof src.ren875Eligible === 'boolean') out.ren875Eligible = src.ren875Eligible;
+      out.summaryText = s(src.summaryText);
+    }
+
+    if (typeof document !== 'undefined') {
+      const resEl = document.getElementById('micro-hidro-result');
+      const resTxt = resEl ? sanitizeCatalogText(resEl.textContent || '') : '';
+      if (resTxt && isMeaningfulDisplayText(resTxt)) {
+        if (!out.summaryText) out.summaryText = resTxt.slice(0, 180);
+        if (out.powerKw === null) {
+          const mKw = resTxt.match(/(\d+(?:[.,]\d+)?)\s*kW\b/i);
+          if (mKw) out.powerKw = n(mKw[1]);
+        }
+        if (out.annualMwh === null) {
+          const mMwh = resTxt.match(/(\d+(?:[.,]\d+)?)\s*MWh/i);
+          if (mMwh) out.annualMwh = n(mMwh[1]);
+        }
+        if (out.flow === null) out.flow = readNumericInputOrField(document.getElementById('micro-hidro-flow'));
+        if (out.headM === null) out.headM = readNumericInputOrField(document.getElementById('micro-hidro-head'));
+        if (out.efficiencyPct === null) out.efficiencyPct = readNumericInputOrField(document.getElementById('micro-hidro-eff'));
+        if (out.capacityFactorPct === null) out.capacityFactorPct = readNumericInputOrField(document.getElementById('micro-hidro-fc'));
+        const unitEl = document.getElementById('micro-hidro-unit');
+        if (!out.flowUnit && unitEl && unitEl.value) out.flowUnit = sanitizeCatalogText(unitEl.value);
+      }
+    }
+
+    if (out.ren875Eligible === null && out.powerKw !== null) {
+      out.ren875Eligible = out.powerKw <= 5000;
+    }
+
+    const hasAny = out.powerKw !== null || out.annualMwh !== null || out.flow !== null ||
+      out.headM !== null || out.summaryText !== null;
+    return hasAny ? out : null;
+  }
+
+  function extractEvFleetSolarContext(state) {
+    const out = {
+      vehicles: null,
+      kmPerDay: null,
+      solarSharePct: null,
+      requiredKwp: null,
+      requiredKwpText: null,
+      annualSavingsText: null,
+      paybackText: null,
+      co2AvoidedText: null,
+      recNote: null
+    };
+    const ctx = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+    const src = (state && (state.evFleet || state.fleetSolar)) ||
+      (ctx && (ctx.evFleet || ctx.fleetSolar)) || null;
+    const n = (v) => readValidNumericInput(v);
+    const s = (v) => (typeof v === 'string' && isMeaningfulDisplayText(v) ? sanitizeCatalogText(v) : null);
+
+    if (src && typeof src === 'object') {
+      out.vehicles = n(src.vehicles ?? src.veiculos);
+      out.kmPerDay = n(src.kmPerDay ?? src.kmDia);
+      out.solarSharePct = n(src.solarSharePct ?? src.solarPct);
+      out.requiredKwp = n(src.requiredKwp ?? src.kwp);
+      out.requiredKwpText = s(src.requiredKwpText) ?? (out.requiredKwp !== null ? out.requiredKwp.toFixed(1) + ' kWp' : null);
+      out.annualSavingsText = s(src.annualSavingsText) ?? (n(src.annualSavingsBrl) !== null ? 'R$ ' + Math.round(n(src.annualSavingsBrl)).toLocaleString('pt-BR') + '/ano' : null);
+      out.paybackText = s(src.paybackText) ?? (n(src.paybackYears) !== null ? n(src.paybackYears).toFixed(1) + ' anos' : null);
+      out.co2AvoidedText = s(src.co2AvoidedText);
+      out.recNote = s(src.recNote);
+    }
+
+    if (typeof document !== 'undefined') {
+      const kwpTxt = readDomText(['res-fleet-kwp']);
+      const savTxt = readDomText(['res-fleet-savings']);
+      const pbTxt = readDomText(['res-fleet-payback']);
+      const co2Txt = readDomText(['res-fleet-co2']);
+      const noteTxt = readDomText(['res-fleet-rec-note']);
+      const hasDomResult = isMeaningfulDisplayText(kwpTxt) || isMeaningfulDisplayText(savTxt) || isMeaningfulDisplayText(pbTxt);
+      if (hasDomResult) {
+        if (!out.requiredKwpText && isMeaningfulDisplayText(kwpTxt)) out.requiredKwpText = sanitizeCatalogText(kwpTxt);
+        if (out.requiredKwp === null && out.requiredKwpText) out.requiredKwp = readDomNumber(['res-fleet-kwp']);
+        if (!out.annualSavingsText && isMeaningfulDisplayText(savTxt)) out.annualSavingsText = sanitizeCatalogText(savTxt);
+        if (!out.paybackText && isMeaningfulDisplayText(pbTxt)) out.paybackText = sanitizeCatalogText(pbTxt);
+        if (!out.co2AvoidedText && isMeaningfulDisplayText(co2Txt)) out.co2AvoidedText = sanitizeCatalogText(co2Txt);
+        if (!out.recNote && isMeaningfulDisplayText(noteTxt)) out.recNote = sanitizeCatalogText(noteTxt).slice(0, 160);
+        if (out.vehicles === null) out.vehicles = readNumericInputOrField(document.getElementById('sim-fleet-vehicles'));
+        if (out.kmPerDay === null) out.kmPerDay = readNumericInputOrField(document.getElementById('sim-fleet-km-day'));
+        if (out.solarSharePct === null) out.solarSharePct = readNumericInputOrField(document.getElementById('sim-fleet-solar-pct'));
+      }
+    }
+
+    const hasAny = out.requiredKwp !== null || out.requiredKwpText !== null || out.annualSavingsText !== null ||
+      out.paybackText !== null || out.vehicles !== null;
+    return hasAny ? out : null;
+  }
+
+  function extractPeakShavingBessContext(state) {
+    const out = {
+      peakKw: null,
+      shavePct: null,
+      shaveKw: null,
+      peakHours: null,
+      bessKwh: null,
+      bessKwhText: null,
+      inverterKwText: null,
+      annualSavingsText: null,
+      paybackNpvText: null,
+      recNote: null
+    };
+    const ctx = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+    const src = (state && (state.peakShaving || state.peakShavingBess)) ||
+      (ctx && (ctx.peakShaving || ctx.peakShavingBess)) || null;
+    const n = (v) => readValidNumericInput(v);
+    const s = (v) => (typeof v === 'string' && isMeaningfulDisplayText(v) ? sanitizeCatalogText(v) : null);
+
+    if (src && typeof src === 'object') {
+      out.peakKw = n(src.peakKw ?? src.demandaPontaKw);
+      out.shavePct = n(src.shavePct ?? src.cortePct);
+      out.shaveKw = n(src.shaveKw ?? src.corteKw);
+      out.peakHours = n(src.peakHours ?? src.horasPonta);
+      out.bessKwh = n(src.bessKwh);
+      out.bessKwhText = s(src.bessKwhText) ?? (out.bessKwh !== null ? out.bessKwh.toFixed(1) + ' kWh' : null);
+      out.inverterKwText = s(src.inverterKwText) ?? (n(src.inverterKw) !== null ? n(src.inverterKw).toFixed(1) + ' kW' : null);
+      out.annualSavingsText = s(src.annualSavingsText) ?? (n(src.annualSavingsBrl) !== null ? 'R$ ' + Math.round(n(src.annualSavingsBrl)).toLocaleString('pt-BR') + '/ano' : null);
+      out.paybackNpvText = s(src.paybackNpvText);
+      out.recNote = s(src.recNote);
+    }
+
+    if (typeof document !== 'undefined') {
+      const bessTxt = readDomText(['res-ps-bess-kwh']);
+      const invTxt = readDomText(['res-ps-inverter-kw']);
+      const savTxt = readDomText(['res-ps-savings']);
+      const pbTxt = readDomText(['res-ps-payback-npv']);
+      const noteTxt = readDomText(['res-ps-rec-note']);
+      const hasDomResult = isMeaningfulDisplayText(bessTxt) || isMeaningfulDisplayText(savTxt) || isMeaningfulDisplayText(invTxt);
+      if (hasDomResult) {
+        if (!out.bessKwhText && isMeaningfulDisplayText(bessTxt)) out.bessKwhText = sanitizeCatalogText(bessTxt);
+        if (out.bessKwh === null && out.bessKwhText) out.bessKwh = readDomNumber(['res-ps-bess-kwh']);
+        if (!out.inverterKwText && isMeaningfulDisplayText(invTxt)) out.inverterKwText = sanitizeCatalogText(invTxt);
+        if (!out.annualSavingsText && isMeaningfulDisplayText(savTxt)) out.annualSavingsText = sanitizeCatalogText(savTxt);
+        if (!out.paybackNpvText && isMeaningfulDisplayText(pbTxt)) out.paybackNpvText = sanitizeCatalogText(pbTxt);
+        if (!out.recNote && isMeaningfulDisplayText(noteTxt)) out.recNote = sanitizeCatalogText(noteTxt).slice(0, 160);
+        if (out.peakKw === null) out.peakKw = readNumericInputOrField(document.getElementById('sim-ps-peak-kw'));
+        if (out.shavePct === null) out.shavePct = readNumericInputOrField(document.getElementById('sim-ps-shave-pct'));
+        if (out.peakHours === null) out.peakHours = readNumericInputOrField(document.getElementById('sim-ps-peak-hours'));
+      }
+    }
+
+    if (out.shaveKw === null && out.peakKw !== null && out.shavePct !== null) {
+      out.shaveKw = Number(((out.peakKw * out.shavePct) / 100).toFixed(1));
+    }
+
+    const hasAny = out.bessKwh !== null || out.bessKwhText !== null || out.annualSavingsText !== null ||
+      out.peakKw !== null || out.shaveKw !== null;
+    return hasAny ? out : null;
+  }
+
+  function extractPowerFactorProdistContext(state) {
+    const out = {
+      activePowerKw: null,
+      currentFp: null,
+      targetFp: null,
+      kvarRequired: null,
+      erePenaltyRisk: null,
+      hasPv: null,
+      summaryText: null
+    };
+    const ctx = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+    const src = (state && (state.powerFactor || state.prodistPf || state.fatorPotencia)) ||
+      (ctx && (ctx.powerFactor || ctx.prodistPf || ctx.fatorPotencia)) || null;
+    const n = (v) => readValidNumericInput(v);
+    const s = (v) => (typeof v === 'string' && isMeaningfulDisplayText(v) ? sanitizeCatalogText(v) : null);
+
+    if (src && typeof src === 'object') {
+      out.activePowerKw = n(src.activePowerKw ?? src.powerKw ?? src.pKw);
+      out.currentFp = n(src.currentFp ?? src.fp1 ?? src.fp ?? src.powerFactor);
+      out.targetFp = n(src.targetFp ?? src.fp2);
+      out.kvarRequired = n(src.kvarRequired ?? src.kvar);
+      if (typeof src.erePenaltyRisk === 'boolean') out.erePenaltyRisk = src.erePenaltyRisk;
+      if (typeof src.hasPv === 'boolean') out.hasPv = src.hasPv;
+      out.summaryText = s(src.summaryText);
+    }
+
+    if (typeof document !== 'undefined') {
+      const resEl = document.getElementById('pf-prodist-result');
+      const resTxt = resEl ? sanitizeCatalogText(resEl.textContent || '') : '';
+      if (resTxt && isMeaningfulDisplayText(resTxt)) {
+        if (!out.summaryText) out.summaryText = resTxt.slice(0, 180);
+        if (out.kvarRequired === null) {
+          const mKvar = resTxt.match(/(\d+(?:[.,]\d+)?)\s*kVAr/i);
+          if (mKvar) out.kvarRequired = n(mKvar[1]);
+        }
+        if (out.activePowerKw === null) out.activePowerKw = readNumericInputOrField(document.getElementById('pf-prodist-power'));
+        if (out.currentFp === null) out.currentFp = readNumericInputOrField(document.getElementById('pf-prodist-fp1'));
+        if (out.targetFp === null) out.targetFp = readNumericInputOrField(document.getElementById('pf-prodist-fp2'));
+        const pvEl = document.getElementById('pf-prodist-has-pv');
+        if (out.hasPv === null && pvEl && typeof pvEl.checked === 'boolean') out.hasPv = pvEl.checked;
+      }
+    }
+
+    if (out.currentFp !== null && out.currentFp > 1 && out.currentFp <= 100) {
+      out.currentFp = Number((out.currentFp / 100).toFixed(3));
+    }
+    if (out.targetFp !== null && out.targetFp > 1 && out.targetFp <= 100) {
+      out.targetFp = Number((out.targetFp / 100).toFixed(3));
+    }
+    if (out.erePenaltyRisk === null && out.currentFp !== null) {
+      out.erePenaltyRisk = out.currentFp < 0.92;
+    }
+
+    const hasAny = out.currentFp !== null || out.kvarRequired !== null || out.activePowerKw !== null || out.summaryText !== null;
+    return hasAny ? out : null;
+  }
+
+  function extractAgrivoltaicApvContext(state) {
+    const out = {
+      cropType: null,
+      ler: null,
+      shadingPct: null,
+      pvKwp: null,
+      evapReductionPct: null,
+      summaryText: null
+    };
+    const ctx = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+    const src = (state && (state.agrivoltaic || state.apv)) ||
+      (ctx && (ctx.agrivoltaic || ctx.apv)) || null;
+    const n = (v) => readValidNumericInput(v);
+    const s = (v) => (typeof v === 'string' && isMeaningfulDisplayText(v) ? sanitizeCatalogText(v) : null);
+
+    if (src && typeof src === 'object') {
+      out.cropType = s(src.cropType ?? src.cultivo ?? src.crop);
+      out.ler = n(src.ler ?? src.landEquivalentRatio);
+      out.shadingPct = n(src.shadingPct ?? src.sombreamentoPct);
+      out.pvKwp = n(src.pvKwp ?? src.kwp);
+      out.evapReductionPct = n(src.evapReductionPct ?? src.evapotranspirationReductionPct);
+      out.summaryText = s(src.summaryText);
+    }
+
+    if (typeof document !== 'undefined') {
+      const resEl = document.getElementById('apv-result') || document.getElementById('res-apv-summary');
+      const resTxt = resEl ? sanitizeCatalogText(resEl.textContent || '') : '';
+      const lerTxt = readDomText(['res-apv-ler']);
+      if (isMeaningfulDisplayText(lerTxt) && out.ler === null) out.ler = readDomNumber(['res-apv-ler']);
+      if (resTxt && isMeaningfulDisplayText(resTxt) && !out.summaryText) out.summaryText = resTxt.slice(0, 180);
+    }
+
+    const hasAny = out.ler !== null || out.cropType !== null || out.pvKwp !== null || out.summaryText !== null;
+    return hasAny ? out : null;
+  }
+
+  function extractCommunityEsgPlantContext(state) {
+    const out = {
+      modality: null,
+      beneficiaries: null,
+      monthlyDiscountPct: null,
+      annualCo2Tons: null,
+      socialImpactText: null,
+      summaryText: null
+    };
+    const ctx = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+    const src = (state && (state.communityEsg || state.usinaComunitaria)) ||
+      (ctx && (ctx.communityEsg || ctx.usinaComunitaria)) || null;
+    const n = (v) => readValidNumericInput(v);
+    const s = (v) => (typeof v === 'string' && isMeaningfulDisplayText(v) ? sanitizeCatalogText(v) : null);
+
+    if (src && typeof src === 'object') {
+      out.modality = s(src.modality ?? src.modalidade);
+      out.beneficiaries = n(src.beneficiaries ?? src.familias ?? src.ucCount);
+      out.monthlyDiscountPct = n(src.monthlyDiscountPct ?? src.descontoPct);
+      out.annualCo2Tons = n(src.annualCo2Tons ?? src.co2TonsYear);
+      out.socialImpactText = s(src.socialImpactText);
+      out.summaryText = s(src.summaryText);
+    }
+
+    if (typeof document !== 'undefined') {
+      const famTxt = readDomText(['res-community-families']);
+      const savTxt = readDomText(['res-community-savings']);
+      const co2Txt = readDomText(['res-community-co2']);
+      if (isMeaningfulDisplayText(famTxt) && out.beneficiaries === null) out.beneficiaries = readDomNumber(['res-community-families']);
+      if (isMeaningfulDisplayText(savTxt) && !out.socialImpactText) out.socialImpactText = sanitizeCatalogText(savTxt);
+      if (isMeaningfulDisplayText(co2Txt) && out.annualCo2Tons === null) out.annualCo2Tons = readDomNumber(['res-community-co2']);
+    }
+
+    const hasAny = out.beneficiaries !== null || out.monthlyDiscountPct !== null ||
+      out.annualCo2Tons !== null || out.socialImpactText !== null || out.summaryText !== null;
+    return hasAny ? out : null;
+  }
+
+  function extractFloatingSolarFpvContext(state) {
+    const out = {
+      reservoirAreaM2: null,
+      kwp: null,
+      thermalGainPct: null,
+      evaporationSavedM3Year: null,
+      anchoringType: null,
+      summaryText: null
+    };
+    const ctx = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+    const src = (state && (state.floatingSolar || state.fpv)) ||
+      (ctx && (ctx.floatingSolar || ctx.fpv)) || null;
+    const n = (v) => readValidNumericInput(v);
+    const s = (v) => (typeof v === 'string' && isMeaningfulDisplayText(v) ? sanitizeCatalogText(v) : null);
+
+    if (src && typeof src === 'object') {
+      out.reservoirAreaM2 = n(src.reservoirAreaM2 ?? src.areaM2);
+      out.kwp = n(src.kwp ?? src.powerKwp);
+      out.thermalGainPct = n(src.thermalGainPct ?? src.coolingGainPct);
+      out.evaporationSavedM3Year = n(src.evaporationSavedM3Year ?? src.evapSavedM3);
+      out.anchoringType = s(src.anchoringType ?? src.ancoragem);
+      out.summaryText = s(src.summaryText);
+    }
+
+    if (typeof document !== 'undefined') {
+      const resEl = document.getElementById('fpv-result') || document.getElementById('res-fpv-summary');
+      const resTxt = resEl ? sanitizeCatalogText(resEl.textContent || '') : '';
+      const kwpTxt = readDomText(['res-fpv-kwp']);
+      const gainTxt = readDomText(['res-fpv-gain']);
+      const evapTxt = readDomText(['res-fpv-evap']);
+      if (isMeaningfulDisplayText(kwpTxt) && out.kwp === null) out.kwp = readDomNumber(['res-fpv-kwp']);
+      if (isMeaningfulDisplayText(gainTxt) && out.thermalGainPct === null) out.thermalGainPct = readDomNumber(['res-fpv-gain']);
+      if (isMeaningfulDisplayText(evapTxt) && out.evaporationSavedM3Year === null) out.evaporationSavedM3Year = readDomNumber(['res-fpv-evap']);
+      if (resTxt && isMeaningfulDisplayText(resTxt) && !out.summaryText) out.summaryText = resTxt.slice(0, 180);
+    }
+
+    const hasAny = out.kwp !== null || out.thermalGainPct !== null || out.evaporationSavedM3Year !== null ||
+      out.reservoirAreaM2 !== null || out.summaryText !== null;
+    return hasAny ? out : null;
+  }
+
   function buildCompactSnapshot(state) {
     const m = state.metrics || {};
     const rec = computeRecommendations(state);
@@ -3611,6 +4010,76 @@
       if (bom.totalCostText) bm.custoTotal = bom.totalCostText;
       if (bom.categories.length > 0) bm.componentes = bom.categories.slice(0, 6);
       if (Object.keys(bm).length > 0) snapshot.bomOneClick = bm;
+    }
+
+    const cgh = extractMicroHidroCghContext(state);
+    if (cgh) {
+      const c = {};
+      if (cgh.powerKw !== null) c.potenciaKw = Number(cgh.powerKw.toFixed(1));
+      if (cgh.annualMwh !== null) c.geracaoMwhAno = Number(cgh.annualMwh.toFixed(1));
+      if (cgh.flow !== null) c.vazao = cgh.flow;
+      if (cgh.headM !== null) c.quedaM = cgh.headM;
+      if (cgh.ren875Eligible !== null) c.registroRen875 = cgh.ren875Eligible;
+      if (Object.keys(c).length > 0) snapshot.microHidroCgh = c;
+    }
+
+    const evFleet = extractEvFleetSolarContext(state);
+    if (evFleet) {
+      const ef = {};
+      if (evFleet.vehicles !== null) ef.veiculos = Math.round(evFleet.vehicles);
+      if (evFleet.requiredKwpText) ef.arranjoFv = evFleet.requiredKwpText;
+      if (evFleet.annualSavingsText) ef.economiaAnual = evFleet.annualSavingsText;
+      if (evFleet.paybackText) ef.payback = evFleet.paybackText;
+      if (Object.keys(ef).length > 0) snapshot.frotaEvSolar = ef;
+    }
+
+    const peakShav = extractPeakShavingBessContext(state);
+    if (peakShav) {
+      const ps = {};
+      if (peakShav.peakKw !== null) ps.picoKw = peakShav.peakKw;
+      if (peakShav.shaveKw !== null) ps.corteKw = peakShav.shaveKw;
+      if (peakShav.bessKwhText) ps.bess = peakShav.bessKwhText;
+      if (peakShav.annualSavingsText) ps.economiaAnual = peakShav.annualSavingsText;
+      if (Object.keys(ps).length > 0) snapshot.peakShavingBess = ps;
+    }
+
+    const pfProdist = extractPowerFactorProdistContext(state);
+    if (pfProdist) {
+      const pf = {};
+      if (pfProdist.currentFp !== null) pf.fpAtual = Number(pfProdist.currentFp.toFixed(3));
+      if (pfProdist.targetFp !== null) pf.fpAlvo = Number(pfProdist.targetFp.toFixed(3));
+      if (pfProdist.kvarRequired !== null) pf.bancoKvar = Number(pfProdist.kvarRequired.toFixed(1));
+      if (pfProdist.erePenaltyRisk !== null) pf.riscoMultaEre = pfProdist.erePenaltyRisk;
+      if (Object.keys(pf).length > 0) snapshot.fatorPotenciaProdist = pf;
+    }
+
+    const apv = extractAgrivoltaicApvContext(state);
+    if (apv) {
+      const ag = {};
+      if (apv.cropType) ag.cultivo = apv.cropType;
+      if (apv.ler !== null) ag.ler = Number(apv.ler.toFixed(2));
+      if (apv.shadingPct !== null) ag.sombreamentoPct = apv.shadingPct;
+      if (apv.pvKwp !== null) ag.potenciaKwp = apv.pvKwp;
+      if (Object.keys(ag).length > 0) snapshot.agrivoltaicoApv = ag;
+    }
+
+    const commEsg = extractCommunityEsgPlantContext(state);
+    if (commEsg) {
+      const ce = {};
+      if (commEsg.modality) ce.modalidade = commEsg.modality;
+      if (commEsg.beneficiaries !== null) ce.beneficiarios = Math.round(commEsg.beneficiaries);
+      if (commEsg.monthlyDiscountPct !== null) ce.descontoPct = commEsg.monthlyDiscountPct;
+      if (commEsg.annualCo2Tons !== null) ce.co2EvitadoTonAno = commEsg.annualCo2Tons;
+      if (Object.keys(ce).length > 0) snapshot.usinaComunitariaEsg = ce;
+    }
+
+    const fpv = extractFloatingSolarFpvContext(state);
+    if (fpv) {
+      const fl = {};
+      if (fpv.kwp !== null) fl.potenciaKwp = fpv.kwp;
+      if (fpv.thermalGainPct !== null) fl.ganhoTermicoPct = fpv.thermalGainPct;
+      if (fpv.evaporationSavedM3Year !== null) fl.aguaPreservadaM3Ano = fpv.evaporationSavedM3Year;
+      if (Object.keys(fl).length > 0) snapshot.solarFlutuanteFpv = fl;
     }
 
     snapshot.fatorCo2KgKwh = getDynamicCo2Factor('avoided');
@@ -4133,6 +4602,106 @@
       }
     }
 
+    const cgh = extractMicroHidroCghContext(state);
+    if (cgh) {
+      const p = [];
+      if (cgh.powerKw !== null) p.push(cgh.powerKw.toFixed(1) + ' kW');
+      if (cgh.annualMwh !== null) p.push(cgh.annualMwh.toFixed(1) + ' MWh/ano');
+      if (cgh.headM !== null) p.push('queda ' + cgh.headM + ' m');
+      if (cgh.ren875Eligible !== null) p.push(cgh.ren875Eligible ? 'elegível a registro CGH (REN 875 <= 5 MW)' : 'acima de 5 MW (requer outorga PCH)');
+      if (p.length) {
+        bullets.push(didactic
+          ? ('- **Micro-Hidro CGH:** ' + p.join(' · ') + '. Usinas pequenas até 5 MW só precisam de registro simplificado na ANEEL.')
+          : ('- **Micro-Hidro CGH (REN 875/ANEEL):** ' + p.join(' · ') + ' — valide curva de permanência de vazão firme Q e perdas de carga na adutora.')
+        );
+      }
+    }
+
+    const evFleet = extractEvFleetSolarContext(state);
+    if (evFleet) {
+      const p = [];
+      if (evFleet.vehicles !== null) p.push(Math.round(evFleet.vehicles) + ' veículos');
+      if (evFleet.requiredKwpText) p.push('FV ' + evFleet.requiredKwpText);
+      if (evFleet.annualSavingsText) p.push('economia ' + evFleet.annualSavingsText);
+      if (evFleet.paybackText) p.push('payback ' + evFleet.paybackText);
+      if (p.length) {
+        bullets.push(didactic
+          ? ('- **Frota Elétrica + Solar:** ' + p.join(' · ') + '. Recarregar os veículos com energia solar derruba o gasto com combustível.')
+          : ('- **Frota EV + Recarga Solar:** ' + p.join(' · ') + ' — avalie gestão de carga (AC vs. DC rápido) e acoplamento BESS para conter pico de demanda.')
+        );
+      }
+    }
+
+    const peakShav = extractPeakShavingBessContext(state);
+    if (peakShav) {
+      const p = [];
+      if (peakShav.shaveKw !== null) p.push('corte ' + peakShav.shaveKw + ' kW');
+      if (peakShav.bessKwhText) p.push('BESS ' + peakShav.bessKwhText);
+      if (peakShav.annualSavingsText) p.push('economia ' + peakShav.annualSavingsText);
+      if (p.length) {
+        bullets.push(didactic
+          ? ('- **Corte de Pico com Bateria (Grupo A):** ' + p.join(' · ') + '. A bateria segura os picos no horário caro e evita multa de demanda.')
+          : ('- **Peak Shaving BESS (Grupo A):** ' + p.join(' · ') + ' — evita multa de ultrapassagem (>5% sobre demanda contratada) e otimiza arbitragem ponta/fora-ponta.')
+        );
+      }
+    }
+
+    const pfProdist = extractPowerFactorProdistContext(state);
+    if (pfProdist) {
+      const p = [];
+      if (pfProdist.currentFp !== null) p.push('FP atual ' + pfProdist.currentFp.toFixed(2));
+      if (pfProdist.targetFp !== null) p.push('FP alvo ' + pfProdist.targetFp.toFixed(2));
+      if (pfProdist.kvarRequired !== null) p.push('banco ' + pfProdist.kvarRequired.toFixed(1) + ' kVAr');
+      if (p.length) {
+        bullets.push(didactic
+          ? ('- **Fator de Potência (PRODIST):** ' + p.join(' · ') + (pfProdist.erePenaltyRisk ? '. Como está abaixo de 0,92, há risco de multa por energia reativa.' : '. Dentro do limite mínimo de 0,92 da ANEEL.'))
+          : ('- **Fator de Potência (PRODIST Mód. 8):** ' + p.join(' · ') + (pfProdist.erePenaltyRisk ? ' — **abaixo de 0,92** (risco de ERE/DRE); corrija com banco de capacitores ou controle Q(U).' : ' — em conformidade (>= 0,92).'))
+        );
+      }
+    }
+
+    const apv = extractAgrivoltaicApvContext(state);
+    if (apv) {
+      const p = [];
+      if (apv.cropType) p.push('cultivo ' + apv.cropType);
+      if (apv.ler !== null) p.push('LER ' + apv.ler.toFixed(2));
+      if (apv.pvKwp !== null) p.push(apv.pvKwp + ' kWp');
+      if (p.length) {
+        bullets.push(didactic
+          ? ('- **Agrivoltaico (APV):** ' + p.join(' · ') + '. LER acima de 1,0 mostra que produzir alimento e energia juntos rende mais no mesmo terreno.')
+          : ('- **Agrivoltaico (APV / LER):** ' + p.join(' · ') + ' — LER > 1,0 confirma ganho de uso dual do solo com redução de evapotranspiração.')
+        );
+      }
+    }
+
+    const commEsg = extractCommunityEsgPlantContext(state);
+    if (commEsg) {
+      const p = [];
+      if (commEsg.beneficiaries !== null) p.push(Math.round(commEsg.beneficiaries) + ' famílias/UCs');
+      if (commEsg.monthlyDiscountPct !== null) p.push('desconto ' + commEsg.monthlyDiscountPct + '%');
+      if (commEsg.annualCo2Tons !== null) p.push(commEsg.annualCo2Tons + ' tCO₂/ano evitadas');
+      if (p.length) {
+        bullets.push(didactic
+          ? ('- **Usina Comunitária ESG:** ' + p.join(' · ') + '. Os créditos solares são divididos entre os participantes reduzindo a conta de luz.')
+          : ('- **Usina Comunitária ESG (Lei 14.300):** ' + p.join(' · ') + ' — modelo de geração compartilhada com rateio de créditos e rastreabilidade ESG.')
+        );
+      }
+    }
+
+    const fpv = extractFloatingSolarFpvContext(state);
+    if (fpv) {
+      const p = [];
+      if (fpv.kwp !== null) p.push(fpv.kwp + ' kWp');
+      if (fpv.thermalGainPct !== null) p.push('ganho térmico +' + fpv.thermalGainPct + '%');
+      if (fpv.evaporationSavedM3Year !== null) p.push(Math.round(fpv.evaporationSavedM3Year).toLocaleString('pt-BR') + ' m³/ano preservados');
+      if (p.length) {
+        bullets.push(didactic
+          ? ('- **Solar Flutuante (FPV):** ' + p.join(' · ') + '. A água resfria os painéis, gera mais energia e reduz a evaporação do reservatório.')
+          : ('- **Solar Flutuante (FPV):** ' + p.join(' · ') + ' — especifique flutuadores HDPE UV, ancoragem e cabos/conectores IP68 marítimos.')
+        );
+      }
+    }
+
     return bullets.join('\n');
   }
 
@@ -4141,7 +4710,10 @@
       'panels-tech', 'wind-turbines', 'solar-cables', 'inverters-batteries',
       'hidrogenio-verde-lei-14948', 'biogas-biometano-cibiogas', 'economia-circular-pnrs-repowering',
       'calendario-soiling-limpeza', 'assinatura-vs-fv-proprio', 'ranking-multi-sitios',
-      'vento-estrutura-nbr-6123'
+      'vento-estrutura-nbr-6123',
+      'micro-hidro-cgh-ren875', 'frota-ev-recarga-solar', 'peak-shaving-bess-grupo-a',
+      'fator-potencia-prodist-mod8', 'agrivoltaico-apv-ler', 'usina-comunitaria-esg',
+      'solar-flutuante-fpv'
     ]);
     const relevant = (ragChunks || []).filter(
       (c) => c.source === 'catalog' || c.source === 'benchmark' || libIds.has(c.id)
@@ -5089,6 +5661,614 @@
     ]
   };
 
+
+  function buildMicroHidroCghResponse(state) {
+    const didactic = isDidacticTone();
+    const cgh = extractMicroHidroCghContext(state);
+    const lines = [];
+    if (cgh) {
+      const parts = [];
+      if (cgh.powerKw !== null) parts.push('Potência **' + cgh.powerKw.toFixed(1) + ' kW**');
+      if (cgh.annualMwh !== null) parts.push('Geração **' + cgh.annualMwh.toFixed(1) + ' MWh/ano**');
+      if (cgh.flow !== null) parts.push('Vazão **' + cgh.flow + (cgh.flowUnit ? ' ' + cgh.flowUnit : '') + '**');
+      if (cgh.headM !== null) parts.push('Queda **' + cgh.headM + ' m**');
+      if (parts.length) lines.push('- **Micro-Hidro CGH ativa:** ' + parts.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **O que é CGH (REN 875/ANEEL):** usinas hidrelétricas de até **5 MW** dispensam processo longo de concessão e exigem apenas **registro simplificado na ANEEL**.');
+      lines.push('- **Como gera energia:** quanto maior a vazão de água (Q) e a altura da queda (H), maior a potência — com geração estável dia e noite.');
+    } else {
+      lines.push('- **Micro-Hidro CGH (REN 875/ANEEL):** enquadramento até **5 MW** com dispensa de outorga (apenas registro ANEEL após implantação).');
+      lines.push('- **Equação hidráulica:** P = rho * g * Q * H * eta (considere vazão firme de permanência Q95, perda de carga na adutora e seleção de turbina Pelton/Francis/Kaplan).');
+    }
+    return lines.join('\n');
+  }
+
+  function buildEvFleetSolarResponse(state) {
+    const didactic = isDidacticTone();
+    const ef = extractEvFleetSolarContext(state);
+    const lines = [];
+    if (ef) {
+      const parts = [];
+      if (ef.vehicles !== null) parts.push('**' + Math.round(ef.vehicles) + ' veículos**');
+      if (ef.requiredKwpText) parts.push('Arranjo **' + ef.requiredKwpText + '**');
+      if (ef.annualSavingsText) parts.push('Economia **' + ef.annualSavingsText + '**');
+      if (ef.paybackText) parts.push('Payback **' + ef.paybackText + '**');
+      if (parts.length) lines.push('- **Frota EV + Solar ativa:** ' + parts.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **Frota EV + Recarga Solar:** calcula quantas placas solares são necessárias para abastecer seus carros ou vans elétricas todos os dias e quanto você economiza em combustível.');
+      lines.push('- **Dica prática:** carregadores AC (wallbox) atendem bem recarga noturna/pátio; carregadores DC rápidos exigem gestão de carga ou bateria para não estourar a demanda.');
+    } else {
+      lines.push('- **Frota EV + Recarga Solar:** dimensionamento por consumo específico (kWh/100 km), quilometragem diária, fator de simultaneidade e perfil AC (7–22 kW) vs. DC rápido (60–150 kW).');
+      lines.push('- **Integração FV + BESS:** amortecimento de demanda instantânea na ponta (Grupo A) e otimização de LCOE frente ao custo por km de frotas ICE.');
+    }
+    return lines.join('\n');
+  }
+
+  function buildPeakShavingBessResponse(state) {
+    const didactic = isDidacticTone();
+    const ps = extractPeakShavingBessContext(state);
+    const lines = [];
+    if (ps) {
+      const parts = [];
+      if (ps.peakKw !== null) parts.push('Pico **' + ps.peakKw + ' kW**');
+      if (ps.shaveKw !== null) parts.push('Corte **' + ps.shaveKw + ' kW**');
+      if (ps.bessKwhText) parts.push('BESS **' + ps.bessKwhText + '**');
+      if (ps.annualSavingsText) parts.push('Economia **' + ps.annualSavingsText + '**');
+      if (parts.length) lines.push('- **Peak Shaving BESS ativo:** ' + parts.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **Peak Shaving (Grupo A):** usa bateria LFP para segurar os picos de consumo no horário de ponta, evitando multa cara de ultrapassagem de demanda.');
+      lines.push('- **Ganho duplo:** carrega no horário mais barato (fora-ponta) e descarrega no horário mais caro (ponta).');
+    } else {
+      lines.push('- **Peak Shaving BESS (Grupo A Verde/Azul):** abatimento de demanda contratada em kW no horário de ponta, eliminando cobrança de ultrapassagem (>5% de tolerância regulatória) e somando arbitragem tarifária.');
+      lines.push('- **Critério de engenharia:** dimensione potência do inversor (kW) pelo corte de pico alvo e energia útil LFP (kWh) pela janela de ponta considerando DoD e eficiência round-trip.');
+    }
+    return lines.join('\n');
+  }
+
+  function buildPowerFactorProdistResponse(state) {
+    const didactic = isDidacticTone();
+    const pf = extractPowerFactorProdistContext(state);
+    const lines = [];
+    if (pf) {
+      const parts = [];
+      if (pf.currentFp !== null) parts.push('FP atual **' + pf.currentFp.toFixed(2) + '**');
+      if (pf.targetFp !== null) parts.push('Alvo **' + pf.targetFp.toFixed(2) + '**');
+      if (pf.kvarRequired !== null) parts.push('Banco **' + pf.kvarRequired.toFixed(1) + ' kVAr**');
+      if (parts.length) lines.push('- **Cálculo PRODIST ativo:** ' + parts.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **Fator de Potência (PRODIST Módulo 8):** a ANEEL exige **FP >= 0,92**. Abaixo disso, a distribuidora cobra multa de energia reativa na conta de luz.');
+      lines.push('- **Como corrigir:** instalar banco de capacitores automático ou ativar o controle de reativos Q(U) no inversor solar.');
+    } else {
+      lines.push('- **PRODIST Módulo 8 (ANEEL):** limite mínimo **FP >= 0,92** (indutivo no período diurno e capacitivo no noturno); violações geram faturamento de **ERE/DRE**.');
+      lines.push('- **Correção:** dimensionamento de banco de capacitores em estágios (Qc = P * (tan(phi1) - tan(phi2))) com atenção a harmônicas e controle Q(U) em inversores FV.');
+    }
+    return lines.join('\n');
+  }
+
+  function buildAgrivoltaicApvResponse(state) {
+    const didactic = isDidacticTone();
+    const apv = extractAgrivoltaicApvContext(state);
+    const lines = [];
+    if (apv) {
+      const parts = [];
+      if (apv.cropType) parts.push('Cultivo **' + apv.cropType + '**');
+      if (apv.ler !== null) parts.push('LER **' + apv.ler.toFixed(2) + '**');
+      if (apv.pvKwp !== null) parts.push('Arranjo **' + apv.pvKwp + ' kWp**');
+      if (parts.length) lines.push('- **Agrivoltaico ativo:** ' + parts.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **Agrivoltaico (APV):** usa o mesmo terreno para gerar energia solar em estruturas mais altas e cultivar alimentos ou pastagem embaixo.');
+      lines.push('- **Benefício:** a sombra parcial protege a lavoura do calor excessivo, reduz a perda de água do solo e aumenta o rendimento total (**LER > 1,0**).');
+    } else {
+      lines.push('- **Agrivoltaico (APV / LER):** uso dual do solo avaliado pelo Land Equivalent Ratio (LER = Y_agro,APV/Y_agro,ref + Y_FV,APV/Y_FV,ref > 1,0).');
+      lines.push('- **Parâmetros de projeto:** altura livre para maquinário, espaçamento/GCR para sombreamento controlado, redução de evapotranspiração e proteção microclimática.');
+    }
+    return lines.join('\n');
+  }
+
+  function buildCommunityEsgPlantResponse(state) {
+    const didactic = isDidacticTone();
+    const ce = extractCommunityEsgPlantContext(state);
+    const lines = [];
+    if (ce) {
+      const parts = [];
+      if (ce.modality) parts.push('Modalidade **' + ce.modality + '**');
+      if (ce.beneficiaries !== null) parts.push('**' + Math.round(ce.beneficiaries) + ' beneficiários**');
+      if (ce.monthlyDiscountPct !== null) parts.push('Desconto **' + ce.monthlyDiscountPct + '%**');
+      if (ce.annualCo2Tons !== null) parts.push('**' + ce.annualCo2Tons + ' tCO₂/ano**');
+      if (parts.length) lines.push('- **Usina Comunitária ESG ativa:** ' + parts.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **Usina Comunitária ESG:** várias famílias ou entidades dividem os créditos de uma mesma usina solar (cooperativa, consórcio ou condomínio) e reduzem a conta de luz.');
+      lines.push('- **Impacto ESG:** além da economia social, registra a quantidade de CO₂ evitado por ano.');
+    } else {
+      lines.push('- **Usina Comunitária ESG (Lei 14.300):** geração compartilhada via cooperativa, consórcio ou condomínio civil com rateio percentual/prioridade de créditos na mesma área de concessão.');
+      lines.push('- **Governança & ESG:** rastreamento de emissões evitadas (fator SIN/MCTI), impacto social na redução da tarifa efetiva e conformidade com prazos REN 1000.');
+    }
+    return lines.join('\n');
+  }
+
+  function buildFloatingSolarFpvResponse(state) {
+    const didactic = isDidacticTone();
+    const fpv = extractFloatingSolarFpvContext(state);
+    const lines = [];
+    if (fpv) {
+      const parts = [];
+      if (fpv.kwp !== null) parts.push('Potência **' + fpv.kwp + ' kWp**');
+      if (fpv.thermalGainPct !== null) parts.push('Ganho térmico **+' + fpv.thermalGainPct + '%**');
+      if (fpv.evaporationSavedM3Year !== null) parts.push('Água preservada **' + Math.round(fpv.evaporationSavedM3Year).toLocaleString('pt-BR') + ' m³/ano**');
+      if (parts.length) lines.push('- **Solar Flutuante ativo:** ' + parts.join(' · ') + '.');
+    }
+    if (didactic) {
+      lines.push('- **Solar Flutuante (FPV):** painéis instalados sobre açudes, reservatórios ou lagoas industriais sem ocupar terra produtiva.');
+      lines.push('- **Vantagens:** a água ajuda a resfriar os painéis (**+3% a +8% de geração**) e os módulos reduzem a evaporação da água.');
+    } else {
+      lines.push('- **Solar Flutuante (FPV):** ganho térmico evaporativo típico de **+3% a +8%**, mitigação de evaporação hídrica e menor proliferação de algas.');
+      lines.push('- **Requisitos técnicos:** flutuadores HDPE com aditivação UV, sistema de ancoragem dimensionado para variação de nível/vento (NBR 6123), cabos marítimos e conectores IP68.');
+    }
+    return lines.join('\n');
+  }
+
+  function parseComplianceCheckQuery(query) {
+    const q = normalizeText(query);
+    if (!q) return false;
+    return /\b(diagnostico\s+normativo|checar\s+conformidade|verificar\s+conformidade|compliance\s+da\s+pagina|conformidade\s+da\s+pagina|auditoria\s+normativa|diagnostico\s+da\s+pagina|checar\s+normas)\b/.test(q) ||
+      (/\b(diagnostico|compliance|conformidade)\b/.test(q) && /\b(normativ|pagina|fdi|dscr|prodist|75\s*kw|declividade|lv|hv)\b/.test(q));
+  }
+
+  function parseRatioNumber(raw) {
+    if (raw === null || raw === undefined) return null;
+    if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+    const m = String(raw).replace(/\s+/g, '').match(/(\d+(?:[.,]\d+)?)/);
+    if (!m) return null;
+    const val = parseFloat(m[1].replace(',', '.'));
+    return Number.isFinite(val) ? val : null;
+  }
+
+  function runPageComplianceCheck(options) {
+    const opts = options && typeof options === 'object' ? options : {};
+    const ov = (opts.overrideContext && typeof opts.overrideContext === 'object')
+      ? opts.overrideContext
+      : (opts.context && typeof opts.context === 'object' ? opts.context : {});
+    const didactic = opts.tone ? normalizeTone(opts.tone) === 'didatico' : isDidacticTone();
+    const state = getState();
+    const page = sanitizeCatalogText(opts.page || detectCurrentPage() || 'index') || 'index';
+
+    const sim = getSimulatorLiveContext();
+    const p90 = extractP90DscrContext(state);
+    const windIec = extractWindIecSlopeKmlContext(state);
+    const osm = extractSiteViabilityOsmContext(state);
+    const horizon = extractHorizonRulerContext(state);
+    const pfCtx = extractPowerFactorProdistContext(state);
+    const ctxGlobal = (typeof window !== 'undefined' && window.RenewHubContext) ? window.RenewHubContext : null;
+
+    // 1. Resolve FDI / Overload DC/AC
+    let fdi = readValidNumericInput(ov.fdi ?? ov.overloadRatio);
+    const dcKwp = readValidNumericInput(ov.kwp ?? ov.dcKwp ?? (sim && sim.kwp));
+    const acKw = readValidNumericInput(ov.inverterAcKw ?? ov.acPowerKw ?? (sim && sim.inverterAcKw));
+    if (fdi === null && sim && sim.fdi !== undefined) fdi = readValidNumericInput(sim.fdi);
+    if (fdi === null && dcKwp !== null && acKw !== null && acKw > 0) {
+      fdi = Number((dcKwp / acKw).toFixed(2));
+    }
+
+    // 2. Resolve Power for Micro vs Mini (> 75 kW)
+    const powerKw = readValidNumericInput(
+      ov.powerKw ?? ov.acPowerKw ?? ov.kwp ??
+      (acKw !== null ? acKw : null) ??
+      (dcKwp !== null ? dcKwp : null) ??
+      (state && state.lastSuggestedKwp)
+    );
+
+    // 3. Resolve DSCR
+    let dscr = readValidNumericInput(ov.dscr ?? ov.p90Dscr ?? ov.p75Dscr);
+    if (dscr === null && p90) {
+      dscr = parseRatioNumber(p90.p90Dscr || p90.p75Dscr || p90.p50Dscr);
+    }
+
+    // 4. Resolve Slope / OSM Protected Area / Horizon Obstruction
+    let slopePct = readValidNumericInput(ov.slopePct ?? ov.declividadePct);
+    if (slopePct === null && windIec && windIec.slopePct !== null) slopePct = windIec.slopePct;
+    let overlapsProtected = typeof ov.overlapsProtected === 'boolean'
+      ? ov.overlapsProtected
+      : (osm && typeof osm.overlapsProtected === 'boolean' ? osm.overlapsProtected : null);
+    const protectedName = sanitizeCatalogText(ov.nearestProtectedName || (osm && osm.nearestProtectedName) || '');
+    let horizonLossPct = readValidNumericInput(ov.horizonLossPct ?? ov.shadingLossPct);
+    if (horizonLossPct === null && horizon && horizon.annualShadingLossPct !== null) {
+      horizonLossPct = horizon.annualShadingLossPct;
+    }
+
+    // 5. Resolve Power Factor (PRODIST Mod. 8)
+    let fp = readValidNumericInput(ov.powerFactor ?? ov.fp);
+    if (fp === null && pfCtx && pfCtx.currentFp !== null) fp = pfCtx.currentFp;
+    if (fp !== null && fp > 1 && fp <= 100) fp = Number((fp / 100).toFixed(3));
+
+    // 6. Resolve LV vs HV BESS Voltage Compatibility
+    let voltageConflict = typeof ov.voltageConflict === 'boolean' ? ov.voltageConflict : null;
+    const rawKit = ov.selectedKit || (state && state.selectedKit) || (ctxGlobal && ctxGlobal.selectedKit) || null;
+    const invVoltRaw = ov.inverterVoltageClass || ov.inverterVoltage || (rawKit && rawKit.inverter && (rawKit.inverter.voltageClass || rawKit.inverter.voltage || rawKit.inverter.name)) || '';
+    const batVoltRaw = ov.batteryVoltageClass || ov.batteryVoltage || (rawKit && rawKit.battery && (rawKit.battery.voltageClass || rawKit.battery.voltage || rawKit.battery.name)) || '';
+    const invClass = invVoltRaw ? classifyVoltageClass(invVoltRaw) : null;
+    const batClass = batVoltRaw ? classifyVoltageClass(batVoltRaw) : null;
+    let voltageCheckedOk = false;
+    if (voltageConflict === null && invClass && batClass && invClass !== 'unknown' && batClass !== 'unknown') {
+      if (invClass !== batClass) {
+        voltageConflict = true;
+      } else {
+        voltageConflict = false;
+        voltageCheckedOk = true;
+      }
+    } else if (voltageConflict === false) {
+      voltageCheckedOk = true;
+    }
+
+    const rawAlerts = [];
+
+    // Rule 1: FDI / Overload
+    if (fdi !== null && fdi > 0) {
+      const fdiStr = fdi.toFixed(2).replace('.', ',');
+      if (fdi > 1.50) {
+        rawAlerts.push({
+          id: 'fdi-overload',
+          rule: 'FDI / Overload DC/AC',
+          severity: 'crítico',
+          title: 'FDI elevado (' + fdiStr + ') — acima do limite de 1,50',
+          message: didactic
+            ? 'Os painéis somam ' + fdiStr + '× a potência do inversor. Isso gera perdas por corte de geração e pode invalidar a garantia do inversor.'
+            : 'FDI de ' + fdiStr + ' supera 1,50 (risco de clipping severo, sobrecarga térmica e violação de limite Isc/MPPT do fabricante).',
+          recommendation: didactic
+            ? 'Escolha um inversor maior ou reduza a quantidade de placas neste arranjo.'
+            : 'Reespecifique inversor de maior potência CA ou reduza a potência CC para faixa recomendada de 1,05–1,35.'
+        });
+      } else if (fdi > 1.35) {
+        rawAlerts.push({
+          id: 'fdi-high',
+          rule: 'FDI / Overload DC/AC',
+          severity: 'atenção',
+          title: 'FDI em faixa alta (' + fdiStr + ')',
+          message: didactic
+            ? 'O inversor está operando com sobrecarga moderada (' + fdiStr + '×). Vale checar se o modelo escolhido aceita esse excesso.'
+            : 'FDI de ' + fdiStr + ' acima da faixa típica (1,05–1,35); confirme limite máximo de corrente por MPPT e clipping anual.',
+          recommendation: 'Valide datasheet do inversor (potência CC máxima e Isc por MPPT).'
+        });
+      } else if (fdi < 0.95) {
+        rawAlerts.push({
+          id: 'fdi-low',
+          rule: 'FDI / Overload DC/AC',
+          severity: 'atenção',
+          title: 'FDI baixo (' + fdiStr + ') — inversor subutilizado',
+          message: didactic
+            ? 'O inversor escolhido é grande demais para os painéis (' + fdiStr + '×), encarecendo o sistema sem necessidade.'
+            : 'FDI de ' + fdiStr + ' (< 0,95) indica superdimensionamento do inversor CA, piorando CAPEX e eficiência em carga parcial.',
+          recommendation: 'Avalie inversor de menor porte CA ou expansão futura já prevista.'
+        });
+      } else {
+        rawAlerts.push({
+          id: 'fdi-ok',
+          rule: 'FDI / Overload DC/AC',
+          severity: 'conforme',
+          title: 'FDI adequado (' + fdiStr + ')',
+          message: didactic
+            ? 'A proporção entre painéis e inversor (' + fdiStr + '×) está equilibrada para boa geração e vida útil.'
+            : 'FDI de ' + fdiStr + ' dentro da janela operacional recomendada (0,95–1,35), equilibrando clipping e rendimento.',
+          recommendation: 'Confirme Voc a frio e janela MPPT antes da compra.'
+        });
+      }
+    }
+
+    // Rule 2: Micro vs Mini (> 75 kW)
+    if (powerKw !== null && powerKw > 0) {
+      const kwStr = powerKw.toFixed(1).replace('.', ',');
+      if (powerKw > 75) {
+        rawAlerts.push({
+          id: 'micro-vs-mini',
+          rule: 'Lei 14.300 / REN 1000',
+          severity: powerKw > 3000 ? 'crítico' : 'atenção',
+          title: 'Minigeração Distribuída (' + kwStr + ' kW > 75 kW)',
+          message: didactic
+            ? 'Acima de 75 kW o projeto sai da microgeração simples e entra em minigeração: exige contrato de demanda (Grupo A) e análise mais detalhada da distribuidora.'
+            : 'Potência de ' + kwStr + ' kW ultrapassa o teto de Microgeração (75 kW — Lei 14.300/REN 1000), exigindo enquadramento em Minigeração, estudo de inversão de fluxo e Grupo A.',
+          recommendation: 'Considere prazos estendidos da REN 1000, demanda contratada e eventual reforço de rede no cronograma/CAPEX.'
+        });
+      } else {
+        rawAlerts.push({
+          id: 'micro-ok',
+          rule: 'Lei 14.300 / REN 1000',
+          severity: 'conforme',
+          title: 'Enquadrado em Microgeração (' + kwStr + ' kW <= 75 kW)',
+          message: didactic
+            ? 'Com ' + kwStr + ' kW o sistema se enquadra como microgeração, com trâmite simplificado na distribuidora.'
+            : 'Potência de ' + kwStr + ' kW dentro do limite de Microgeração (<= 75 kW — REN 1000: até 15d orçamento, 7d vistoria, 7d medidor).',
+          recommendation: 'Verifique enquadramento de Fio B e padrão de entrada (mono/bi/trifásico).'
+        });
+      }
+    }
+
+    // Rule 3: Bankability / DSCR
+    if (dscr !== null && dscr > 0) {
+      const dscrStr = dscr.toFixed(2).replace('.', ',');
+      if (dscr < 1.25) {
+        rawAlerts.push({
+          id: 'dscr-low',
+          rule: 'Bancabilidade / DSCR',
+          severity: dscr < 1.05 ? 'crítico' : 'atenção',
+          title: 'DSCR abaixo do piso bancável (' + dscrStr + '× < 1,25×)',
+          message: didactic
+            ? 'A folga entre a economia gerada e a parcela do financiamento (' + dscrStr + '×) está apertada; em meses mais nublados o caixa pode ficar justo.'
+            : 'DSCR de ' + dscrStr + '× abaixo do mínimo típico de 1,25× exigido em project finance / linhas verdes (BNDES/FNE/FCO) sob P75/P90.',
+          recommendation: 'Avalie aumentar prazo/carência, reforçar entrada ou otimizar CAPEX (R$/Wp).'
+        });
+      } else {
+        rawAlerts.push({
+          id: 'dscr-ok',
+          rule: 'Bancabilidade / DSCR',
+          severity: 'conforme',
+          title: 'DSCR bancável (' + dscrStr + '× >= 1,25×)',
+          message: didactic
+            ? 'A economia cobre a parcela do financiamento com boa margem de segurança (' + dscrStr + '×).'
+            : 'DSCR de ' + dscrStr + '× atende ao piso de bancabilidade (>= 1,25×), com margem para variabilidade interanual P75/P90.',
+          recommendation: 'Mantenha reserva para reposição do inversor (~ano 10–12) no fluxo.'
+        });
+      }
+    }
+
+    // Rule 4: Terrain / Slope / OSM Protected Area / Horizon
+    if (overlapsProtected === true) {
+      rawAlerts.push({
+        id: 'osm-protected',
+        rule: 'Licenciamento / Áreas Protegidas (OSM)',
+        severity: 'crítico',
+        title: 'Sobreposição com Área Protegida' + (protectedName ? ' (' + protectedName + ')' : ''),
+        message: didactic
+          ? 'O ponto selecionado cai dentro de uma área ambiental protegida, o que pode impedir ou atrasar muito o licenciamento.'
+          : 'Sobreposição direta detectada em Unidade de Conservação/Área Protegida OSM' + (protectedName ? ' (' + protectedName + ')' : '') + '.',
+        recommendation: 'Realocar o sítio ou consultar órgão ambiental competente antes de investir em engenharia.'
+      });
+    } else if (slopePct !== null && slopePct > 15) {
+      const slopeStr = slopePct.toFixed(1).replace('.', ',');
+      rawAlerts.push({
+        id: 'slope-high',
+        rule: 'Terreno / Declividade (NBR 6123)',
+        severity: slopePct > 25 ? 'crítico' : 'atenção',
+        title: 'Declividade elevada (' + slopeStr + '% > 15%)',
+        message: didactic
+          ? 'O terreno tem inclinação forte (' + slopeStr + '%), exigindo estruturas especiais e obras extras de terraplenagem.'
+          : 'Declividade de ' + slopeStr + '% supera 15%, elevando custo de fundação/terraplenagem, risco de sombreamento entre fileiras e erosão.',
+        recommendation: 'Avalie estruturas adaptáveis ao relevo, espaçamento GCR maior e estudo geotécnico.'
+      });
+    } else if (horizonLossPct !== null && horizonLossPct > 8) {
+      const hStr = horizonLossPct.toFixed(1).replace('.', ',');
+      rawAlerts.push({
+        id: 'horizon-shading',
+        rule: 'Sombreamento / Horizonte 360°',
+        severity: 'atenção',
+        title: 'Obstrução de horizonte relevante (' + hStr + '% perda)',
+        message: didactic
+          ? 'Morros ou obstáculos ao redor podem reduzir a geração em cerca de ' + hStr + '% ao ano.'
+          : 'Perda anual estimada por obstrução de horizonte de ' + hStr + '% (> 8%); impacto direto em PR e rendimento específico.',
+        recommendation: 'Considere microinversores/otimizadores ou reposicionamento do arranjo.'
+      });
+    } else if (slopePct !== null || overlapsProtected === false) {
+      const parts = [];
+      if (slopePct !== null) parts.push('declividade ' + slopePct.toFixed(1).replace('.', ',') + '% (<= 15%)');
+      if (overlapsProtected === false) parts.push('sem sobreposição em área protegida OSM');
+      rawAlerts.push({
+        id: 'terrain-ok',
+        rule: 'Terreno & Licenciamento',
+        severity: 'conforme',
+        title: 'Terreno dentro dos critérios preliminares',
+        message: didactic
+          ? 'Condições iniciais favoráveis no terreno (' + parts.join(' e ') + ').'
+          : 'Verificação preliminar sem bloqueios: ' + parts.join('; ') + '.',
+        recommendation: 'Confirmar topografia, acesso e distância à rede em visita técnica.'
+      });
+    }
+
+    // Rule 5: Power Factor (PRODIST Mod. 8)
+    if (fp !== null && fp > 0 && fp <= 1) {
+      const fpStr = fp.toFixed(2).replace('.', ',');
+      if (fp < 0.92) {
+        rawAlerts.push({
+          id: 'pf-prodist-fail',
+          rule: 'PRODIST Módulo 8 (ANEEL)',
+          severity: 'crítico',
+          title: 'Fator de Potência abaixo do mínimo (' + fpStr + ' < 0,92)',
+          message: didactic
+            ? 'O fator de potência (' + fpStr + ') está abaixo de 0,92 — a distribuidora pode cobrar multa por energia reativa na fatura.'
+            : 'FP de ' + fpStr + ' viola o piso regulatório de 0,92 (PRODIST Módulo 8), sujeitando a UC a cobrança de ERE/DRE.',
+          recommendation: 'Dimensione banco de capacitores automático (kVAr) ou habilite controle Q(U) no inversor.'
+        });
+      } else {
+        rawAlerts.push({
+          id: 'pf-prodist-ok',
+          rule: 'PRODIST Módulo 8 (ANEEL)',
+          severity: 'conforme',
+          title: 'Fator de Potência conforme (' + fpStr + ' >= 0,92)',
+          message: didactic
+            ? 'O fator de potência (' + fpStr + ') atende à exigência da ANEEL, sem risco de multa por reativos.'
+            : 'FP de ' + fpStr + ' em conformidade com PRODIST Módulo 8 (>= 0,92); sem exposição a ERE/DRE.',
+          recommendation: 'Monitore FP após entrada da geração FV (redução de ativa pode baixar FP aparente).'
+        });
+      }
+    }
+
+    // Rule 6: LV vs HV BESS Compatibility
+    if (voltageConflict === true) {
+      rawAlerts.push({
+        id: 'bess-lv-hv-conflict',
+        rule: 'Compatibilidade BESS LV↔HV',
+        severity: 'crítico',
+        title: 'Conflito de tensão LV (48 V) ↔ HV (>150 V)',
+        message: didactic
+          ? 'O inversor híbrido e a bateria têm tensões incompatíveis (baixa tensão 48 V vs. alta tensão >150 V). Eles não podem ser ligados juntos.'
+          : 'Incompatibilidade elétrica crítica entre barramento CC do inversor e banco LFP (LV 48 V vs. HV >150 V), com risco de falha de BMS/equipamento.',
+        recommendation: 'Alinhe ambos na mesma classe (LV+LV ou HV+HV) usando o Sugerir Kit do Catálogo.'
+      });
+    } else if (voltageCheckedOk) {
+      const clsLabel = invClass ? invClass.toUpperCase() : 'LV/HV';
+      rawAlerts.push({
+        id: 'bess-lv-hv-ok',
+        rule: 'Compatibilidade BESS LV↔HV',
+        severity: 'conforme',
+        title: 'Tensão BESS compatível (' + clsLabel + ')',
+        message: didactic
+          ? 'Inversor híbrido e bateria LFP operam na mesma faixa de tensão (' + clsLabel + ').'
+          : 'Compatibilidade de barramento CC confirmada (' + clsLabel + ' + ' + clsLabel + '); valide protocolo BMS (CAN/RS485).',
+        recommendation: 'Verifique lista oficial de baterias homologadas pelo fabricante do inversor.'
+      });
+    }
+
+    // Sort by severity: crítico (0) > atenção (1) > conforme (2) > informativo (3)
+    const sevRank = { 'crítico': 0, 'atenção': 1, 'conforme': 2, 'informativo': 3 };
+    const sorted = rawAlerts
+      .map((a, idx) => ({ a, idx }))
+      .sort((x, y) => (sevRank[x.a.severity] - sevRank[y.a.severity]) || (x.idx - y.idx))
+      .map((x) => x.a);
+
+    // Ensure 3 to 5 alerts (fill with page-specific informative checks when < 3)
+    const fallbacksByPage = {
+      index: [
+        {
+          id: 'info-map-pin',
+          rule: 'Dados de Sítio / Mapa',
+          severity: 'informativo',
+          title: 'Selecione um ponto no mapa para checagem ambiental e de relevo',
+          message: didactic
+            ? 'Clique no mapa ou busque uma cidade para carregar sol, vento, declividade e verificar áreas protegidas.'
+            : 'Sem coordenada ativa: selecione um pino para validar GHI/vento (NASA POWER), declividade (<= 15%) e sobreposição OSM.',
+          recommendation: 'Use o mapa ou a busca de endereço e rode o Diagnóstico Normativo novamente.'
+        },
+        {
+          id: 'info-map-horizon',
+          rule: 'Sombreamento / Horizonte 360°',
+          severity: 'informativo',
+          title: 'Avalie obstrução de horizonte e distância à rede',
+          message: didactic
+            ? 'Antes de fechar o terreno, vale medir a distância até a rede elétrica e checar se há morros fazendo sombra.'
+            : 'Execute o perfil de Horizonte 360° e a Régua Geodésica para estimar perdas de sombreamento e custo de ramal.',
+          recommendation: 'Confirme viabilidade de conexão com a distribuidora local (REN 1000).'
+        },
+        {
+          id: 'info-map-norms',
+          rule: 'Normas Base (ABNT / ANEEL)',
+          severity: 'informativo',
+          title: 'Referência normativa aplicável ao projeto',
+          message: didactic
+            ? 'Projetos solares precisam seguir regras de segurança elétrica e prazos da distribuidora para homologação.'
+            : 'Observe ABNT NBR 16690 (arranjos FV), NBR 5410 (BT/PE), NBR 6123 (vento) e Lei 14.300 / REN 1000.',
+          recommendation: 'Exija ART/TRT registrada e comissionamento NBR 16274 na contratação.'
+        }
+      ],
+      simulador: [
+        {
+          id: 'info-sim-fdi',
+          rule: 'FDI / Overload DC/AC',
+          severity: 'informativo',
+          title: 'Valide FDI (1,05–1,35) e porte Micro vs. Mini (75 kW)',
+          message: didactic
+            ? 'Preencha consumo e inversor no simulador para checar se o inversor está bem dimensionado e se fica abaixo de 75 kW.'
+            : 'Preencha os parâmetros do simulador para auditar FDI (limite <= 1,50), enquadramento Micro/Mini (75 kW) e DSCR (>= 1,25×).',
+          recommendation: 'Evite FDI > 1,50 e valide a reposição de inversor no fluxo de caixa.'
+        },
+        {
+          id: 'info-sim-dscr',
+          rule: 'Bancabilidade / DSCR',
+          severity: 'informativo',
+          title: 'Simule P50/P75/P90 e financiamento Price/SAC',
+          message: didactic
+            ? 'Se for financiar, confira se a economia mensal paga a parcela com folga mesmo em anos menos ensolarados.'
+            : 'Habilite o cenário P75/P90 e o módulo Price/SAC para confirmar DSCR >= 1,25× antes de submeter a crédito verde.',
+          recommendation: 'Use também a Triagem de Crédito Verde BR para conferir elegibilidade regional.'
+        },
+        {
+          id: 'info-sim-prodist',
+          rule: 'PRODIST Módulo 8 & NBR 16690',
+          severity: 'informativo',
+          title: 'Verifique Fator de Potência (>= 0,92) e proteções CC/CA',
+          message: didactic
+            ? 'Em empresas (Grupo A), cheque também o fator de potência para não pagar multa de reativos após instalar o solar.'
+            : 'Para cargas comerciais/industriais, valide FP >= 0,92 (PRODIST Mód. 8) e proteções de string-box (NBR 16690).',
+          recommendation: 'Confira a calculadora PRODIST em Estruturas & Proteções.'
+        }
+      ],
+      default: [
+        {
+          id: 'info-gen-lv-hv',
+          rule: 'Compatibilidade BESS LV↔HV',
+          severity: 'informativo',
+          title: 'Confira compatibilidade LV (48 V) vs. HV (>150 V)',
+          message: didactic
+            ? 'Ao escolher inversor híbrido e bateria, confirme sempre se ambos são de baixa tensão (48 V) ou ambos de alta tensão (>150 V).'
+            : 'Em sistemas híbridos/BESS, valide estritamente o casamento de barramento CC (LV 48 V vs. HV >150 V) e protocolo BMS.',
+          recommendation: 'Use a ação Sugerir Kit do Catálogo para seleção com trava automática LV↔HV.'
+        },
+        {
+          id: 'info-gen-prodist',
+          rule: 'PRODIST Módulo 8 & NBR 5410/16690',
+          severity: 'informativo',
+          title: 'Verifique Fator de Potência (>= 0,92) e bitola/PE',
+          message: didactic
+            ? 'Mantenha o fator de potência acima de 0,92 e use cabos solares e aterramento corretos para segurança.'
+            : 'Assegure FP >= 0,92 (PRODIST Mód. 8), queda de tensão CC/CA <= 2% (NBR 16612/5410) e proteções CC NBR 16690.',
+          recommendation: 'Rode as calculadoras da página para gerar alertas numéricos específicos.'
+        },
+        {
+          id: 'info-gen-ren1000',
+          rule: 'Lei 14.300 / REN 1000',
+          severity: 'informativo',
+          title: 'Enquadramento Micro (<= 75 kW) vs. Minigeração (> 75 kW)',
+          message: didactic
+            ? 'Sistemas até 75 kW têm aprovação mais rápida na distribuidora; acima disso entram regras de minigeração.'
+            : 'Confirme porte do arranjo frente ao corte de 75 kW (Micro vs. Mini) e prazos regulatórios da REN 1000/ANEEL.',
+          recommendation: 'Exporte o Memorial Técnico ou RFP (.md) após concluir o dimensionamento.'
+        }
+      ]
+    };
+
+    const pageFallbacks = fallbacksByPage[page] || fallbacksByPage.default;
+    const alerts = sorted.slice(0, 5);
+    for (const fb of pageFallbacks) {
+      if (alerts.length >= 3) break;
+      if (!alerts.some((a) => a.id === fb.id)) alerts.push(fb);
+    }
+
+    const summary = {
+      critico: alerts.filter((a) => a.severity === 'crítico').length,
+      atencao: alerts.filter((a) => a.severity === 'atenção').length,
+      conforme: alerts.filter((a) => a.severity === 'conforme').length,
+      informativo: alerts.filter((a) => a.severity === 'informativo').length,
+      total: alerts.length
+    };
+
+    const sevIcon = {
+      'crítico': '[CRÍTICO]',
+      'atenção': '[ATENÇÃO]',
+      'conforme': '[CONFORME]',
+      'informativo': '[INFO]'
+    };
+
+    const mdLines = [
+      '**Diagnóstico Normativo da Página** (_' + page + '_ · Modo ' + (didactic ? 'Didático' : 'Técnico') + ' · 100% local)',
+      '- **Resumo:** ' + summary.total + ' verificações (' + summary.critico + ' crítico, ' + summary.atencao + ' atenção, ' + summary.conforme + ' conforme, ' + summary.informativo + ' informativo).'
+    ];
+    for (const al of alerts) {
+      mdLines.push('- **' + sevIcon[al.severity] + ' ' + sanitizeCatalogText(al.title) + '** (' + sanitizeCatalogText(al.rule) + '): ' + sanitizeCatalogText(al.message) + ' _Ação:_ ' + sanitizeCatalogText(al.recommendation));
+    }
+
+    const markdown = redactSecretsFromText(mdLines.join('\n'));
+    return {
+      ok: true,
+      page,
+      tone: didactic ? 'didatico' : 'tecnico',
+      summary,
+      alerts,
+      markdown
+    };
+  }
+
   function normalizeKitProfile(rawProfile) {
     const p = normalizeText(String(rawProfile || 'on-grid'));
     if (/(hibrid|hybrid|bess|backup)/.test(p) && /(\bhv\b|alta\s*tens|high\s*volt|150|200|300|400)/.test(p)) return 'hibrido-hv';
@@ -5771,6 +6951,13 @@
     const viabilityOsm = extractSiteViabilityOsmContext(st);
     const batTco = extractBatteryTcoContext(st);
     const bom = extractBomOneClickContext(st);
+    const cgh = extractMicroHidroCghContext(st);
+    const evFleet = extractEvFleetSolarContext(st);
+    const peakShav = extractPeakShavingBessContext(st);
+    const pfProdist = extractPowerFactorProdistContext(st);
+    const apv = extractAgrivoltaicApvContext(st);
+    const commEsg = extractCommunityEsgPlantContext(st);
+    const fpv = extractFloatingSolarFpvContext(st);
 
     const hasCoords = Number.isFinite(st && st.lat) && Number.isFinite(st && st.lon);
     const locationLabel = hasCoords
@@ -6070,6 +7257,47 @@
           itemCount: bom.itemCount,
           totalCostText: bom.totalCostText ? safeVal(bom.totalCostText) : null,
           categories: bom.categories.slice(0, 8)
+        } : null,
+        microHidroCgh: cgh ? {
+          powerKw: cgh.powerKw,
+          annualMwh: cgh.annualMwh,
+          flow: cgh.flow,
+          headM: cgh.headM,
+          ren875Eligible: cgh.ren875Eligible
+        } : null,
+        evFleetSolar: evFleet ? {
+          vehicles: evFleet.vehicles,
+          requiredKwpText: evFleet.requiredKwpText ? safeVal(evFleet.requiredKwpText) : null,
+          annualSavingsText: evFleet.annualSavingsText ? safeVal(evFleet.annualSavingsText) : null,
+          paybackText: evFleet.paybackText ? safeVal(evFleet.paybackText) : null
+        } : null,
+        peakShavingBess: peakShav ? {
+          peakKw: peakShav.peakKw,
+          shaveKw: peakShav.shaveKw,
+          bessKwhText: peakShav.bessKwhText ? safeVal(peakShav.bessKwhText) : null,
+          annualSavingsText: peakShav.annualSavingsText ? safeVal(peakShav.annualSavingsText) : null
+        } : null,
+        powerFactorProdist: pfProdist ? {
+          currentFp: pfProdist.currentFp,
+          targetFp: pfProdist.targetFp,
+          kvarRequired: pfProdist.kvarRequired,
+          erePenaltyRisk: pfProdist.erePenaltyRisk
+        } : null,
+        agrivoltaicApv: apv ? {
+          cropType: apv.cropType ? safeVal(apv.cropType) : null,
+          ler: apv.ler,
+          pvKwp: apv.pvKwp
+        } : null,
+        communityEsgPlant: commEsg ? {
+          modality: commEsg.modality ? safeVal(commEsg.modality) : null,
+          beneficiaries: commEsg.beneficiaries,
+          monthlyDiscountPct: commEsg.monthlyDiscountPct,
+          annualCo2Tons: commEsg.annualCo2Tons
+        } : null,
+        floatingSolarFpv: fpv ? {
+          kwp: fpv.kwp,
+          thermalGainPct: fpv.thermalGainPct,
+          evaporationSavedM3Year: fpv.evaporationSavedM3Year
         } : null
       },
       preInspectionChecklist: checklist
@@ -6272,6 +7500,58 @@
       if (bom.totalCostText) bmParts.push('Total ' + safeVal(bom.totalCostText));
       if (bom.categories.length) bmParts.push(bom.categories.slice(0, 4).join(', '));
       if (bmParts.length) mdLines.push('- **BOM 1-Clique:** ' + bmParts.join(' · '));
+    }
+    if (cgh) {
+      const p = [];
+      if (cgh.powerKw !== null) p.push(cgh.powerKw.toFixed(1) + ' kW');
+      if (cgh.annualMwh !== null) p.push(cgh.annualMwh.toFixed(1) + ' MWh/ano');
+      if (cgh.headM !== null) p.push('Queda ' + cgh.headM + ' m');
+      if (cgh.ren875Eligible !== null) p.push(cgh.ren875Eligible ? 'Registro CGH REN 875' : 'Outorga >5 MW');
+      if (p.length) mdLines.push('- **Micro-Hidro CGH (REN 875):** ' + p.join(' · '));
+    }
+    if (evFleet) {
+      const p = [];
+      if (evFleet.vehicles !== null) p.push(Math.round(evFleet.vehicles) + ' veículos');
+      if (evFleet.requiredKwpText) p.push('FV ' + safeVal(evFleet.requiredKwpText));
+      if (evFleet.annualSavingsText) p.push('Economia ' + safeVal(evFleet.annualSavingsText));
+      if (evFleet.paybackText) p.push('Payback ' + safeVal(evFleet.paybackText));
+      if (p.length) mdLines.push('- **Frota EV + Recarga Solar:** ' + p.join(' · '));
+    }
+    if (peakShav) {
+      const p = [];
+      if (peakShav.shaveKw !== null) p.push('Corte ' + peakShav.shaveKw + ' kW');
+      if (peakShav.bessKwhText) p.push('BESS ' + safeVal(peakShav.bessKwhText));
+      if (peakShav.annualSavingsText) p.push('Economia ' + safeVal(peakShav.annualSavingsText));
+      if (p.length) mdLines.push('- **Peak Shaving BESS (Grupo A):** ' + p.join(' · '));
+    }
+    if (pfProdist) {
+      const p = [];
+      if (pfProdist.currentFp !== null) p.push('FP atual ' + pfProdist.currentFp.toFixed(2));
+      if (pfProdist.targetFp !== null) p.push('FP alvo ' + pfProdist.targetFp.toFixed(2));
+      if (pfProdist.kvarRequired !== null) p.push('Banco ' + pfProdist.kvarRequired.toFixed(1) + ' kVAr');
+      if (pfProdist.erePenaltyRisk !== null) p.push(pfProdist.erePenaltyRisk ? 'Risco ERE/DRE (<0,92)' : 'Conforme (>=0,92)');
+      if (p.length) mdLines.push('- **Fator de Potência (PRODIST Mód. 8):** ' + p.join(' · '));
+    }
+    if (apv) {
+      const p = [];
+      if (apv.cropType) p.push('Cultivo ' + safeVal(apv.cropType));
+      if (apv.ler !== null) p.push('LER ' + apv.ler.toFixed(2));
+      if (apv.pvKwp !== null) p.push(apv.pvKwp + ' kWp');
+      if (p.length) mdLines.push('- **Agrivoltaico (APV / LER):** ' + p.join(' · '));
+    }
+    if (commEsg) {
+      const p = [];
+      if (commEsg.modality) p.push(safeVal(commEsg.modality));
+      if (commEsg.beneficiaries !== null) p.push(Math.round(commEsg.beneficiaries) + ' beneficiários');
+      if (commEsg.annualCo2Tons !== null) p.push(commEsg.annualCo2Tons + ' tCO₂/ano');
+      if (p.length) mdLines.push('- **Usina Comunitária ESG:** ' + p.join(' · '));
+    }
+    if (fpv) {
+      const p = [];
+      if (fpv.kwp !== null) p.push(fpv.kwp + ' kWp');
+      if (fpv.thermalGainPct !== null) p.push('Ganho térmico +' + fpv.thermalGainPct + '%');
+      if (fpv.evaporationSavedM3Year !== null) p.push(Math.round(fpv.evaporationSavedM3Year).toLocaleString('pt-BR') + ' m³/ano preservados');
+      if (p.length) mdLines.push('- **Solar Flutuante (FPV):** ' + p.join(' · '));
     }
 
     mdLines.push('', '## 3. Checklist de Pré-Vistoria Técnica');
@@ -6482,6 +7762,82 @@
       }
     }
 
+    const rfpCgh = extractMicroHidroCghContext(st);
+    const rfpEvFleet = extractEvFleetSolarContext(st);
+    const rfpPeakShav = extractPeakShavingBessContext(st);
+    const rfpPf = extractPowerFactorProdistContext(st);
+    const rfpApv = extractAgrivoltaicApvContext(st);
+    const rfpCommEsg = extractCommunityEsgPlantContext(st);
+    const rfpFpv = extractFloatingSolarFpvContext(st);
+
+    const rfpExtraContextLines = [];
+    const rfpSpecializedContext = {};
+    if (rfpCgh) {
+      const p = [];
+      if (rfpCgh.powerKw !== null) p.push(rfpCgh.powerKw.toFixed(1) + ' kW');
+      if (rfpCgh.annualMwh !== null) p.push(rfpCgh.annualMwh.toFixed(1) + ' MWh/ano');
+      if (rfpCgh.ren875Eligible !== null) p.push(rfpCgh.ren875Eligible ? 'Registro CGH REN 875' : 'Outorga >5 MW');
+      if (p.length) {
+        rfpExtraContextLines.push('- **Micro-Hidro CGH (REN 875):** ' + p.join(' · '));
+        rfpSpecializedContext.microHidroCgh = { powerKw: rfpCgh.powerKw, annualMwh: rfpCgh.annualMwh, ren875Eligible: rfpCgh.ren875Eligible };
+      }
+    }
+    if (rfpEvFleet) {
+      const p = [];
+      if (rfpEvFleet.vehicles !== null) p.push(Math.round(rfpEvFleet.vehicles) + ' veículos');
+      if (rfpEvFleet.requiredKwpText) p.push('FV ' + rfpVal(rfpEvFleet.requiredKwpText));
+      if (rfpEvFleet.annualSavingsText) p.push('Economia ' + rfpVal(rfpEvFleet.annualSavingsText));
+      if (p.length) {
+        rfpExtraContextLines.push('- **Frota EV + Recarga Solar:** ' + p.join(' · '));
+        rfpSpecializedContext.evFleetSolar = { vehicles: rfpEvFleet.vehicles, requiredKwpText: rfpEvFleet.requiredKwpText };
+      }
+    }
+    if (rfpPeakShav) {
+      const p = [];
+      if (rfpPeakShav.shaveKw !== null) p.push('Corte ' + rfpPeakShav.shaveKw + ' kW');
+      if (rfpPeakShav.bessKwhText) p.push('BESS ' + rfpVal(rfpPeakShav.bessKwhText));
+      if (p.length) {
+        rfpExtraContextLines.push('- **Peak Shaving BESS (Grupo A):** ' + p.join(' · '));
+        rfpSpecializedContext.peakShavingBess = { shaveKw: rfpPeakShav.shaveKw, bessKwhText: rfpPeakShav.bessKwhText };
+      }
+    }
+    if (rfpPf) {
+      const p = [];
+      if (rfpPf.currentFp !== null) p.push('FP atual ' + rfpPf.currentFp.toFixed(2));
+      if (rfpPf.kvarRequired !== null) p.push('Correção ' + rfpPf.kvarRequired.toFixed(1) + ' kVAr');
+      if (p.length) {
+        rfpExtraContextLines.push('- **Fator de Potência (PRODIST Mód. 8):** ' + p.join(' · '));
+        rfpSpecializedContext.powerFactorProdist = { currentFp: rfpPf.currentFp, kvarRequired: rfpPf.kvarRequired, erePenaltyRisk: rfpPf.erePenaltyRisk };
+      }
+    }
+    if (rfpApv) {
+      const p = [];
+      if (rfpApv.cropType) p.push(rfpVal(rfpApv.cropType));
+      if (rfpApv.ler !== null) p.push('LER ' + rfpApv.ler.toFixed(2));
+      if (p.length) {
+        rfpExtraContextLines.push('- **Agrivoltaico (APV / LER):** ' + p.join(' · '));
+        rfpSpecializedContext.agrivoltaicApv = { cropType: rfpApv.cropType, ler: rfpApv.ler };
+      }
+    }
+    if (rfpCommEsg) {
+      const p = [];
+      if (rfpCommEsg.beneficiaries !== null) p.push(Math.round(rfpCommEsg.beneficiaries) + ' beneficiários');
+      if (rfpCommEsg.annualCo2Tons !== null) p.push(rfpCommEsg.annualCo2Tons + ' tCO₂/ano');
+      if (p.length) {
+        rfpExtraContextLines.push('- **Usina Comunitária ESG:** ' + p.join(' · '));
+        rfpSpecializedContext.communityEsgPlant = { beneficiaries: rfpCommEsg.beneficiaries, annualCo2Tons: rfpCommEsg.annualCo2Tons };
+      }
+    }
+    if (rfpFpv) {
+      const p = [];
+      if (rfpFpv.kwp !== null) p.push(rfpFpv.kwp + ' kWp');
+      if (rfpFpv.thermalGainPct !== null) p.push('Ganho térmico +' + rfpFpv.thermalGainPct + '%');
+      if (p.length) {
+        rfpExtraContextLines.push('- **Solar Flutuante (FPV):** ' + p.join(' · '));
+        rfpSpecializedContext.floatingSolarFpv = { kwp: rfpFpv.kwp, thermalGainPct: rfpFpv.thermalGainPct };
+      }
+    }
+
     const mandatoryStandards = [
       { code: 'ABNT NBR 16690', scope: 'Instalações elétricas de arranjos fotovoltaicos (strings, proteção CC, string-box, seccionamento e coordenação de isolamento).' },
       { code: 'ABNT NBR 5410', scope: 'Instalações elétricas de baixa tensão, dimensionamento de condutores CA, eletrodutos, equipotencialização e aterramento (PE).' },
@@ -6554,7 +7910,8 @@
         referenceConsumptionKwhMonth: kwhDisplay,
         systemProfile: profileDisplay,
         referenceCapexBudget: capexBudgetDisplay,
-        catalogKitReference: kitSummary
+        catalogKitReference: kitSummary,
+        specializedContext: Object.keys(rfpSpecializedContext).length > 0 ? rfpSpecializedContext : null
       },
       technicalRequirementsAndStandards: mandatoryStandards,
       minimumWarranties,
@@ -6584,6 +7941,7 @@
       `- **Tipo de Sistema / Perfil:** ${profileDisplay}`,
       `- **Teto Orçamentário / CAPEX de Referência:** ${capexBudgetDisplay}`,
       `- **Kit de Referência (Catálogo):** ${kitSummary}`,
+      ...rfpExtraContextLines,
       '',
       '## 2. Requisitos Técnicos e Normas Obrigatórias',
       ...mandatoryStandards.map((s) => `- **${s.code}:** ${s.scope}`),
@@ -7206,6 +8564,10 @@
       return buildRfpChatResponse(query, state);
     }
 
+    if (parseComplianceCheckQuery(query)) {
+      return runPageComplianceCheck().markdown;
+    }
+
     const asksMemorialChecklist = /\b(memorial\s*tecnico|memorial|pre[\s-]*vistoria|checklist)\b/.test(q);
     const asksFinancing = /\b(price|sac|cet|amortizacao|parcela|parcelas|financiamento)\b/.test(q);
     const asksEvWallbox = /\b(wallbox|veiculo\s+eletrico|carro\s+eletrico|recarga\s+ev)\b/.test(q) ||
@@ -7257,6 +8619,27 @@
 
     if (asksMemorialChecklist) {
       return buildMemorialChatResponse(state);
+    }
+    if (/\b(cgh|micro[\s-]*hidro|ren\s*875|875|pelton|francis|kaplan)\b/.test(q) || (/\bhidreletric/.test(q) && /\b(5\s*mw|vazao|queda|registro)\b/.test(q))) {
+      return buildMicroHidroCghResponse(state);
+    }
+    if (/\b(frota|frotas|fleet)\b/.test(q) && /\b(ev|eletric|solar|recarga|wallbox|carregador)\b/.test(q)) {
+      return buildEvFleetSolarResponse(state);
+    }
+    if (/\b(peak[\s-]*shaving|shaving|ultrapassagem)\b/.test(q) || (/\b(corte|abater)\b/.test(q) && /\b(pico|picos|demanda)\b/.test(q) && /\b(bess|bateria|grupo\s*a)\b/.test(q))) {
+      return buildPeakShavingBessResponse(state);
+    }
+    if (/\b(prodist|modulo\s*8|fator\s+de\s+potencia|ere|dre|kvar)\b/.test(q) || (/\bfp\b/.test(q) && /\b(0[.,]92|reativ|capacitor)\b/.test(q))) {
+      return buildPowerFactorProdistResponse(state);
+    }
+    if (/\b(agrivoltaic|apv)\b/.test(q) || (/\bler\b/.test(q) && /\b(solo|cultivo|pastagem|solar|agro)\b/.test(q))) {
+      return buildAgrivoltaicApvResponse(state);
+    }
+    if (/\b(usina\s+comunitaria|comunitaria\s+esg|solar\s+comunitari)\b/.test(q)) {
+      return buildCommunityEsgPlantResponse(state);
+    }
+    if (/\b(fpv|solar\s+flutuante|flutuante|flutuantes)\b/.test(q) && /\b(fpv|solar|reservatorio|acude|lagoa|hdpe|evaporacao|modulo|painel|usina)\b/.test(q)) {
+      return buildFloatingSolarFpvResponse(state);
     }
     if (asksFinancing) {
       return buildFinancingResponse(state);
@@ -7731,7 +9114,7 @@
       '.ai-rfp-panel-actions{display:flex;align-items:center;gap:0.42rem;flex-wrap:wrap;}' +
       '.ai-credit-sim-link{display:inline-flex;align-items:center;padding:0.3rem 0.62rem;border-radius:6px;border:1px solid rgba(6,182,212,0.45);color:#67e8f9;font-size:0.75rem;font-weight:600;text-decoration:none;}' +
       '.ai-credit-sim-link:hover,.ai-credit-sim-link:focus-visible{border-color:#22d3ee;color:#f8fafc;outline:none;}' +
-      '.ai-clear-btn:hover,.ai-clear-btn:focus-visible,.ai-export-md-btn:hover,.ai-export-md-btn:focus-visible,.ai-memorial-btn:hover,.ai-memorial-btn:focus-visible,.ai-tone-toggle:hover,.ai-tone-toggle:focus-visible{border-color:#06b6d4;outline:none;}' +
+      '.ai-clear-btn:hover,.ai-clear-btn:focus-visible,.ai-export-md-btn:hover,.ai-export-md-btn:focus-visible,.ai-memorial-btn:hover,.ai-memorial-btn:focus-visible,.ai-compliance-btn:hover,.ai-compliance-btn:focus-visible,.ai-tone-toggle:hover,.ai-tone-toggle:focus-visible{border-color:#06b6d4;outline:none;}' +
       '.ai-export-md-btn[data-exported="true"],.ai-memorial-btn[data-exported="true"]{border-color:#10b981;color:#10b981;}' +
       '.ai-tone-toggle[aria-pressed="true"]{border-color:#06b6d4;color:#22d3ee;background:rgba(6,182,212,0.12);}' +
       '.ai-context-chip{cursor:pointer;}' +
@@ -9506,6 +10889,62 @@
     return toggleBtn;
   }
 
+
+  function mountComplianceButton() {
+    if (typeof document === 'undefined') return null;
+    let compBtn = document.getElementById('ai-compliance-btn');
+    if (!compBtn) {
+      const rfpBtn = document.getElementById('ai-rfp-btn');
+      const memBtn = document.getElementById('ai-memorial-btn');
+      const chatRoot = document.getElementById('ai-assistant') || document.getElementById('ai-drawer') || document.getElementById('ai-assistant-panel') || document.querySelector('.ai-card');
+      const headerActions =
+        (rfpBtn && rfpBtn.parentNode) ||
+        (memBtn && memBtn.parentNode) ||
+        (chatRoot && chatRoot.querySelector('.ai-header-actions')) ||
+        document.querySelector('.ai-header-actions') ||
+        (chatRoot && chatRoot.querySelector('.ai-card-header')) ||
+        document.querySelector('.ai-quick-prompts');
+      const messagesBox = document.getElementById('ai-messages') || document.getElementById('ai-chat-messages');
+      if (!headerActions && (!messagesBox || !messagesBox.parentNode)) return null;
+
+      compBtn = document.createElement('button');
+      compBtn.type = 'button';
+      compBtn.id = 'ai-compliance-btn';
+      compBtn.className = 'ai-btn-ghost ai-compliance-btn';
+      compBtn.title = 'Executar Diagnóstico Normativo determinístico dos resultados ativos desta página (100% local)';
+      compBtn.setAttribute('aria-label', 'Executar Diagnóstico Normativo da Página');
+      compBtn.textContent = 'Diagnóstico Normativo';
+
+      if (rfpBtn && rfpBtn.parentNode) {
+        rfpBtn.parentNode.insertBefore(compBtn, rfpBtn.nextSibling);
+      } else if (memBtn && memBtn.parentNode) {
+        memBtn.parentNode.insertBefore(compBtn, memBtn.nextSibling);
+      } else if (headerActions) {
+        headerActions.appendChild(compBtn);
+      } else {
+        messagesBox.parentNode.insertBefore(compBtn, messagesBox);
+      }
+    } else {
+      compBtn.title = 'Executar Diagnóstico Normativo determinístico dos resultados ativos desta página (100% local)';
+      compBtn.setAttribute('aria-label', 'Executar Diagnóstico Normativo da Página');
+      compBtn.textContent = 'Diagnóstico Normativo';
+    }
+
+    if (!compBtn.dataset.rhBound) {
+      compBtn.dataset.rhBound = 'true';
+      compBtn.addEventListener('click', () => {
+        const res = runPageComplianceCheck();
+        const userLabel = 'Diagnóstico Normativo da Página';
+        appendMessage('user', userLabel);
+        pushHistory('user', userLabel);
+        appendMessage('assistant', res.markdown);
+        pushHistory('model', res.markdown);
+        saveHistoryToSession();
+      });
+    }
+    return compBtn;
+  }
+
   function updateOfflineBadge() {
     if (typeof document === 'undefined') return null;
     const badge = document.getElementById('ai-offline-badge');
@@ -9576,6 +11015,7 @@
     mountKitSuggester();
     mountGreenCreditTriage();
     mountRfpGenerator();
+    mountComplianceButton();
     mountOfflineBadge();
     if (restoredLocationState) {
       renderRecommendations(getState());
@@ -9890,6 +11330,15 @@
       extractSiteViabilityOsmContext,
       extractBatteryTcoContext,
       extractBomOneClickContext,
+      extractMicroHidroCghContext,
+      extractEvFleetSolarContext,
+      extractPeakShavingBessContext,
+      extractPowerFactorProdistContext,
+      extractAgrivoltaicApvContext,
+      extractCommunityEsgPlantContext,
+      extractFloatingSolarFpvContext,
+      runPageComplianceCheck,
+      parseComplianceCheckQuery,
       recommendCatalogKit,
       parseKitSuggestionQuery,
       triageGreenCredit,
