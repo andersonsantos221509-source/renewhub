@@ -4,8 +4,13 @@
 const CO2_FACTOR_KG_PER_KWH = 0.45; // Fator aproximado da rede brasileira (kg CO2/kWh)
 const HOURS_PER_YEAR = 8760;
 
+const GLOBAL_VIEW = { center: [15, 0], zoom: 2 };
+const MAP_LAYER_STORAGE_KEY = 'renewhub_map_layer';
+
 let map;
 let marker;
+let baseLayers = {};
+let activeLayerName = 'Escuro';
 let currentLat = null;
 let currentLon = null;
 let currentLocationLabel = '';
@@ -86,16 +91,99 @@ function showCoordsFeedback(message, { isError = false, restoreAfterMs = 0 } = {
   }
 }
 
+function normalizeCoords(lat, lon) {
+  const clampedLat = Math.max(-85, Math.min(85, Number(lat)));
+  let wrappedLon = ((Number(lon) + 180) % 360 + 360) % 360 - 180;
+  if (wrappedLon === -180 && Number(lon) > 0) wrappedLon = 180;
+  return { lat: clampedLat, lon: wrappedLon };
+}
+
+function createBaseLayers() {
+  return {
+    'Escuro': L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      subdomains: 'abcd',
+      maxZoom: 19
+    }),
+    'Satélite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
+      maxZoom: 19
+    }),
+    'Ruas': L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19
+    }),
+    'Relevo': L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+      attribution: 'Map data: &copy; OpenStreetMap, SRTM | Style: &copy; OpenTopoMap (CC-BY-SA)',
+      maxZoom: 17
+    })
+  };
+}
+
+function getSavedMapLayer() {
+  try {
+    const saved = localStorage.getItem(MAP_LAYER_STORAGE_KEY);
+    if (saved && baseLayers[saved]) return saved;
+  } catch (_) {}
+  return 'Escuro';
+}
+
+function resetGlobalView() {
+  if (!map) return;
+  map.flyTo(GLOBAL_VIEW.center, GLOBAL_VIEW.zoom, { duration: 0.9 });
+}
+
 function initMap() {
-  map = L.map('map').setView([-15.78, -47.93], 4); // Brasil center
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
-    maxZoom: 19
+  map = L.map('map', {
+    center: GLOBAL_VIEW.center,
+    zoom: GLOBAL_VIEW.zoom,
+    minZoom: 2,
+    maxZoom: 19,
+    worldCopyJump: true,
+    zoomControl: false,
+    maxBounds: [[-85, -Infinity], [85, Infinity]],
+    maxBoundsViscosity: 0.85
+  });
+
+  baseLayers = createBaseLayers();
+  activeLayerName = getSavedMapLayer();
+  baseLayers[activeLayerName].addTo(map);
+
+  L.control.layers(baseLayers, null, {
+    position: 'topright',
+    collapsed: true
   }).addTo(map);
 
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+
+  const GlobalViewControl = L.Control.extend({
+    options: { position: 'bottomright' },
+    onAdd() {
+      const container = L.DomUtil.create('div', 'leaflet-bar leaflet-control map-custom-control');
+      const btn = L.DomUtil.create('button', 'map-ctrl-btn', container);
+      btn.type = 'button';
+      btn.title = 'Visão global';
+      btn.setAttribute('aria-label', 'Voltar à visão global do mapa');
+      btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
+      L.DomEvent.disableClickPropagation(container);
+      L.DomEvent.on(btn, 'click', () => resetGlobalView());
+      return container;
+    }
+  });
+  new GlobalViewControl().addTo(map);
+
+  map.on('baselayerchange', (e) => {
+    activeLayerName = e.name;
+    try {
+      localStorage.setItem(MAP_LAYER_STORAGE_KEY, e.name);
+    } catch (_) {}
+  });
+
   map.on('click', (e) => {
+    const coords = normalizeCoords(e.latlng.lat, e.latlng.lng);
     currentLocationLabel = '';
-    setLocation(e.latlng.lat, e.latlng.lng);
+    setLocation(coords.lat, coords.lon);
   });
 }
 

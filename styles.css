@@ -339,6 +339,94 @@ button:focus-visible {
   color: var(--text-secondary) !important;
 }
 
+.leaflet-control-layers {
+  background: var(--bg-surface) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45) !important;
+}
+
+.leaflet-control-layers-toggle {
+  width: 36px !important;
+  height: 36px !important;
+  background-color: var(--bg-surface) !important;
+  border-radius: 7px;
+  filter: invert(0.88) hue-rotate(165deg);
+}
+
+.leaflet-control-layers-expanded {
+  padding: 0.55rem 0.75rem !important;
+  font-size: 0.82rem;
+  min-width: 132px;
+}
+
+.leaflet-control-layers-expanded .leaflet-control-layers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.leaflet-control-layers-base label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.22rem 0.3rem;
+  border-radius: 5px;
+  cursor: pointer;
+  color: var(--text-primary);
+  transition: background-color var(--t-fast);
+}
+
+.leaflet-control-layers-base label:hover {
+  background: var(--bg-hover);
+}
+
+.leaflet-control-layers-base input[type="radio"] {
+  accent-color: var(--cyan);
+  margin: 0;
+}
+
+.leaflet-control-scale-line {
+  background: rgba(13, 19, 32, 0.85) !important;
+  border-color: var(--border-strong) !important;
+  color: var(--text-secondary) !important;
+  font-family: var(--font-mono);
+  font-size: 0.7rem !important;
+}
+
+.map-custom-control {
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 6px !important;
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38) !important;
+}
+
+.map-ctrl-btn {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+
+.map-ctrl-btn:hover {
+  background: var(--bg-elevated);
+  color: var(--cyan);
+}
+
+.map-ctrl-btn:active {
+  background: var(--bg-hover);
+}
+
 #results-panel {
   min-width: 0;
   background: var(--bg-surface);
