@@ -120,6 +120,88 @@
         </div>
       </section>
 
+      <section class="section" id="verificador-hibrido-lfp" aria-labelledby="hb-verifier-title">
+        <div class="section-head">
+          <h2 id="hb-verifier-title">Verificador de Compatibilidade: Inversor Híbrido ↔ Bateria LFP</h2>
+          <p class="section-sub">Valide arquitetura de tensão (LV 48V vs HV 200–500V), corrente máxima de carga/descarga (A), protocolo BMS (CAN/RS485) e autonomia de backup antes de fechar o kit.</p>
+        </div>
+
+        <div class="cable-calc-grid" data-hybrid-battery-verifier>
+          <form class="cable-calc-form" id="hybrid-bat-form" novalidate>
+            <div class="calc-field calc-field-full">
+              <label for="hb-inverter">Inversor híbrido / off-grid do catálogo</label>
+              <select id="hb-inverter" name="inverterId"></select>
+            </div>
+
+            <div class="calc-field calc-field-full">
+              <label for="hb-battery">Bateria LFP / armazenamento do catálogo</label>
+              <select id="hb-battery" name="batteryId"></select>
+            </div>
+
+            <div class="calc-field">
+              <label for="hb-qty">Quantidade de módulos (1–16)</label>
+              <input type="number" id="hb-qty" name="batteryQty" value="2" min="1" max="16" step="1" inputmode="numeric">
+            </div>
+
+            <div class="calc-field">
+              <label for="hb-load">Carga de backup desejada (kW)</label>
+              <input type="number" id="hb-load" name="backupLoadKw" value="3.0" min="0.5" max="100" step="0.5" inputmode="decimal">
+            </div>
+          </form>
+
+          <div class="cable-calc-result" aria-live="polite">
+            <div class="calc-status-row">
+              <span class="calc-status-badge calc-status-ok" data-hb-status-badge>Verificando…</span>
+              <span class="calc-norm-tag" data-hb-norm>LV 48V / HV · BMS</span>
+            </div>
+
+            <div class="calc-kpi-grid">
+              <div class="calc-kpi calc-kpi-primary">
+                <span>Arquitetura &amp; Tensão</span>
+                <strong data-hb-arch>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Descarga Máx. (Banco / Inv.)</span>
+                <strong data-hb-current>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Protocolo BMS</span>
+                <strong data-hb-bms>—</strong>
+              </div>
+              <div class="calc-kpi">
+                <span>Energia Útil &amp; Autonomia</span>
+                <strong data-hb-storage>—</strong>
+              </div>
+            </div>
+
+            <div class="compare-table-wrap" style="margin-top:0.85rem;">
+              <table class="spec-table compare-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Critério Técnico</th>
+                    <th scope="col">Inversor</th>
+                    <th scope="col">Banco de Baterias</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody data-hb-table-body>
+                  <tr><th scope="row">Classe &amp; Janela de Tensão</th><td>—</td><td>—</td><td>—</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-top:0.85rem;">
+              <button type="button" class="btn btn-primary btn-sm" data-hb-sim>Usar par no Simulador</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-hb-inv-spec>Ficha do Inversor</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-hb-bat-spec>Ficha da Bateria</button>
+            </div>
+
+            <p class="calc-formula-note" data-hb-note></p>
+            <ul class="rs-warnings hidden" data-hb-warnings></ul>
+          </div>
+        </div>
+      </section>
+
       <section class="section">
         <div class="section-head">
           <h2>Catálogo de inversores e baterias</h2>

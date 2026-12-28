@@ -3353,6 +3353,491 @@
     update();
   }
 
+
+  // =========================================================================
+  // Hybrid Inverter <-> LFP Battery Compatibility Verifier (LV 48V vs HV)
+  // =========================================================================
+  function safePosNum(val, fallback) {
+    const n = Number(val);
+    return Number.isFinite(n) && n > 0 ? n : fallback;
+  }
+
+  function safeRound(val, decimals = 2) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return 0;
+    const f = Math.pow(10, decimals);
+    return Math.round(n * f) / f;
+  }
+
+  function normalizeBmsProtocols(list, fallback) {
+    if (Array.isArray(list)) {
+      const cleaned = list
+        .map((p) => String(p || "").trim().toUpperCase())
+        .filter((p) => p === "CAN" || p === "RS485");
+      return Array.from(new Set(cleaned));
+    }
+    return fallback;
+  }
+
+  function inferInverterBatteryMeta(inv) {
+    const specsText = String((inv && (inv.specs || inv.name || "")) || "");
+    let vClass = inv && inv.batteryVoltageClass ? String(inv.batteryVoltageClass).toUpperCase() : "";
+    if (vClass !== "LV" && vClass !== "HV") {
+      vClass = /\bHV\b|150[–-]455|200[–-]500|alta tens/i.test(specsText) ? "HV" : "LV";
+    }
+    const powerKw = safePosNum(inv && (inv.powerKw || inv.ratedKw), 5);
+    const minV = safePosNum(inv && inv.batteryVoltageMinV, vClass === "HV" ? 150 : 40);
+    const maxV = safePosNum(inv && inv.batteryVoltageMaxV, vClass === "HV" ? 500 : 60);
+    const refV = vClass === "HV" ? 300 : 48;
+    const fallbackCurr = Math.max(10, Math.round((powerKw * 1000) / refV));
+    const maxChargeA = safePosNum(inv && inv.maxBatteryChargeCurrentA, fallbackCurr);
+    const maxDischargeA = safePosNum(inv && inv.maxBatteryDischargeCurrentA, maxChargeA);
+    const bmsProtocols = normalizeBmsProtocols(inv && inv.bmsProtocols, ["CAN", "RS485"]);
+    return { vClass, powerKw, minV, maxV, maxChargeA, maxDischargeA, bmsProtocols };
+  }
+
+  function inferBatteryMeta(bat) {
+    const specsText = String((bat && (bat.specs || bat.name || "")) || "");
+    const nomV = safePosNum(bat && (bat.nominalVoltageV || bat.voltageV), 51.2);
+    let vClass = bat && bat.batteryVoltageClass ? String(bat.batteryVoltageClass).toUpperCase() : "";
+    if (vClass !== "LV" && vClass !== "HV") {
+      vClass = nomV >= 100 || /\bHV\b|alta tens/i.test(specsText) ? "HV" : "LV";
+    }
+    const minV = safePosNum(bat && bat.voltageMinV, safeRound(nomV * 0.875, 1));
+    const maxV = safePosNum(bat && bat.voltageMaxV, safeRound(nomV * 1.125, 1));
+    const capacityKwh = safePosNum(bat && bat.capacityKwh, 5.12);
+    const dodPct = Math.min(100, Math.max(20, safePosNum(bat && bat.dodPct, 90)));
+    const fallbackCurr = Math.max(10, Math.round((capacityKwh * 1000 * 0.5) / nomV));
+    const maxChargeA = safePosNum(bat && bat.maxChargeCurrentA, fallbackCurr);
+    const maxDischargeA = safePosNum(bat && bat.maxDischargeCurrentA, maxChargeA);
+    const defaultBms = /chumbo|vrla|opzv/i.test(String((bat && bat.subtype) || "") + " " + specsText) ? [] : ["CAN", "RS485"];
+    const bmsProtocols = normalizeBmsProtocols(bat && bat.bmsProtocols, defaultBms);
+    return { vClass, nomV, minV, maxV, capacityKwh, dodPct, maxChargeA, maxDischargeA, bmsProtocols };
+  }
+
+  function resolveCatalogItem(ref, group) {
+    if (ref && typeof ref === "object") return ref;
+    const id = typeof ref === "string" ? ref : "";
+    if (!id) return null;
+    const cat = getCatalog();
+    const list = (cat && Array.isArray(cat[group])) ? cat[group] : [];
+    return list.find((x) => x && x.id === id) || null;
+  }
+
+  function checkHybridBatteryCompatibility(opts) {
+    const input = opts && typeof opts === "object" ? opts : {};
+    const inv = resolveCatalogItem(input.inverter, "inverters");
+    const bat = resolveCatalogItem(input.battery, "batteries");
+
+    const rawQty = Number(input.batteryQty);
+    const batteryQty = Number.isFinite(rawQty) && rawQty >= 1 ? Math.min(64, Math.floor(rawQty)) : 1;
+    const backupLoadKw = safeRound(safePosNum(input.backupLoadKw, 3.0), 2);
+
+    if (!inv || !bat) {
+      return {
+        status: "incompatible",
+        statusLabel: "Seleção inválida",
+        inverter: inv ? { id: inv.id, name: inv.name } : null,
+        battery: bat ? { id: bat.id, name: bat.name } : null,
+        inputs: { batteryQty, backupLoadKw },
+        voltage: { inverterClass: "LV", batteryClass: "LV", inverterMinV: 0, inverterMaxV: 0, bankVoltageV: 0, batteryMinV: 0, batteryMaxV: 0, classMatch: false, withinWindow: false },
+        current: { inverterMaxChargeA: 0, inverterMaxDischargeA: 0, bankMaxChargeA: 0, bankMaxDischargeA: 0, effectiveChargeA: 0, effectiveDischargeA: 0, bankMaxChargeKw: 0, bankMaxDischargeKw: 0, effectivePowerKw: 0 },
+        bms: { mode: "open-loop", status: "warn", label: "Indisponível", sharedProtocols: [], inverterProtocols: [], batteryProtocols: [] },
+        storage: { totalCapacityKwh: 0, usableKwh: 0, dodPct: 0, autonomyHours: 0 },
+        recommendedMinQty: 1,
+        checks: [],
+        warnings: [],
+        errors: ["Selecione um inversor híbrido e uma bateria válidos do catálogo."],
+        summary: "Selecione um inversor híbrido e uma bateria para verificar compatibilidade."
+      };
+    }
+
+    const im = inferInverterBatteryMeta(inv);
+    const bm = inferBatteryMeta(bat);
+
+    const errors = [];
+    const warnings = [];
+    const checks = [];
+
+    // 1. Architecture & Voltage Window check
+    const classMatch = im.vClass === bm.vClass;
+    const nomInWindow = bm.nomV >= im.minV && bm.nomV <= im.maxV;
+    const rangeFullyInWindow = bm.minV >= im.minV && bm.maxV <= im.maxV;
+
+    let voltageStatus = "ok";
+    let voltageMsg = "";
+    if (!classMatch) {
+      voltageStatus = "error";
+      voltageMsg = `Incompatibilidade crítica ${im.vClass} ↔ ${bm.vClass}: inversor opera em ${im.vClass} (${im.minV}–${im.maxV} V) e a bateria é ${bm.vClass} (${bm.nomV} V). Conexão direta proibida.`;
+      errors.push(voltageMsg);
+    } else if (!nomInWindow) {
+      voltageStatus = "error";
+      if (bm.nomV < im.minV) {
+        voltageMsg = `Tensão nominal da bateria (${bm.nomV} V) abaixo da janela do inversor (${im.minV}–${im.maxV} V). Exige arranjo em série compatível ou bateria ${im.vClass} dedicada.`;
+      } else {
+        voltageMsg = `Tensão nominal da bateria (${bm.nomV} V) excede o limite máximo do inversor (${im.maxV} V) — risco de dano por sobretensão.`;
+      }
+      errors.push(voltageMsg);
+    } else if (!rangeFullyInWindow) {
+      voltageStatus = "warn";
+      voltageMsg = `Tensão nominal (${bm.nomV} V) dentro da janela (${im.minV}–${im.maxV} V), mas limites da bateria (${bm.minV}–${bm.maxV} V) extrapolam levemente; configure limites de corte no BMS.`;
+      warnings.push(voltageMsg);
+    } else {
+      voltageMsg = `Mesma arquitetura ${im.vClass}: ${bm.nomV} V (${bm.minV}–${bm.maxV} V) dentro da janela ${im.minV}–${im.maxV} V.`;
+    }
+
+    checks.push({
+      id: "voltage",
+      label: "Classe & Janela de Tensão",
+      inverterVal: `${im.vClass} · ${im.minV}–${im.maxV} V`,
+      batteryVal: `${bm.vClass} · ${bm.nomV} V (${bm.minV}–${bm.maxV} V)`,
+      status: voltageStatus,
+      message: voltageMsg
+    });
+
+    // 2. Current & Power check
+    const bankVoltageV = bm.nomV;
+    const bankMaxChargeA = safeRound(batteryQty * bm.maxChargeA, 1);
+    const bankMaxDischargeA = safeRound(batteryQty * bm.maxDischargeA, 1);
+    const bankMaxChargeKw = safeRound((bankVoltageV * bankMaxChargeA) / 1000, 2);
+    const bankMaxDischargeKw = safeRound((bankVoltageV * bankMaxDischargeA) / 1000, 2);
+
+    const effectiveChargeA = safeRound(Math.min(bankMaxChargeA, im.maxChargeA), 1);
+    const effectiveDischargeA = safeRound(Math.min(bankMaxDischargeA, im.maxDischargeA), 1);
+    const effectivePowerKw = safeRound(Math.min(im.powerKw, (bankVoltageV * effectiveDischargeA) / 1000), 2);
+
+    const qtyForInvCurrent = Math.ceil(im.maxDischargeA / Math.max(0.1, bm.maxDischargeA));
+    const targetLoadKw = Math.min(im.powerKw, backupLoadKw);
+    const qtyForLoad = Math.ceil((targetLoadKw * 1000) / Math.max(1, bankVoltageV * bm.maxDischargeA));
+    const recommendedMinQty = Math.max(1, Math.min(64, Math.max(qtyForInvCurrent, qtyForLoad)));
+
+    let chargeStatus = "ok";
+    let chargeMsg = `Banco aceita ${bankMaxChargeA} A (${bankMaxChargeKw} kW) frente ao inversor (${im.maxChargeA} A).`;
+    if (bankMaxChargeA < im.maxChargeA) {
+      chargeStatus = "warn";
+      chargeMsg = `Corrente de carga do banco (${bankMaxChargeA} A) limita o carregador do inversor (${im.maxChargeA} A); BMS reduzirá a recarga para ${effectiveChargeA} A.`;
+      if (classMatch && nomInWindow) warnings.push(chargeMsg);
+    }
+
+    checks.push({
+      id: "charge-current",
+      label: "Corrente Máx. de Carga (A)",
+      inverterVal: `${im.maxChargeA} A`,
+      batteryVal: `${bankMaxChargeA} A (${batteryQty}× ${bm.maxChargeA} A)`,
+      status: voltageStatus === "error" ? "error" : chargeStatus,
+      message: chargeMsg
+    });
+
+    let dischargeStatus = "ok";
+    let dischargeMsg = `Banco entrega ${bankMaxDischargeA} A (${bankMaxDischargeKw} kW) cobrindo o inversor (${im.maxDischargeA} A).`;
+    if (bankMaxDischargeA < im.maxDischargeA) {
+      dischargeStatus = "warn";
+      dischargeMsg = `Corrente de descarga do banco (${bankMaxDischargeA} A) abaixo do máximo do inversor (${im.maxDischargeA} A). Para potência plena, recomenda-se ≥ ${recommendedMinQty} módulo(s).`;
+      if (classMatch && nomInWindow) warnings.push(dischargeMsg);
+    }
+
+    checks.push({
+      id: "discharge-current",
+      label: "Corrente Máx. de Descarga (A)",
+      inverterVal: `${im.maxDischargeA} A`,
+      batteryVal: `${bankMaxDischargeA} A (${batteryQty}× ${bm.maxDischargeA} A)`,
+      status: voltageStatus === "error" ? "error" : dischargeStatus,
+      message: dischargeMsg
+    });
+
+    // 3. BMS Communication Protocol check
+    const sharedProtocols = im.bmsProtocols.filter((p) => bm.bmsProtocols.includes(p));
+    let bmsMode = "open-loop";
+    let bmsStatus = "warn";
+    let bmsLabel = "Open-Loop (Somente Tensão)";
+    let bmsMsg = "Sem protocolo BMS comum (CAN/RS485): operação apenas em malha aberta por tensão, sem leitura nativa de SoC.";
+
+    if (sharedProtocols.includes("CAN")) {
+      bmsMode = "closed-loop-can";
+      bmsStatus = "ok";
+      bmsLabel = "Closed-Loop CAN";
+      bmsMsg = `Comunicação nativa em malha fechada via CAN (${sharedProtocols.join(" / ")}) com telemetria de SoC e limites dinâmicos.`;
+    } else if (sharedProtocols.includes("RS485")) {
+      bmsMode = "closed-loop-rs485";
+      bmsStatus = "ok";
+      bmsLabel = "Closed-Loop RS485";
+      bmsMsg = "Comunicação em malha fechada via RS485 (verifique pinagem e terminação do cabo RJ45).";
+    } else if (classMatch && nomInWindow) {
+      warnings.push(bmsMsg);
+    }
+
+    checks.push({
+      id: "bms",
+      label: "Protocolo BMS (CAN / RS485)",
+      inverterVal: im.bmsProtocols.length ? im.bmsProtocols.join(" / ") : "Sem BMS",
+      batteryVal: bm.bmsProtocols.length ? bm.bmsProtocols.join(" / ") : "Sem BMS (Estacionária)",
+      status: voltageStatus === "error" ? "error" : bmsStatus,
+      message: bmsMsg
+    });
+
+    // 4. Usable Storage & Backup Power check
+    const totalCapacityKwh = safeRound(batteryQty * bm.capacityKwh, 2);
+    const usableKwh = safeRound(totalCapacityKwh * (bm.dodPct / 100), 2);
+    const autonomyHours = backupLoadKw > 0 ? safeRound(usableKwh / backupLoadKw, 2) : 0;
+
+    let powerStatus = "ok";
+    let powerMsg = `Potência efetiva de backup ${effectivePowerKw} kW atende a carga desejada (${backupLoadKw} kW) com ${autonomyHours} h de autonomia.`;
+    if (effectivePowerKw < backupLoadKw) {
+      powerStatus = "warn";
+      powerMsg = `Carga de backup (${backupLoadKw} kW) excede a potência contínua disponível (${effectivePowerKw} kW). Reduza cargas críticas ou amplie para ≥ ${recommendedMinQty} módulo(s).`;
+      if (classMatch && nomInWindow) warnings.push(powerMsg);
+    }
+
+    checks.push({
+      id: "storage-power",
+      label: "Potência & Energia Útil",
+      inverterVal: `${im.powerKw} kW CA`,
+      batteryVal: `${effectivePowerKw} kW · ${usableKwh} kWh úteis (${bm.dodPct}% DoD)`,
+      status: voltageStatus === "error" ? "error" : powerStatus,
+      message: powerMsg
+    });
+
+    const status = errors.length > 0 ? "incompatible" : (warnings.length > 0 ? "warning" : "compatible");
+    const statusLabel = status === "incompatible"
+      ? `Incompatível (${im.vClass} ↔ ${bm.vClass})`
+      : (status === "warning" ? "Compatível com ressalvas" : "Compatível (Closed-Loop)");
+
+    const summary = status === "incompatible"
+      ? errors[0]
+      : (status === "warning"
+        ? `Par ${im.vClass} compatível em tensão, com ${warnings.length} ponto(s) de atenção (corrente/carga/BMS).`
+        : `Par ${im.vClass} totalmente compatível (${bmsLabel}): ${effectivePowerKw} kW contínuos e ${autonomyHours} h a ${backupLoadKw} kW.`);
+
+    return {
+      status,
+      statusLabel,
+      inverter: { id: inv.id, name: inv.name, brand: inv.brand || "", powerKw: im.powerKw, batteryVoltageClass: im.vClass },
+      battery: { id: bat.id, name: bat.name, brand: bat.brand || "", capacityKwh: bm.capacityKwh, batteryVoltageClass: bm.vClass },
+      inputs: { batteryQty, backupLoadKw },
+      voltage: {
+        inverterClass: im.vClass,
+        batteryClass: bm.vClass,
+        inverterMinV: im.minV,
+        inverterMaxV: im.maxV,
+        bankVoltageV,
+        batteryMinV: bm.minV,
+        batteryMaxV: bm.maxV,
+        classMatch,
+        withinWindow: classMatch && nomInWindow
+      },
+      current: {
+        inverterMaxChargeA: im.maxChargeA,
+        inverterMaxDischargeA: im.maxDischargeA,
+        bankMaxChargeA,
+        bankMaxDischargeA,
+        effectiveChargeA,
+        effectiveDischargeA,
+        bankMaxChargeKw,
+        bankMaxDischargeKw,
+        effectivePowerKw
+      },
+      bms: {
+        mode: bmsMode,
+        status: bmsStatus,
+        label: bmsLabel,
+        sharedProtocols,
+        inverterProtocols: im.bmsProtocols,
+        batteryProtocols: bm.bmsProtocols
+      },
+      storage: {
+        totalCapacityKwh,
+        usableKwh,
+        dodPct: bm.dodPct,
+        autonomyHours
+      },
+      recommendedMinQty,
+      checks,
+      warnings,
+      errors,
+      summary
+    };
+  }
+
+  function initHybridBatteryVerifier(catalog) {
+    const root = document.querySelector("[data-hybrid-battery-verifier]");
+    if (!root) return;
+
+    const form = root.querySelector("#hybrid-bat-form");
+    const invSelect = root.querySelector("#hb-inverter");
+    const batSelect = root.querySelector("#hb-battery");
+    const qtyInput = root.querySelector("#hb-qty");
+    const loadInput = root.querySelector("#hb-load");
+
+    const badgeEl = root.querySelector("[data-hb-status-badge]");
+    const normEl = root.querySelector("[data-hb-norm]");
+    const kpiArch = root.querySelector("[data-hb-arch]");
+    const kpiCurr = root.querySelector("[data-hb-current]");
+    const kpiBms = root.querySelector("[data-hb-bms]");
+    const kpiStorage = root.querySelector("[data-hb-storage]");
+    const tableBody = root.querySelector("[data-hb-table-body]");
+    const noteEl = root.querySelector("[data-hb-note]");
+    const warnList = root.querySelector("[data-hb-warnings]");
+    const simBtn = root.querySelector("[data-hb-sim]");
+    const invSpecBtn = root.querySelector("[data-hb-inv-spec]");
+    const batSpecBtn = root.querySelector("[data-hb-bat-spec]");
+
+    const allInverters = Array.isArray(catalog.inverters) ? catalog.inverters : [];
+    const hybridInverters = allInverters.filter((i) => i && (i.subtype === "hibrido" || i.subtype === "offgrid"));
+    const invertersList = hybridInverters.length ? hybridInverters : allInverters;
+    const batteriesList = Array.isArray(catalog.batteries) ? catalog.batteries : [];
+
+    if (invSelect && invertersList.length) {
+      invSelect.innerHTML = invertersList.map((i) => {
+        const meta = inferInverterBatteryMeta(i);
+        return `<option value="${hbEsc(i.id)}">${hbEsc(i.name)} [${meta.vClass} · ${meta.minV}–${meta.maxV}V]</option>`;
+      }).join("");
+      const defaultInv = invertersList.find((i) => i.id === "inv-hibrido-8kw") || invertersList[0];
+      if (defaultInv) invSelect.value = defaultInv.id;
+    }
+
+    if (batSelect && batteriesList.length) {
+      batSelect.innerHTML = batteriesList.map((b) => {
+        const meta = inferBatteryMeta(b);
+        return `<option value="${hbEsc(b.id)}">${hbEsc(b.name)} [${meta.vClass} · ${meta.nomV}V · ${meta.capacityKwh} kWh]</option>`;
+      }).join("");
+      const defaultBat = batteriesList.find((b) => b.id === "bat-deye-seg51-pro") || batteriesList[0];
+      if (defaultBat) batSelect.value = defaultBat.id;
+    }
+
+    let currentInv = null;
+    let currentBat = null;
+    let currentRes = null;
+
+    function hbEsc(str) {
+      return String(str == null ? "" : str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function hbFmt(val, digits) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return "0";
+      return n.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    }
+
+    function pillClass(st) {
+      if (st === "ok") return "status-pill status-pill-ok";
+      if (st === "warn") return "status-pill status-pill-warn";
+      return "status-pill status-pill-muted";
+    }
+
+    function pillText(st) {
+      if (st === "ok") return "OK";
+      if (st === "warn") return "Atenção";
+      return "Incompatível";
+    }
+
+    function update() {
+      currentInv = invertersList.find((i) => i.id === (invSelect && invSelect.value)) || invertersList[0] || null;
+      currentBat = batteriesList.find((b) => b.id === (batSelect && batSelect.value)) || batteriesList[0] || null;
+
+      const qty = qtyInput ? Number(qtyInput.value) : 2;
+      const loadKw = loadInput ? Number(loadInput.value) : 3.0;
+      const res = checkHybridBatteryCompatibility({
+        inverter: currentInv,
+        battery: currentBat,
+        batteryQty: qty,
+        backupLoadKw: loadKw
+      });
+      currentRes = res;
+
+      if (badgeEl) {
+        badgeEl.textContent = res.statusLabel;
+        badgeEl.className = "calc-status-badge " + (
+          res.status === "compatible" ? "calc-status-ok" :
+          res.status === "warning" ? "calc-status-warn" : "calc-status-error"
+        );
+      }
+      if (normEl) {
+        normEl.textContent = `${res.voltage.inverterClass} (${res.voltage.inverterMinV}–${res.voltage.inverterMaxV}V) vs ${res.voltage.batteryClass} (${res.voltage.bankVoltageV}V)`;
+      }
+      if (kpiArch) {
+        kpiArch.textContent = `${res.voltage.inverterClass} ↔ ${res.voltage.batteryClass} · ${hbFmt(res.voltage.bankVoltageV, 1)} V`;
+      }
+      if (kpiCurr) {
+        kpiCurr.textContent = `${hbFmt(res.current.bankMaxDischargeA, 0)} A / ${hbFmt(res.current.inverterMaxDischargeA, 0)} A`;
+      }
+      if (kpiBms) {
+        kpiBms.textContent = res.bms.label;
+      }
+      if (kpiStorage) {
+        kpiStorage.textContent = `${hbFmt(res.storage.usableKwh, 2)} kWh · ${hbFmt(res.storage.autonomyHours, 1)} h`;
+      }
+
+      if (tableBody) {
+        tableBody.innerHTML = res.checks.map((c) => `
+          <tr>
+            <th scope="row">${hbEsc(c.label)}</th>
+            <td>${hbEsc(c.inverterVal)}</td>
+            <td>${hbEsc(c.batteryVal)}</td>
+            <td><span class="${pillClass(c.status)}">${pillText(c.status)}</span></td>
+          </tr>
+        `).join("");
+      }
+
+      if (noteEl) {
+        noteEl.textContent = res.summary;
+      }
+
+      if (warnList) {
+        const msgs = [...res.errors, ...res.warnings];
+        if (msgs.length) {
+          warnList.innerHTML = msgs.map((m) => `<li>${hbEsc(m)}</li>`).join("");
+          warnList.classList.remove("hidden");
+        } else {
+          warnList.innerHTML = "";
+          warnList.classList.add("hidden");
+        }
+      }
+    }
+
+    if (form) {
+      form.addEventListener("input", update);
+      form.addEventListener("change", update);
+      form.addEventListener("submit", (e) => { e.preventDefault(); update(); });
+    }
+
+    if (invSpecBtn) {
+      invSpecBtn.addEventListener("click", () => {
+        if (currentInv) openSpecModal(Object.assign({ _group: "inverters" }, currentInv), invSpecBtn);
+      });
+    }
+
+    if (batSpecBtn) {
+      batSpecBtn.addEventListener("click", () => {
+        if (currentBat) openSpecModal(Object.assign({ _group: "batteries" }, currentBat), batSpecBtn);
+      });
+    }
+
+    if (simBtn) {
+      simBtn.addEventListener("click", () => {
+        if (!currentInv || !currentBat) return;
+        const kit = readKit();
+        if (!kit.items || typeof kit.items !== "object") kit.items = {};
+        const qty = currentRes ? currentRes.inputs.batteryQty : 1;
+        kit.inverterId = currentInv.id;
+        kit.batteryId = currentBat.id;
+        kit.batteryQty = qty;
+        kit.items.inverters = { id: currentInv.id, name: currentInv.name, group: "inverters", priceBrl: currentInv.priceBrl || 0 };
+        kit.items.batteries = { id: currentBat.id, name: currentBat.name, group: "batteries", priceBrl: currentBat.priceBrl || 0, qty };
+        kit.updatedAt = new Date().toISOString();
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(kit));
+        } catch {}
+        window.location.href = "simulador.html";
+      });
+    }
+
+    update();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -3364,7 +3849,8 @@
       searchCatalogGlobal,
       sanitizeCsvCell,
       calculateSharedSolar,
-      buildSharedSolarCsv
+      buildSharedSolarCsv,
+      checkHybridBatteryCompatibility
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -3378,7 +3864,8 @@
       searchCatalogGlobal,
       sanitizeCsvCell,
       calculateSharedSolar,
-      buildSharedSolarCsv
+      buildSharedSolarCsv,
+      checkHybridBatteryCompatibility
     };
   }
 
@@ -3395,6 +3882,7 @@
       initGlobalCatalogSearch(catalog);
       initPanelPerformanceCalculator(catalog);
       initSharedSolarCalculator();
+      initHybridBatteryVerifier(catalog);
       initEsgMctiTable();
       initComparator(catalog);
     });
