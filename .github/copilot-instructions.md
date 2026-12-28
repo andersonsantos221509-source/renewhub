@@ -1,19 +1,15 @@
-# Instruções para economizar tokens (Copilot / Agentes)
+# RenewHub — Instruções (Economia de Tokens)
 
-## Princípios gerais
-- Seja extremamente conciso. Responda com o mínimo de texto necessário.
-- Prefira diffs e patches em vez de arquivos inteiros quando possível.
-- Use modelos mais leves ou Auto/Fusion Standard por padrão. Reserve modelos pesados apenas para tarefas complexas.
-- Mantenha o contexto mínimo: só referencie os arquivos estritamente necessários.
-- Evite re-ler o repositório inteiro. Use busca direcionada.
-- Quando continuar uma tarefa, resuma o estado anterior em poucas linhas em vez de carregar histórico longo.
+## Regras Always-On (<600 tokens)
+- Seja conciso. Retorne apenas diffs ou código alterado; sem explicações a menos que pedido.
+- Contexto mínimo: leia e referencie apenas os arquivos estritamente necessários; prefira diffs/#file a arquivos inteiros.
+- Evite re-ler o repositório inteiro; use buscas direcionadas.
+- Mantenha prefixo estável (system prompt e tools fixos) para prompt caching.
+- Em RAG/buscas, filtre chunks com relevância >0.7; descarte contexto irrelevante.
+- Separe instruções always-on curtas de detalhes on-demand (AGENTS.md ou skills).
+- Resuma o estado anterior em poucas linhas ao retomar tarefas.
 
-## Para este projeto (RenewHub)
-- O site é 100% client-side (HTML/CSS/JS).
-- Dados principais: NASA POWER (histórico) + Open-Meteo (previsão).
-- Foque em funcionalidade real e estética limpa. Evite refatorações desnecessárias.
-- Ao editar, mostre apenas as mudanças relevantes.
-
-## Output
-- Código funcional primeiro, explicação mínima depois (se pedida).
-- Evite comentários longos ou documentação excessiva a menos que solicitado.
+## Projeto RenewHub
+- 100% client-side (HTML/CSS/JS puro).
+- Dados: NASA POWER (histórico) + Open-Meteo (previsão 24h).
+- Priorize funcionalidade real e estética limpa (dark theme + ciano/verde); evite refatorações desnecessárias.
