@@ -2611,6 +2611,35 @@ body.has-compare-bar {
     break-inside: avoid;
     page-break-inside: avoid;
   }
+
+  #montador-bom #bom-builder-form,
+  #montador-bom [data-bom-preset],
+  #montador-bom [data-bom-export-csv],
+  #montador-bom [data-bom-export-md],
+  #montador-bom [data-bom-use-sim] {
+    display: none !important;
+  }
+
+  #bom-builder-result,
+  #bom-builder-result .calc-kpi,
+  #bom-builder-result .compare-table-wrap,
+  #bom-builder-result .compare-table th,
+  #bom-builder-result .compare-table td,
+  #bom-builder-result [data-bom-alert] {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #bom-builder-result [data-bom-status] {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+    border: 1px solid #475569 !important;
+  }
 }
 
 /* Row-Spacing Calculator (PVLIB) & ESG MCTI/SIRENE Block */
@@ -4734,6 +4763,127 @@ body.has-compare-bar {
   }
 }
 
+
+/* --- Rodada 9/10: Montador Rápido de Lista de Materiais (BOM) & Exportação 1-Clique --- */
+#montador-bom #bom-builder-form {
+  border-left: 3px solid var(--cyan, #06b6d4);
+}
+
+#montador-bom #bom-builder-result {
+  border-left: 3px solid var(--green, #10b981);
+}
+
+#montador-bom [data-bom-preset],
+#montador-bom [data-bom-export-csv],
+#montador-bom [data-bom-export-md],
+#montador-bom [data-bom-use-sim] {
+  min-height: 40px;
+  font-weight: 600;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+#montador-bom [data-bom-preset]:focus-visible,
+#montador-bom [data-bom-export-csv]:focus-visible,
+#montador-bom [data-bom-export-md]:focus-visible,
+#montador-bom [data-bom-use-sim]:focus-visible,
+#bom-builder-form input:focus-visible,
+#bom-builder-form select:focus-visible,
+#bom-builder-result .compare-table-wrap:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#montador-bom [data-bom-preset][aria-pressed="true"] {
+  border-color: #22d3ee;
+  background: rgba(6, 182, 212, 0.16);
+  color: #67e8f9;
+}
+
+#bom-builder-result .calc-kpi strong,
+#bom-builder-result .calc-kpi small,
+#bom-builder-result .compare-table td.num,
+#bom-builder-result .compare-table th.num,
+#bom-builder-result .compare-table tfoot td {
+  font-variant-numeric: tabular-nums;
+}
+
+#bom-builder-result .compare-table td.num,
+#bom-builder-result .compare-table th.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+#bom-builder-result .compare-table tfoot th,
+#bom-builder-result .compare-table tfoot td {
+  font-weight: 700;
+  color: #34d399;
+  border-top: 1px solid rgba(6, 182, 212, 0.35);
+}
+
+#bom-builder-result [data-bom-status] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+#bom-builder-result [data-bom-status].calc-status-ok::before {
+  content: "✓";
+  font-weight: 700;
+}
+
+#bom-builder-result [data-bom-status].calc-status-warn::before {
+  content: "⚠";
+  font-weight: 700;
+}
+
+#bom-builder-result [data-bom-status].calc-status-error::before {
+  content: "✕";
+  font-weight: 700;
+}
+
+@media (max-width: 768px) {
+  #bom-builder-result .compare-table-wrap {
+    background-image:
+      linear-gradient(to right, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to left, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to right, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0)),
+      linear-gradient(to left, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0));
+    background-position: left center, right center, left center, right center;
+    background-repeat: no-repeat;
+    background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%;
+    background-attachment: local, local, scroll, scroll;
+  }
+
+  #bom-builder-form input,
+  #bom-builder-form select,
+  #montador-bom [data-bom-preset],
+  #montador-bom [data-bom-export-csv],
+  #montador-bom [data-bom-export-md],
+  #montador-bom [data-bom-use-sim],
+  #kit-bar .kit-bar-actions button,
+  #kit-bar .kit-bar-actions a {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  #bom-builder-result .calc-kpi-grid-4 {
+    grid-template-columns: 1fr;
+  }
+
+  #bom-builder-result .calc-status-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4rem;
+  }
+
+  #montador-bom [data-bom-export-csv],
+  #montador-bom [data-bom-export-md],
+  #montador-bom [data-bom-use-sim] {
+    width: 100%;
+  }
+}
+
 /* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
 @media (prefers-contrast: more) {
   :root {
@@ -4788,7 +4938,14 @@ body.has-compare-bar {
   #conduit-calc-form [data-cg-preset],
   #battery-tco-form,
   #battery-tco-result,
-  #battery-tco-form [data-btco-preset] {
+  #battery-tco-form [data-btco-preset],
+  #bom-builder-form,
+  #bom-builder-result,
+  #montador-bom [data-bom-preset],
+  #montador-bom [data-bom-export-csv],
+  #montador-bom [data-bom-export-md],
+  #montador-bom [data-bom-use-sim],
+  #kit-bar {
     border-color: #94a3b8 !important;
   }
 

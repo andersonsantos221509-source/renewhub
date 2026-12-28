@@ -5178,7 +5178,6 @@ details#sim-financing-details.sim-bess-details {
 #sim-financing-details .sim-fin-status-badge::before {
   content: "•";
   font-weight: 700;
-  aria-hidden: true;
 }
 
 #sim-financing-details .sim-fin-status-badge.is-ok {
@@ -7402,6 +7401,437 @@ details#sim-losses-details {
   }
 }
 
+
+/* --- Rodada 9/10: Proposta Comercial & Cronograma ANEEL REN 1000/2021 + AI Offline/Parecer/Kit --- */
+details#sim-proposal-details {
+  border-left: 3px solid var(--cyan, #06b6d4);
+  background: linear-gradient(180deg, rgba(11, 17, 32, 0.96), rgba(15, 23, 42, 0.94));
+}
+
+#sim-proposal-details .sim-bess-summary {
+  gap: 0.65rem;
+}
+
+#sim-proposal-details .sim-bess-summary:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+#sim-proposal-details #res-prop-summary-badge,
+#sim-proposal-details #res-prop-cover-tier,
+#sim-proposal-details #res-prop-total-days {
+  font-variant-numeric: tabular-nums;
+  border: 1px solid rgba(6, 182, 212, 0.42);
+  background: rgba(6, 182, 212, 0.14);
+  color: #67e8f9;
+}
+
+#sim-proposal-details .sim-prop-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.75rem;
+  margin: 0.85rem 0;
+}
+
+#sim-proposal-details .sim-prop-form-grid .sim-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0.5rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background: #0b1120;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+#sim-proposal-details .sim-prop-form-grid .sim-field input:focus-visible {
+  border-color: #22d3ee;
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.25);
+  outline: 2px solid #22d3ee;
+  outline-offset: 1px;
+}
+
+#sim-proposal-details .sim-prop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.5rem 0 1rem;
+}
+
+#sim-prop-print-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0.58rem 1.05rem;
+  border-radius: 10px;
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  background: linear-gradient(135deg, #0891b2, #059669);
+  color: #f8fafc;
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease, border-color 0.15s ease;
+}
+
+#sim-prop-print-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+#sim-prop-print-btn:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#sim-print-proposal-cover.sim-prop-cover {
+  margin: 0.85rem 0 1.1rem;
+  padding: 1rem 1.1rem;
+  border-radius: 12px;
+  border: 1px solid rgba(6, 182, 212, 0.34);
+  border-top: 3px solid #10b981;
+  background: linear-gradient(160deg, rgba(15, 23, 42, 0.95), rgba(8, 13, 23, 0.96));
+  color: #e2e8f0;
+}
+
+#sim-print-proposal-cover .sim-prop-cover-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  padding-bottom: 0.7rem;
+  margin-bottom: 0.8rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+#sim-print-proposal-cover .sim-prop-cover-header h3 {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: #f8fafc;
+  letter-spacing: -0.01em;
+}
+
+#sim-print-proposal-cover .sim-prop-cover-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 0.65rem;
+}
+
+#sim-print-proposal-cover .sim-prop-cover-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.6rem 0.72rem;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(11, 17, 32, 0.72);
+  min-width: 0;
+}
+
+#sim-print-proposal-cover .sim-prop-cover-item span {
+  font-size: 0.73rem;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+#sim-print-proposal-cover .sim-prop-cover-item strong {
+  font-size: 0.88rem;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+#sim-proposal-details .sim-losses-subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  margin: 1rem 0 0.45rem;
+}
+
+#sim-proposal-details .sim-prop-tier-note {
+  margin: 0 0 0.7rem;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+#sim-proposal-details .sim-prop-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(11, 17, 32, 0.78);
+}
+
+#sim-proposal-details .sim-prop-table-wrap:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#res-prop-schedule-table {
+  width: 100%;
+  border-collapse: collapse;
+  counter-reset: prop-step;
+}
+
+#res-prop-schedule-body tr {
+  counter-increment: prop-step;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+#res-prop-schedule-body tr:last-child {
+  border-bottom: none;
+}
+
+#res-prop-schedule-body th[scope="row"] {
+  position: relative;
+  padding-left: 2.1rem;
+  font-weight: 600;
+  color: #f8fafc;
+  text-align: left;
+}
+
+#res-prop-schedule-body th[scope="row"]::before {
+  content: counter(prop-step);
+  position: absolute;
+  left: 0.45rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1.28rem;
+  height: 1.28rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: rgba(6, 182, 212, 0.18);
+  border: 1px solid rgba(6, 182, 212, 0.52);
+  color: #67e8f9;
+}
+
+#res-prop-schedule-body td:nth-child(3) {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #34d399;
+  white-space: nowrap;
+}
+
+#res-prop-checklist.sim-prop-checklist {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 0.5rem;
+}
+
+#res-prop-checklist.sim-prop-checklist li {
+  position: relative;
+  padding: 0.55rem 0.7rem 0.55rem 2rem;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(15, 23, 42, 0.72);
+  color: #e2e8f0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+#res-prop-checklist.sim-prop-checklist li::before {
+  content: "✓";
+  position: absolute;
+  left: 0.65rem;
+  top: 0.55rem;
+  color: #34d399;
+  font-weight: 700;
+  aria-hidden: true;
+}
+
+/* --- AI Drawer: #ai-offline-badge, Copiar/Baixar Parecer (.md) & Sugerir Kit --- */
+#ai-offline-badge,
+.ai-offline-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  margin: 0.25rem 0 0.4rem;
+  padding: 0.34rem 0.68rem;
+  border-radius: 999px;
+  border: 1px dashed rgba(245, 158, 11, 0.68);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+#ai-offline-badge::before,
+.ai-offline-badge::before {
+  content: "⚡";
+  font-size: 0.82rem;
+  line-height: 1;
+}
+
+#ai-offline-badge.hidden,
+.ai-offline-badge.hidden {
+  display: none !important;
+}
+
+#ai-assistant .ai-audit-export-group,
+.rh-ai-drawer .ai-audit-export-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+#ai-assistant .ai-audit-export-btn,
+.rh-ai-drawer .ai-audit-export-btn,
+#ai-audit-copy-btn,
+#ai-audit-download-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32rem;
+  padding: 0.36rem 0.68rem;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.42);
+  background: rgba(15, 23, 42, 0.86);
+  color: #e2e8f0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+#ai-assistant .ai-audit-export-btn:hover:not(:disabled),
+.rh-ai-drawer .ai-audit-export-btn:hover:not(:disabled),
+#ai-audit-copy-btn:hover:not(:disabled),
+#ai-audit-download-btn:hover:not(:disabled) {
+  border-color: #22d3ee;
+  color: #67e8f9;
+  background: rgba(6, 182, 212, 0.14);
+}
+
+#ai-assistant .ai-audit-export-btn:focus-visible,
+.rh-ai-drawer .ai-audit-export-btn:focus-visible,
+#ai-audit-copy-btn:focus-visible,
+#ai-audit-download-btn:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+#ai-assistant .ai-audit-export-btn[data-copied="true"],
+#ai-assistant .ai-audit-export-btn[data-exported="true"],
+.rh-ai-drawer .ai-audit-export-btn[data-copied="true"],
+.rh-ai-drawer .ai-audit-export-btn[data-exported="true"] {
+  border-color: #10b981;
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.14);
+}
+
+#ai-assistant .ai-audit-export-btn:disabled,
+.rh-ai-drawer .ai-audit-export-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+#ai-assistant .ai-chip[data-prompt*="kit" i],
+#ai-assistant .ai-chip[data-action="suggest-kit"],
+#ai-suggest-kit-btn,
+.ai-suggest-kit-btn,
+.rh-ai-drawer .ai-chip[data-prompt*="kit" i],
+.rh-ai-drawer .ai-suggest-kit-btn {
+  border-color: rgba(16, 185, 129, 0.52);
+  background: rgba(16, 185, 129, 0.14);
+  color: #a7f3d0;
+  font-weight: 600;
+}
+
+#ai-assistant .ai-chip[data-prompt*="kit" i]:hover,
+#ai-assistant .ai-chip[data-action="suggest-kit"]:hover,
+#ai-suggest-kit-btn:hover,
+.ai-suggest-kit-btn:hover,
+.rh-ai-drawer .ai-chip[data-prompt*="kit" i]:hover,
+.rh-ai-drawer .ai-suggest-kit-btn:hover {
+  border-color: #34d399;
+  background: rgba(16, 185, 129, 0.24);
+  color: #ecfdf5;
+}
+
+#ai-suggest-kit-btn:focus-visible,
+.ai-suggest-kit-btn:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+@media (max-width: 768px) {
+  #sim-proposal-details .sim-prop-table-wrap {
+    background-image:
+      linear-gradient(to right, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to left, rgba(11, 17, 32, 0.96), rgba(11, 17, 32, 0)),
+      linear-gradient(to right, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0)),
+      linear-gradient(to left, rgba(6, 182, 212, 0.28), rgba(6, 182, 212, 0));
+    background-position: left center, right center, left center, right center;
+    background-repeat: no-repeat;
+    background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%;
+    background-attachment: local, local, scroll, scroll;
+  }
+
+  #sim-proposal-details .sim-prop-form-grid .sim-field input,
+  #sim-prop-print-btn,
+  #ai-assistant .ai-audit-export-btn,
+  .rh-ai-drawer .ai-audit-export-btn,
+  #ai-audit-copy-btn,
+  #ai-audit-download-btn,
+  #ai-suggest-kit-btn,
+  .ai-suggest-kit-btn,
+  #ai-assistant .ai-quick-prompts .ai-chip,
+  .rh-ai-drawer .ai-quick-prompts .ai-chip {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  #sim-proposal-details .sim-prop-form-grid,
+  #sim-print-proposal-cover .sim-prop-cover-grid,
+  #res-prop-checklist.sim-prop-checklist {
+    grid-template-columns: 1fr;
+  }
+
+  #sim-print-proposal-cover .sim-prop-cover-header,
+  #sim-proposal-details .sim-losses-subtitle {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  #sim-prop-print-btn {
+    width: 100%;
+  }
+
+  #ai-assistant .ai-audit-export-group,
+  .rh-ai-drawer .ai-audit-export-group {
+    width: 100%;
+  }
+
+  #ai-assistant .ai-audit-export-btn,
+  .rh-ai-drawer .ai-audit-export-btn {
+    flex: 1 1 100%;
+  }
+}
+
 /* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
 @media (prefers-contrast: more) {
   :root {
@@ -7476,6 +7906,23 @@ details#sim-losses-details {
   .map-popup-score,
   .map-osm-legend,
   .map-protected-legend {
+    border-color: #94a3b8 !important;
+    background: #04070d !important;
+    color: #ffffff !important;
+  }
+
+
+  #sim-proposal-details,
+  #sim-print-proposal-cover,
+  #sim-print-proposal-cover .sim-prop-cover-item,
+  #sim-proposal-details .sim-prop-table-wrap,
+  #res-prop-checklist.sim-prop-checklist li,
+  #ai-offline-badge,
+  .ai-offline-badge,
+  #ai-assistant .ai-audit-export-btn,
+  .rh-ai-drawer .ai-audit-export-btn,
+  #ai-suggest-kit-btn,
+  .ai-suggest-kit-btn {
     border-color: #94a3b8 !important;
     background: #04070d !important;
     color: #ffffff !important;
@@ -8300,5 +8747,69 @@ details#sim-losses-details {
   .map-osm-legend-item,
   .map-protected-legend-item {
     color: #0f172a !important;
+  }
+
+  details#sim-proposal-details,
+  #sim-print-proposal-cover,
+  #sim-print-proposal-cover .sim-prop-cover-item,
+  #sim-proposal-details .sim-prop-table-wrap,
+  #res-prop-schedule-table,
+  #res-prop-schedule-table th,
+  #res-prop-schedule-table td,
+  #res-prop-checklist.sim-prop-checklist li {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  details#sim-proposal-details {
+    border-left: 3px solid #0284c7 !important;
+  }
+
+  #sim-print-proposal-cover.sim-prop-cover {
+    border: 2px solid #0f172a !important;
+    border-top: 4px solid #0284c7 !important;
+    padding: 8mm !important;
+    margin-bottom: 6mm !important;
+  }
+
+  #sim-print-proposal-cover .sim-prop-cover-header h3,
+  #sim-print-proposal-cover .sim-prop-cover-item strong,
+  #res-prop-schedule-body th[scope="row"],
+  #res-prop-schedule-body td:nth-child(3) {
+    color: #0f172a !important;
+  }
+
+  #sim-print-proposal-cover .sim-prop-cover-item span,
+  #sim-proposal-details .sim-prop-tier-note {
+    color: #334155 !important;
+  }
+
+  #sim-proposal-details #res-prop-summary-badge,
+  #sim-proposal-details #res-prop-cover-tier,
+  #sim-proposal-details #res-prop-total-days,
+  #res-prop-schedule-body th[scope="row"]::before {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+    border-color: #475569 !important;
+  }
+
+  #res-prop-checklist.sim-prop-checklist li::before {
+    color: #065f46 !important;
+  }
+
+  #sim-proposal-details .sim-prop-form-grid,
+  #sim-proposal-details .sim-prop-actions,
+  #ai-offline-badge,
+  .ai-offline-badge,
+  .ai-audit-export-group,
+  .ai-audit-export-btn,
+  #ai-suggest-kit-btn,
+  .ai-suggest-kit-btn {
+    display: none !important;
   }
 }
