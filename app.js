@@ -1,11 +1,26 @@
-// RenewHub - Avaliação de Potencial Renovável com dados NASA POWER
+// RenewHub - Avaliação de Potencial Renovável com dados NASA POWER + Open-Meteo
 // Inspirado em projetos open source como Helio, Open Site Energy e dashboards de energia
+
+const CO2_FACTOR_KG_PER_KWH = 0.45; // Fator aproximado da rede brasileira (kg CO2/kWh)
+const HOURS_PER_YEAR = 8760;
 
 let map;
 let marker;
 let currentLat = null;
 let currentLon = null;
+let currentLocationLabel = '';
 let chart = null;
+let activeRequestId = 0;
+
+let currentMetrics = {
+  ghi: null,
+  wind: null,
+  solarPotential: null,
+  score: null,
+  forecastGhi24h: null
+};
+
+let currentCalc = null;
 
 document.addEventListener('DOMContentLoaded', () => {
   initMap();
@@ -14,6 +29,15 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e.key === 'Enter') searchLocation();
   });
   document.getElementById('calc-btn').addEventListener('click', calculateEconomy);
+  document.getElementById('export-btn').addEventListener('click', exportCsv);
+
+  // Recalcula automaticamente quando o usuário altera os parâmetros da calculadora
+  ['system-size', 'tariff', 'cost-per-kwp'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener('input', calculateEconomy);
+    }
+  });
 });
 
 function initMap() {
@@ -24,21 +48,27 @@ function initMap() {
   }).addTo(map);
 
   map.on('click', (e) => {
+    currentLocationLabel = '';
     setLocation(e.latlng.lat, e.latlng.lng);
   });
 }
 
-function setLocation(lat, lon) {
+function setLocation(lat, lon, label = '') {
   currentLat = lat;
   currentLon = lon;
-  document.getElementById('current-coords').textContent = `Lat: ${lat.toFixed(4)} | Lon: ${lon.toFixed(4)}`;
+  currentLocationLabel = label;
+
+  const coordsText = `Lat: ${lat.toFixed(4)} | Lon: ${lon.toFixed(4)}`;
+  document.getElementById('current-coords').textContent = label
+    ? `${label} (${coordsText})`
+    : coordsText;
 
   if (marker) map.removeLayer(marker);
   marker = L.marker([lat, lon]).addTo(map)
     .bindPopup('Analisando potencial...').openPopup();
 
   map.setView([lat, lon], 10);
-  fetchPowerData(lat, lon);
+  fetchLocationData(lat, lon);
 }
 
 async function searchLocation() {
@@ -47,46 +77,140 @@ async function searchLocation() {
 
   try {
     const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`);
+    if (!res.ok) throw new Error(`Nominatim HTTP ${res.status}`);
     const data = await res.json();
     if (data && data.length > 0) {
-      const { lat, lon } = data[0];
-      setLocation(parseFloat(lat), parseFloat(lon));
+      const { lat, lon, display_name } = data[0];
+      setLocation(parseFloat(lat), parseFloat(lon), display_name || query);
     } else {
       alert('Local não encontrado. Tente outro nome ou clique no mapa.');
     }
   } catch (err) {
+    console.error('Erro na busca de local:', err);
     alert('Erro ao buscar local. Clique no mapa para selecionar.');
   }
 }
 
-async function fetchPowerData(lat, lon) {
+async function fetchLocationData(lat, lon) {
+  const requestId = ++activeRequestId;
   const panel = document.getElementById('results-panel');
   const loading = document.getElementById('loading');
   panel.classList.remove('hidden');
   if (loading) loading.classList.remove('hidden');
 
+  // Reseta estado para a nova localização
+  currentMetrics = {
+    ghi: null,
+    wind: null,
+    solarPotential: null,
+    score: null,
+    forecastGhi24h: null
+  };
+  document.getElementById('ghi-value').textContent = '—';
+  document.getElementById('wind-value').textContent = '—';
+  document.getElementById('solar-potential').textContent = '—';
+  document.getElementById('score-value').textContent = '—';
+  const forecastEl = document.getElementById('forecast-ghi');
+  if (forecastEl) {
+    forecastEl.textContent = '—';
+    forecastEl.removeAttribute('title');
+  }
+
+  // Busca NASA POWER e Open-Meteo em paralelo e de forma independente
+  await Promise.allSettled([
+    fetchPowerData(lat, lon, requestId),
+    fetchForecastData(lat, lon, requestId)
+  ]);
+
+  if (requestId !== activeRequestId) return;
+
+  if (loading) loading.classList.add('hidden');
+  updateMarkerPopup();
+  calculateEconomy();
+}
+
+async function fetchPowerData(lat, lon, requestId) {
   const end = new Date();
   const start = new Date();
   start.setDate(end.getDate() - 30);
-  const fmt = (d) => d.toISOString().slice(0,10).replace(/-/g,'');
+  const fmt = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
 
   const url = `https://power.larc.nasa.gov/api/temporal/daily/point?parameters=ALLSKY_SFC_SW_DWN,WS10M&community=RE&longitude=${lon}&latitude=${lat}&start=${fmt(start)}&end=${fmt(end)}&format=JSON`;
 
   try {
     const res = await fetch(url);
-    if (!res.ok) throw new Error('API error');
+    if (!res.ok) throw new Error(`NASA POWER HTTP ${res.status}`);
     const data = await res.json();
+    if (requestId !== activeRequestId) return;
     processPowerData(data);
   } catch (err) {
-    console.error(err);
+    if (requestId !== activeRequestId) return;
+    console.error('Erro NASA POWER:', err);
     document.getElementById('ghi-value').textContent = 'Erro';
     document.getElementById('wind-value').textContent = '—';
     document.getElementById('solar-potential').textContent = '—';
     document.getElementById('score-value').textContent = '—';
     alert('Não foi possível buscar dados da NASA POWER. Verifique a conexão ou tente outro local.');
-  } finally {
-    if (loading) loading.classList.add('hidden');
   }
+}
+
+async function fetchForecastData(lat, lon, requestId) {
+  const forecastEl = document.getElementById('forecast-ghi');
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&hourly=shortwave_radiation&forecast_days=2&timezone=auto`;
+
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Open-Meteo HTTP ${res.status}`);
+    const data = await res.json();
+    if (requestId !== activeRequestId) return;
+
+    const forecastKwh = computeNext24hGhiKwh(data);
+    if (forecastKwh === null) {
+      throw new Error('Dados horários de radiação indisponíveis');
+    }
+
+    currentMetrics.forecastGhi24h = forecastKwh;
+    if (forecastEl) {
+      forecastEl.textContent = forecastKwh.toFixed(2);
+      forecastEl.title = 'Soma de shortwave_radiation nas próximas 24 horas (Open-Meteo)';
+    }
+  } catch (err) {
+    if (requestId !== activeRequestId) return;
+    console.error('Erro Open-Meteo:', err);
+    currentMetrics.forecastGhi24h = null;
+    if (forecastEl) {
+      forecastEl.textContent = 'N/D';
+      forecastEl.title = 'Não foi possível obter a previsão do Open-Meteo';
+    }
+  }
+}
+
+function computeNext24hGhiKwh(data, nowMs = Date.now()) {
+  const times = data?.hourly?.time;
+  const radiation = data?.hourly?.shortwave_radiation;
+  if (!Array.isArray(times) || !Array.isArray(radiation) || times.length === 0 || radiation.length === 0) {
+    return null;
+  }
+
+  const offsetSeconds = typeof data.utc_offset_seconds === 'number' ? data.utc_offset_seconds : 0;
+  const localNow = new Date(nowMs + offsetSeconds * 1000);
+  const currentHourIso = localNow.toISOString().slice(0, 13) + ':00';
+
+  let startIdx = times.findIndex((t) => t >= currentHourIso);
+  if (startIdx === -1) {
+    startIdx = Math.max(0, radiation.length - 24);
+  } else if (startIdx > radiation.length - 24) {
+    startIdx = Math.max(0, radiation.length - 24);
+  }
+
+  const next24 = radiation
+    .slice(startIdx, startIdx + 24)
+    .filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
+
+  if (next24.length === 0) return null;
+
+  const totalWhPerM2 = next24.reduce((sum, val) => sum + val, 0);
+  return totalWhPerM2 / 1000;
 }
 
 function processPowerData(data) {
@@ -94,34 +218,43 @@ function processPowerData(data) {
   const ghi = props.ALLSKY_SFC_SW_DWN || {};
   const wind = props.WS10M || {};
 
-  const ghiValues = Object.values(ghi).filter(v => v > 0 && v < 100);
-  const windValues = Object.values(wind).filter(v => v > 0 && v < 50);
+  const ghiValues = Object.values(ghi).filter((v) => typeof v === 'number' && v > 0 && v < 100);
+  const windValues = Object.values(wind).filter((v) => typeof v === 'number' && v > 0 && v < 50);
 
-  const avgGhi = ghiValues.length ? (ghiValues.reduce((a,b)=>a+b,0) / ghiValues.length).toFixed(2) : '—';
-  const avgWind = windValues.length ? (windValues.reduce((a,b)=>a+b,0) / windValues.length).toFixed(2) : '—';
+  const avgGhiNum = ghiValues.length ? ghiValues.reduce((a, b) => a + b, 0) / ghiValues.length : null;
+  const avgWindNum = windValues.length ? windValues.reduce((a, b) => a + b, 0) / windValues.length : null;
 
-  const solarPotential = avgGhi !== '—' ? Math.round(parseFloat(avgGhi) * 365 * 0.85) : '—';
+  const avgGhi = avgGhiNum !== null ? avgGhiNum.toFixed(2) : '—';
+  const avgWind = avgWindNum !== null ? avgWindNum.toFixed(2) : '—';
+  const solarPotentialNum = avgGhiNum !== null ? Math.round(avgGhiNum * 365 * 0.85) : null;
+  const solarPotential = solarPotentialNum !== null ? solarPotentialNum : '—';
 
   // Score simples de adequação (0-100)
   let score = 0;
-  if (avgGhi !== '—') {
-    const ghiNum = parseFloat(avgGhi);
-    score += Math.min(70, (ghiNum / 6) * 70); // solar peso maior
+  if (avgGhiNum !== null) {
+    score += Math.min(70, (avgGhiNum / 6) * 70); // solar peso maior
   }
-  if (avgWind !== '—') {
-    const windNum = parseFloat(avgWind);
-    score += Math.min(30, (windNum / 7) * 30); // vento complementar
+  if (avgWindNum !== null) {
+    score += Math.min(30, (avgWindNum / 7) * 30); // vento complementar
   }
-  const finalScore = Math.round(Math.min(100, score));
+  const finalScore = (avgGhiNum !== null || avgWindNum !== null)
+    ? Math.round(Math.min(100, score))
+    : null;
+
+  currentMetrics.ghi = avgGhiNum !== null ? parseFloat(avgGhi) : null;
+  currentMetrics.wind = avgWindNum !== null ? parseFloat(avgWind) : null;
+  currentMetrics.solarPotential = solarPotentialNum;
+  currentMetrics.score = finalScore;
 
   document.getElementById('ghi-value').textContent = avgGhi;
   document.getElementById('wind-value').textContent = avgWind;
   document.getElementById('solar-potential').textContent = solarPotential;
-  document.getElementById('score-value').textContent = finalScore;
+  document.getElementById('score-value').textContent = finalScore !== null ? finalScore : '—';
 
   // Chart dos últimos dias de GHI
-  const labels = Object.keys(ghi).slice(-15).map(d => d.slice(6,8)+'/'+d.slice(4,6));
-  const chartData = Object.values(ghi).slice(-15);
+  const entries = Object.entries(ghi).slice(-15);
+  const labels = entries.map(([d]) => d.slice(6, 8) + '/' + d.slice(4, 6));
+  const chartData = entries.map(([, v]) => (typeof v === 'number' && v >= 0 && v < 100 ? v : null));
 
   if (chart) chart.destroy();
   const ctx = document.getElementById('irradiance-chart').getContext('2d');
@@ -149,21 +282,134 @@ function processPowerData(data) {
   });
 }
 
+function updateMarkerPopup() {
+  if (!marker) return;
+  const ghiStr = currentMetrics.ghi !== null ? `${currentMetrics.ghi.toFixed(2)} kWh/m²/dia` : '—';
+  const forecastStr = currentMetrics.forecastGhi24h !== null ? `${currentMetrics.forecastGhi24h.toFixed(2)} kWh/m²` : 'N/D';
+  const scoreStr = currentMetrics.score !== null ? `${currentMetrics.score}/100` : '—';
+  marker.setPopupContent(
+    `<strong>RenewHub</strong><br>GHI 30d: ${ghiStr}<br>Prev. 24h: ${forecastStr}<br>Score: ${scoreStr}`
+  );
+}
+
 function calculateEconomy() {
-  const size = parseFloat(document.getElementById('system-size').value) || 5;
-  const tariff = parseFloat(document.getElementById('tariff').value) || 0.85;
-  const potentialText = document.getElementById('solar-potential').textContent;
-  const potential = parseFloat(potentialText) || 1400;
+  const sizeInput = parseFloat(document.getElementById('system-size')?.value);
+  const tariffInput = parseFloat(document.getElementById('tariff')?.value);
+  const costPerKwpInput = parseFloat(document.getElementById('cost-per-kwp')?.value);
+
+  const size = Number.isFinite(sizeInput) && sizeInput > 0 ? sizeInput : 5;
+  const tariff = Number.isFinite(tariffInput) && tariffInput > 0 ? tariffInput : 0.85;
+  const costPerKwp = Number.isFinite(costPerKwpInput) && costPerKwpInput > 0 ? costPerKwpInput : 4500;
+
+  const potentialText = document.getElementById('solar-potential')?.textContent;
+  const parsedPotential = parseFloat(potentialText);
+  const potential = Number.isFinite(parsedPotential) && parsedPotential > 0
+    ? parsedPotential
+    : (currentMetrics.solarPotential || 1400);
 
   const annualProduction = size * potential;
   const annualSavings = annualProduction * tariff;
-  const estimatedCost = size * 4500; // R$ 4.500 / kWp aproximado
-  const payback = (estimatedCost / annualSavings).toFixed(1);
+  const estimatedCost = size * costPerKwp;
+  const payback = annualSavings > 0 ? estimatedCost / annualSavings : null;
+  const co2SavingsKg = annualProduction * CO2_FACTOR_KG_PER_KWH;
+  const co2SavingsTons = co2SavingsKg / 1000;
+  const capacityFactor = (potential / HOURS_PER_YEAR) * 100;
 
-  document.getElementById('calc-results').innerHTML = `
-    <strong>Produção anual estimada:</strong> ${Math.round(annualProduction).toLocaleString()} kWh<br>
-    <strong>Economia anual:</strong> R$ ${Math.round(annualSavings).toLocaleString()}<br>
-    <strong>Custo estimado do sistema:</strong> R$ ${estimatedCost.toLocaleString()}<br>
-    <strong>Payback aproximado:</strong> ${payback} anos
+  currentCalc = {
+    size,
+    tariff,
+    costPerKwp,
+    potential,
+    annualProduction,
+    annualSavings,
+    estimatedCost,
+    payback,
+    co2SavingsKg,
+    co2SavingsTons,
+    capacityFactor
+  };
+
+  const fmtInt = (n) => Math.round(n).toLocaleString('pt-BR');
+  const fmtDec = (n, digits = 1) => n.toLocaleString('pt-BR', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits
+  });
+
+  const resultsEl = document.getElementById('calc-results');
+  if (!resultsEl) return;
+
+  resultsEl.innerHTML = `
+    <div class="calc-row"><strong>Produção anual estimada:</strong> <span>${fmtInt(annualProduction)} kWh/ano</span></div>
+    <div class="calc-row"><strong>Economia anual:</strong> <span>R$ ${fmtInt(annualSavings)}</span></div>
+    <div class="calc-row"><strong>Custo estimado do sistema:</strong> <span>R$ ${fmtInt(estimatedCost)} (${fmtInt(costPerKwp)}/kWp)</span></div>
+    <div class="calc-row"><strong>Payback aproximado:</strong> <span>${payback !== null ? fmtDec(payback, 1) + ' anos' : '—'}</span></div>
+    <div class="calc-row calc-eco"><strong>Economia de CO₂ (~0,45 kg/kWh):</strong> <span>${fmtInt(co2SavingsKg)} kg/ano (${fmtDec(co2SavingsTons, 2)} t/ano)</span></div>
+    <div class="calc-row"><strong>Fator de capacidade (Capacity Factor):</strong> <span>${fmtDec(capacityFactor, 1)}%</span></div>
   `;
+}
+
+function escapeCsvField(value) {
+  if (value === null || value === undefined) return '';
+  const str = String(value);
+  if (/[",\n\r]/.test(str)) {
+    return '"' + str.replace(/"/g, '""') + '"';
+  }
+  return str;
+}
+
+function buildCsvContent() {
+  const exportedAt = new Date().toISOString();
+  const rows = [
+    ['Métrica', 'Valor', 'Unidade'],
+    ['Data da Exportação (UTC)', exportedAt, 'ISO 8601'],
+    ['Local', currentLocationLabel || 'Selecionado no mapa', ''],
+    ['Latitude', currentLat !== null ? currentLat.toFixed(6) : '', 'graus'],
+    ['Longitude', currentLon !== null ? currentLon.toFixed(6) : '', 'graus'],
+    ['Irradiação Solar (GHI - média 30d NASA)', currentMetrics.ghi !== null ? currentMetrics.ghi.toFixed(2) : 'N/D', 'kWh/m²/dia'],
+    ['Velocidade do Vento (média 10m)', currentMetrics.wind !== null ? currentMetrics.wind.toFixed(2) : 'N/D', 'm/s'],
+    ['Potencial Solar', currentMetrics.solarPotential !== null ? currentMetrics.solarPotential : 'N/D', 'kWh/kWp/ano'],
+    ['Score de Adequação', currentMetrics.score !== null ? currentMetrics.score : 'N/D', '/ 100'],
+    ['Previsão GHI 24h (Open-Meteo)', currentMetrics.forecastGhi24h !== null ? currentMetrics.forecastGhi24h.toFixed(2) : 'N/D', 'kWh/m²'],
+    ['Tamanho do Sistema', currentCalc ? currentCalc.size : '', 'kWp'],
+    ['Tarifa Média', currentCalc ? currentCalc.tariff.toFixed(2) : '', 'R$/kWh'],
+    ['Custo por kWp', currentCalc ? currentCalc.costPerKwp.toFixed(2) : '', 'R$/kWp'],
+    ['Custo Estimado do Sistema', currentCalc ? Math.round(currentCalc.estimatedCost) : '', 'R$'],
+    ['Produção Anual Estimada', currentCalc ? Math.round(currentCalc.annualProduction) : '', 'kWh/ano'],
+    ['Economia Anual Estimada', currentCalc ? Math.round(currentCalc.annualSavings) : '', 'R$/ano'],
+    ['Payback Aproximado', currentCalc && currentCalc.payback !== null ? currentCalc.payback.toFixed(1) : 'N/D', 'anos'],
+    ['Economia de CO2 Estimada', currentCalc ? Math.round(currentCalc.co2SavingsKg) : '', 'kg CO2/ano'],
+    ['Economia de CO2 Estimada (toneladas)', currentCalc ? currentCalc.co2SavingsTons.toFixed(2) : '', 't CO2/ano'],
+    ['Fator de Capacidade Aproximado', currentCalc ? currentCalc.capacityFactor.toFixed(1) : '', '%']
+  ];
+
+  return rows.map((row) => row.map(escapeCsvField).join(',')).join('\r\n');
+}
+
+function exportCsv() {
+  if (currentLat === null || currentLon === null) {
+    alert('Selecione um local no mapa ou faça uma busca antes de exportar o CSV.');
+    return;
+  }
+
+  if (!currentCalc) {
+    calculateEconomy();
+  }
+
+  const csvContent = buildCsvContent();
+  const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  const latStr = currentLat.toFixed(2);
+  const lonStr = currentLon.toFixed(2);
+  const filename = `renewhub-analise_${latStr}_${lonStr}_${dateStamp}.csv`;
+
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
