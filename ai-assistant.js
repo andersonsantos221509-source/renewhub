@@ -1,6 +1,6 @@
-// RenewHub AI Assistant — Leitura técnica automática, RAG local com limiar de relevância e Consultor técnico
+// RenewHub AI Assistant — Assistente técnico geral integrado ao RenewHub + RAG seletivo por relevância
 // Segurança: em produção usa o proxy /api/ai-chat (process.env.GEMINI_API_KEY no servidor).
-// Sem backend (ex.: GitHub Pages), opera 100% localmente via motor de regras + RAG restrito ao RenewHub.
+// Sem backend (ex.: GitHub Pages), opera localmente para dados NASA POWER/Open-Meteo e Biblioteca Técnica.
 
 (function () {
   const AI_CONFIG = {
@@ -16,36 +16,36 @@
   };
 
   const STATIC_SYSTEM_INSTRUCTION = [
-    'Você é o Consultor Técnico exclusivo do RenewHub.',
-    'Escopo estrito: responda SOMENTE sobre RenewHub, energia solar/eólica, dados NASA POWER (GHI, climatologia anual, WS10M, WS50M), previsão Open-Meteo 24h, coordenadas do mapa, dimensionamento (kWp), calculadora (economia, payback, CO2), otimizações e Biblioteca Técnica (placas PERC/TOPCon/bifacial, aerogeradores, cabos solares/bitolas, inversores e baterias).',
-    'Fora do escopo: recuse em 1 frase objetiva em português e redirecione para análises renováveis no RenewHub.',
-    'Formato obrigatório: português do Brasil técnico e sóbrio, bullets curtos (- ), números diretos com unidades, baseados apenas nos dados fornecidos, zero enrolação e sem clichês de IA.'
+    'Você é o Assistente Técnico de IA integrado ao RenewHub.',
+    'Responda de forma útil, direta e técnica a qualquer pergunta (temas gerais, tecnologia, código, ciência, negócios e dia a dia), além do site RenewHub (energia solar/eólica, dados NASA POWER — GHI, climatologia anual, WS10M, WS50M — previsão Open-Meteo 24h, dimensionamento em kWp, calculadora de payback/CO2 e Biblioteca Técnica de placas, aerogeradores, cabos, inversores e baterias).',
+    'Quando houver DADOS_ATUAIS_RENEWHUB ou BASE_TECNICA_RENEWHUB relevantes no turno do usuário, use esses dados com precisão sem inventar valores ausentes.',
+    'Formato: português do Brasil técnico, sóbrio e conciso; use bullets curtos (- ) quando ajudar, números com unidades, sem clichês de IA e sem enrolação.'
   ].join(' ');
 
-  // Base de conhecimento enxuta restrita ao RenewHub (Local RAG)
+  // Base de conhecimento técnica do RenewHub (RAG seletivo injetado apenas quando relevante)
   const RENEWHUB_KB = [
     {
       id: 'overview',
       title: 'Sobre o RenewHub',
-      tags: ['renewhub', 'site', 'plataforma', 'como', 'usar', 'mapa', 'funcionalidades', 'ajuda', 'exportar', 'csv', 'biblioteca', 'simulador'],
+      tags: ['renewhub', 'plataforma', 'mapa', 'funcionalidades', 'exportar', 'csv', 'biblioteca', 'simulador'],
       content: 'O RenewHub avalia potencial solar e eólico via clique no mapa ou busca por cidade, exibindo GHI, climatologia anual, vento (10 m e 50 m), score (0-100), previsão 24h, calculadora de payback/CO2, gráfico 15d, exportação CSV e Biblioteca Técnica.'
     },
     {
       id: 'nasa-power',
       title: 'Dados NASA POWER',
-      tags: ['nasa', 'power', 'satelite', 'ghi', 'irradiacao', 'solar', 'vento', 'ws10m', 'ws50m', 'climatologia', 'anual', '999', 'historico', '30'],
+      tags: ['nasa', 'power', 'satelite', 'ghi', 'irradiacao', 'solar', 'vento', 'ws10m', 'ws50m', 'climatologia', 'anual', '999', 'historico'],
       content: 'NASA POWER fornece média dos últimos 30 dias de GHI (ALLSKY_SFC_SW_DWN, kWh/m²/dia) e vento a 10 m (WS10M, m/s), além da climatologia anual de GHI e vento a 50 m (WS50M). Valores -999 são filtrados automaticamente.'
     },
     {
       id: 'open-meteo',
       title: 'Previsão Open-Meteo 24h',
-      tags: ['open', 'meteo', 'previsao', '24h', 'clima', 'nuvens', 'temperatura', 'calor', 'radiacao', 'tempo'],
+      tags: ['openmeteo', 'meteo', 'previsao', '24h', 'clima', 'nuvens', 'temperatura', 'calor', 'radiacao'],
       content: 'Open-Meteo fornece radiação de ondas curtas (kWh/m²) e temperatura (2 m) das próximas 24h. Calor acima de 32°C reduz eficiência FV em ~0,35%-0,45%/°C acima de 25°C.'
     },
     {
       id: 'score',
       title: 'Score de Adequação',
-      tags: ['score', 'nota', 'adequacao', 'pontuacao', 'classificacao', 'avaliacao'],
+      tags: ['score', 'adequacao', 'pontuacao', 'classificacao', 'avaliacao', 'renewhub'],
       content: 'Score 0-100 combina solar (até 70 pts, ref. GHI 6 kWh/m²/dia) e vento (até 30 pts, ref. 7 m/s).'
     },
     {
@@ -57,7 +57,7 @@
     {
       id: 'sizing',
       title: 'Dimensionamento de Sistema',
-      tags: ['tamanho', 'sistema', 'kwp', 'potencia', 'dimensionar', 'dimensionamento', 'consumo', 'kwh', 'mes', 'paineis', 'modulos', 'placa'],
+      tags: ['tamanho', 'kwp', 'potencia', 'dimensionar', 'dimensionamento', 'consumo', 'kwh', 'paineis', 'modulos', 'placa'],
       content: 'kWp sugerido = consumo mensal / (rendimento específico anual / 12), arredondado em passos de 0,5 kWp com PR 85%. Referência de módulo: ~550 Wp por painel.'
     },
     {
@@ -81,40 +81,35 @@
     {
       id: 'solar-cables',
       title: 'Biblioteca Técnica: Cabos Solares',
-      tags: ['cabo', 'cabos', 'fio', 'fios', 'bitola', 'bitolas', '4mm2', '6mm2', '10mm2', '4mm', '6mm', '10mm', 'mm2', 'queda', 'tensao', 'nbr', '16612', 'uv', 'isolacao', 'distancia', 'string', 'cc', 'biblioteca', 'material', 'materiais'],
+      tags: ['cabo', 'cabos', 'fio', 'fios', 'bitola', 'bitolas', '4mm2', '6mm2', '10mm2', '4mm', '6mm', '10mm', 'mm2', 'queda', 'tensao', 'nbr', '16612', 'uv', 'isolacao', 'distancia', 'biblioteca', 'material', 'materiais'],
       content: 'Cabos fotovoltaicos exigem dupla isolação e proteção UV (NBR 16612). Bitolas comuns: 4 mm² (strings curtas), 6 mm² (padrão residencial/comercial) e 10 mm² (longas distâncias até o inversor). Limite técnico de queda de tensão: <=2% em CC e <=4% total.'
     },
     {
       id: 'inverters-batteries',
       title: 'Biblioteca Técnica: Inversores e Baterias',
-      tags: ['inversor', 'inversores', 'string', 'microinversor', 'microinversores', 'hibrido', 'overload', 'fdi', 'bateria', 'baterias', 'lfp', 'lifepo4', 'litio', 'chumbo', 'acido', 'backup', 'offgrid', 'ciclos', 'descarga', 'biblioteca', 'material', 'materiais'],
+      tags: ['inversor', 'inversores', 'microinversor', 'microinversores', 'hibrido', 'overload', 'fdi', 'bateria', 'baterias', 'lfp', 'lifepo4', 'litio', 'chumbo', 'acido', 'backup', 'offgrid', 'ciclos', 'descarga', 'biblioteca', 'material', 'materiais'],
       content: 'Inversor string: menor custo em telhados sem sombra; microinversor: otimização por módulo com sombreamento; híbrido: integra backup/baterias. FDI/overload típico: 1,1-1,3. Baterias LFP (LiFePO4): 80-90% DoD e 4.000-6.000 ciclos, superando chumbo-ácido (50% DoD, ~500-1.000 ciclos).'
     }
   ];
 
-  const DOMAIN_KEYWORDS = new Set([
+  // Palavras-chave usadas apenas para injeção seletiva de contexto (economia de tokens) e roteamento local — nunca para bloquear perguntas
+  const RENEWHUB_KEYWORDS = new Set([
     'renewhub', 'solar', 'eolico', 'eolica', 'vento', 'ghi', 'irradiacao', 'radiacao',
-    'nasa', 'power', 'open', 'meteo', 'satelite', 'previsao', 'score', 'potencial',
+    'nasa', 'power', 'openmeteo', 'meteo', 'satelite', 'previsao', 'score', 'potencial',
     'climatologia', 'ws10m', 'ws50m', '50m', '10m',
-    'sistema', 'kwp', 'kwh', 'potencia', 'consumo', 'dimensionar', 'dimensionamento', 'painel',
+    'kwp', 'kwh', 'potencia', 'consumo', 'dimensionar', 'dimensionamento', 'painel',
     'paineis', 'modulo', 'modulos', 'placa', 'placas', 'perc', 'topcon', 'bifacial', 'albedo',
-    'inversor', 'inversores', 'microinversor', 'microinversores', 'string', 'overload', 'fdi',
+    'inversor', 'inversores', 'microinversor', 'microinversores', 'overload', 'fdi',
     'bateria', 'baterias', 'lfp', 'lifepo4', 'litio', 'chumbo', 'backup', 'offgrid',
     'cabo', 'cabos', 'fio', 'fios', 'bitola', 'bitolas', 'mm2', '4mm2', '6mm2', '10mm2', 'tensao', 'nbr', '16612',
-    'rendimento', 'calculadora', 'economia', 'payback', 'retorno', 'custo', 'capex', 'tarifa', 'co2', 'carbono',
-    'capacidade', 'inclinacao', 'angulo', 'orientacao', 'norte', 'sul', 'hemisferio',
+    'rendimento', 'calculadora', 'economia', 'payback', 'capex', 'tarifa', 'co2', 'carbono',
+    'inclinacao', 'orientacao', 'hemisferio', 'telhado',
     'otimizacao', 'otimizacoes', 'eficiencia', 'temperatura', 'calor', 'ventilacao',
-    'mapa', 'local', 'cidade', 'coordenada', 'coordenadas', 'latitude', 'longitude',
+    'mapa', 'coordenada', 'coordenadas', 'latitude', 'longitude',
     'hibrido', 'turbina', 'turbinas', 'aerogerador', 'aerogeradores', 'cutin', 'rugosidade', 'microeolica',
-    'energia', 'renovavel', 'renovaveis', 'geracao', 'producao', 'csv', 'exportar',
-    'biblioteca', 'catalogo', 'simulador', 'simulacao', 'material', 'materiais',
-    'api', 'chave', 'gemini', 'resumo', 'analise', 'analisar'
+    'energia', 'renovavel', 'renovaveis', 'geracao', 'csv', 'exportar',
+    'biblioteca', 'catalogo', 'simulador', 'simulacao', 'material', 'materiais'
   ]);
-
-  const OFF_TOPIC_REPLY = [
-    '- Escopo restrito ao **RenewHub**: respondo apenas sobre potencial solar/eólico, NASA POWER (GHI, WS10M, WS50M), Open-Meteo, dimensionamento (kWp), calculadora e Biblioteca Técnica (placas, aerogeradores, cabos, inversores e baterias).',
-    '- Selecione um ponto no mapa ou faça uma pergunta técnica sobre energia renovável.'
-  ].join('\n');
 
   let chatHistory = []; // Memória de janela deslizante (máx 6 mensagens)
   let lastLocationKey = '';
@@ -128,15 +123,24 @@
       .replace(/[\u0300-\u036f]/g, '');
   }
 
+  const STOPWORDS = new Set([
+    'de', 'da', 'do', 'das', 'dos', 'em', 'no', 'na', 'nos', 'nas',
+    'um', 'uma', 'uns', 'umas', 'ao', 'aos', 'ou', 'se', 'por', 'para',
+    'com', 'sem', 'que', 'qual', 'quais', 'como', 'entre', 'sobre', 'mais',
+    'muito', 'muita', 'isso', 'isto', 'esse', 'essa', 'este', 'esta', 'seu', 'sua',
+    'the', 'and', 'for', 'with', 'how', 'what'
+  ]);
+
   function tokenize(str) {
     return normalizeText(str)
+      .replace(/open[\s-]*meteo/g, 'openmeteo')
       .replace(/cut[\s-]*in/g, 'cutin')
       .replace(/off[\s-]*grid/g, 'offgrid')
       .replace(/mm[²2]/g, 'mm2')
       .replace(/(\d+)\s*mm2/g, '$1mm2 mm2')
       .replace(/[^a-z0-9\s]/g, ' ')
       .split(/\s+/)
-      .filter((t) => t.length >= 2);
+      .filter((t) => t.length >= 2 && !STOPWORDS.has(t));
   }
 
   function readValidMetric(value) {
@@ -178,13 +182,25 @@
       .slice(0, AI_CONFIG.ragTopK);
   }
 
-  function isOnTopic(query, ragChunks) {
+  function isRenewHubQuery(query, ragChunks) {
     if (ragChunks.length > 0) return true;
     const tokens = tokenize(query);
-    if (tokens.some((t) => DOMAIN_KEYWORDS.has(t))) return true;
-    if (/\b\d+\s*(kwh|kwp|w|m\/s|r\$|mm2|mm²)\b/i.test(query)) return true;
-    if (/^(oi|ola|olá|bom dia|boa tarde|boa noite|ajuda|help|resumo|status)\b/i.test(query.trim())) return true;
+    if (tokens.some((t) => RENEWHUB_KEYWORDS.has(t))) return true;
+    if (/\b\d+\s*(kwh|kwp|m\/s|mm2|mm²)\b/i.test(query)) return true;
+    if (/^(resumo|status)\b/i.test(query.trim())) return true;
     return false;
+  }
+
+  function isApiConfigQuery(normalizedQuery) {
+    return /\b(gemini|api[\s_-]*key|chave\s+(da\s+|de\s+)?api|chave\s+gemini|configurar\s+(a\s+)?(api|chave))\b/.test(normalizedQuery);
+  }
+
+  function shouldInjectLocationContext(query, state, ragChunks) {
+    const hasLocation = Number.isFinite(state?.lat) && Number.isFinite(state?.lon);
+    if (!hasLocation) return false;
+    if (isRenewHubQuery(query, ragChunks)) return true;
+    // Referência implícita ao ponto selecionado no mapa (ex.: "esse lugar é bom?")
+    return /\b(esse|este|essa|esta|aqui|daqui|ponto|lugar|local|regiao|cidade)\b/.test(normalizeText(query));
   }
 
   function getState() {
@@ -480,10 +496,6 @@
   }
 
   function generateLocalResponse(query, state, ragChunks) {
-    if (!isOnTopic(query, ragChunks)) {
-      return OFF_TOPIC_REPLY;
-    }
-
     const q = normalizeText(query);
     const m = state.metrics || {};
     const hasLocation = Number.isFinite(state.lat) && Number.isFinite(state.lon);
@@ -492,11 +504,27 @@
     const { ws50m, climatologyGhi } = getOptionalMetrics(state);
     const customConsumption = extractMonthlyKwhFromQuery(query);
 
-    if (/\b(api|chave|gemini)\b/.test(q)) {
+    if (isApiConfigQuery(q)) {
       return [
-        '- Em produção (Vercel/Node), configure `GEMINI_API_KEY` no servidor para ativar `/api/ai-chat`.',
+        '- Em produção (Vercel/Node), configure `GEMINI_API_KEY` no servidor para ativar `/api/ai-chat` com respostas completas para qualquer tema.',
         '- Para testes locais sem backend, clique em **API** acima e informe uma chave temporária (`sessionStorage`) de aistudio.google.com/apikey.',
-        '- Sem chave, o modo local analisa NASA POWER, Open-Meteo e a Biblioteca Técnica instantaneamente.'
+        '- Sem chave, o modo local continua analisando NASA POWER, Open-Meteo e a Biblioteca Técnica instantaneamente.'
+      ].join('\n');
+    }
+
+    if (/^(oi|ola|bom dia|boa tarde|boa noite|ajuda|help)\b/.test(q.trim())) {
+      return [
+        '- Olá! Sou o assistente técnico integrado ao **RenewHub**.',
+        '- Com o Gemini ativo (`/api/ai-chat` ou **API**), respondo a **qualquer pergunta** (temas gerais, código, engenharia, ciência ou negócios).',
+        '- Em modo local estático, analiso na hora dados **NASA POWER** (GHI, WS10M, WS50M), **Open-Meteo 24h**, dimensionamento (`kWp`) e a **Biblioteca Técnica**.'
+      ].join('\n');
+    }
+
+    if (!isRenewHubQuery(query, ragChunks)) {
+      return [
+        '- Esta instância está operando em **modo local estático** (sem backend `/api/ai-chat` ou chave Gemini ativa nesta sessão).',
+        '- Para respostas completas com **Gemini** sobre qualquer tema geral ou técnico, configure `GEMINI_API_KEY` no servidor ou clique em **API** acima para testes locais (`sessionStorage`).',
+        '- Enquanto isso, o motor local responde instantaneamente sobre dados de satélite (NASA POWER / Open-Meteo), dimensionamento solar/eólico e a Biblioteca Técnica.'
       ].join('\n');
     }
 
@@ -695,9 +723,12 @@
   }
 
   async function callDevBrowserGemini(message, snapshot, ragChunks, apiKey) {
-    const parts = [`DADOS_ATUAIS_RENEWHUB: ${JSON.stringify(snapshot)}`];
+    const parts = [];
+    if (snapshot) {
+      parts.push(`DADOS_ATUAIS_RENEWHUB: ${JSON.stringify(snapshot)}`);
+    }
     if (ragChunks.length > 0) {
-      parts.push('BASE_CONHECIMENTO_RELEVANTE:\n' + ragChunks.map((c) => `[${c.title}] ${c.content}`).join('\n'));
+      parts.push('BASE_TECNICA_RENEWHUB:\n' + ragChunks.map((c) => `[${c.title}] ${c.content}`).join('\n'));
     }
     parts.push('PERGUNTA_USUARIO: ' + message);
 
@@ -714,7 +745,7 @@
           })),
           { role: 'user', parts: [{ text: parts.join('\n\n') }] }
         ],
-        generationConfig: { temperature: 0.3, maxOutputTokens: 320 }
+        generationConfig: { temperature: 0.35, maxOutputTokens: 480 }
       })
     });
     if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
@@ -756,16 +787,11 @@
 
     const state = getState();
     const ragChunks = retrieveRelevantChunks(prompt);
+    const snapshot = shouldInjectLocationContext(prompt, state, ragChunks)
+      ? buildCompactSnapshot(state)
+      : null;
 
-    // Guarda de escopo antes da chamada de API: economiza 100% de tokens e não polui memória
-    if (!isOnTopic(prompt, ragChunks)) {
-      appendMessage('bot', OFF_TOPIC_REPLY, 'Escopo RenewHub');
-      if (sendBtn) sendBtn.disabled = false;
-      return;
-    }
-
-    const thinkingEl = appendMessage('bot', 'Analisando dados técnicos...', '', true);
-    const snapshot = buildCompactSnapshot(state);
+    const thinkingEl = appendMessage('bot', 'Processando resposta...', '', true);
 
     let reply = null;
     let meta = '';
@@ -789,7 +815,7 @@
       }
     }
 
-    // 3. Fallback 100% local (regras + RAG restrito ao RenewHub)
+    // 3. Fallback local estático (motor técnico RenewHub + orientação para Gemini em temas gerais)
     if (!reply) {
       setModeBadge('Modo local', false);
       reply = generateLocalResponse(prompt, state, ragChunks);
@@ -812,7 +838,7 @@
     chatHistory = [];
     const box = document.getElementById('ai-messages');
     if (box) box.innerHTML = '';
-    appendMessage('bot', '- Consultor técnico **RenewHub** pronto.\n- Selecione um ponto no mapa para analisar GHI, vento (10 m / 50 m) e kWp, ou consulte a Biblioteca Técnica (placas, aerogeradores, cabos, inversores e baterias).');
+    appendMessage('bot', '- Assistente técnico **RenewHub** pronto.\n- Pergunte sobre **qualquer tema** (geral, técnico, código, ciência) ou selecione um ponto no mapa para analisar GHI, vento (10 m / 50 m), kWp e a Biblioteca Técnica.');
   }
 
   function handleLocationUpdate(state) {

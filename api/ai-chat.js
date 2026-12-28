@@ -2,11 +2,10 @@
 // Configure GEMINI_API_KEY nas variáveis de ambiente (nunca exponha no front-end).
 
 const STATIC_SYSTEM_INSTRUCTION = [
-  'Você é o Consultor Técnico exclusivo do RenewHub.',
-  'Escopo estrito: responda SOMENTE sobre RenewHub, energia solar/eólica, dados NASA POWER (GHI, climatologia anual, WS10M, WS50M), previsão Open-Meteo 24h, coordenadas do mapa, dimensionamento (kWp), calculadora (economia, payback, CO2), otimizações e Biblioteca Técnica (placas PERC/TOPCon/bifacial, aerogeradores, cabos solares/bitolas, inversores e baterias).',
-  'Fora do escopo: recuse em 1 frase objetiva em português e redirecione para análises renováveis no RenewHub.',
-  'Formato obrigatório: português do Brasil técnico e sóbrio, bullets curtos (- ), números diretos com unidades, baseados apenas nos dados fornecidos, zero enrolação e sem clichês de IA.',
-  'Se algum dado estiver indisponível ou nulo, informe claramente sem inventar valores.'
+  'Você é o Assistente Técnico de IA integrado ao RenewHub.',
+  'Responda de forma útil, direta e técnica a qualquer pergunta (temas gerais, tecnologia, código, ciência, negócios e dia a dia), além do site RenewHub (energia solar/eólica, dados NASA POWER — GHI, climatologia anual, WS10M, WS50M — previsão Open-Meteo 24h, dimensionamento em kWp, calculadora de payback/CO2 e Biblioteca Técnica de placas, aerogeradores, cabos, inversores e baterias).',
+  'Quando houver DADOS_ATUAIS_RENEWHUB ou BASE_TECNICA_RENEWHUB relevantes no turno do usuário, use esses dados com precisão sem inventar valores ausentes.',
+  'Formato: português do Brasil técnico, sóbrio e conciso; use bullets curtos (- ) quando ajudar, números com unidades, sem clichês de IA e sem enrolação.'
 ].join(' ');
 
 function sanitizeHistory(history) {
@@ -51,7 +50,7 @@ function buildDynamicUserTurn(message, context, ragChunks) {
   const safeChunks = sanitizeRagChunks(ragChunks);
   if (safeChunks.length > 0) {
     const kbText = safeChunks.map((c) => `[${c.title}] ${c.content}`).join('\n');
-    parts.push('BASE_CONHECIMENTO_RELEVANTE:\n' + kbText);
+    parts.push('BASE_TECNICA_RENEWHUB:\n' + kbText);
   }
   parts.push('PERGUNTA_USUARIO: ' + message.trim().slice(0, 800));
   return parts.join('\n\n');
@@ -101,8 +100,8 @@ module.exports = async function handler(req, res) {
       { role: 'user', parts: [{ text: userTurn }] }
     ],
     generationConfig: {
-      temperature: 0.3,
-      maxOutputTokens: 320
+      temperature: 0.35,
+      maxOutputTokens: 480
     }
   };
 
