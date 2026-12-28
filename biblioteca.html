@@ -979,6 +979,132 @@
         </div>
       </section>
 
+
+      <section class="section" id="hidrogenio-verde" aria-labelledby="h2v-title">
+        <details id="hidrogenio-verde-details" class="calc-collapsible" style="border:1px solid rgba(148,163,184,0.22);border-radius:14px;padding:1rem 1.15rem;background:rgba(15,23,42,0.45);">
+          <summary id="h2v-title" style="cursor:pointer;font-size:1.18rem;font-weight:700;list-style-position:outside;">
+            Calculadora de Hidrogênio Verde (H₂V — Lei 14.948/2024) — Eletrólise Renovável &amp; LCOH
+          </summary>
+          <p class="section-sub" style="margin-top:0.5rem;">Estime produção anual de H₂V, demanda de água desmineralizada, LCOH (US$/kg e R$/kg com CRF via WACC, vida útil e OPEX editáveis) e emissões evitadas frente ao H₂ cinza (SMR ~10 kgCO₂/kg H₂).</p>
+
+          <div class="cable-calc-grid" data-h2v-calc style="margin-top:0.9rem;">
+            <form class="cable-calc-form" id="h2v-form" novalidate>
+              <div class="calc-field calc-field-full">
+                <span style="font-size:0.82rem;font-weight:600;display:block;margin-bottom:0.35rem;">Cenários de referência rápidos</span>
+                <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-h2v-preset="1000,28">Piloto Industrial 1 MW (Solar 28% FC)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-h2v-preset="10000,45">Hub Híbrido NE 10 MW (45% FC)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-h2v-preset="100000,60">Planta Exportação 100 MW (Eólica+Solar 60% FC)</button>
+                </div>
+              </div>
+
+              <div class="calc-field calc-field-full">
+                <label for="h2v-tech">Tecnologia do Eletrolisador</label>
+                <select id="h2v-tech" name="electrolyzerType">
+                  <option value="alcalino" selected>Alcalino (52 kWh/kg · US$ 900/kW)</option>
+                  <option value="pem">PEM (55 kWh/kg · US$ 1.200/kW)</option>
+                </select>
+              </div>
+
+              <div class="calc-field">
+                <label for="h2v-power-kw">Potência Renovável / Eletrolisador (kW)</label>
+                <input type="number" id="h2v-power-kw" name="powerKw" value="10000" min="1" step="100" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="h2v-fc">Fator de Capacidade (1–100%)</label>
+                <input type="number" id="h2v-fc" name="capacityFactorPct" value="45" min="1" max="100" step="1" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="h2v-spec-energy">Consumo Específico (50–58 kWh/kg H₂)</label>
+                <input type="number" id="h2v-spec-energy" name="specificEnergyKwhPerKg" value="52" min="45" max="70" step="0.5" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="h2v-water">Demanda de Água (9–15 L/kg H₂)</label>
+                <input type="number" id="h2v-water" name="waterLitersPerKg" value="11" min="9" max="25" step="0.5" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="h2v-capex">CAPEX Eletrolisador (US$/kW)</label>
+                <input type="number" id="h2v-capex" name="capexUsdPerKw" value="900" min="50" step="25" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="h2v-lcoe">LCOE Energia Renovável (US$/MWh)</label>
+                <input type="number" id="h2v-lcoe" name="energyLcoeUsdPerMwh" value="35" min="1" step="1" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="h2v-fx">Câmbio (R$/US$)</label>
+                <input type="number" id="h2v-fx" name="fxBrlPerUsd" value="5.50" min="0.1" step="0.05" inputmode="decimal">
+              </div>
+              <div class="calc-field">
+                <label for="h2v-wacc">WACC (%/ano)</label>
+                <input type="number" id="h2v-wacc" name="waccPct" value="8.5" min="0" max="30" step="0.25" inputmode="decimal">
+              </div>
+
+              <div class="calc-field">
+                <label for="h2v-lifetime">Vida Útil (anos)</label>
+                <input type="number" id="h2v-lifetime" name="lifetimeYears" value="20" min="1" max="40" step="1" inputmode="numeric">
+              </div>
+              <div class="calc-field">
+                <label for="h2v-opex">OPEX (% CAPEX/ano)</label>
+                <input type="number" id="h2v-opex" name="opexPctCapex" value="3.0" min="0" max="25" step="0.25" inputmode="decimal">
+              </div>
+            </form>
+
+            <div class="cable-calc-result" id="h2v-result" aria-live="polite">
+              <div class="calc-status-row">
+                <span class="calc-status-badge calc-status-ok" data-h2v-status>Calculando LCOH...</span>
+                <span class="calc-norm-tag">Lei 14.948/2024 · Eletrólise H₂V</span>
+              </div>
+
+              <p class="calc-warn-note hidden" role="alert" data-h2v-alert></p>
+
+              <div class="calc-kpi-grid calc-kpi-grid-4">
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>Produção Anual</span>
+                  <strong data-h2v-kpi-h2>—</strong>
+                  <small data-h2v-kpi-h2-sub></small>
+                </div>
+                <div class="calc-kpi calc-kpi-primary">
+                  <span>LCOH (US$/kg · R$/kg)</span>
+                  <strong data-h2v-kpi-lcoh>—</strong>
+                  <small data-h2v-kpi-lcoh-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>Demanda Hídrica</span>
+                  <strong data-h2v-kpi-water>—</strong>
+                  <small data-h2v-kpi-water-sub></small>
+                </div>
+                <div class="calc-kpi">
+                  <span>CO₂ Evitado vs. H₂ Cinza SMR</span>
+                  <strong data-h2v-kpi-co2>—</strong>
+                  <small data-h2v-kpi-co2-sub></small>
+                </div>
+              </div>
+
+              <div class="compare-table-wrap" style="margin-top:0.85rem;">
+                <table class="spec-table compare-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Componente do LCOH</th>
+                      <th scope="col" class="num">US$/kg H₂</th>
+                      <th scope="col" class="num">R$/kg H₂</th>
+                      <th scope="col" class="num">Participação (%)</th>
+                    </tr>
+                  </thead>
+                  <tbody data-h2v-tbody>
+                    <tr><th scope="row">Carregando...</th><td colspan="3">—</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <p class="calc-formula-note" data-h2v-note></p>
+            </div>
+          </div>
+        </details>
+      </section>
+
       <section class="section" id="normas-certificacoes" aria-labelledby="normas-title">
         <div class="section-head">
           <h2 id="normas-title">Normas e Certificações Aplicáveis</h2>

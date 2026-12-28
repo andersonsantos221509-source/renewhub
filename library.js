@@ -6616,6 +6616,397 @@
     render();
   }
 
+
+  // =========================================================================
+  // Calculadora de Hidrogênio Verde (H2V — Lei 14.948/2024) — Eletrólise & LCOH
+  // =========================================================================
+  const H2V_ELECTROLYZER_DEFAULTS = {
+    alcalino: { label: "Alcalino (AEL)", specificEnergyKwhPerKg: 52, capexUsdPerKw: 900 },
+    pem: { label: "PEM (Membrana de Troca Protônica)", specificEnergyKwhPerKg: 55, capexUsdPerKw: 1200 }
+  };
+
+  function parseH2vNum(obj, key, fallback) {
+    if (!obj || !Object.prototype.hasOwnProperty.call(obj, key) || obj[key] === undefined) {
+      return fallback;
+    }
+    const raw = obj[key];
+    if (raw === null || raw === "" || typeof raw === "boolean") return NaN;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  function calculateGreenHydrogenLcoh(input) {
+    const inp = input && typeof input === "object" ? input : {};
+    const rawType = String(inp.electrolyzerType || "alcalino").trim().toLowerCase();
+    const electrolyzerType = rawType === "pem" ? "pem" : "alcalino";
+    const tech = H2V_ELECTROLYZER_DEFAULTS[electrolyzerType];
+
+    const powerKw = parseH2vNum(inp, "powerKw", 10000);
+    const capacityFactorPct = parseH2vNum(inp, "capacityFactorPct", 45);
+    const specificEnergyKwhPerKg = parseH2vNum(inp, "specificEnergyKwhPerKg", tech.specificEnergyKwhPerKg);
+    const waterLitersPerKg = parseH2vNum(inp, "waterLitersPerKg", 11);
+    const capexUsdPerKw = parseH2vNum(inp, "capexUsdPerKw", tech.capexUsdPerKw);
+    const energyLcoeUsdPerMwh = parseH2vNum(inp, "energyLcoeUsdPerMwh", 35);
+    const fxBrlPerUsd = parseH2vNum(inp, "fxBrlPerUsd", 5.5);
+    const waccPct = parseH2vNum(inp, "waccPct", 8.5);
+    const lifetimeYears = parseH2vNum(inp, "lifetimeYears", 20);
+    const opexPctCapex = parseH2vNum(inp, "opexPctCapex", 3.0);
+    const waterCostUsdPerM3 = parseH2vNum(inp, "waterCostUsdPerM3", 2.5);
+    const smrCo2KgPerKgH2 = parseH2vNum(inp, "smrCo2KgPerKgH2", 10.0);
+
+    if (!Number.isFinite(powerKw) || powerKw <= 0) {
+      return { ok: false, error: "Informe uma potência renovável/eletrolisador válida (> 0 kW)." };
+    }
+    if (!Number.isFinite(capacityFactorPct) || capacityFactorPct < 1 || capacityFactorPct > 100) {
+      return { ok: false, error: "O Fator de Capacidade deve estar entre 1% e 100%." };
+    }
+    if (!Number.isFinite(specificEnergyKwhPerKg) || specificEnergyKwhPerKg < 45 || specificEnergyKwhPerKg > 70) {
+      return { ok: false, error: "O consumo específico do eletrolisador deve estar entre 45 e 70 kWh/kg H₂." };
+    }
+    if (!Number.isFinite(waterLitersPerKg) || waterLitersPerKg < 9 || waterLitersPerKg > 25) {
+      return { ok: false, error: "A demanda hídrica deve estar entre 9 e 25 L/kg H₂." };
+    }
+    if (!Number.isFinite(capexUsdPerKw) || capexUsdPerKw <= 0) {
+      return { ok: false, error: "O CAPEX do eletrolisador deve ser maior que zero (US$/kW)." };
+    }
+    if (!Number.isFinite(energyLcoeUsdPerMwh) || energyLcoeUsdPerMwh <= 0) {
+      return { ok: false, error: "O custo de energia renovável (LCOE) deve ser maior que zero (US$/MWh)." };
+    }
+    if (!Number.isFinite(fxBrlPerUsd) || fxBrlPerUsd <= 0) {
+      return { ok: false, error: "A taxa de câmbio (R$/US$) deve ser maior que zero." };
+    }
+    if (!Number.isFinite(waccPct) || waccPct < 0 || waccPct > 30) {
+      return { ok: false, error: "O WACC deve estar entre 0% e 30% ao ano." };
+    }
+    if (!Number.isFinite(lifetimeYears) || !Number.isInteger(lifetimeYears) || lifetimeYears < 1 || lifetimeYears > 40) {
+      return { ok: false, error: "A vida útil deve ser um número inteiro entre 1 e 40 anos." };
+    }
+    if (!Number.isFinite(opexPctCapex) || opexPctCapex < 0 || opexPctCapex > 25) {
+      return { ok: false, error: "O OPEX anual deve estar entre 0% e 25% do CAPEX." };
+    }
+    if (!Number.isFinite(waterCostUsdPerM3) || waterCostUsdPerM3 < 0) {
+      return { ok: false, error: "O custo da água desmineralizada deve ser >= 0 US$/m³." };
+    }
+    if (!Number.isFinite(smrCo2KgPerKgH2) || smrCo2KgPerKgH2 <= 0) {
+      return { ok: false, error: "O fator de emissão SMR deve ser > 0 kgCO₂/kg H₂." };
+    }
+
+    const annualElectricityKwh = powerKw * 8760 * (capacityFactorPct / 100);
+    const annualElectricityMwh = annualElectricityKwh / 1000;
+    const annualH2Kg = annualElectricityKwh / specificEnergyKwhPerKg;
+    const annualH2Tons = annualH2Kg / 1000;
+    const annualWaterM3 = (annualH2Kg * waterLitersPerKg) / 1000;
+    const totalCapexUsd = powerKw * capexUsdPerKw;
+    const totalCapexBrl = totalCapexUsd * fxBrlPerUsd;
+
+    const w = waccPct / 100;
+    const crf = w > 0
+      ? (w * Math.pow(1 + w, lifetimeYears)) / (Math.pow(1 + w, lifetimeYears) - 1)
+      : (1 / lifetimeYears);
+
+    const annualCapexUsd = totalCapexUsd * crf;
+    const annualEnergyCostUsd = annualElectricityMwh * energyLcoeUsdPerMwh;
+    const annualOpexUsd = totalCapexUsd * (opexPctCapex / 100);
+    const annualWaterCostUsd = annualWaterM3 * waterCostUsdPerM3;
+    const totalAnnualCostUsd = annualCapexUsd + annualEnergyCostUsd + annualOpexUsd + annualWaterCostUsd;
+
+    const lcohCapexUsdKg = annualCapexUsd / annualH2Kg;
+    const lcohEnergyUsdKg = annualEnergyCostUsd / annualH2Kg;
+    const lcohOpexWaterUsdKg = (annualOpexUsd + annualWaterCostUsd) / annualH2Kg;
+    const lcohUsdPerKg = totalAnnualCostUsd / annualH2Kg;
+    const lcohBrlPerKg = lcohUsdPerKg * fxBrlPerUsd;
+
+    const lcohCapexBrlKg = lcohCapexUsdKg * fxBrlPerUsd;
+    const lcohEnergyBrlKg = lcohEnergyUsdKg * fxBrlPerUsd;
+    const lcohOpexWaterBrlKg = lcohOpexWaterUsdKg * fxBrlPerUsd;
+
+    const co2AvoidedTonsYear = (annualH2Kg * smrCo2KgPerKgH2) / 1000;
+
+    const capexSharePct = totalAnnualCostUsd > 0 ? (annualCapexUsd / totalAnnualCostUsd) * 100 : 0;
+    const energySharePct = totalAnnualCostUsd > 0 ? (annualEnergyCostUsd / totalAnnualCostUsd) * 100 : 0;
+    const opexWaterSharePct = totalAnnualCostUsd > 0 ? ((annualOpexUsd + annualWaterCostUsd) / totalAnnualCostUsd) * 100 : 0;
+
+    const numericOutputs = [
+      annualElectricityKwh, annualElectricityMwh, annualH2Kg, annualH2Tons, annualWaterM3,
+      totalCapexUsd, totalCapexBrl, crf, annualCapexUsd, annualEnergyCostUsd, annualOpexUsd,
+      annualWaterCostUsd, totalAnnualCostUsd, lcohCapexUsdKg, lcohEnergyUsdKg,
+      lcohOpexWaterUsdKg, lcohUsdPerKg, lcohBrlPerKg, co2AvoidedTonsYear,
+      capexSharePct, energySharePct, opexWaterSharePct
+    ];
+    if (numericOutputs.some((v) => !Number.isFinite(v))) {
+      return { ok: false, error: "Erro numérico nos parâmetros informados." };
+    }
+
+    const alerts = [];
+    if (specificEnergyKwhPerKg < 50 || specificEnergyKwhPerKg > 58) {
+      alerts.push("Consumo específico fora da faixa típica comercial (50–58 kWh/kg H₂).");
+    }
+    if (waterLitersPerKg < 9 || waterLitersPerKg > 15) {
+      alerts.push("Demanda hídrica fora da faixa usual com purificação/osmose reversa (9–15 L/kg H₂).");
+    }
+    if (capacityFactorPct < 25) {
+      alerts.push("Fator de Capacidade abaixo de 25% eleva fortemente o peso do CAPEX no LCOH.");
+    }
+
+    return {
+      ok: true,
+      electrolyzerType,
+      electrolyzerLabel: tech.label,
+      inputs: {
+        powerKw,
+        capacityFactorPct,
+        specificEnergyKwhPerKg,
+        waterLitersPerKg,
+        capexUsdPerKw,
+        energyLcoeUsdPerMwh,
+        fxBrlPerUsd,
+        waccPct,
+        lifetimeYears,
+        opexPctCapex,
+        waterCostUsdPerM3,
+        smrCo2KgPerKgH2
+      },
+      annualElectricityKwh,
+      annualElectricityMwh,
+      annualH2Kg,
+      annualH2Tons,
+      annualWaterM3,
+      totalCapexUsd,
+      totalCapexBrl,
+      crf,
+      annualCapexUsd,
+      annualEnergyCostUsd,
+      annualOpexUsd,
+      annualWaterCostUsd,
+      totalAnnualCostUsd,
+      lcohCapexUsdKg,
+      lcohEnergyUsdKg,
+      lcohOpexWaterUsdKg,
+      lcohUsdPerKg,
+      lcohBrlPerKg,
+      lcohCapexBrlKg,
+      lcohEnergyBrlKg,
+      lcohOpexWaterBrlKg,
+      co2AvoidedTonsYear,
+      capexSharePct,
+      energySharePct,
+      opexWaterSharePct,
+      alerts
+    };
+  }
+
+  function initGreenHydrogenCalculator() {
+    const root = document.querySelector("[data-h2v-calc]");
+    if (!root) return;
+
+    const form = root.querySelector("#h2v-form");
+    const techSelect = root.querySelector("#h2v-tech");
+    const powerInput = root.querySelector("#h2v-power-kw");
+    const fcInput = root.querySelector("#h2v-fc");
+    const specEnergyInput = root.querySelector("#h2v-spec-energy");
+    const waterInput = root.querySelector("#h2v-water");
+    const capexInput = root.querySelector("#h2v-capex");
+    const lcoeInput = root.querySelector("#h2v-lcoe");
+    const fxInput = root.querySelector("#h2v-fx");
+    const waccInput = root.querySelector("#h2v-wacc");
+    const lifeInput = root.querySelector("#h2v-lifetime");
+    const opexInput = root.querySelector("#h2v-opex");
+
+    const statusEl = root.querySelector("[data-h2v-status]");
+    const alertEl = root.querySelector("[data-h2v-alert]");
+    const kpiH2 = root.querySelector("[data-h2v-kpi-h2]");
+    const kpiH2Sub = root.querySelector("[data-h2v-kpi-h2-sub]");
+    const kpiLcoh = root.querySelector("[data-h2v-kpi-lcoh]");
+    const kpiLcohSub = root.querySelector("[data-h2v-kpi-lcoh-sub]");
+    const kpiWater = root.querySelector("[data-h2v-kpi-water]");
+    const kpiWaterSub = root.querySelector("[data-h2v-kpi-water-sub]");
+    const kpiCo2 = root.querySelector("[data-h2v-kpi-co2]");
+    const kpiCo2Sub = root.querySelector("[data-h2v-kpi-co2-sub]");
+    const tbodyEl = root.querySelector("[data-h2v-tbody]");
+    const noteEl = root.querySelector("[data-h2v-note]");
+
+    if (!form) return;
+
+    function setAlert(msg, isError) {
+      if (!alertEl) return;
+      if (!msg) {
+        alertEl.textContent = "";
+        alertEl.classList.add("hidden");
+      } else {
+        alertEl.textContent = msg;
+        alertEl.classList.remove("hidden");
+        alertEl.classList.toggle("calc-warn-danger", Boolean(isError));
+      }
+    }
+
+    function render() {
+      const res = calculateGreenHydrogenLcoh({
+        electrolyzerType: techSelect ? techSelect.value : "alcalino",
+        powerKw: powerInput ? powerInput.value : 10000,
+        capacityFactorPct: fcInput ? fcInput.value : 45,
+        specificEnergyKwhPerKg: specEnergyInput ? specEnergyInput.value : 52,
+        waterLitersPerKg: waterInput ? waterInput.value : 11,
+        capexUsdPerKw: capexInput ? capexInput.value : 900,
+        energyLcoeUsdPerMwh: lcoeInput ? lcoeInput.value : 35,
+        fxBrlPerUsd: fxInput ? fxInput.value : 5.5,
+        waccPct: waccInput ? waccInput.value : 8.5,
+        lifetimeYears: lifeInput ? lifeInput.value : 20,
+        opexPctCapex: opexInput ? opexInput.value : 3.0
+      });
+
+      if (!res.ok) {
+        if (statusEl) {
+          statusEl.textContent = "Parâmetro inválido";
+          statusEl.className = "calc-status-badge calc-status-err";
+        }
+        setAlert(res.error, true);
+        if (kpiH2) kpiH2.textContent = "—";
+        if (kpiH2Sub) kpiH2Sub.textContent = "";
+        if (kpiLcoh) kpiLcoh.textContent = "—";
+        if (kpiLcohSub) kpiLcohSub.textContent = "";
+        if (kpiWater) kpiWater.textContent = "—";
+        if (kpiWaterSub) kpiWaterSub.textContent = "";
+        if (kpiCo2) kpiCo2.textContent = "—";
+        if (kpiCo2Sub) kpiCo2Sub.textContent = "";
+        if (tbodyEl) {
+          tbodyEl.textContent = "";
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = "Corrija os campos";
+          const td = document.createElement("td");
+          td.setAttribute("colspan", "3");
+          td.textContent = res.error;
+          tr.appendChild(th);
+          tr.appendChild(td);
+          tbodyEl.appendChild(tr);
+        }
+        return;
+      }
+
+      if (statusEl) {
+        const competitive = res.lcohUsdPerKg <= 3.0;
+        statusEl.textContent = competitive
+          ? "LCOH Competitivo (<= US$ 3,00/kg)"
+          : (res.lcohUsdPerKg <= 4.5 ? "LCOH Intermediário (US$ 3–4,5/kg)" : "LCOH Elevado (> US$ 4,50/kg)");
+        statusEl.className = "calc-status-badge " + (competitive ? "calc-status-ok" : "calc-status-warn");
+      }
+
+      setAlert(res.alerts.length ? res.alerts.join(" ") : "", false);
+
+      if (kpiH2) kpiH2.textContent = fmtNumBr(res.annualH2Tons, 1) + " t H₂/ano";
+      if (kpiH2Sub) {
+        kpiH2Sub.textContent = fmtNumBr(res.annualH2Kg, 0) + " kg/ano · " + fmtNumBr(res.annualElectricityMwh, 0) + " MWh/ano";
+      }
+
+      if (kpiLcoh) {
+        kpiLcoh.textContent = "US$ " + fmtNumBr(res.lcohUsdPerKg, 2) + "/kg";
+      }
+      if (kpiLcohSub) {
+        kpiLcohSub.textContent = "R$ " + fmtNumBr(res.lcohBrlPerKg, 2) + "/kg · CRF " + fmtNumBr(res.crf * 100, 2) + "%";
+      }
+
+      if (kpiWater) kpiWater.textContent = fmtNumBr(res.annualWaterM3, 0) + " m³/ano";
+      if (kpiWaterSub) {
+        kpiWaterSub.textContent = fmtNumBr(res.inputs.waterLitersPerKg, 1) + " L/kg H₂ · água desmineralizada";
+      }
+
+      if (kpiCo2) kpiCo2.textContent = fmtNumBr(res.co2AvoidedTonsYear, 0) + " tCO₂/ano";
+      if (kpiCo2Sub) {
+        kpiCo2Sub.textContent = "vs. H₂ cinza SMR (" + fmtNumBr(res.inputs.smrCo2KgPerKgH2, 1) + " kgCO₂/kg H₂)";
+      }
+
+      if (tbodyEl) {
+        tbodyEl.textContent = "";
+        const rows = [
+          {
+            label: "CAPEX Anualizado (WACC " + fmtNumBr(res.inputs.waccPct, 1) + "% · " + res.inputs.lifetimeYears + " anos)",
+            usd: res.lcohCapexUsdKg,
+            brl: res.lcohCapexBrlKg,
+            pct: res.capexSharePct
+          },
+          {
+            label: "Energia Renovável (LCOE US$ " + fmtNumBr(res.inputs.energyLcoeUsdPerMwh, 1) + "/MWh)",
+            usd: res.lcohEnergyUsdKg,
+            brl: res.lcohEnergyBrlKg,
+            pct: res.energySharePct
+          },
+          {
+            label: "OPEX (" + fmtNumBr(res.inputs.opexPctCapex, 1) + "% CAPEX/ano) + Água Desmineralizada",
+            usd: res.lcohOpexWaterUsdKg,
+            brl: res.lcohOpexWaterBrlKg,
+            pct: res.opexWaterSharePct
+          },
+          {
+            label: "Total LCOH (" + res.electrolyzerLabel + ")",
+            usd: res.lcohUsdPerKg,
+            brl: res.lcohBrlPerKg,
+            pct: 100
+          }
+        ];
+
+        rows.forEach((row) => {
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.setAttribute("scope", "row");
+          th.textContent = row.label;
+          tr.appendChild(th);
+
+          const tdUsd = document.createElement("td");
+          tdUsd.className = "num";
+          tdUsd.textContent = "US$ " + fmtNumBr(row.usd, 2);
+          tr.appendChild(tdUsd);
+
+          const tdBrl = document.createElement("td");
+          tdBrl.className = "num";
+          tdBrl.textContent = "R$ " + fmtNumBr(row.brl, 2);
+          tr.appendChild(tdBrl);
+
+          const tdPct = document.createElement("td");
+          tdPct.className = "num";
+          tdPct.textContent = fmtNumBr(row.pct, 1) + "%";
+          tr.appendChild(tdPct);
+
+          tbodyEl.appendChild(tr);
+        });
+      }
+
+      if (noteEl) {
+        noteEl.textContent =
+          "CAPEX total: US$ " + fmtNumBr(res.totalCapexUsd, 0) +
+          " (R$ " + fmtNumBr(res.totalCapexBrl, 0) + ") · " +
+          "Custo anualizado total: US$ " + fmtNumBr(res.totalAnnualCostUsd, 0) + "/ano · " +
+          "Referência Marco Legal do H₂ de Baixa Emissão (Lei 14.948/2024).";
+      }
+    }
+
+    if (techSelect) {
+      techSelect.addEventListener("change", () => {
+        const key = techSelect.value === "pem" ? "pem" : "alcalino";
+        const defaults = H2V_ELECTROLYZER_DEFAULTS[key];
+        if (specEnergyInput) specEnergyInput.value = String(defaults.specificEnergyKwhPerKg);
+        if (capexInput) capexInput.value = String(defaults.capexUsdPerKw);
+        render();
+      });
+    }
+
+    root.querySelectorAll("[data-h2v-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const parts = String(btn.getAttribute("data-h2v-preset") || "").split(",");
+        if (parts.length >= 2) {
+          if (powerInput) powerInput.value = parts[0];
+          if (fcInput) fcInput.value = parts[1];
+          render();
+        }
+      });
+    });
+
+    form.addEventListener("input", render);
+    form.addEventListener("change", render);
+
+    render();
+  }
+
   if (typeof window !== "undefined") {
     window.RenewHubLibrary = Object.assign(window.RenewHubLibrary || {}, {
       calculateCableDrop,
@@ -6637,7 +7028,8 @@
       calculateConduitAndGrounding,
       calculateOffGridBatteryTco,
       buildKitBomExport,
-      calculateInverterClippingFdi
+      calculateInverterClippingFdi,
+      calculateGreenHydrogenLcoh
     });
   }
   if (typeof module !== "undefined" && module.exports) {
@@ -6661,7 +7053,8 @@
       calculateConduitAndGrounding,
       calculateOffGridBatteryTco,
       buildKitBomExport,
-      calculateInverterClippingFdi
+      calculateInverterClippingFdi,
+      calculateGreenHydrogenLcoh
     };
   }
 
@@ -6687,6 +7080,7 @@
       initSolarThermalCalculator();
       initConduitAndGroundingCalculator();
       initKitBomBuilder(catalog);
+      initGreenHydrogenCalculator();
       initEsgMctiTable();
       initComparator(catalog);
     });
