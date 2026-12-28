@@ -139,6 +139,24 @@ const WIND_FARM_WAKE_LOSS_MIN_PCT = 5;
 const WIND_FARM_WAKE_LOSS_MAX_PCT = 12;
 const WIND_FARM_AVAILABILITY = 0.97;
 const WIND_FARM_MAX_GROSS_CF = 0.58;
+// Comparador Estrutura Fixa vs. Tracker Solar 1-Eixo (HSAT) — Referência NREL PVWatts / PVLIB
+const FVT_GCR_MIN = 0.25;
+const FVT_GCR_MAX = 0.65;
+const FVT_GCR_FIXED_DEFAULT = 0.45;
+const FVT_GCR_TRACKER_DEFAULT = 0.35;
+const FVT_OM_DELTA_DEFAULT_PCT = 0.4;
+const FVT_OM_DELTA_MIN_PCT = 0;
+const FVT_OM_DELTA_MAX_PCT = 3.0;
+const FVT_LIFETIME_YEARS = 25;
+const FVT_DISCOUNT_RATE = 0.08;
+const FVT_CRF = (FVT_DISCOUNT_RATE * Math.pow(1 + FVT_DISCOUNT_RATE, FVT_LIFETIME_YEARS))
+  / (Math.pow(1 + FVT_DISCOUNT_RATE, FVT_LIFETIME_YEARS) - 1);
+const FVT_BASE_OM_RATE = 0.01;
+const FVT_MODULE_DENSITY_KWP_M2 = 0.21;
+const FVT_PERFORMANCE_RATIO = 0.80;
+const FVT_TRACKER_GAIN_MIN_PCT = 5;
+const FVT_TRACKER_GAIN_MAX_PCT = 28;
+const FVT_REFERENCE_LABEL = 'Referência: NREL PVWatts / PVLIB';
 const AREA_SIMULATOR_PANEL_ID = 'panel-550-perc';
 const AREA_SIMULATOR_PQTY_MIN = 1;
 const AREA_SIMULATOR_PQTY_MAX = 500;
@@ -219,6 +237,10 @@ const areaMeasureState = {
   windCrosswindSpacingD: WIND_FARM_CROSSWIND_DEFAULT_D,
   windSpeed80mManual: '',
   windFarmLastMetrics: null,
+  fvtGcrFixed: FVT_GCR_FIXED_DEFAULT,
+  fvtGcrTracker: FVT_GCR_TRACKER_DEFAULT,
+  fvtOmDeltaPct: FVT_OM_DELTA_DEFAULT_PCT,
+  fvtLastMetrics: null,
   polygonName: '',
   importNotice: '',
   importNoticeType: 'info',
@@ -315,6 +337,7 @@ let currentMetrics = {
   horizon: null,
   nearestSubstation: null,
   viabilityScore: null,
+  fixedVsTracker: null,
   nasaError: false,
   climatologyError: false,
   openMeteoError: false,
@@ -1213,9 +1236,10 @@ function computeNearestSubstation(pinLat, pinLon, substations) {
     return { available: false, reason: 'no_substations', totalLoaded: 0 };
   }
 
-  const rawBearing = computeInitialBearingDeg(lat, lon, best.lat, best.lon);
-  const bearingDeg = (typeof rawBearing === 'number' && Number.isFinite(rawBearing)) ? Math.round(rawBearing) % 360 : 0;
-  const cardinal = bearingToCardinalEn(bearingDeg);
+  const isZeroDist = bestDistKm < 1e-6;
+  const rawBearing = isZeroDist ? 0 : computeInitialBearingDeg(lat, lon, best.lat, best.lon);
+  const bearingDeg = (!isZeroDist && typeof rawBearing === 'number' && Number.isFinite(rawBearing)) ? Math.round(rawBearing) % 360 : 0;
+  const cardinal = isZeroDist ? '' : bearingToCardinalEn(bearingDeg);
 
   let tier;
   let tierLabel;
@@ -1388,6 +1412,8 @@ function schedulePowerGridFetch(immediate = false) {
 async function fetchPowerGridForCurrentView() {
   if (!powerGridActive || !map || !powerGridLayer) return;
   if (map.getZoom() < POWER_GRID_MIN_ZOOM) {
+    powerGridLayer.clearLayers();
+    powerGridLastBboxKey = '';
     loadedSubstations = [];
     showPowerGridNotice(`Aproxime o zoom (z ≥ ${POWER_GRID_MIN_ZOOM}) para carregar subestações e linhas OSM`, 'warn');
     syncNearestSubstationForCurrentPin({ refresh: true });
@@ -2697,6 +2723,7 @@ async function fetchLocationData(lat, lon) {
         })()
       : null,
     viabilityScore: null,
+    fixedVsTracker: null,
     nasaError: false,
     climatologyError: false,
     openMeteoError: false,
@@ -2728,6 +2755,7 @@ async function fetchLocationData(lat, lon) {
       seasonality: null,
       pvMaintenance: null,
       viabilityScore: null,
+      fixedVsTracker: null,
       hourly: null
     };
   }
@@ -5350,6 +5378,9 @@ function updateMarkerPopup() {
   const computedViability = buildCurrentSiteViabilityScore();
   currentMetrics.viabilityScore = computedViability && computedViability.available ? computedViability : null;
   const viabilityHtml = renderViabilityScorePopupHtml(currentMetrics.viabilityScore);
+  const computedFvt = computeCurrentFixedVsTracker();
+  currentMetrics.fixedVsTracker = computedFvt && computedFvt.available ? computedFvt : null;
+  const fixedVsTrackerHtml = renderFixedVsTrackerPopupHtml(currentMetrics.fixedVsTracker);
 
   const html = `<div class="map-popup">
     <div class="map-popup-header">
@@ -5363,6 +5394,7 @@ function updateMarkerPopup() {
     ${windProfileHtml}
     ${seasonalityHtml}
     ${pvMaintenanceHtml}
+    ${fixedVsTrackerHtml}
     ${astroHtml}
     ${horizonHtml}
     <div class="map-popup-actions">
@@ -7696,6 +7728,197 @@ function injectMapCoreStyles() {
       .map-popup-pv-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
       .map-popup-pv-maint { padding: 7px 7px; font-size: 10.5px; }
     }
+    .map-popup-fvt {
+      margin-top: 8px;
+      padding: 8px 9px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      color: #f8fafc;
+      font-size: 11px;
+    }
+    .map-popup-fvt-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .map-popup-fvt-title {
+      font-weight: 700;
+      font-size: 11.5px;
+      color: #f8fafc;
+    }
+    .map-popup-fvt-badge {
+      flex-shrink: 0;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.48);
+      color: #34d399;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .map-popup-fvt-table {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .map-popup-fvt-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr);
+      gap: 6px;
+      align-items: center;
+      padding: 2px 0;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      color: #cbd5e1;
+      font-size: 10.5px;
+    }
+    .map-popup-fvt-row.is-head {
+      font-weight: 700;
+      font-size: 9.5px;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+    .map-popup-fvt-row b {
+      color: #f8fafc;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .map-popup-fvt-row b.is-accent {
+      color: #38bdf8;
+    }
+    .map-popup-fvt-row.is-head span:not(:first-child) {
+      text-align: right;
+    }
+    .map-popup-fvt-capex {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 6px;
+      padding: 5px 7px;
+      border-radius: 6px;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      color: #e2e8f0;
+      font-size: 10.5px;
+    }
+    .map-popup-fvt-capex.is-pos {
+      border-color: rgba(52, 211, 153, 0.45);
+    }
+    .map-popup-fvt-capex.is-pos b {
+      color: #34d399;
+      font-size: 11.5px;
+    }
+    .map-popup-fvt-capex.is-neg {
+      border-color: rgba(251, 113, 133, 0.5);
+    }
+    .map-popup-fvt-capex.is-neg b {
+      color: #fda4af;
+      font-size: 11.5px;
+    }
+    .map-popup-fvt-meta {
+      margin-top: 5px;
+      font-size: 9.5px;
+      color: #cbd5e1;
+    }
+    .map-popup-fvt-link {
+      margin-top: 6px;
+    }
+    .map-area-fvt {
+      margin-top: 8px;
+      padding: 8px 9px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      color: #f8fafc;
+    }
+    .map-area-fvt-summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 11.5px;
+      color: #f8fafc;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .map-area-fvt-summary::-webkit-details-marker { display: none; }
+    .map-area-fvt-sub {
+      font-size: 10px;
+      font-weight: 600;
+      color: #38bdf8;
+    }
+    .map-area-fvt-controls {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .map-area-fvt-field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .map-area-fvt-field label {
+      font-size: 9.5px;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+    .map-area-fvt-field input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 4px 6px;
+      border-radius: 5px;
+      border: 1px solid rgba(148, 163, 184, 0.38);
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+    .map-area-fvt-results {
+      margin-top: 8px;
+    }
+    .map-area-fvt-sim-row {
+      margin-top: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .map-area-fvt-ref {
+      font-size: 9.5px;
+      color: #cbd5e1;
+    }
+    .map-area-fvt-sim-btn {
+      display: inline-block;
+      padding: 5px 9px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #f8fafc;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .map-area-fvt-sim-btn:hover {
+      background: rgba(56, 189, 248, 0.3);
+    }
+    @media (max-width: 640px) {
+      .map-area-fvt-controls {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .map-popup-fvt-row {
+        font-size: 10px;
+        gap: 4px;
+      }
+    }
+
   `;
   document.head.appendChild(style);
 }
@@ -8439,6 +8662,282 @@ function convertReservoirAreaToM2(rawValue, unit = 'm2') {
   const factor = unit === 'ha' ? 10000 : 1;
   const m2 = num * factor;
   return Number.isFinite(m2) && m2 > 0 ? m2 : null;
+}
+
+function parseFvtFiniteNumber(raw, fallback) {
+  if (raw === null || raw === undefined) return fallback;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim().replace(',', '.');
+    if (trimmed === '') return fallback;
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? n : fallback;
+  }
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? raw : fallback;
+  }
+  return fallback;
+}
+
+function buildFixedVsTrackerSimulatorUrl(rawKwp, mode = 'tracker', points = null, customLoc = '') {
+  const safeKwp = sanitizeSimulatorKwp(rawKwp);
+  if (!safeKwp) return null;
+  const safeMode = mode === 'fixed' ? 'fixed' : 'tracker';
+  const parts = [
+    `kwp=${encodeURIComponent(safeKwp)}`,
+    `mode=${safeMode}`
+  ];
+  const centroid = computePolygonCentroid(points);
+  const linkLat = centroid ? centroid.lat : currentLat;
+  const linkLon = centroid ? centroid.lon : currentLon;
+  if (typeof linkLat === 'number' && Number.isFinite(linkLat) && typeof linkLon === 'number' && Number.isFinite(linkLon)) {
+    parts.push(`lat=${encodeURIComponent(clampNumber(linkLat, -90, 90).toFixed(4))}`);
+    parts.push(`lon=${encodeURIComponent(clampNumber(normalizeLon180(linkLon), -180, 180).toFixed(4))}`);
+  }
+  const locSource = (typeof customLoc === 'string' && customLoc.trim())
+    ? customLoc
+    : (typeof currentLocationLabel === 'string' ? currentLocationLabel : '');
+  const cleanLoc = locSource.trim().slice(0, 100);
+  if (cleanLoc) {
+    parts.push(`loc=${encodeURIComponent(cleanLoc)}`);
+  }
+  return `simulador.html?${parts.join('&')}`;
+}
+
+function computeFixedVsTrackerComparison(params = {}) {
+  const input = (params && typeof params === 'object') ? params : {};
+
+  const lat = parseFvtFiniteNumber(input.lat, NaN);
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+    return { available: false, reason: 'invalid_lat', referenceLabel: FVT_REFERENCE_LABEL };
+  }
+
+  const ghiKwhM2Day = parseFvtFiniteNumber(input.ghiKwhM2Day, NaN);
+  if (!Number.isFinite(ghiKwhM2Day) || ghiKwhM2Day <= 0) {
+    return { available: false, reason: 'invalid_ghi', referenceLabel: FVT_REFERENCE_LABEL };
+  }
+
+  const rawAreaM2 = parseFvtFiniteNumber(input.areaM2, NaN);
+  const hasArea = Number.isFinite(rawAreaM2) && rawAreaM2 > 0;
+  const areaM2 = hasArea ? rawAreaM2 : null;
+  const areaHa = hasArea ? rawAreaM2 / 10000 : null;
+
+  const gcrFixed = clampNumber(
+    parseFvtFiniteNumber(input.gcrFixed, FVT_GCR_FIXED_DEFAULT),
+    FVT_GCR_MIN,
+    FVT_GCR_MAX
+  );
+  const gcrTracker = clampNumber(
+    parseFvtFiniteNumber(input.gcrTracker, FVT_GCR_TRACKER_DEFAULT),
+    FVT_GCR_MIN,
+    FVT_GCR_MAX
+  );
+  const omDeltaPctCapexYear = clampNumber(
+    parseFvtFiniteNumber(input.omDeltaPctCapexYear, FVT_OM_DELTA_DEFAULT_PCT),
+    FVT_OM_DELTA_MIN_PCT,
+    FVT_OM_DELTA_MAX_PCT
+  );
+
+  const absLat = Math.abs(lat);
+  const fixedTransposition = clampNumber(1 + 0.0022 * Math.min(absLat, 45), 1.0, 1.12);
+  const specificYieldFixed = ghiKwhM2Day * 365 * fixedTransposition * FVT_PERFORMANCE_RATIO;
+
+  // Ganho HSAT sobre Fixo (referência NREL PVWatts / PVLIB) com penalização de backtracking para GCR > 0,35
+  const rawGainPct = 23.5 - 0.16 * Math.min(absLat, 60) - Math.max(0, gcrTracker - 0.35) * 18;
+  const trackerGainPct = clampNumber(rawGainPct, FVT_TRACKER_GAIN_MIN_PCT, FVT_TRACKER_GAIN_MAX_PCT);
+  const specificYieldTracker = specificYieldFixed * (1 + trackerGainPct / 100);
+
+  // Densidade de potência (MWp/ha) = (10.000 m²/ha * GCR * 0,21 kWp/m²) / 1.000
+  const densityFixedMwpHa = (10000 * gcrFixed * FVT_MODULE_DENSITY_KWP_M2) / 1000;
+  const densityTrackerMwpHa = (10000 * gcrTracker * FVT_MODULE_DENSITY_KWP_M2) / 1000;
+
+  let kwpFixed = null;
+  let annualMwhFixed = null;
+  let kwpTracker = null;
+  let annualMwhTracker = null;
+  let annualMwhDelta = null;
+  let annualMwhDeltaPct = null;
+
+  if (hasArea && areaHa !== null) {
+    kwpFixed = areaHa * densityFixedMwpHa * 1000;
+    annualMwhFixed = (kwpFixed * specificYieldFixed) / 1000;
+    kwpTracker = areaHa * densityTrackerMwpHa * 1000;
+    annualMwhTracker = (kwpTracker * specificYieldTracker) / 1000;
+    annualMwhDelta = annualMwhTracker - annualMwhFixed;
+    annualMwhDeltaPct = annualMwhFixed > 0 ? (annualMwhDelta / annualMwhFixed) * 100 : null;
+  }
+
+  // Sobrepreço máximo de CAPEX (%) para LCOE equivalente considerando delta de O&M anual do tracker
+  const fixedAnnualCharge = FVT_CRF + FVT_BASE_OM_RATE;
+  const trackerAnnualCharge = FVT_CRF + FVT_BASE_OM_RATE + (omDeltaPctCapexYear / 100);
+  let maxCapexPremiumPct = null;
+  if (
+    Number.isFinite(specificYieldFixed) &&
+    specificYieldFixed > 0 &&
+    Number.isFinite(specificYieldTracker) &&
+    specificYieldTracker > 0 &&
+    Number.isFinite(fixedAnnualCharge) &&
+    fixedAnnualCharge > 0 &&
+    Number.isFinite(trackerAnnualCharge) &&
+    trackerAnnualCharge > 0
+  ) {
+    const capexRatio = (specificYieldTracker / specificYieldFixed) * (fixedAnnualCharge / trackerAnnualCharge);
+    if (Number.isFinite(capexRatio)) {
+      maxCapexPremiumPct = (capexRatio - 1) * 100;
+    }
+  }
+
+  const kwpRefTracker = (kwpTracker !== null && kwpTracker > 0) ? kwpTracker : 100;
+  const kwpRefFixed = (kwpFixed !== null && kwpFixed > 0) ? kwpFixed : 100;
+  const simulatorKwpTracker = sanitizeSimulatorKwp(kwpRefTracker);
+  const simulatorKwpFixed = sanitizeSimulatorKwp(kwpRefFixed);
+  const simulatorUrlTracker = buildFixedVsTrackerSimulatorUrl(
+    kwpRefTracker,
+    'tracker',
+    Array.isArray(input.points) ? input.points : null,
+    typeof input.locationLabel === 'string' ? input.locationLabel : ''
+  );
+  const simulatorUrlFixed = buildFixedVsTrackerSimulatorUrl(
+    kwpRefFixed,
+    'fixed',
+    Array.isArray(input.points) ? input.points : null,
+    typeof input.locationLabel === 'string' ? input.locationLabel : ''
+  );
+
+  return {
+    available: true,
+    hasArea,
+    lat: Number(lat.toFixed(4)),
+    ghiKwhM2Day: Number(ghiKwhM2Day.toFixed(2)),
+    areaM2: areaM2 !== null ? Number(areaM2.toFixed(1)) : null,
+    areaHa: areaHa !== null ? Number(areaHa.toFixed(3)) : null,
+    gcrFixed: Number(gcrFixed.toFixed(2)),
+    gcrTracker: Number(gcrTracker.toFixed(2)),
+    omDeltaPctCapexYear: Number(omDeltaPctCapexYear.toFixed(2)),
+    fixedTransposition: Number(fixedTransposition.toFixed(4)),
+    trackerGainPct: Number(trackerGainPct.toFixed(1)),
+    specificYieldFixed: Math.round(specificYieldFixed),
+    specificYieldTracker: Math.round(specificYieldTracker),
+    densityFixedMwpHa: Number(densityFixedMwpHa.toFixed(3)),
+    densityTrackerMwpHa: Number(densityTrackerMwpHa.toFixed(3)),
+    kwpFixed: kwpFixed !== null ? Number(kwpFixed.toFixed(1)) : null,
+    annualMwhFixed: annualMwhFixed !== null ? Number(annualMwhFixed.toFixed(1)) : null,
+    kwpTracker: kwpTracker !== null ? Number(kwpTracker.toFixed(1)) : null,
+    annualMwhTracker: annualMwhTracker !== null ? Number(annualMwhTracker.toFixed(1)) : null,
+    annualMwhDelta: annualMwhDelta !== null ? Number(annualMwhDelta.toFixed(1)) : null,
+    annualMwhDeltaPct: annualMwhDeltaPct !== null ? Number(annualMwhDeltaPct.toFixed(1)) : null,
+    maxCapexPremiumPct: maxCapexPremiumPct !== null ? Number(maxCapexPremiumPct.toFixed(1)) : null,
+    simulatorKwpTracker,
+    simulatorKwpFixed,
+    simulatorUrlTracker,
+    simulatorUrlFixed,
+    assumptions: {
+      lifetimeYears: FVT_LIFETIME_YEARS,
+      discountRatePct: Number((FVT_DISCOUNT_RATE * 100).toFixed(1)),
+      baseOmPctCapexYear: Number((FVT_BASE_OM_RATE * 100).toFixed(1)),
+      crf: Number(FVT_CRF.toFixed(6)),
+      moduleDensityWpM2: Math.round(FVT_MODULE_DENSITY_KWP_M2 * 1000),
+      performanceRatio: FVT_PERFORMANCE_RATIO
+    },
+    referenceLabel: FVT_REFERENCE_LABEL
+  };
+}
+
+function getCurrentPinGhiForComparator() {
+  if (typeof currentMetrics.climatologyGhi === 'number' && Number.isFinite(currentMetrics.climatologyGhi) && currentMetrics.climatologyGhi > 0) {
+    return currentMetrics.climatologyGhi;
+  }
+  if (typeof currentMetrics.ghi === 'number' && Number.isFinite(currentMetrics.ghi) && currentMetrics.ghi > 0) {
+    return currentMetrics.ghi;
+  }
+  return null;
+}
+
+function computeCurrentFixedVsTracker(explicitAreaM2 = null) {
+  const ghi = getCurrentPinGhiForComparator();
+  const hasPolygon = areaMeasureState.active && areaMeasureState.points.length >= 3;
+  const polyArea = (explicitAreaM2 !== null && Number.isFinite(explicitAreaM2) && explicitAreaM2 > 0)
+    ? explicitAreaM2
+    : (hasPolygon ? computeGeodesicPolygonAreaM2(areaMeasureState.points) : null);
+  return computeFixedVsTrackerComparison({
+    lat: currentLat,
+    ghiKwhM2Day: ghi,
+    areaM2: polyArea,
+    gcrFixed: areaMeasureState.fvtGcrFixed,
+    gcrTracker: areaMeasureState.fvtGcrTracker,
+    omDeltaPctCapexYear: areaMeasureState.fvtOmDeltaPct,
+    points: hasPolygon ? areaMeasureState.points : null,
+    locationLabel: currentLocationLabel
+  });
+}
+
+function renderFixedVsTrackerPopupHtml(fvt) {
+  if (!fvt || !fvt.available) return '';
+  const prem = fvt.maxCapexPremiumPct;
+  const premValid = typeof prem === 'number' && Number.isFinite(prem);
+  const premSign = premValid && prem >= 0 ? '+' : '';
+  const premText = premValid
+    ? `${premSign}${prem.toFixed(1).replace('.', ',')}%`
+    : 'N/D';
+  const premToneClass = premValid ? (prem >= 0 ? 'is-pos' : 'is-neg') : '';
+  const gainText = `+${fvt.trackerGainPct.toFixed(1).replace('.', ',')}%`;
+  const omText = `+${fvt.omDeltaPctCapexYear.toFixed(1).replace('.', ',')}%/ano`;
+
+  const yieldFixedStr = fvt.specificYieldFixed.toLocaleString('pt-BR');
+  const yieldTrackerStr = fvt.specificYieldTracker.toLocaleString('pt-BR');
+  const densFixedStr = fvt.densityFixedMwpHa.toFixed(2).replace('.', ',');
+  const densTrackerStr = fvt.densityTrackerMwpHa.toFixed(2).replace('.', ',');
+
+  const areaRowsHtml = (fvt.hasArea && fvt.kwpFixed !== null && fvt.kwpTracker !== null && fvt.annualMwhFixed !== null && fvt.annualMwhTracker !== null)
+    ? `
+        <div class="map-popup-fvt-row">
+          <span>Potência (área)</span>
+          <b>${fvt.kwpFixed.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kWp</b>
+          <b>${fvt.kwpTracker.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kWp</b>
+        </div>
+        <div class="map-popup-fvt-row">
+          <span>Geração anual</span>
+          <b>${fvt.annualMwhFixed.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MWh</b>
+          <b>${fvt.annualMwhTracker.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MWh</b>
+        </div>
+      `
+    : '';
+
+  const simLinkHtml = fvt.simulatorUrlTracker
+    ? `<a class="map-popup-sim-link map-popup-fvt-link" href="${escapeHtml(fvt.simulatorUrlTracker)}">Simular Tracker (${escapeHtml(fvt.simulatorKwpTracker || '100')} kWp)</a>`
+    : '';
+
+  return `
+    <div class="map-popup-fvt" data-fvt-popup-block aria-label="Comparador Estrutura Fixa versus Tracker 1-Eixo">
+      <div class="map-popup-fvt-header">
+        <div class="map-popup-fvt-title">Fixo vs. Tracker 1-Eixo (HSAT)</div>
+        <span class="map-popup-fvt-badge">${escapeHtml(gainText)} rend.</span>
+      </div>
+      <div class="map-popup-fvt-table" role="table" aria-label="Comparativo técnico Fixo e Tracker">
+        <div class="map-popup-fvt-row is-head" role="row">
+          <span role="columnheader">Métrica</span>
+          <span role="columnheader">Fixo (GCR ${fvt.gcrFixed.toFixed(2).replace('.', ',')})</span>
+          <span role="columnheader">Tracker (${fvt.gcrTracker.toFixed(2).replace('.', ',')})</span>
+        </div>
+        <div class="map-popup-fvt-row" role="row">
+          <span>kWh/kWp·ano</span>
+          <b>${escapeHtml(yieldFixedStr)}</b>
+          <b class="is-accent">${escapeHtml(yieldTrackerStr)}</b>
+        </div>
+        <div class="map-popup-fvt-row" role="row">
+          <span>MWp/ha</span>
+          <b>${escapeHtml(densFixedStr)}</b>
+          <b>${escapeHtml(densTrackerStr)}</b>
+        </div>
+        ${areaRowsHtml}
+      </div>
+      <div class="map-popup-fvt-capex ${premToneClass}">
+        <span>Sobrepreço máx. CAPEX (LCOE igual)</span>
+        <b>${escapeHtml(premText)}</b>
+      </div>
+      <div class="map-popup-fvt-meta">${escapeHtml(fvt.referenceLabel)} • Δ O&amp;M ${escapeHtml(omText)}</div>
+      ${simLinkHtml}
+    </div>
+  `;
 }
 
 function buildFloatingPvSimulatorUrl(rawKwp, points = null, customLoc = '') {
@@ -9762,6 +10261,29 @@ function renderAreaMeasurePanel() {
     <div class="map-area-gcr-group" role="group" aria-label="Modo de dimensionamento em área">${gcrButtonsHtml}</div>
     ${isFpvMode ? fpvBodyHtml : (isWindMode ? windBodyHtml : metricsHtml)}
     ${(isFpvMode || isWindMode) ? '' : terrainHtml}
+    ${(isFpvMode || isWindMode) ? '' : `
+      <details class="map-area-fvt" ${(est.profile.id === 'ground' || est.profile.id === 'tracker') ? 'open' : ''}>
+        <summary class="map-area-fvt-summary">
+          <span>Fixo vs. Tracker 1-Eixo (HSAT)</span>
+          <span class="map-area-fvt-sub">LCOE • PVWatts</span>
+        </summary>
+        <div class="map-area-fvt-controls">
+          <div class="map-area-fvt-field">
+            <label for="fvt-gcr-fixed">GCR Fixo</label>
+            <input id="fvt-gcr-fixed" type="number" min="0.25" max="0.65" step="0.01" value="${escapeHtml(String(areaMeasureState.fvtGcrFixed))}" data-fvt-input="gcrFixed" aria-label="GCR da estrutura fixa (0,25 a 0,65)">
+          </div>
+          <div class="map-area-fvt-field">
+            <label for="fvt-gcr-tracker">GCR Tracker</label>
+            <input id="fvt-gcr-tracker" type="number" min="0.25" max="0.65" step="0.01" value="${escapeHtml(String(areaMeasureState.fvtGcrTracker))}" data-fvt-input="gcrTracker" aria-label="GCR do tracker 1-eixo (0,25 a 0,65)">
+          </div>
+          <div class="map-area-fvt-field">
+            <label for="fvt-om-delta">Δ O&amp;M (%/ano)</label>
+            <input id="fvt-om-delta" type="number" min="0" max="3" step="0.1" value="${escapeHtml(String(areaMeasureState.fvtOmDeltaPct))}" data-fvt-input="omDeltaPct" aria-label="Delta de O&amp;M anual do tracker em % do CAPEX">
+          </div>
+        </div>
+        <div class="map-area-fvt-results" data-fvt-results></div>
+      </details>
+    `}
     <div class="map-area-actions">
       <button type="button" class="map-area-action-btn" data-area-action="undo" ${count === 0 ? 'disabled' : ''}>Desfazer</button>
       <button type="button" class="map-area-action-btn" data-area-action="clear" ${count === 0 && !areaMeasureState.fpvManualArea && !areaMeasureState.windManualArea ? 'disabled' : ''}>Limpar</button>
@@ -9774,6 +10296,11 @@ function renderAreaMeasurePanel() {
     renderFpvResultsIntoPanel(panel, fpvMetrics, est.totalAreaM2, hasPolygon);
   } else if (isWindMode) {
     renderWindFarmResultsIntoPanel(panel, windMetrics, est.totalAreaM2, hasPolygon);
+  } else {
+    const fvtMetrics = computeCurrentFixedVsTracker(hasPolygon ? est.totalAreaM2 : null);
+    areaMeasureState.fvtLastMetrics = fvtMetrics && fvtMetrics.available ? fvtMetrics : null;
+    currentMetrics.fixedVsTracker = areaMeasureState.fvtLastMetrics;
+    renderFixedVsTrackerResultsIntoPanel(panel, fvtMetrics);
   }
 
   // Render external KML/GeoJSON metadata and status strictly via textContent (zero innerHTML)
@@ -10180,6 +10707,110 @@ function renderWindFarmResultsIntoPanel(panel, wf, polygonAreaM2, hasPolygon) {
   }
 }
 
+function renderFixedVsTrackerResultsIntoPanel(panel, fvt) {
+  if (!panel) return;
+  const box = panel.querySelector('[data-fvt-results]');
+  if (!box) return;
+  box.textContent = '';
+
+  if (!fvt || !fvt.available) {
+    const p = document.createElement('p');
+    p.className = 'map-area-hint';
+    p.textContent = 'Selecione um ponto no mapa com GHI carregado para comparar Fixo vs. Tracker 1-Eixo.';
+    box.appendChild(p);
+    return;
+  }
+
+  const table = document.createElement('div');
+  table.className = 'map-popup-fvt-table';
+  table.setAttribute('role', 'table');
+  table.setAttribute('aria-label', 'Comparativo Estrutura Fixa versus Tracker 1-Eixo');
+
+  const addRow = (c1, c2, c3, isHead = false, accentCol3 = false) => {
+    const row = document.createElement('div');
+    row.className = 'map-popup-fvt-row' + (isHead ? ' is-head' : '');
+    row.setAttribute('role', 'row');
+    const el1 = document.createElement('span');
+    el1.textContent = c1;
+    if (isHead) el1.setAttribute('role', 'columnheader');
+    const el2 = document.createElement(isHead ? 'span' : 'b');
+    el2.textContent = c2;
+    if (isHead) el2.setAttribute('role', 'columnheader');
+    const el3 = document.createElement(isHead ? 'span' : 'b');
+    el3.textContent = c3;
+    if (isHead) el3.setAttribute('role', 'columnheader');
+    if (accentCol3) el3.className = 'is-accent';
+    row.appendChild(el1);
+    row.appendChild(el2);
+    row.appendChild(el3);
+    table.appendChild(row);
+  };
+
+  addRow(
+    'Métrica',
+    `Fixo (${fvt.gcrFixed.toFixed(2).replace('.', ',')})`,
+    `Tracker (${fvt.gcrTracker.toFixed(2).replace('.', ',')})`,
+    true
+  );
+  addRow(
+    'kWh/kWp·ano',
+    fvt.specificYieldFixed.toLocaleString('pt-BR'),
+    `${fvt.specificYieldTracker.toLocaleString('pt-BR')} (+${fvt.trackerGainPct.toFixed(1).replace('.', ',')}%)`,
+    false,
+    true
+  );
+  addRow(
+    'MWp/ha (GCR)',
+    fvt.densityFixedMwpHa.toFixed(2).replace('.', ','),
+    fvt.densityTrackerMwpHa.toFixed(2).replace('.', ',')
+  );
+
+  if (fvt.hasArea && fvt.kwpFixed !== null && fvt.kwpTracker !== null && fvt.annualMwhFixed !== null && fvt.annualMwhTracker !== null) {
+    addRow(
+      'Capacidade (kWp)',
+      `${fvt.kwpFixed.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kWp`,
+      `${fvt.kwpTracker.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kWp`
+    );
+    addRow(
+      'Geração anual',
+      `${fvt.annualMwhFixed.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MWh`,
+      `${fvt.annualMwhTracker.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MWh`,
+      false,
+      true
+    );
+  }
+  box.appendChild(table);
+
+  const premValid = typeof fvt.maxCapexPremiumPct === 'number' && Number.isFinite(fvt.maxCapexPremiumPct);
+  const capexBar = document.createElement('div');
+  capexBar.className = 'map-popup-fvt-capex' + (premValid ? (fvt.maxCapexPremiumPct >= 0 ? ' is-pos' : ' is-neg') : '');
+  const capexLbl = document.createElement('span');
+  capexLbl.textContent = `Sobrepreço máx. CAPEX (LCOE igual • Δ O&M +${fvt.omDeltaPctCapexYear.toFixed(1).replace('.', ',')}%/ano)`;
+  const capexVal = document.createElement('b');
+  capexVal.textContent = premValid
+    ? `${fvt.maxCapexPremiumPct >= 0 ? '+' : ''}${fvt.maxCapexPremiumPct.toFixed(1).replace('.', ',')}%`
+    : 'N/D';
+  capexBar.appendChild(capexLbl);
+  capexBar.appendChild(capexVal);
+  box.appendChild(capexBar);
+
+  const footer = document.createElement('div');
+  footer.className = 'map-area-fvt-sim-row';
+  const refSpan = document.createElement('span');
+  refSpan.className = 'map-area-fvt-ref';
+  refSpan.textContent = fvt.referenceLabel;
+  footer.appendChild(refSpan);
+
+  if (fvt.simulatorUrlTracker) {
+    const simA = document.createElement('a');
+    simA.className = 'map-area-fvt-sim-btn';
+    simA.href = fvt.simulatorUrlTracker;
+    simA.textContent = `Simular Tracker (${fvt.simulatorKwpTracker || '100'} kWp)`;
+    footer.appendChild(simA);
+  }
+  box.appendChild(footer);
+}
+
 function handleAreaPanelInput(ev) {
   const target = ev.target;
   if (!target || !target.getAttribute) return;
@@ -10242,6 +10873,27 @@ function handleAreaPanelInput(ev) {
     const windMetrics = computeCurrentWindFarmMetrics(polygonAreaM2, hasPolygon);
     areaMeasureState.windFarmLastMetrics = windMetrics;
     renderWindFarmResultsIntoPanel(areaMeasureState.panelEl, windMetrics, polygonAreaM2, hasPolygon);
+    return;
+  }
+
+  const fvtField = target.getAttribute('data-fvt-input');
+  if (fvtField) {
+    const raw = String(target.value ?? '').trim().replace(',', '.');
+    const val = raw !== '' ? Number(raw) : NaN;
+    if (fvtField === 'gcrFixed') {
+      areaMeasureState.fvtGcrFixed = Number.isFinite(val) ? clampNumber(val, FVT_GCR_MIN, FVT_GCR_MAX) : FVT_GCR_FIXED_DEFAULT;
+    } else if (fvtField === 'gcrTracker') {
+      areaMeasureState.fvtGcrTracker = Number.isFinite(val) ? clampNumber(val, FVT_GCR_MIN, FVT_GCR_MAX) : FVT_GCR_TRACKER_DEFAULT;
+    } else if (fvtField === 'omDeltaPct') {
+      areaMeasureState.fvtOmDeltaPct = Number.isFinite(val) ? clampNumber(val, FVT_OM_DELTA_MIN_PCT, FVT_OM_DELTA_MAX_PCT) : FVT_OM_DELTA_DEFAULT_PCT;
+    }
+    const hasPolygon = areaMeasureState.points.length >= 3;
+    const polygonAreaM2 = hasPolygon ? computeGeodesicPolygonAreaM2(areaMeasureState.points) : null;
+    const fvtMetrics = computeCurrentFixedVsTracker(polygonAreaM2);
+    areaMeasureState.fvtLastMetrics = fvtMetrics && fvtMetrics.available ? fvtMetrics : null;
+    currentMetrics.fixedVsTracker = areaMeasureState.fvtLastMetrics;
+    renderFixedVsTrackerResultsIntoPanel(areaMeasureState.panelEl, fvtMetrics);
+    if (marker) updateMarkerPopup();
   }
 }
 
@@ -10252,6 +10904,7 @@ function clearAreaMeasurePolygon() {
   areaMeasureState.fpvLastMetrics = null;
   areaMeasureState.windManualArea = '';
   areaMeasureState.windFarmLastMetrics = null;
+  areaMeasureState.fvtLastMetrics = null;
   setAreaImportNotice('', 'info');
   resetAreaTerrainState();
   if (areaMeasureState.layerGroup) {
@@ -10289,6 +10942,10 @@ function exitAreaMeasureMode() {
   areaMeasureState.windManualArea = '';
   areaMeasureState.windSpeed80mManual = '';
   areaMeasureState.windFarmLastMetrics = null;
+  areaMeasureState.fvtGcrFixed = FVT_GCR_FIXED_DEFAULT;
+  areaMeasureState.fvtGcrTracker = FVT_GCR_TRACKER_DEFAULT;
+  areaMeasureState.fvtOmDeltaPct = FVT_OM_DELTA_DEFAULT_PCT;
+  areaMeasureState.fvtLastMetrics = null;
   setAreaImportNotice('', 'info');
   resetAreaTerrainState();
   if (areaMeasureState.layerGroup) {
@@ -12341,6 +12998,7 @@ function getRenewHubState() {
     horizon: currentMetrics.horizon,
     nearestSubstation: currentMetrics.nearestSubstation,
     viabilityScore: currentMetrics.viabilityScore,
+    fixedVsTracker: currentMetrics.fixedVsTracker || areaMeasureState.fvtLastMetrics || null,
     fpv: (areaMeasureState.active && areaMeasureState.mode === 'fpv') ? areaMeasureState.fpvLastMetrics : null,
     windFarm: (areaMeasureState.active && areaMeasureState.mode === 'wind') ? areaMeasureState.windFarmLastMetrics : null,
     metrics: { ...currentMetrics },
@@ -12363,6 +13021,7 @@ function emitRenewHubUpdate(eventName) {
     horizon: currentMetrics.horizon,
     nearestSubstation: currentMetrics.nearestSubstation,
     viabilityScore: currentMetrics.viabilityScore,
+    fixedVsTracker: currentMetrics.fixedVsTracker || areaMeasureState.fvtLastMetrics || null,
     hourly: latestOpenMeteoHourly
   };
   window.dispatchEvent(new CustomEvent(eventName, { detail: state }));
@@ -12508,6 +13167,11 @@ window.RenewHubContext = Object.defineProperties(window.RenewHubContext || {}, {
     enumerable: true,
     configurable: true,
     get() { return currentMetrics.viabilityScore || null; }
+  },
+  fixedVsTracker: {
+    enumerable: true,
+    configurable: true,
+    get() { return currentMetrics.fixedVsTracker || areaMeasureState.fvtLastMetrics || null; }
   },
   fpv: {
     enumerable: true,
