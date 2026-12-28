@@ -208,6 +208,35 @@ function initMap() {
     currentLocationLabel = '';
     setLocation(coords.lat, coords.lon);
   });
+
+  if (typeof ResizeObserver === 'function') {
+    const mapEl = document.getElementById('map');
+    if (mapEl) {
+      const resizeObserver = new ResizeObserver(() => {
+        if (map) map.invalidateSize({ animate: false });
+      });
+      resizeObserver.observe(mapEl);
+    }
+  }
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function createMapMarkerIcon() {
+  return L.divIcon({
+    className: 'renew-map-pin-wrapper',
+    html: '<div class="renew-map-pin"><span></span></div>',
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+    popupAnchor: [0, -14]
+  });
 }
 
 let searchDebounceTimer = null;
@@ -233,8 +262,10 @@ function setLocation(lat, lon, label = '', options = {}) {
   }
 
   if (marker) map.removeLayer(marker);
-  marker = L.marker([coords.lat, coords.lon]).addTo(map)
-    .bindPopup('Consultando NASA POWER e Open-Meteo...').openPopup();
+  const titleText = label ? escapeHtml(label) : 'Ponto selecionado';
+  marker = L.marker([coords.lat, coords.lon], { icon: createMapMarkerIcon() }).addTo(map)
+    .bindPopup(`<div class="map-popup"><strong>${titleText}</strong><div class="map-popup-coords">${coords.lat.toFixed(4)}, ${coords.lon.toFixed(4)}</div><div class="map-popup-loading">Consultando NASA POWER e Open-Meteo...</div></div>`)
+    .openPopup();
 
   if (map) {
     if (shouldFly) {
@@ -865,22 +896,41 @@ function processPowerData(data) {
 
 function updateMarkerPopup() {
   if (!marker) return;
+  const title = currentLocationLabel ? escapeHtml(currentLocationLabel) : 'Ponto analisado';
+  const coordsLine = (currentLat !== null && currentLon !== null)
+    ? `${currentLat.toFixed(4)}, ${currentLon.toFixed(4)}`
+    : '';
   const ghiStr = currentMetrics.ghi !== null ? `${currentMetrics.ghi.toFixed(2)} kWh/m²/dia` : '—';
   const climStr = currentMetrics.climatologyGhi !== null ? `${currentMetrics.climatologyGhi.toFixed(2)} kWh/m²/dia` : null;
+  const windStr = currentMetrics.wind !== null ? `${currentMetrics.wind.toFixed(2)} m/s` : '—';
   const ws50Str = currentMetrics.ws50m !== null ? `${currentMetrics.ws50m.toFixed(2)} m/s` : null;
   const forecastStr = currentMetrics.forecastGhi24h !== null ? `${currentMetrics.forecastGhi24h.toFixed(2)} kWh/m²` : 'N/D';
-  const scoreStr = currentMetrics.score !== null ? `${currentMetrics.score}/100` : '—';
+  const scoreVal = currentMetrics.score;
+  const scoreStr = scoreVal !== null ? `${scoreVal}/100` : '—';
+  const scoreClass = scoreVal === null ? '' : (scoreVal >= 70 ? 'is-high' : scoreVal >= 45 ? 'is-mid' : 'is-low');
 
-  const lines = [
-    '<strong>Ponto analisado</strong>',
-    `GHI 30 d: ${ghiStr}`
+  const rows = [
+    `<div class="map-popup-row"><span>GHI 30 d (NASA)</span><b>${ghiStr}</b></div>`
   ];
-  if (climStr) lines.push(`GHI anual (clim.): ${climStr}`);
-  if (ws50Str) lines.push(`Vento 50 m (clim.): ${ws50Str}`);
-  lines.push(`Prev. 24 h: ${forecastStr}`);
-  lines.push(`Índice: ${scoreStr}`);
+  if (climStr) {
+    rows.push(`<div class="map-popup-row"><span>GHI anual (clim.)</span><b>${climStr}</b></div>`);
+  }
+  rows.push(`<div class="map-popup-row"><span>Vento 10 m</span><b>${windStr}</b></div>`);
+  if (ws50Str) {
+    rows.push(`<div class="map-popup-row"><span>Vento 50 m (clim.)</span><b>${ws50Str}</b></div>`);
+  }
+  rows.push(`<div class="map-popup-row"><span>Prev. 24 h (Open-Meteo)</span><b>${forecastStr}</b></div>`);
 
-  marker.setPopupContent(lines.join('<br>'));
+  const html = `<div class="map-popup">
+    <div class="map-popup-header">
+      <strong>${title}</strong>
+      <span class="map-popup-score ${scoreClass}">${scoreStr}</span>
+    </div>
+    ${coordsLine ? `<div class="map-popup-coords">${coordsLine}</div>` : ''}
+    <div class="map-popup-grid">${rows.join('')}</div>
+  </div>`;
+
+  marker.setPopupContent(html);
 }
 
 function calculateEconomy() {
