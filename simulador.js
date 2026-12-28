@@ -1654,7 +1654,8 @@ const SHARE_PARAM_KEYS = [
   'fin', 'fsys', 'fdown', 'fmon', 'frat', 'fgrc',
   'ga', 'gadc', 'gadm', 'gakp', 'gakf', 'gadf', 'gadp', 'gavp', 'gaap', 'gafp', 'gaad', 'gaaf',
   'p90s', 'p90l', 'irep', 'irepy', 'irepp',
-  'lshd', 'lsoil', 'lunav', 'trkc'
+  'lshd', 'lsoil', 'lunav', 'trkc',
+  'mg', 'mgld', 'mgau', 'mgdp', 'mgsf', 'mgod'
 ];
 
 function derivePanelQtyFromKwp(kwp, panel) {
@@ -1753,6 +1754,25 @@ function serializeSimulationParams(state) {
   if (state.trkc != null && state.trkc !== '' && Number.isFinite(Number(state.trkc))) {
     params.set('trkc', String(Math.max(0, Math.min(40, Math.round(Number(state.trkc))))));
   }
+  const mgEnabled = state.mg === true || state.mg === 1 || state.mg === '1' || state.mg === 'true';
+  if (mgEnabled) {
+    params.set('mg', '1');
+    if (state.mgld != null && state.mgld !== '' && Number.isFinite(Number(state.mgld))) {
+      params.set('mgld', String(Math.max(1, Math.min(100000, Math.round(Number(state.mgld))))));
+    }
+    if (state.mgau != null && state.mgau !== '' && Number.isFinite(Number(state.mgau))) {
+      params.set('mgau', Math.max(1, Math.min(5, Number(state.mgau))).toFixed(1));
+    }
+    if (state.mgdp != null && state.mgdp !== '' && Number.isFinite(Number(state.mgdp))) {
+      params.set('mgdp', Math.max(1, Math.min(30, Number(state.mgdp))).toFixed(2));
+    }
+    if (state.mgsf != null && state.mgsf !== '' && Number.isFinite(Number(state.mgsf))) {
+      params.set('mgsf', Math.max(0.20, Math.min(0.60, Number(state.mgsf))).toFixed(2));
+    }
+    if (state.mgod != null && state.mgod !== '' && Number.isFinite(Number(state.mgod))) {
+      params.set('mgod', String(Math.max(1, Math.min(365, Math.round(Number(state.mgod))))));
+    }
+  }
   return params;
 }
 
@@ -1811,6 +1831,12 @@ function parseSimulationParams(search) {
   const rawLsoil = numOrNull('lsoil');
   const rawLunav = numOrNull('lunav');
   const rawTrkc = numOrNull('trkc');
+  const rawMg = params.has('mg') ? params.get('mg') : null;
+  const rawMgld = numOrNull('mgld');
+  const rawMgau = numOrNull('mgau');
+  const rawMgdp = numOrNull('mgdp');
+  const rawMgsf = numOrNull('mgsf');
+  const rawMgod = numOrNull('mgod');
 
   return {
     lat: rawLat !== null ? Math.max(-90, Math.min(90, rawLat)) : null,
@@ -1874,7 +1900,13 @@ function parseSimulationParams(search) {
     lshd: rawLshd !== null ? Math.max(0, Math.min(30, rawLshd)) : null,
     lsoil: rawLsoil !== null ? Math.max(0, Math.min(15, rawLsoil)) : null,
     lunav: rawLunav !== null ? Math.max(0, Math.min(3, rawLunav)) : null,
-    trkc: rawTrkc !== null ? Math.max(0, Math.min(40, Math.round(rawTrkc))) : null
+    trkc: rawTrkc !== null ? Math.max(0, Math.min(40, Math.round(rawTrkc))) : null,
+    mg: rawMg === null ? null : (rawMg === '1' || rawMg === 'true'),
+    mgld: rawMgld !== null ? Math.max(1, Math.min(100000, Math.round(rawMgld))) : null,
+    mgau: rawMgau !== null ? Math.max(1, Math.min(5, rawMgau)) : null,
+    mgdp: rawMgdp !== null ? Math.max(1, Math.min(30, rawMgdp)) : null,
+    mgsf: rawMgsf !== null ? Math.max(0.20, Math.min(0.60, rawMgsf)) : null,
+    mgod: rawMgod !== null ? Math.max(1, Math.min(365, Math.round(rawMgod))) : null
   };
 }
 
@@ -2115,6 +2147,17 @@ function buildExecutiveSummary(sim, sel, location, shareUrl) {
       fmtInt(lo.specificYieldKwhPerKwp) + ' kWh/kWp·ano' + bestStr
     );
   }
+  if (sim.hybridMicrogrid && sim.hybridMicrogrid.enabled) {
+    const mg = sim.hybridMicrogrid;
+    lines.push(
+      'Microgrid Híbrido (FV + BESS + Diesel): -' + fmtDec(mg.dieselDisplacementPct, 1) + '% diesel (' +
+      fmtInt(mg.savedDieselLitersYear) + ' L/ano) | Economia ' + fmtBrl(mg.annualDieselSavingsBrl) +
+      '/ano | LCOE R$ ' + fmtInt(Math.round(mg.lcoeHybridBrlPerMwh)) + '/MWh vs. R$ ' +
+      fmtInt(Math.round(mg.lcoeDiesel100BrlPerMwh)) + '/MWh (100% Diesel) | ' +
+      fmtDec(mg.co2AvoidedTonsYear, 1) + ' tCO₂/ano evitadas | BESS nec. ' +
+      fmtDec(mg.requiredUsableKwh, 1) + ' kWh úteis'
+    );
+  }
   lines.push('ESG: ' + co2Tons + ' tCO₂ evitadas/ano (SIN ' + co2Factor + ' kg/kWh — MCTI/SIRENE 2025)');
   if (shareUrl) {
     lines.push('Simulação completa: ' + String(shareUrl));
@@ -2195,6 +2238,12 @@ function buildProjectJsonPayload(state, exportedAt) {
   setNum('lsoil', s.lsoil, 1);
   setNum('lunav', s.lunav, 1);
   setNum('trkc', s.trkc, 0);
+  params.mg = Boolean(s.mg === true || s.mg === 1 || s.mg === '1' || s.mg === 'true');
+  setNum('mgld', s.mgld, 0);
+  setNum('mgau', s.mgau, 1);
+  setNum('mgdp', s.mgdp, 2);
+  setNum('mgsf', s.mgsf, 2);
+  setNum('mgod', s.mgod, 0);
   return {
     schema: PROJECT_JSON_SCHEMA,
     exportedAt: exportedAt || new Date().toISOString(),
@@ -2368,7 +2417,15 @@ function validateAndSanitizeProjectJson(rawText, catalogCats) {
     lshd: clampNum('lshd', 0, 30, false),
     lsoil: clampNum('lsoil', 0, 15, false),
     lunav: clampNum('lunav', 0, 3, false),
-    trkc: clampNum('trkc', 0, 40, true)
+    trkc: clampNum('trkc', 0, 40, true),
+    mg: has('mg')
+      ? (source.mg === true || source.mg === 1 || source.mg === '1' || source.mg === 'true')
+      : null,
+    mgld: clampNum('mgld', 1, 100000, true),
+    mgau: clampNum('mgau', 1, 5, false),
+    mgdp: clampNum('mgdp', 1, 30, false),
+    mgsf: clampNum('mgsf', 0.20, 0.60, false),
+    mgod: clampNum('mgod', 1, 365, true)
   };
   const hasAnyValid = SHARE_PARAM_KEYS.some((k) => clean[k] !== null && clean[k] !== undefined);
   if (!hasAnyValid) {
@@ -2735,6 +2792,216 @@ function computeBessWhiteTariff({
       bessDischargeKw: bessDischargeKw24,
       socPct: socPct24
     }
+  };
+}
+
+
+const MICROGRID_DEFAULTS = {
+  enabled: false,
+  criticalLoadKwhDay: 120,
+  autonomyDays: 2,
+  dieselPriceBrlPerL: 6.10,
+  specificFuelLPerKwh: 0.30,
+  operatingDaysPerYear: 365
+};
+
+const MICROGRID_PRESETS = {
+  agro: {
+    label: 'Agronegócio / Pivô',
+    criticalLoadKwhDay: 120,
+    autonomyDays: 2,
+    dieselPriceBrlPerL: 6.10,
+    specificFuelLPerKwh: 0.30,
+    operatingDaysPerYear: 365
+  },
+  hospital: {
+    label: 'Hospital / Clínica (Backup)',
+    criticalLoadKwhDay: 250,
+    autonomyDays: 2,
+    dieselPriceBrlPerL: 6.10,
+    specificFuelLPerKwh: 0.28,
+    operatingDaysPerYear: 45
+  },
+  remoto: {
+    label: 'Remoto / Mineração',
+    criticalLoadKwhDay: 500,
+    autonomyDays: 3,
+    dieselPriceBrlPerL: 6.80,
+    specificFuelLPerKwh: 0.30,
+    operatingDaysPerYear: 365
+  }
+};
+
+const DIESEL_CO2_KG_PER_L = 2.68;
+const DIESEL_GEN_OM_BRL_PER_KWH = 0.18;
+const MAX_HYBRID_DIESEL_DISPLACEMENT = 0.85;
+
+function computeHybridMicrogridDiesel({
+  enabled = MICROGRID_DEFAULTS.enabled,
+  criticalLoadKwhDay = MICROGRID_DEFAULTS.criticalLoadKwhDay,
+  autonomyDays = MICROGRID_DEFAULTS.autonomyDays,
+  dieselPriceBrlPerL = MICROGRID_DEFAULTS.dieselPriceBrlPerL,
+  specificFuelLPerKwh = MICROGRID_DEFAULTS.specificFuelLPerKwh,
+  operatingDaysPerYear = MICROGRID_DEFAULTS.operatingDaysPerYear,
+  bessWhiteTariff = null,
+  battery = null,
+  solarAnnualKwh = 0,
+  windAnnualKwh = 0,
+  renewableLcoeBrlPerMwh = null,
+  totalCapexBrl = 0,
+  omAnnualBrl = 0
+} = {}) {
+  const clampNum = (v, min, max) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return min;
+    return Math.max(min, Math.min(max, n));
+  };
+
+  const isEnabled = Boolean(enabled);
+  const safeLoadKwhDay = clampNum(criticalLoadKwhDay, 1, 100000);
+  const safeAutonomyDays = clampNum(autonomyDays, 1, 5);
+  const safeDieselPrice = clampNum(dieselPriceBrlPerL, 1, 30);
+  const safeSfc = clampNum(specificFuelLPerKwh, 0.20, 0.60);
+  const safeOpDays = Math.round(clampNum(operatingDaysPerYear, 1, 365));
+
+  // Reaproveita DoD, eficiência ida/volta e capacidade entregável da lógica BESS existente (sem duplicação)
+  const dodPct = (bessWhiteTariff && Number.isFinite(Number(bessWhiteTariff.dodPct)) && Number(bessWhiteTariff.dodPct) > 0)
+    ? Number(bessWhiteTariff.dodPct)
+    : (battery ? getBatteryDod(battery) : 90);
+  const rtEffPct = (bessWhiteTariff && Number.isFinite(Number(bessWhiteTariff.rtEffPct)) && Number(bessWhiteTariff.rtEffPct) > 0)
+    ? Number(bessWhiteTariff.rtEffPct)
+    : (battery ? getBatteryRoundTripEff(battery) : 90);
+  const rtEff = Math.max(0.1, Math.min(1, rtEffPct / 100));
+  const hasBess = Boolean(bessWhiteTariff && bessWhiteTariff.hasBess && Number(bessWhiteTariff.deliverableKwh) > 0);
+  const currentDeliverableKwh = hasBess ? Math.max(0, Number(bessWhiteTariff.deliverableKwh) || 0) : 0;
+  const currentNominalKwh = hasBess ? Math.max(0, Number(bessWhiteTariff.totalNominalKwh) || 0) : 0;
+  const bessCapexBrl = hasBess ? Math.max(0, Number(bessWhiteTariff.bessCapexBrl) || 0) : 0;
+
+  // Dimensionamento do banco BESS para a autonomia desejada
+  const requiredUsableKwh = safeLoadKwhDay * safeAutonomyDays;
+  const effectiveBessFactor = Math.max(0.1, (dodPct / 100) * rtEff);
+  const requiredNominalKwh = requiredUsableKwh / effectiveBessFactor;
+  const bessCoveragePct = requiredUsableKwh > 0
+    ? Math.min(100, (currentDeliverableKwh / requiredUsableKwh) * 100)
+    : 0;
+  const additionalBessKwhNeeded = Math.max(0, requiredUsableKwh - currentDeliverableKwh);
+  const additionalBessNominalNeeded = additionalBessKwhNeeded / effectiveBessFactor;
+
+  // Deslocamento realista de diesel (teto técnico 85% híbrido contínuo; 35% sem BESS)
+  const annualMicrogridLoadKwh = safeLoadKwhDay * safeOpDays;
+  const safeSolarAnnualKwh = Math.max(0, Number(solarAnnualKwh) || 0);
+  const safeWindAnnualKwh = Math.max(0, Number(windAnnualKwh) || 0);
+  const totalRenewableAnnualKwh = safeSolarAnnualKwh + safeWindAnnualKwh;
+  const dailySolarKwh = totalRenewableAnnualKwh / 365;
+
+  const rawDailyCoverage = Math.min(1, dailySolarKwh / safeLoadKwhDay);
+  const storageFactor = hasBess
+    ? Math.min(1, 0.45 + 0.55 * Math.min(1, currentDeliverableKwh / Math.max(1, safeLoadKwhDay)))
+    : 0.35;
+  const rawRenewableShare = rawDailyCoverage * storageFactor;
+  const dieselDisplacementFrac = Math.max(0, Math.min(MAX_HYBRID_DIESEL_DISPLACEMENT, rawRenewableShare));
+  const dieselDisplacementPct = dieselDisplacementFrac * 100;
+
+  // Combustível, custo anual, LCOE e CO2 (2,68 kgCO2/L)
+  const baselineDieselLitersYear = annualMicrogridLoadKwh * safeSfc;
+  const savedDieselLitersYear = baselineDieselLitersYear * dieselDisplacementFrac;
+  const residualDieselLitersYear = Math.max(0, baselineDieselLitersYear - savedDieselLitersYear);
+
+  const baselineAnnualFuelBrl = baselineDieselLitersYear * safeDieselPrice;
+  const annualDieselSavingsBrl = savedDieselLitersYear * safeDieselPrice;
+  const residualAnnualFuelBrl = Math.max(0, baselineAnnualFuelBrl - annualDieselSavingsBrl);
+
+  const baselineCo2TonsYear = (baselineDieselLitersYear * DIESEL_CO2_KG_PER_L) / 1000;
+  const co2AvoidedTonsYear = (savedDieselLitersYear * DIESEL_CO2_KG_PER_L) / 1000;
+  const residualCo2TonsYear = Math.max(0, baselineCo2TonsYear - co2AvoidedTonsYear);
+
+  const lcoeDiesel100BrlPerMwh = (safeSfc * safeDieselPrice + DIESEL_GEN_OM_BRL_PER_KWH) * 1000;
+
+  let safeRenLcoe = (
+    renewableLcoeBrlPerMwh != null &&
+    Number.isFinite(Number(renewableLcoeBrlPerMwh)) &&
+    Number(renewableLcoeBrlPerMwh) > 0
+  )
+    ? Number(renewableLcoeBrlPerMwh)
+    : null;
+  if (safeRenLcoe === null) {
+    const capexSafe = Math.max(0, Number(totalCapexBrl) || 0);
+    const omSafe = Math.max(0, Number(omAnnualBrl) || 0);
+    const annualizedCost = (capexSafe / 25) + omSafe;
+    safeRenLcoe = totalRenewableAnnualKwh > 0
+      ? (annualizedCost / totalRenewableAnnualKwh) * 1000
+      : lcoeDiesel100BrlPerMwh;
+  }
+
+  const lcoeHybridBrlPerMwh =
+    (dieselDisplacementFrac * safeRenLcoe) +
+    ((1 - dieselDisplacementFrac) * lcoeDiesel100BrlPerMwh);
+  const lcoeReductionPct = lcoeDiesel100BrlPerMwh > 0
+    ? ((lcoeDiesel100BrlPerMwh - lcoeHybridBrlPerMwh) / lcoeDiesel100BrlPerMwh) * 100
+    : 0;
+
+  const alerts = [];
+  if (totalRenewableAnnualKwh <= 0) {
+    alerts.push({
+      level: 'warn',
+      text: 'Geração renovável atual é 0 kWh/ano: selecione módulos FV ou aerogerador para deslocar consumo de diesel.'
+    });
+  } else if (!hasBess) {
+    alerts.push({
+      level: 'warn',
+      text: 'Sem banco BESS selecionado: deslocamento de diesel limitado a ≤ 35% (apenas horas de sol). Adicione baterias para operar à noite e atingir até 85%.'
+    });
+  } else if (additionalBessKwhNeeded > 0.5) {
+    alerts.push({
+      level: 'info',
+      text: 'Banco BESS atual (' + fmtDec(currentDeliverableKwh, 1) + ' kWh entregáveis) cobre ' +
+        fmtDec(bessCoveragePct, 0) + '% dos ' + fmtDec(requiredUsableKwh, 1) +
+        ' kWh úteis para ' + fmtDec(safeAutonomyDays, 1) + ' dia(s). Complemento sugerido: +' +
+        fmtDec(additionalBessNominalNeeded, 1) + ' kWh nominais.'
+    });
+  }
+
+  const badgeText = isEnabled
+    ? ('-' + fmtDec(dieselDisplacementPct, 0) + '% Diesel · ' + fmtDec(co2AvoidedTonsYear, 1) + ' tCO₂/ano')
+    : 'Opcional · Microgrid / Backup';
+
+  return {
+    enabled: isEnabled,
+    badgeText,
+    criticalLoadKwhDay: safeLoadKwhDay,
+    autonomyDays: safeAutonomyDays,
+    dieselPriceBrlPerL: safeDieselPrice,
+    specificFuelLPerKwh: safeSfc,
+    operatingDaysPerYear: safeOpDays,
+    annualMicrogridLoadKwh,
+    dailySolarKwh,
+    hasBess,
+    dodPct,
+    rtEffPct,
+    rtEff,
+    bessCapexBrl,
+    currentNominalKwh,
+    currentDeliverableKwh,
+    requiredUsableKwh,
+    requiredNominalKwh,
+    bessCoveragePct,
+    additionalBessKwhNeeded,
+    additionalBessNominalNeeded,
+    dieselDisplacementPct,
+    baselineDieselLitersYear,
+    savedDieselLitersYear,
+    residualDieselLitersYear,
+    baselineAnnualFuelBrl,
+    annualDieselSavingsBrl,
+    residualAnnualFuelBrl,
+    baselineCo2TonsYear,
+    co2AvoidedTonsYear,
+    residualCo2TonsYear,
+    lcoeDiesel100BrlPerMwh,
+    renewableLcoeBrlPerMwh: safeRenLcoe,
+    lcoeHybridBrlPerMwh,
+    lcoeReductionPct,
+    alerts
   };
 }
 
@@ -3465,6 +3732,22 @@ function runSimulationMath(input) {
     benchmarks
   });
 
+  const hybridMicrogrid = computeHybridMicrogridDiesel({
+    enabled: Boolean(input.mgEnabled),
+    criticalLoadKwhDay: input.mgLoadKwh !== undefined ? input.mgLoadKwh : MICROGRID_DEFAULTS.criticalLoadKwhDay,
+    autonomyDays: input.mgAutonomyDays !== undefined ? input.mgAutonomyDays : MICROGRID_DEFAULTS.autonomyDays,
+    dieselPriceBrlPerL: input.mgDieselPrice !== undefined ? input.mgDieselPrice : MICROGRID_DEFAULTS.dieselPriceBrlPerL,
+    specificFuelLPerKwh: input.mgDieselSfc !== undefined ? input.mgDieselSfc : MICROGRID_DEFAULTS.specificFuelLPerKwh,
+    operatingDaysPerYear: input.mgOpDays !== undefined ? input.mgOpDays : MICROGRID_DEFAULTS.operatingDaysPerYear,
+    bessWhiteTariff,
+    battery,
+    solarAnnualKwh,
+    windAnnualKwh,
+    renewableLcoeBrlPerMwh: cashflow25y ? cashflow25y.lcoeBrlPerMwh : null,
+    totalCapexBrl: totalCostBrl,
+    omAnnualBrl: totalCostBrl * (Math.max(0, Math.min(5, Number(omPct) || 1.0)) / 100)
+  });
+
   const monthlyScee = computeMonthlySceeBalance({
     solarAnnualKwh,
     windAnnualKwh,
@@ -3522,6 +3805,7 @@ function runSimulationMath(input) {
     co2InventoryFactorKgPerKwh,
     co2InventoryKgYear,
     bessWhiteTariff,
+    hybridMicrogrid,
     monthlySolar,
     monthlyWind,
     monthlyScee,
@@ -3721,6 +4005,29 @@ function buildCsvContent(sim, sel) {
     });
   }
 
+  if (sim.hybridMicrogrid && sim.hybridMicrogrid.enabled) {
+    const mg = sim.hybridMicrogrid;
+    rows.push(['', '', '', '']);
+    rows.push([
+      'Microgrid Híbrido (FV + BESS + Diesel)',
+      'Carga ' + Math.round(mg.criticalLoadKwhDay) + ' kWh/dia · ' + mg.autonomyDays.toFixed(1) + ' dias · ' + mg.operatingDaysPerYear + ' d/ano',
+      'BESS nec. ' + mg.requiredUsableKwh.toFixed(1) + ' kWh úteis (' + mg.requiredNominalKwh.toFixed(1) + ' kWh nominais)',
+      'Cobertura BESS atual ' + mg.bessCoveragePct.toFixed(0) + '%'
+    ]);
+    rows.push([
+      'Microgrid — Diesel & Economia',
+      'Deslocamento ' + mg.dieselDisplacementPct.toFixed(1) + '%',
+      'Economia ' + Math.round(mg.savedDieselLitersYear) + ' L/ano (base ' + Math.round(mg.baselineDieselLitersYear) + ' L/ano)',
+      'Economia R$ ' + Math.round(mg.annualDieselSavingsBrl) + '/ano'
+    ]);
+    rows.push([
+      'Microgrid — LCOE & ESG',
+      '100% Diesel R$ ' + Math.round(mg.lcoeDiesel100BrlPerMwh) + '/MWh',
+      'Microgrid Híbrido R$ ' + Math.round(mg.lcoeHybridBrlPerMwh) + '/MWh (-' + mg.lcoeReductionPct.toFixed(1) + '%)',
+      mg.co2AvoidedTonsYear.toFixed(2) + ' tCO₂/ano evitadas (2,68 kg/L)'
+    ]);
+  }
+
   rows.push(['', '', '', '']);
   rows.push(['BoM — Categoria', 'Componente', 'Detalhamento', 'Subtotal (R$)']);
   for (const item of sim.costItems) {
@@ -3807,6 +4114,13 @@ function initSimulatorPage() {
   const lossSoilingInput = document.getElementById('sim-loss-soiling');
   const lossUnavailInput = document.getElementById('sim-loss-unavail');
   const trackerCapexPctInput = document.getElementById('sim-tracker-capex-pct');
+  const mgEnabledInput = document.getElementById('sim-mg-enabled');
+  const mgLoadKwhInput = document.getElementById('sim-mg-load-kwh');
+  const mgAutonomyDaysInput = document.getElementById('sim-mg-autonomy-days');
+  const mgDieselPriceInput = document.getElementById('sim-mg-diesel-price');
+  const mgDieselSfcInput = document.getElementById('sim-mg-diesel-sfc');
+  const mgOpDaysInput = document.getElementById('sim-mg-op-days');
+  const mgPresetBtns = Array.from(document.querySelectorAll('.sim-mg-preset-btn[data-mg-preset]'));
   const searchInput = document.getElementById('sim-location-input');
   const searchBtn = document.getElementById('sim-search-btn');
   const exportBtn = document.getElementById('sim-export-btn');
@@ -4124,6 +4438,13 @@ function initSimulatorPage() {
     if (lossSoilingInput && urlState.lsoil != null) lossSoilingInput.value = Math.max(0, Math.min(15, Number(urlState.lsoil))).toFixed(1);
     if (lossUnavailInput && urlState.lunav != null) lossUnavailInput.value = Math.max(0, Math.min(3, Number(urlState.lunav))).toFixed(1);
     if (trackerCapexPctInput && urlState.trkc != null) trackerCapexPctInput.value = String(Math.max(0, Math.min(40, Math.round(Number(urlState.trkc)))));
+    if (mgEnabledInput && urlState.mg !== null && urlState.mg !== undefined) mgEnabledInput.checked = Boolean(urlState.mg);
+    if (mgLoadKwhInput && urlState.mgld != null) mgLoadKwhInput.value = String(Math.max(1, Math.min(100000, Math.round(Number(urlState.mgld)))));
+    if (mgAutonomyDaysInput && urlState.mgau != null) mgAutonomyDaysInput.value = Math.max(1, Math.min(5, Number(urlState.mgau))).toFixed(1);
+    if (mgDieselPriceInput && urlState.mgdp != null) mgDieselPriceInput.value = Math.max(1, Math.min(30, Number(urlState.mgdp))).toFixed(2);
+    if (mgDieselSfcInput && urlState.mgsf != null) mgDieselSfcInput.value = Math.max(0.20, Math.min(0.60, Number(urlState.mgsf))).toFixed(2);
+    if (mgOpDaysInput && urlState.mgod != null) mgOpDaysInput.value = String(Math.max(1, Math.min(365, Math.round(Number(urlState.mgod)))));
+    mgPresetBtns.forEach((b) => b.classList.remove('active'));
 
     setStatus(statusMsg || 'Simulação carregada via link compartilhado');
   }
@@ -4186,7 +4507,8 @@ function initSimulatorPage() {
     gaEnabledInput, gaDemContractInput, gaDemMeasuredInput, gaKwhPeakInput, gaKwhOffPeakInput,
     gaTDemFpInput, gaTDemPInput, gaTEnVpInput, gaTEnApInput, gaTEnFpInput, gaAclDiscInput, gaAclFeeInput,
     p90SigmaInput, p90LidInput, invRepEnabledInput, invRepYearInput, invRepPctInput,
-    lossShadingInput, lossSoilingInput, lossUnavailInput, trackerCapexPctInput
+    lossShadingInput, lossSoilingInput, lossUnavailInput, trackerCapexPctInput,
+    mgEnabledInput, mgLoadKwhInput, mgAutonomyDaysInput, mgDieselPriceInput, mgDieselSfcInput, mgOpDaysInput
   ].filter(Boolean).forEach((el) => {
     el.addEventListener('change', () => {
       if (el === turbineSelect && turbineSelect.value && Number(turbineQtyInput.value) === 0) {
@@ -4207,6 +4529,9 @@ function initSimulatorPage() {
       }
       if (el === gaDemContractInput || el === gaDemMeasuredInput || el === gaKwhPeakInput || el === gaKwhOffPeakInput || el === gaAclDiscInput || el === gaAclFeeInput) {
         gaPresetBtns.forEach((b) => b.classList.remove('active'));
+      }
+      if (el === mgLoadKwhInput || el === mgAutonomyDaysInput || el === mgDieselPriceInput || el === mgDieselSfcInput || el === mgOpDaysInput) {
+        mgPresetBtns.forEach((b) => b.classList.remove('active'));
       }
       updateSimulation();
     });
@@ -4245,6 +4570,22 @@ function initSimulatorPage() {
       if (gaAclDiscInput) gaAclDiscInput.value = String(preset.aclDiscountPct);
       if (gaAclFeeInput) gaAclFeeInput.value = String(preset.aclFeeMonthly);
       gaPresetBtns.forEach((b) => b.classList.toggle('active', b === btn));
+      updateSimulation();
+    });
+  });
+
+  mgPresetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.getAttribute('data-mg-preset');
+      const preset = MICROGRID_PRESETS[key];
+      if (!preset) return;
+      if (mgEnabledInput) mgEnabledInput.checked = true;
+      if (mgLoadKwhInput) mgLoadKwhInput.value = String(preset.criticalLoadKwhDay);
+      if (mgAutonomyDaysInput) mgAutonomyDaysInput.value = String(preset.autonomyDays);
+      if (mgDieselPriceInput) mgDieselPriceInput.value = preset.dieselPriceBrlPerL.toFixed(2);
+      if (mgDieselSfcInput) mgDieselSfcInput.value = preset.specificFuelLPerKwh.toFixed(2);
+      if (mgOpDaysInput) mgOpDaysInput.value = String(preset.operatingDaysPerYear);
+      mgPresetBtns.forEach((b) => b.classList.toggle('active', b === btn));
       updateSimulation();
     });
   });
@@ -4412,7 +4753,13 @@ function initSimulatorPage() {
       lshd: lossShadingInput ? lossShadingInput.value : '3.0',
       lsoil: lossSoilingInput ? lossSoilingInput.value : '3.5',
       lunav: lossUnavailInput ? lossUnavailInput.value : '1.0',
-      trkc: trackerCapexPctInput ? trackerCapexPctInput.value : '14'
+      trkc: trackerCapexPctInput ? trackerCapexPctInput.value : '14',
+      mg: mgEnabledInput ? Boolean(mgEnabledInput.checked) : false,
+      mgld: mgLoadKwhInput ? mgLoadKwhInput.value : String(MICROGRID_DEFAULTS.criticalLoadKwhDay),
+      mgau: mgAutonomyDaysInput ? mgAutonomyDaysInput.value : String(MICROGRID_DEFAULTS.autonomyDays),
+      mgdp: mgDieselPriceInput ? mgDieselPriceInput.value : MICROGRID_DEFAULTS.dieselPriceBrlPerL.toFixed(2),
+      mgsf: mgDieselSfcInput ? mgDieselSfcInput.value : MICROGRID_DEFAULTS.specificFuelLPerKwh.toFixed(2),
+      mgod: mgOpDaysInput ? mgOpDaysInput.value : String(MICROGRID_DEFAULTS.operatingDaysPerYear)
     };
   }
 
@@ -4588,6 +4935,13 @@ function initSimulatorPage() {
     if (lossSoilingInput) lossSoilingInput.value = '3.5';
     if (lossUnavailInput) lossUnavailInput.value = '1.0';
     if (trackerCapexPctInput) trackerCapexPctInput.value = '14';
+    if (mgEnabledInput) mgEnabledInput.checked = false;
+    if (mgLoadKwhInput) mgLoadKwhInput.value = String(MICROGRID_DEFAULTS.criticalLoadKwhDay);
+    if (mgAutonomyDaysInput) mgAutonomyDaysInput.value = String(MICROGRID_DEFAULTS.autonomyDays);
+    if (mgDieselPriceInput) mgDieselPriceInput.value = MICROGRID_DEFAULTS.dieselPriceBrlPerL.toFixed(2);
+    if (mgDieselSfcInput) mgDieselSfcInput.value = MICROGRID_DEFAULTS.specificFuelLPerKwh.toFixed(2);
+    if (mgOpDaysInput) mgOpDaysInput.value = String(MICROGRID_DEFAULTS.operatingDaysPerYear);
+    mgPresetBtns.forEach((b) => b.classList.remove('active'));
     applyPreset('residencial-5kwp');
   });
 
@@ -4916,6 +5270,22 @@ function initSimulatorPage() {
     const trackerCapexPct = (trackerCapexPctInput && trackerCapexPctInput.value !== '' && Number.isFinite(Number(trackerCapexPctInput.value)))
       ? Math.max(0, Math.min(40, Math.round(Number(trackerCapexPctInput.value))))
       : 14;
+    const mgEnabled = mgEnabledInput ? Boolean(mgEnabledInput.checked) : false;
+    const mgLoadKwh = (mgLoadKwhInput && mgLoadKwhInput.value !== '' && Number.isFinite(Number(mgLoadKwhInput.value)))
+      ? Math.max(1, Math.min(100000, Number(mgLoadKwhInput.value)))
+      : MICROGRID_DEFAULTS.criticalLoadKwhDay;
+    const mgAutonomyDays = (mgAutonomyDaysInput && mgAutonomyDaysInput.value !== '' && Number.isFinite(Number(mgAutonomyDaysInput.value)))
+      ? Math.max(1, Math.min(5, Number(mgAutonomyDaysInput.value)))
+      : MICROGRID_DEFAULTS.autonomyDays;
+    const mgDieselPrice = (mgDieselPriceInput && mgDieselPriceInput.value !== '' && Number.isFinite(Number(mgDieselPriceInput.value)))
+      ? Math.max(1, Math.min(30, Number(mgDieselPriceInput.value)))
+      : MICROGRID_DEFAULTS.dieselPriceBrlPerL;
+    const mgDieselSfc = (mgDieselSfcInput && mgDieselSfcInput.value !== '' && Number.isFinite(Number(mgDieselSfcInput.value)))
+      ? Math.max(0.20, Math.min(0.60, Number(mgDieselSfcInput.value)))
+      : MICROGRID_DEFAULTS.specificFuelLPerKwh;
+    const mgOpDays = (mgOpDaysInput && mgOpDaysInput.value !== '' && Number.isFinite(Number(mgOpDaysInput.value)))
+      ? Math.max(1, Math.min(365, Math.round(Number(mgOpDaysInput.value))))
+      : MICROGRID_DEFAULTS.operatingDaysPerYear;
 
     const sel = {
       panel, panelQty, inverter, turbine, turbineQty,
@@ -4928,7 +5298,8 @@ function initSimulatorPage() {
       gaEnabled, gaDemContract, gaDemMeasured, gaKwhPeak, gaKwhOffPeak,
       gaTDemFp, gaTDemP, gaTEnVp, gaTEnAp, gaTEnFp, gaAclDisc, gaAclFee,
       p90SigmaPct, p90LidPct, invRepEnabled, invRepYear, invRepPct,
-      lossShadingPct, lossSoilingPct, lossUnavailPct, trackerCapexPct
+      lossShadingPct, lossSoilingPct, lossUnavailPct, trackerCapexPct,
+      mgEnabled, mgLoadKwh, mgAutonomyDays, mgDieselPrice, mgDieselSfc, mgOpDays
     };
     const sim = runSimulationMath({
       location: activeLocation,
@@ -5116,6 +5487,7 @@ function initSimulatorPage() {
     renderGroupASection(sim);
     renderBankabilitySection(sim);
     renderLossesAndOrientationSection(sim);
+    renderMicrogridSection(sim);
     renderMonthlyChart(sim.monthlySolar, sim.monthlyWind);
     renderMonthlySceeSection(sim, sel);
     renderFinancialAnalytics25y(sim);
@@ -6012,6 +6384,107 @@ function initSimulatorPage() {
     });
   }
 
+
+  function renderMicrogridSection(sim) {
+    const mg = sim.hybridMicrogrid;
+    if (!mg) return;
+    const summaryBadge = document.getElementById('res-mg-summary-badge');
+    const statusBadge = document.getElementById('res-mg-status-badge');
+    const alertsEl = document.getElementById('res-mg-alerts');
+    const inactiveNote = document.getElementById('res-mg-inactive-note');
+    const resultsWrap = document.getElementById('res-mg-results');
+
+    if (summaryBadge) summaryBadge.textContent = mg.badgeText;
+
+    if (!mg.enabled) {
+      if (resultsWrap) resultsWrap.classList.add('hidden');
+      if (inactiveNote) inactiveNote.classList.remove('hidden');
+      if (alertsEl) alertsEl.innerHTML = '';
+      if (statusBadge) {
+        statusBadge.className = 'sim-fin-status-badge';
+        statusBadge.textContent = 'Desativado';
+      }
+      return;
+    }
+
+    if (resultsWrap) resultsWrap.classList.remove('hidden');
+    if (inactiveNote) inactiveNote.classList.add('hidden');
+
+    if (statusBadge) {
+      if (!mg.hasBess || mg.additionalBessKwhNeeded > 0.5) {
+        statusBadge.className = 'sim-fin-status-badge warn';
+        statusBadge.textContent = !mg.hasBess
+          ? '▲ Sem BESS: deslocamento limitado a ' + fmtDec(mg.dieselDisplacementPct, 0) + '%'
+          : '▲ BESS atual cobre ' + fmtDec(mg.bessCoveragePct, 0) + '% de ' + fmtDec(mg.autonomyDays, 1) + ' d';
+      } else {
+        statusBadge.className = 'sim-fin-status-badge ok';
+        statusBadge.textContent = '✓ Microgrid reduz ' + fmtDec(mg.dieselDisplacementPct, 0) + '% do diesel (LCOE ' +
+          (mg.lcoeReductionPct >= 0 ? '-' : '+') + fmtDec(Math.abs(mg.lcoeReductionPct), 0) + '%)';
+      }
+    }
+
+    if (alertsEl) {
+      alertsEl.innerHTML = '';
+      (mg.alerts || []).forEach((a) => {
+        const div = document.createElement('div');
+        div.className = 'sim-bess-alert ' + (a.level === 'warn' ? 'warn' : 'info');
+        div.textContent = a.text;
+        alertsEl.appendChild(div);
+      });
+    }
+
+    const setText = (id, txt) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = txt;
+    };
+
+    setText('res-mg-bess-req', fmtDec(mg.requiredUsableKwh, 1) + ' kWh úteis');
+    setText(
+      'res-mg-bess-sub',
+      fmtDec(mg.requiredNominalKwh, 1) + ' kWh nominais (DoD ' + Math.round(mg.dodPct) + '% · η ' +
+      Math.round(mg.rtEffPct) + '%) · Atual: ' + fmtDec(mg.currentDeliverableKwh, 1) + ' kWh'
+    );
+    setText('res-mg-disp-pct', fmtDec(mg.dieselDisplacementPct, 1) + '%');
+    setText('res-mg-disp-liters', fmtInt(mg.savedDieselLitersYear) + ' L/ano economizados');
+    setText('res-mg-annual-savings', fmtBrl(mg.annualDieselSavingsBrl) + '/ano');
+    setText(
+      'res-mg-lcoe-delta',
+      'LCOE híbrido R$ ' + fmtInt(Math.round(mg.lcoeHybridBrlPerMwh)) + '/MWh vs. R$ ' +
+      fmtInt(Math.round(mg.lcoeDiesel100BrlPerMwh)) + '/MWh'
+    );
+    setText('res-mg-co2-avoided', fmtDec(mg.co2AvoidedTonsYear, 1) + ' tCO₂/ano');
+    setText(
+      'res-mg-co2-sub',
+      'Residual: ' + fmtDec(mg.residualCo2TonsYear, 1) + ' tCO₂/ano (2,68 kg/L)'
+    );
+
+    setText('res-mg-tbl-bess-diesel', '0 kWh (sem BESS)');
+    setText(
+      'res-mg-tbl-bess-hybrid',
+      fmtDec(mg.requiredUsableKwh, 1) + ' kWh úteis / ' + fmtDec(mg.requiredNominalKwh, 1) + ' kWh nom. (' +
+      fmtDec(mg.bessCoveragePct, 0) + '% no kit)'
+    );
+    setText('res-mg-tbl-liters-diesel', fmtInt(mg.baselineDieselLitersYear) + ' L/ano');
+    setText('res-mg-tbl-liters-hybrid', fmtInt(mg.residualDieselLitersYear) + ' L/ano');
+    setText('res-mg-tbl-disp-diesel', '0,0%');
+    setText('res-mg-tbl-disp-hybrid', fmtDec(mg.dieselDisplacementPct, 1) + '% (-' + fmtInt(mg.savedDieselLitersYear) + ' L/ano)');
+    setText('res-mg-tbl-fuel-diesel', fmtBrl(mg.baselineAnnualFuelBrl));
+    setText('res-mg-tbl-fuel-hybrid', fmtBrl(mg.residualAnnualFuelBrl));
+    setText('res-mg-tbl-sav-diesel', 'R$ 0');
+    setText('res-mg-tbl-sav-hybrid', fmtBrl(mg.annualDieselSavingsBrl));
+    setText('res-mg-tbl-lcoe-diesel', 'R$ ' + fmtInt(Math.round(mg.lcoeDiesel100BrlPerMwh)) + '/MWh');
+    setText(
+      'res-mg-tbl-lcoe-hybrid',
+      'R$ ' + fmtInt(Math.round(mg.lcoeHybridBrlPerMwh)) + '/MWh (' +
+      (mg.lcoeReductionPct >= 0 ? '-' : '+') + fmtDec(Math.abs(mg.lcoeReductionPct), 1) + '%)'
+    );
+    setText('res-mg-tbl-co2-diesel', fmtDec(mg.baselineCo2TonsYear, 1) + ' tCO₂/ano');
+    setText(
+      'res-mg-tbl-co2-hybrid',
+      fmtDec(mg.residualCo2TonsYear, 1) + ' tCO₂/ano (-' + fmtDec(mg.co2AvoidedTonsYear, 1) + ' t)'
+    );
+  }
+
   function renderFinancingSection(sim) {
     const f = sim.financing;
     if (!f) return;
@@ -6220,6 +6693,9 @@ if (typeof module !== 'undefined' && module.exports) {
     getBatteryRoundTripEff,
     resolveScaledLoad24h,
     computeBessWhiteTariff,
+    MICROGRID_DEFAULTS,
+    MICROGRID_PRESETS,
+    computeHybridMicrogridDiesel,
     serializeSimulationParams,
     parseSimulationParams,
     DAYS_IN_MONTH,

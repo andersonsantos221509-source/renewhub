@@ -13,9 +13,9 @@
   <meta property="og:title" content="RenewHub — Simulador Técnico por Materiais e Região">
   <meta property="og:description" content="Simulador técnico solar, eólico, BESS e financiamento Price/SAC vs. compra à vista com séries NASA POWER, Lei 14.300 (Fio B) e VPL em 25 anos.">
   <meta property="og:url" content="https://andersonsantos221509-source.github.io/renewhub/simulador.html">
-  <meta property="og:image" content="https://andersonsantos221509-source.github.io/renewhub/og-image.png">
+  <meta property="og:image" content="https://andersonsantos221509-source.github.io/renewhub/og-image.svg">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://andersonsantos221509-source.github.io/renewhub/og-image.png">
+  <meta name="twitter:image" content="https://andersonsantos221509-source.github.io/renewhub/og-image.svg">
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="stylesheet" href="styles.css">
   <style>
@@ -1382,6 +1382,15 @@
         color: #0f172a !important;
         border: 1px solid #64748b !important;
       }
+      #sim-microgrid-details {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      #sim-microgrid-details .sim-fin-status-badge {
+        background: #f8fafc !important;
+        color: #0f172a !important;
+        border: 1px solid #64748b !important;
+      }
       .sim-wf-bar-track {
         background: #e2e8f0 !important;
         border: 1px solid #cbd5e1 !important;
@@ -2497,6 +2506,135 @@
                     </tr>
                   </tbody>
                 </table>
+              </div>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-microgrid-details" aria-label="Resiliência e Microgrid Híbrido (FV + BESS + Gerador Diesel)">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Resiliência &amp; Microgrid Híbrido (FV + BESS + Gerador Diesel)</span>
+              <span id="res-mg-summary-badge" class="sim-cat-count">Opcional · Microgrid / Backup</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div id="res-mg-disclaimer" class="sim-bess-scope" role="note">
+                <strong>Escopo &amp; referências técnicas:</strong> Voltado a empresas, hospitais, agronegócio e sistemas remotos sujeitos a apagões ou operação com gerador diesel. Fator de emissão <code>2,68 kg CO₂/L</code> (IPCC / BEN) e O&amp;M conservador do gerador de <code>R$ 0,18/kWh</code>. O deslocamento de diesel respeita teto técnico realista (<code>≤ 85%</code> em operação híbrida contínua para reserva girante e dias nublados consecutivos; <code>≤ 35%</code> sem banco BESS).
+              </div>
+
+              <div class="sim-fin-toggle-row">
+                <label class="sim-fin-toggle-label" for="sim-mg-enabled">
+                  <input type="checkbox" id="sim-mg-enabled" aria-describedby="res-mg-disclaimer">
+                  Ativar análise de Microgrid Híbrido (FV + BESS + Diesel)
+                </label>
+                <span id="res-mg-status-badge" class="sim-fin-status-badge" role="status" aria-live="polite">Desativado</span>
+              </div>
+
+              <div class="sim-fin-presets sim-mg-presets" role="group" aria-label="Perfis editáveis de Microgrid Híbrido">
+                <button type="button" id="sim-mg-preset-agro" class="sim-btn-secondary sim-mg-preset-btn" data-mg-preset="agro">Agronegócio / Pivô 120 kWh/dia</button>
+                <button type="button" id="sim-mg-preset-hospital" class="sim-btn-secondary sim-mg-preset-btn" data-mg-preset="hospital">Hospital / Clínica 250 kWh/dia</button>
+                <button type="button" id="sim-mg-preset-remoto" class="sim-btn-secondary sim-mg-preset-btn" data-mg-preset="remoto">Remoto / Mineração 500 kWh/dia</button>
+              </div>
+
+              <div class="sim-bess-controls">
+                <div class="sim-field">
+                  <label for="sim-mg-load-kwh">Carga crítica diária (kWh/dia)</label>
+                  <input type="number" id="sim-mg-load-kwh" value="120" min="1" max="100000" step="1" aria-describedby="res-mg-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-mg-autonomy-days">Autonomia desejada (1–5 dias)</label>
+                  <input type="number" id="sim-mg-autonomy-days" value="2" min="1" max="5" step="0.5" aria-describedby="res-mg-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-mg-diesel-price">Preço do diesel (R$/L)</label>
+                  <input type="number" id="sim-mg-diesel-price" value="6.10" min="1" max="30" step="0.05" aria-describedby="res-mg-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-mg-diesel-sfc">Consumo específico (L/kWh)</label>
+                  <input type="number" id="sim-mg-diesel-sfc" value="0.30" min="0.20" max="0.60" step="0.01" aria-describedby="res-mg-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-mg-op-days">Dias/ano em gerador / microgrid (1–365)</label>
+                  <input type="number" id="sim-mg-op-days" value="365" min="1" max="365" step="1" aria-describedby="res-mg-disclaimer">
+                </div>
+              </div>
+
+              <div id="res-mg-alerts" class="sim-bess-alerts" aria-live="polite"></div>
+
+              <p id="res-mg-inactive-note" class="sim-bess-note">
+                Ative o módulo acima ou escolha um perfil rápido para dimensionar o banco BESS de autonomia e comparar 100% Gerador Diesel vs. Microgrid Híbrido (FV + BESS + Diesel residual).
+              </p>
+
+              <div id="res-mg-results" class="hidden">
+                <div class="sim-bess-kpis">
+                  <div class="sim-bess-kpi">
+                    <div class="sim-bess-kpi-label">Banco BESS necessário</div>
+                    <div id="res-mg-bess-req" class="sim-bess-kpi-value">—</div>
+                    <div id="res-mg-bess-sub" class="sim-bess-kpi-sub">—</div>
+                  </div>
+                  <div class="sim-bess-kpi">
+                    <div class="sim-bess-kpi-label">Deslocamento de diesel</div>
+                    <div id="res-mg-disp-pct" class="sim-bess-kpi-value">—</div>
+                    <div id="res-mg-disp-liters" class="sim-bess-kpi-sub">—</div>
+                  </div>
+                  <div class="sim-bess-kpi">
+                    <div class="sim-bess-kpi-label">Economia anual em diesel</div>
+                    <div id="res-mg-annual-savings" class="sim-bess-kpi-value">—</div>
+                    <div id="res-mg-lcoe-delta" class="sim-bess-kpi-sub">—</div>
+                  </div>
+                  <div class="sim-bess-kpi">
+                    <div class="sim-bess-kpi-label">Emissões evitadas</div>
+                    <div id="res-mg-co2-avoided" class="sim-bess-kpi-value">—</div>
+                    <div id="res-mg-co2-sub" class="sim-bess-kpi-sub">Fator 2,68 kg CO₂/L</div>
+                  </div>
+                </div>
+
+                <div class="sim-table-wrap">
+                  <table class="sim-table" aria-label="Comparativo 100% Gerador Diesel versus Microgrid Híbrido">
+                    <thead>
+                      <tr>
+                        <th scope="col">Indicador</th>
+                        <th scope="col">100% Gerador Diesel</th>
+                        <th scope="col">Microgrid Híbrido (FV + BESS + Diesel)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">Banco BESS (útil / nominal)</th>
+                        <td id="res-mg-tbl-bess-diesel">0 kWh (sem BESS)</td>
+                        <td id="res-mg-tbl-bess-hybrid">—</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Consumo de diesel (L/ano)</th>
+                        <td id="res-mg-tbl-liters-diesel">—</td>
+                        <td id="res-mg-tbl-liters-hybrid">—</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Deslocamento de diesel (%)</th>
+                        <td id="res-mg-tbl-disp-diesel">0,0%</td>
+                        <td id="res-mg-tbl-disp-hybrid">—</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Custo anual de combustível (R$/ano)</th>
+                        <td id="res-mg-tbl-fuel-diesel">—</td>
+                        <td id="res-mg-tbl-fuel-hybrid">—</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Economia anual de combustível (R$/ano)</th>
+                        <td id="res-mg-tbl-sav-diesel">R$ 0</td>
+                        <td id="res-mg-tbl-sav-hybrid">—</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">LCOE estimado (R$/MWh)</th>
+                        <td id="res-mg-tbl-lcoe-diesel">—</td>
+                        <td id="res-mg-tbl-lcoe-hybrid">—</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Emissões de CO₂ (tCO₂/ano)</th>
+                        <td id="res-mg-tbl-co2-diesel">—</td>
+                        <td id="res-mg-tbl-co2-hybrid">—</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </details>
