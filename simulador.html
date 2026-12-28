@@ -1,4 +1,2556 @@
-[... earlier output omitted: 2553 lines, 93138 characters dropped from the start ...]
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RenewHub — Simulador Técnico por Materiais e Região</title>
+  <meta name="description" content="Simulador técnico solar, eólico, BESS (Tarifa Branca ANEEL) e financiamento solar (Price/SAC vs. compra à vista) com dados NASA POWER, Lei 14.300 (Fio B) e fluxo de caixa em 25 anos.">
+  <meta name="theme-color" content="#080c14">
+  <link rel="canonical" href="https://andersonsantos221509-source.github.io/renewhub/simulador.html">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:title" content="RenewHub — Simulador Técnico por Materiais e Região">
+  <meta property="og:description" content="Simulador técnico solar, eólico, BESS e financiamento Price/SAC vs. compra à vista com séries NASA POWER, Lei 14.300 (Fio B) e VPL em 25 anos.">
+  <meta property="og:url" content="https://andersonsantos221509-source.github.io/renewhub/simulador.html">
+  <meta property="og:image" content="https://andersonsantos221509-source.github.io/renewhub/og-image.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://andersonsantos221509-source.github.io/renewhub/og-image.svg">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .sim-location-bar {
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0.9rem 1.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .sim-location-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem 1.25rem;
+    }
+
+    .sim-search-box {
+      display: flex;
+      gap: 0.5rem;
+      flex: 1 1 320px;
+      max-width: 520px;
+    }
+
+    .sim-search-box input {
+      flex: 1;
+      min-width: 0;
+      min-height: 38px;
+      padding: 0.5rem 0.85rem;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text-primary);
+      font-size: 0.88rem;
+    }
+
+    .sim-search-box input:focus-visible,
+    .sim-field select:focus-visible,
+    .sim-field input:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 2px;
+      border-color: var(--cyan);
+    }
+
+    .sim-status {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      padding: 0.28rem 0.6rem;
+      border-radius: 4px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sim-loc-summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 0.65rem;
+    }
+
+    .sim-loc-chip {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.55rem 0.75rem;
+    }
+
+    .sim-loc-chip span {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-bottom: 0.2rem;
+    }
+
+    .sim-loc-chip strong {
+      font-size: 0.9rem;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sim-loc-chip a {
+      color: var(--cyan);
+      text-decoration: none;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+
+    .sim-loc-chip a:hover {
+      text-decoration: underline;
+    }
+
+    .sim-page {
+      padding: 1.15rem 1.75rem 2rem;
+      max-width: 1480px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1.1rem;
+    }
+
+    .sim-presets-bar {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem 1.1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+
+    .sim-presets-label {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+    }
+
+    .sim-presets-label strong {
+      font-size: 0.86rem;
+      color: var(--text-primary);
+    }
+
+    .sim-presets-label span {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
+    .sim-presets-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+    }
+
+    .sim-preset-btn {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 0.48rem 0.85rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color var(--t-fast), background-color var(--t-fast), color var(--t-fast);
+    }
+
+    .sim-preset-btn:hover {
+      border-color: var(--cyan);
+      background: var(--bg-hover);
+    }
+
+    .sim-preset-btn.active {
+      border-color: var(--cyan);
+      background: rgba(0, 212, 255, 0.14);
+      color: var(--cyan);
+    }
+
+    .sim-grid {
+      display: grid;
+      grid-template-columns: minmax(340px, 460px) minmax(0, 1fr);
+      gap: 1.25rem;
+      align-items: start;
+    }
+
+    .sim-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.15rem;
+    }
+
+    .sim-card h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 0.9rem;
+      padding-bottom: 0.55rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .sim-cat-count {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .sim-group {
+      margin-bottom: 1rem;
+      padding-bottom: 0.9rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sim-group:last-of-type {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .sim-group-title {
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      margin-bottom: 0.55rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .sim-row {
+      display: grid;
+      grid-template-columns: 1fr 96px;
+      gap: 0.6rem;
+    }
+
+    .sim-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.6rem;
+      margin-top: 0.55rem;
+    }
+
+    .sim-field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+    }
+
+    .sim-field label {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .sim-field select,
+    .sim-field input[type="number"] {
+      min-height: 38px;
+      padding: 0.45rem 0.65rem;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text-primary);
+      font-size: 0.85rem;
+      font-variant-numeric: tabular-nums;
+      width: 100%;
+    }
+
+    .sim-spec-note {
+      margin-top: 0.4rem;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sim-warning {
+      margin-top: 0.55rem;
+      padding: 0.55rem 0.7rem;
+      border-radius: 6px;
+      border: 1px solid #b45309;
+      background: rgba(180, 83, 9, 0.14);
+      color: #fcd34d;
+      font-size: 0.78rem;
+      line-height: 1.45;
+    }
+
+    .sim-extras {
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      max-height: 220px;
+      overflow-y: auto;
+      padding-right: 0.2rem;
+    }
+
+    .sim-extra-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+      padding: 0.48rem 0.65rem;
+      border-radius: 6px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    .sim-extra-item:hover {
+      border-color: var(--border-strong);
+    }
+
+    .sim-extra-item input {
+      margin-top: 0.2rem;
+      accent-color: var(--cyan);
+      flex-shrink: 0;
+    }
+
+    .sim-extra-meta {
+      font-size: 0.81rem;
+      color: var(--text-primary);
+      line-height: 1.35;
+    }
+
+    .sim-extra-meta small {
+      display: block;
+      color: var(--text-muted);
+      font-size: 0.73rem;
+      margin-top: 0.15rem;
+    }
+
+    .sim-empty-note {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      padding: 0.4rem 0;
+    }
+
+    .sim-actions {
+      display: flex;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+      margin-top: 1rem;
+    }
+
+    .sim-btn-secondary {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+    }
+
+    .sim-btn-secondary:hover {
+      background: var(--bg-hover);
+      border-color: var(--border-hover);
+    }
+
+    .sim-results-col {
+      display: flex;
+      flex-direction: column;
+      gap: 1.1rem;
+    }
+
+    .sim-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.75rem;
+    }
+
+    .sim-kpi {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.9rem 1rem;
+    }
+
+    .sim-kpi.highlight {
+      border-color: var(--cyan);
+    }
+
+    .sim-kpi.eco {
+      border-color: var(--green);
+    }
+
+    .sim-kpi h3 {
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-bottom: 0.35rem;
+    }
+
+    .sim-kpi .kpi-main {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+    }
+
+    .sim-kpi .kpi-sub {
+      margin-top: 0.3rem;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.35;
+    }
+
+    /* Resumo de Perdas & Eficiência */
+    .sim-eff-bar-track {
+      width: 100%;
+      height: 14px;
+      border-radius: 999px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      display: flex;
+      margin-bottom: 0.75rem;
+    }
+
+    .sim-eff-seg {
+      height: 100%;
+      transition: width 0.25s ease;
+    }
+
+    .sim-eff-seg.net {
+      background: linear-gradient(90deg, #00d4ff, #00e5a0);
+    }
+
+    .sim-eff-seg.cable {
+      background: #f59e0b;
+    }
+
+    .sim-eff-seg.inverter {
+      background: #a855f7;
+    }
+
+    .sim-eff-seg.thermal {
+      background: #475569;
+    }
+
+    .sim-eff-legend {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 0.55rem;
+    }
+
+    .sim-eff-item {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.5rem 0.65rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+    }
+
+    .sim-eff-item span {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .sim-eff-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .sim-eff-item strong {
+      font-size: 0.92rem;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sim-chart-wrap {
+      position: relative;
+      height: 270px;
+      width: 100%;
+    }
+
+    .sim-table-wrap {
+      overflow-x: auto;
+    }
+
+    .sim-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.83rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sim-table th,
+    .sim-table td {
+      text-align: left;
+      padding: 0.58rem 0.65rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    .sim-table th {
+      font-size: 0.73rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .sim-table td:last-child,
+    .sim-table th:last-child {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .sim-table tfoot td {
+      font-weight: 700;
+      color: var(--text-primary);
+      border-top: 1px solid var(--border-strong);
+      border-bottom: none;
+      padding-top: 0.75rem;
+    }
+
+    .sim-bom-cat {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      padding: 0.18rem 0.48rem;
+      border-radius: 4px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      color: var(--cyan);
+      white-space: nowrap;
+    }
+
+    @media (max-width: 1080px) {
+      .sim-grid {
+        grid-template-columns: 1fr;
+      }
+      .sim-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 640px) {
+      .sim-location-bar,
+      .sim-page {
+        padding-left: 1rem;
+        padding-right: 1rem;
+      }
+      .sim-kpi-grid {
+        grid-template-columns: 1fr;
+      }
+      .sim-row,
+      .sim-row-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .sim-actions {
+      flex-wrap: wrap;
+    }
+
+    .sim-btn-accent {
+      background: rgba(0, 212, 255, 0.14);
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+    }
+
+    .sim-btn-accent:hover {
+      background: rgba(0, 212, 255, 0.24);
+    }
+
+    .sim-share-status {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--green);
+      min-height: 1.1em;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .sim-row-3 {
+      display: grid;
+      grid-template-columns: 1.2fr 0.9fr 0.9fr;
+      gap: 0.6rem;
+      margin-top: 0.55rem;
+    }
+
+    .sim-subgrid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.65rem;
+    }
+
+    .sim-subgrid-5 {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0.65rem;
+    }
+
+    .rh-offline-banner {
+      background: rgba(245, 158, 11, 0.16);
+      border-bottom: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+      font-size: 0.85rem;
+      font-weight: 500;
+      padding: 0.55rem 1.25rem;
+      text-align: center;
+    }
+
+    .rh-offline-banner[hidden] {
+      display: none !important;
+    }
+
+    .sim-metric-box {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 0.65rem 0.75rem;
+    }
+
+    .sim-metric-box span {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-bottom: 0.25rem;
+    }
+
+    .sim-metric-box strong {
+      display: block;
+      font-size: 0.95rem;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sim-metric-box small {
+      display: block;
+      margin-top: 0.2rem;
+      font-size: 0.73rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sim-metric-box.accent-eco {
+      border-color: rgba(0, 229, 160, 0.45);
+    }
+
+    .sim-metric-box.accent-eco strong {
+      color: var(--green);
+    }
+
+    .sim-metric-box.accent-warn strong {
+      color: #fcd34d;
+    }
+
+    .sim-mppt-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.6rem;
+    }
+
+    .sim-mppt-item {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-left-width: 3px;
+      border-radius: 6px;
+      padding: 0.55rem 0.7rem;
+      font-size: 0.78rem;
+      line-height: 1.4;
+    }
+
+    .sim-mppt-item.ok { border-left-color: var(--green); }
+    .sim-mppt-item.warn { border-left-color: #f59e0b; }
+    .sim-mppt-item.error { border-left-color: #ef4444; }
+
+    .sim-mppt-item-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 0.2rem;
+    }
+
+    .sim-mppt-item p {
+      margin: 0;
+      color: var(--text-secondary);
+      font-size: 0.75rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sim-badge-ok { color: var(--green); border-color: rgba(0, 229, 160, 0.45); }
+    .sim-badge-warn { color: #fcd34d; border-color: rgba(245, 158, 11, 0.5); }
+    .sim-badge-error { color: #fca5a5; border-color: rgba(239, 68, 68, 0.55); }
+
+    @media (max-width: 1080px) {
+      .sim-subgrid-4,
+      .sim-subgrid-5 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .sim-mppt-list {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .sim-row-3,
+      .sim-subgrid-4,
+      .sim-subgrid-5 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .sim-premises-banner {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem 0.9rem;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid #263651;
+      border-radius: 10px;
+      padding: 0.6rem 0.85rem;
+      margin-bottom: 0.85rem;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+
+    .sim-premises-banner strong {
+      color: #e2e8f0;
+    }
+
+    .sim-atb-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.65rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .sim-atb-box {
+      background: #0d1524;
+      border: 1px solid #24334d;
+      border-radius: 10px;
+      padding: 0.75rem 0.85rem;
+    }
+
+    .sim-atb-box .atb-label {
+      display: block;
+      font-size: 0.78rem;
+      color: #94a3b8;
+      margin-bottom: 0.25rem;
+    }
+
+    .sim-atb-box .atb-main {
+      display: block;
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #f1f5f9;
+    }
+
+    .sim-atb-box .atb-sub {
+      display: block;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      margin-top: 0.2rem;
+    }
+
+    .sim-status-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.16rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+
+    .sim-status-tag.good {
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.5);
+    }
+
+    .sim-status-tag.mid {
+      background: rgba(245, 158, 11, 0.18);
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.5);
+    }
+
+    .sim-status-tag.risk {
+      background: rgba(244, 63, 94, 0.2);
+      color: #fda4af;
+      border-color: rgba(244, 63, 94, 0.55);
+    }
+
+    .sim-sens-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.83rem;
+    }
+
+    .sim-sens-table caption {
+      caption-side: top;
+      text-align: left;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      margin-bottom: 0.6rem;
+      line-height: 1.45;
+    }
+
+    .sim-sens-table th,
+    .sim-sens-table td {
+      border: 1px solid #24334d;
+      padding: 0.6rem 0.65rem;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .sim-sens-table th {
+      background: #0d1524;
+      color: #e2e8f0;
+      font-weight: 600;
+    }
+
+    .sim-sens-table th small {
+      display: block;
+      font-weight: 400;
+      color: #94a3b8;
+      font-size: 0.74rem;
+      margin-top: 0.12rem;
+    }
+
+    .sim-sens-cell {
+      background: #0b1220;
+    }
+
+    .sim-sens-cell.is-base {
+      background: rgba(0, 212, 255, 0.08);
+      box-shadow: inset 0 0 0 1.5px rgba(0, 212, 255, 0.65);
+    }
+
+    .sim-sens-cell .sens-pb {
+      display: block;
+      font-weight: 700;
+      color: #f1f5f9;
+      font-size: 0.9rem;
+    }
+
+    .sim-sens-cell .sens-npv {
+      display: block;
+      color: #cbd5e1;
+      font-size: 0.78rem;
+      margin: 0.15rem 0 0.35rem;
+    }
+
+    .sim-sens-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 0.85rem;
+      margin-top: 0.65rem;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      align-items: center;
+    }
+
+
+    .sim-scee-details {
+      margin-top: 0.75rem;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      background: #0b1220;
+      padding: 0.55rem 0.75rem;
+    }
+
+    .sim-scee-details summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.85rem;
+      color: #e2e8f0;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .sim-scee-details summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .sim-scee-details summary::after {
+      content: '▾';
+      color: #38bdf8;
+      font-size: 0.9rem;
+    }
+
+    .sim-scee-details[open] summary::after {
+      content: '▴';
+    }
+
+    .sim-scee-table caption,
+    .sim-compare-table caption {
+      caption-side: top;
+      text-align: left;
+      font-size: 0.78rem;
+      color: #94a3b8;
+      padding: 0.4rem 0 0.5rem;
+    }
+
+    .sim-scee-table th,
+    .sim-scee-table td {
+      font-size: 0.8rem;
+      padding: 0.42rem 0.5rem;
+      white-space: nowrap;
+    }
+
+    .sim-scee-table tfoot td,
+    .sim-scee-table tfoot th {
+      font-weight: 700;
+      border-top: 1.5px solid #334155;
+      color: #f8fafc;
+    }
+
+    .sim-compare-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem;
+      margin-bottom: 0.7rem;
+    }
+
+    .sim-compare-empty {
+      margin: 0;
+      padding: 0.7rem 0.85rem;
+      border-radius: 8px;
+      background: #0b1220;
+      border: 1px dashed #334155;
+      color: #cbd5e1;
+      font-size: 0.85rem;
+    }
+
+    .sim-compare-meta {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.6rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .sim-compare-pill {
+      padding: 0.55rem 0.7rem;
+      border-radius: 8px;
+      background: #0b1220;
+      border: 1px solid #1e293b;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+    }
+
+    .sim-compare-pill strong {
+      display: block;
+      color: #f1f5f9;
+      font-size: 0.84rem;
+      margin-bottom: 0.15rem;
+    }
+
+    .sim-compare-table th,
+    .sim-compare-table td {
+      font-size: 0.83rem;
+      padding: 0.5rem 0.6rem;
+    }
+
+    @media (max-width: 720px) {
+      .sim-compare-meta {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .sim-atb-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Módulo BESS + Arbitragem Tarifa Branca ANEEL (Grupo B) & Curva 24h */
+    .sim-bess-details {
+      padding: 0;
+      overflow: hidden;
+    }
+    .sim-bess-summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 1.05rem 1.25rem;
+      font-weight: 700;
+      font-size: 1rem;
+      color: var(--text-primary, #f8fafc);
+      user-select: none;
+    }
+    .sim-bess-summary::-webkit-details-marker {
+      display: none;
+    }
+    .sim-bess-summary-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+    }
+    .sim-bess-summary-title::before {
+      content: "▸";
+      display: inline-block;
+      color: var(--accent-solar, #38bdf8);
+      transition: transform 0.18s ease;
+    }
+    .sim-bess-details[open] .sim-bess-summary-title::before {
+      transform: rotate(90deg);
+    }
+    .sim-bess-summary:focus-visible {
+      outline: 2px solid #38bdf8;
+      outline-offset: -2px;
+      border-radius: 0.75rem;
+    }
+    .sim-bess-body {
+      padding: 0 1.25rem 1.25rem;
+      border-top: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .sim-bess-scope {
+      margin: 0.85rem 0 0.9rem;
+      padding: 0.65rem 0.85rem;
+      border-radius: 0.6rem;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #e2e8f0;
+      font-size: 0.84rem;
+      line-height: 1.45;
+    }
+    .sim-bess-controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+      gap: 0.7rem;
+      margin-bottom: 0.75rem;
+    }
+    .sim-bess-controls .sim-field {
+      margin-bottom: 0;
+    }
+    .sim-bess-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+      margin-bottom: 0.9rem;
+    }
+    .sim-bess-alerts {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      margin-bottom: 0.9rem;
+    }
+    .sim-bess-alert {
+      padding: 0.65rem 0.85rem;
+      border-radius: 0.55rem;
+      font-size: 0.86rem;
+      line-height: 1.42;
+      font-weight: 500;
+      border-left: 4px solid transparent;
+    }
+    .sim-bess-alert.is-danger {
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(248, 113, 113, 0.5);
+      border-left-width: 4px;
+      color: #fee2e2;
+    }
+    .sim-bess-alert.is-warn {
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(251, 191, 36, 0.5);
+      border-left-width: 4px;
+      color: #fef3c7;
+    }
+    .sim-bess-alert.is-ok {
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      border-left-width: 4px;
+      color: #d1fae5;
+    }
+    .sim-bess-alert.is-info {
+      background: rgba(148, 163, 184, 0.14);
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      border-left-width: 4px;
+      color: #e2e8f0;
+    }
+    .sim-bess-kpis {
+      margin-bottom: 0.95rem;
+    }
+    .sim-bess-chart-wrap {
+      margin-top: 0.85rem;
+      padding: 0.85rem;
+      border-radius: 0.7rem;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .sim-bess-chart-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.6rem;
+    }
+    .sim-bess-chart-title {
+      margin: 0;
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: #f1f5f9;
+    }
+    .sim-bess-canvas-box {
+      height: 270px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .sim-bess-summary-title::before {
+        transition: none;
+      }
+    }
+
+    /* Módulo opcional de Financiamento Solar (Price / SAC vs. À Vista) */
+    .sim-fin-toggle-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin: 0.85rem 0 0.75rem;
+    }
+    .sim-fin-toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: var(--text-primary, #f8fafc);
+      cursor: pointer;
+    }
+    .sim-fin-toggle-label input[type="checkbox"] {
+      width: 1.05rem;
+      height: 1.05rem;
+      accent-color: #00e5a0;
+      cursor: pointer;
+    }
+    .sim-fin-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-bottom: 0.85rem;
+    }
+    .sim-fin-preset-btn.active {
+      border-color: #00e5a0;
+      background: rgba(0, 229, 160, 0.14);
+      color: #a7f3d0;
+    }
+    .sim-fin-status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.22rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(148, 163, 184, 0.12);
+      color: #e2e8f0;
+    }
+    .sim-fin-status-badge.is-ok {
+      border-color: rgba(0, 229, 160, 0.5);
+      background: rgba(0, 229, 160, 0.14);
+      color: #a7f3d0;
+    }
+    .sim-fin-status-badge.is-warn {
+      border-color: rgba(245, 158, 11, 0.55);
+      background: rgba(245, 158, 11, 0.15);
+      color: #fde68a;
+    }
+    .sim-fin-compare-wrap {
+      margin-top: 0.9rem;
+      overflow-x: auto;
+    }
+    .sim-fin-disabled-hint {
+      margin: 0.5rem 0 0;
+      font-size: 0.84rem;
+      color: #94a3b8;
+    }
+
+    /* Módulo opcional Modo Empresarial: Grupo A (Verde vs. Azul) & Mercado Livre ACL */
+    .sim-ga-tariffs-block {
+      margin: 0.75rem 0 0.85rem;
+      padding: 0.7rem 0.85rem;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(15, 23, 42, 0.35);
+    }
+    .sim-ga-tariffs-title {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-secondary, #cbd5e1);
+      margin: 0 0 0.55rem;
+    }
+    .sim-ga-row-best {
+      background: rgba(0, 229, 160, 0.09);
+    }
+    .sim-ga-row-best th,
+    .sim-ga-row-best td {
+      font-weight: 600;
+    }
+    .sim-ga-best-tag {
+      display: inline-block;
+      margin-left: 0.35rem;
+      padding: 0.08rem 0.42rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      border: 1px solid rgba(0, 229, 160, 0.55);
+      background: rgba(0, 229, 160, 0.16);
+      color: #a7f3d0;
+    }
+
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      header.site-header,
+      .sim-location-top,
+      .sim-presets-bar,
+      .sim-config-card,
+      .sim-actions,
+      .sim-compare-actions,
+      .sim-fin-presets,
+      .sim-ga-presets,
+      .sim-loc-map-chip,
+      footer {
+        display: none !important;
+      }
+      .sim-location-bar,
+      .sim-page {
+        padding: 0 !important;
+        max-width: 100% !important;
+        background: #ffffff !important;
+        border: none !important;
+      }
+      .sim-grid {
+        display: block !important;
+      }
+      .sim-card,
+      .sim-kpi,
+      .sim-loc-chip,
+      .sim-metric-box,
+      .sim-mppt-item {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+        box-shadow: none !important;
+        break-inside: avoid;
+      }
+      .sim-card h2,
+      .sim-kpi h3,
+      .sim-kpi .kpi-main,
+      .sim-metric-box strong,
+      .sim-loc-chip strong,
+      .sim-mppt-item-head,
+      .sim-table th,
+      .sim-table td {
+        color: #0f172a !important;
+      }
+      .sim-kpi .kpi-sub,
+      .sim-metric-box span,
+      .sim-metric-box small,
+      .sim-loc-chip span,
+      .sim-mppt-item p {
+        color: #475569 !important;
+      }
+      .sim-kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 0.45rem !important;
+        margin-bottom: 0.75rem !important;
+      }
+      .sim-card {
+        margin-bottom: 0.75rem !important;
+        padding: 0.75rem !important;
+      }
+      .sim-chart-wrap {
+        height: 220px !important;
+      }
+      .sim-premises-banner,
+      .sim-atb-box,
+      .sim-sens-table th,
+      .sim-sens-table td,
+      .sim-sens-cell {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+        box-shadow: none !important;
+      }
+      .sim-sens-table caption,
+      .sim-atb-box .atb-label,
+      .sim-atb-box .atb-sub,
+      .sim-sens-cell .sens-npv,
+      .sim-sens-table th small,
+      .sim-sens-legend {
+        color: #334155 !important;
+      }
+      .sim-atb-box .atb-main,
+      .sim-sens-cell .sens-pb,
+      .sim-premises-banner strong {
+        color: #0f172a !important;
+      }
+      .sim-scee-details,
+      .sim-compare-pill,
+      .sim-compare-empty {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+      .sim-scee-details summary,
+      .sim-compare-pill strong,
+      .sim-scee-table tfoot th,
+      .sim-scee-table tfoot td {
+        color: #0f172a !important;
+      }
+      .sim-scee-table caption,
+      .sim-compare-table caption {
+        color: #334155 !important;
+      }
+      .sim-status-tag {
+        background: #f8fafc !important;
+        color: #0f172a !important;
+        border: 1px solid #64748b !important;
+      }
+      .sim-bess-details,
+      .sim-bess-scope,
+      .sim-bess-alert,
+      .sim-bess-chart-wrap {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+        box-shadow: none !important;
+      }
+      .sim-bess-summary,
+      .sim-bess-chart-title {
+        color: #0f172a !important;
+      }
+      .sim-bess-actions {
+        display: none !important;
+      }
+      #sim-p90-details {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      #sim-p90-details .sim-fin-status-badge {
+        background: #f8fafc !important;
+        color: #0f172a !important;
+        border: 1px solid #64748b !important;
+      }
+      #sim-losses-details {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      #sim-losses-details .sim-fin-status-badge {
+        background: #f8fafc !important;
+        color: #0f172a !important;
+        border: 1px solid #64748b !important;
+      }
+      #sim-microgrid-details {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      #sim-microgrid-details .sim-fin-status-badge {
+        background: #f8fafc !important;
+        color: #0f172a !important;
+        border: 1px solid #64748b !important;
+      }
+      .sim-wf-bar-track {
+        background: #e2e8f0 !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+      .sim-wf-bar-fill {
+        background: #0f766e !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .sim-results-col {
+        display: flex !important;
+        flex-direction: column !important;
+      }
+      #sim-proposal-details {
+        order: -1;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      .sim-prop-form-grid,
+      .sim-prop-actions {
+        display: none !important;
+      }
+      #sim-print-proposal-cover {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 2px solid #0f172a !important;
+        box-shadow: none !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      #sim-print-proposal-cover h3,
+      #sim-print-proposal-cover strong,
+      #sim-proposal-details .sim-losses-subtitle,
+      .sim-prop-checklist li {
+        color: #0f172a !important;
+      }
+      #sim-print-proposal-cover span,
+      .sim-prop-tier-note {
+        color: #334155 !important;
+      }
+      #sim-esg-details,
+      #sim-subscription-details,
+      #sim-expansion-details,
+      #sim-circular-details,
+      #sim-fleet-details {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      .sim-esg-inputs-grid,
+      .sim-sub-inputs-grid,
+      .sim-exp-inputs-grid,
+      .sim-circ-inputs-grid,
+      .sim-fleet-inputs-grid {
+        display: none !important;
+      }
+    }
+    .sim-wf-bars {
+      display: grid;
+      gap: 0.45rem;
+      margin: 0.75rem 0 1rem;
+    }
+    .sim-wf-row {
+      display: grid;
+      grid-template-columns: minmax(140px, 210px) 1fr 78px;
+      align-items: center;
+      gap: 0.6rem;
+      font-size: 0.84rem;
+    }
+    .sim-wf-label {
+      color: var(--text-secondary, #cbd5e1);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sim-wf-bar-track {
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.18);
+      overflow: hidden;
+    }
+    .sim-wf-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #00e5a0, #38bdf8);
+      transition: width 0.25s ease;
+    }
+    .sim-wf-bar-fill.is-loss {
+      background: linear-gradient(90deg, #f59e0b, #ef4444);
+    }
+    .sim-wf-bar-fill.is-net {
+      background: linear-gradient(90deg, #10b981, #00e5a0);
+    }
+    .sim-wf-val {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+    .sim-losses-subtitle {
+      margin: 1rem 0 0.45rem;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text-primary, #f8fafc);
+    }
+    .sim-orient-best-row {
+      background: rgba(16, 185, 129, 0.08);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .sim-wf-bar-fill {
+        transition: none;
+      }
+    }
+    @media (max-width: 640px) {
+      .sim-wf-row {
+        grid-template-columns: 1fr 68px;
+      }
+      .sim-wf-bar-track {
+        grid-column: 1 / -1;
+      }
+    }
+    .sim-prop-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+      margin: 0.75rem 0 1rem;
+    }
+    .sim-prop-cover {
+      margin: 0.85rem 0 1rem;
+      padding: 1rem 1.1rem;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+    }
+    .sim-prop-cover-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding-bottom: 0.65rem;
+      margin-bottom: 0.75rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .sim-prop-cover-header h3 {
+      margin: 0;
+      font-size: 1rem;
+      color: var(--text-primary, #f8fafc);
+    }
+    .sim-prop-cover-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 0.65rem 1rem;
+    }
+    .sim-prop-cover-item {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+    }
+    .sim-prop-cover-item span {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--text-secondary, #94a3b8);
+    }
+    .sim-prop-cover-item strong {
+      font-size: 0.88rem;
+      color: var(--text-primary, #f8fafc);
+      word-break: break-word;
+    }
+    .sim-prop-tier-note {
+      margin: 0 0 0.6rem;
+      font-size: 0.84rem;
+      color: var(--text-secondary, #cbd5e1);
+    }
+    .sim-prop-checklist {
+      margin: 0.45rem 0 0;
+      padding-left: 1.25rem;
+      display: grid;
+      gap: 0.35rem;
+      font-size: 0.86rem;
+      color: var(--text-secondary, #cbd5e1);
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="nav-inner">
+      <div class="logo">
+        <h1 class="brand-heading">
+          <a class="brand-link" href="index.html" aria-label="RenewHub — Página inicial">
+            <img src="logo.svg" alt="RenewHub" class="site-logo" width="116" height="40" decoding="async" fetchpriority="high">
+          </a>
+        </h1>
+      </div>
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+      <nav id="primary-nav" class="site-nav" aria-label="Navegação principal">
+        <a class="nav-link" href="index.html">Início</a>
+        <a class="nav-link active" href="simulador.html" aria-current="page">Simulador</a>
+        <a class="nav-link" href="biblioteca.html">Biblioteca</a>
+        <a class="nav-link" href="placas-solares.html">Placas</a>
+        <a class="nav-link" href="geradores-eolicos.html">Eólicos</a>
+        <a class="nav-link" href="fios-cabos.html">Cabos</a>
+        <a class="nav-link" href="inversores.html">Inversores</a>
+        <a class="nav-link" href="baterias.html">Baterias</a>
+        <a class="nav-link" href="inversores-baterias.html">Inversores e Baterias</a>
+        <a class="nav-link" href="estruturas.html">Estruturas</a>
+        <a class="nav-link" href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a class="nav-link" href="materiais.html">Materiais</a>
+      </nav>
+    </div>
+  </header>
+
+  <div id="rh-offline-banner" class="rh-offline-banner" role="status" aria-live="polite" hidden>
+    Modo offline — usando cache local do RenewHub. Cálculos do simulador continuam ativos; consultas externas (NASA POWER) retornam ao reconectar.
+  </div>
+
+  <main>
+    <section class="sim-location-bar" aria-label="Região da simulação">
+      <div class="sim-location-top">
+        <div class="sim-search-box">
+          <input type="text" id="sim-location-input" aria-label="Buscar município para simulação" placeholder="Buscar cidade (ex.: Petrolina, PE ou Florianópolis, SC)" />
+          <button type="button" id="sim-search-btn">Consultar cidade</button>
+        </div>
+        <span id="sim-location-status" class="sim-status">Carregando dados da região...</span>
+      </div>
+
+      <div class="sim-loc-summary">
+        <div class="sim-loc-chip">
+          <span>Região selecionada</span>
+          <strong id="sim-loc-label">—</strong>
+        </div>
+        <div class="sim-loc-chip">
+          <span>Coordenadas</span>
+          <strong id="sim-loc-coords">—</strong>
+        </div>
+        <div class="sim-loc-chip">
+          <span>Irradiação solar (GHI)</span>
+          <strong id="sim-loc-ghi">—</strong>
+        </div>
+        <div class="sim-loc-chip">
+          <span>Vento de referência</span>
+          <strong id="sim-loc-wind">—</strong>
+        </div>
+        <div class="sim-loc-chip sim-loc-map-chip">
+          <span>Seleção no mapa</span>
+          <a href="index.html">Escolher outro ponto no mapa</a>
+        </div>
+      </div>
+    </section>
+
+    <div class="sim-page">
+      <section class="sim-presets-bar" aria-label="Kits pré-configurados">
+        <div class="sim-presets-label">
+          <strong>Kits Pré-configurados</strong>
+          <span>Preencha automaticamente as 8 categorias técnicas e recalcule na hora</span>
+        </div>
+        <div class="sim-presets-actions">
+          <button type="button" class="sim-preset-btn" id="preset-res-5kwp" data-preset="residencial-5kwp">Residencial 5 kWp On-Grid</button>
+          <button type="button" class="sim-preset-btn" id="preset-rural-hibrido" data-preset="rural-hibrido">Rural Híbrido Solar + Eólico + Bateria</button>
+          <button type="button" class="sim-preset-btn" id="preset-comercial-15kwp" data-preset="comercial-15kwp">Comercial 15 kWp Trifásico</button>
+        </div>
+      </section>
+
+      <div class="sim-grid">
+        <section class="sim-card sim-config-card" aria-label="Seleção de materiais">
+          <h2>
+            Configuração do sistema
+            <span id="sim-catalog-badge" class="sim-cat-count">—</span>
+          </h2>
+
+          <div class="sim-group">
+            <div class="sim-group-title">1. Módulos fotovoltaicos</div>
+            <div class="sim-row">
+              <div class="sim-field">
+                <label for="sim-panel-select">Modelo da placa</label>
+                <select id="sim-panel-select"></select>
+              </div>
+              <div class="sim-field">
+                <label for="sim-panel-qty">Qtd.</label>
+                <input type="number" id="sim-panel-qty" value="9" min="0" max="500" step="1">
+              </div>
+            </div>
+            <div class="sim-field" style="margin-top:0.5rem;">
+              <label for="sim-tilt-input">Inclinação dos módulos (° · vazio = ideal |lat|)</label>
+              <input type="number" id="sim-tilt-input" min="0" max="90" step="1" placeholder="Auto (≈ |lat|)">
+            </div>
+            <p id="sim-panel-spec" class="sim-spec-note">—</p>
+          </div>
+
+          <div class="sim-group">
+            <div class="sim-group-title">2. Inversor fotovoltaico</div>
+            <div class="sim-field">
+              <label for="sim-inverter-select">Modelo do inversor</label>
+              <select id="sim-inverter-select"></select>
+            </div>
+            <p id="sim-inverter-spec" class="sim-spec-note">—</p>
+          </div>
+
+          <div class="sim-group">
+            <div class="sim-group-title">3. Aerogerador (opcional)</div>
+            <div class="sim-row">
+              <div class="sim-field">
+                <label for="sim-turbine-select">Modelo eólico</label>
+                <select id="sim-turbine-select"></select>
+              </div>
+              <div class="sim-field">
+                <label for="sim-turbine-qty">Qtd.</label>
+                <input type="number" id="sim-turbine-qty" value="0" min="0" max="20" step="1">
+              </div>
+            </div>
+            <p id="sim-turbine-spec" class="sim-spec-note">—</p>
+          </div>
+
+          <div class="sim-group">
+            <div class="sim-group-title">4. Cabeamento e perdas elétricas</div>
+            <div class="sim-row">
+              <div class="sim-field">
+                <label for="sim-cable-select">Bitola / tipo de cabo</label>
+                <select id="sim-cable-select"></select>
+              </div>
+              <div class="sim-field">
+                <label for="sim-cable-meters">Distância (m)</label>
+                <input type="number" id="sim-cable-meters" value="25" min="1" max="500" step="1">
+              </div>
+            </div>
+            <p id="sim-cable-spec" class="sim-spec-note">—</p>
+            <div id="sim-cable-warning" class="sim-warning hidden" role="alert"></div>
+          </div>
+
+          <div class="sim-group">
+            <div class="sim-group-title">5. Banco de baterias (opcional)</div>
+            <div class="sim-row">
+              <div class="sim-field">
+                <label for="sim-battery-select">Modelo de bateria</label>
+                <select id="sim-battery-select"></select>
+              </div>
+              <div class="sim-field">
+                <label for="sim-battery-qty">Qtd.</label>
+                <input type="number" id="sim-battery-qty" value="0" min="0" max="50" step="1">
+              </div>
+            </div>
+            <div class="sim-field" style="margin-top: 0.55rem;">
+              <label for="sim-daily-load">Consumo diário p/ autonomia (kWh/dia)</label>
+              <input type="number" id="sim-daily-load" value="14" min="1" max="5000" step="0.5">
+            </div>
+            <p id="sim-battery-spec" class="sim-spec-note">—</p>
+          </div>
+
+          <div class="sim-group">
+            <div class="sim-group-title">6. Estrutura de fixação / torre</div>
+            <div class="sim-field">
+              <label for="sim-structure-select">Modelo estrutural</label>
+              <select id="sim-structure-select"></select>
+            </div>
+            <p id="sim-structure-spec" class="sim-spec-note">—</p>
+          </div>
+
+          <div class="sim-group">
+            <div class="sim-group-title">7. Proteções elétricas (CC/CA)</div>
+            <div id="sim-protections-list" class="sim-extras"></div>
+          </div>
+
+          <div class="sim-group">
+            <div class="sim-group-title">8. Acessórios e monitoramento (opcional)</div>
+            <div id="sim-accessories-list" class="sim-extras"></div>
+          </div>
+
+          <div class="sim-group">
+            <div class="sim-group-title">9. Tarifa Regional &amp; Lei 14.300/2022 (Fio B)</div>
+            <div class="sim-row-2" style="margin-top: 0;">
+              <div class="sim-field">
+                <label for="sim-tariff-region">Tarifa regional (ANEEL / UF)</label>
+                <select id="sim-tariff-region">
+                  <option value="br" selected>Média Brasil (R$ 0,85/kWh)</option>
+                  <option value="sp">SP · Enel / CPFL (R$ 0,84/kWh)</option>
+                  <option value="rj">RJ · Light / Enel RJ (R$ 1,02/kWh)</option>
+                  <option value="mg">MG · Cemig (R$ 0,92/kWh)</option>
+                  <option value="ba">BA · Coelba (R$ 0,91/kWh)</option>
+                  <option value="pe">PE · Neoenergia PE (R$ 0,89/kWh)</option>
+                  <option value="ce">CE · Enel Ceará (R$ 0,90/kWh)</option>
+                  <option value="pr">PR · Copel (R$ 0,77/kWh)</option>
+                  <option value="rs">RS · CEEE / RGE (R$ 0,83/kWh)</option>
+                  <option value="sc">SC · Celesc (R$ 0,75/kWh)</option>
+                  <option value="go">GO · Equatorial GO (R$ 0,88/kWh)</option>
+                  <option value="df">DF · Neoenergia DF (R$ 0,81/kWh)</option>
+                  <option value="pa">PA · Equatorial PA (R$ 1,06/kWh)</option>
+                  <option value="am">AM · Amazonas Energia (R$ 0,98/kWh)</option>
+                  <option value="custom">Personalizada</option>
+                </select>
+              </div>
+              <div class="sim-field">
+                <label for="sim-tariff">Tarifa de energia (R$/kWh)</label>
+                <input type="number" id="sim-tariff" value="0.85" min="0.10" max="5.00" step="0.01">
+              </div>
+            </div>
+            <div class="sim-row-3">
+              <div class="sim-field">
+                <label for="sim-fiob-year">Ano / Regra Fio B</label>
+                <select id="sim-fiob-year">
+                  <option value="2026" selected>2026 (60% Fio B)</option>
+                  <option value="2027">2027 (75% Fio B)</option>
+                  <option value="2028">2028+ (90% Fio B)</option>
+                  <option value="gd1">GD I / Isento (0% Fio B)</option>
+                </select>
+              </div>
+              <div class="sim-field">
+                <label for="sim-simultaneity">Simultaneidade (%)</label>
+                <input type="number" id="sim-simultaneity" value="35" min="0" max="100" step="5">
+              </div>
+              <div class="sim-field">
+                <label for="sim-fiob-share">Parcela Fio B (%)</label>
+                <input type="number" id="sim-fiob-share" value="28" min="10" max="45" step="1">
+              </div>
+            </div>
+            <p class="sim-spec-note">Autoconsumo instantâneo (simultaneidade) não paga Fio B; apenas a energia injetada na rede segue o escalonamento da Lei 14.300.</p>
+          </div>
+
+          <div class="sim-group">
+            <div class="sim-group-title">10. Premissas Financeiras (25 anos · LCOE · NREL ATB)</div>
+            <div class="sim-row-2" style="margin-top: 0;">
+              <div class="sim-field">
+                <label for="sim-wacc">WACC real (% a.a.)</label>
+                <input type="number" id="sim-wacc" value="8.0" min="2" max="20" step="0.5">
+              </div>
+              <div class="sim-field">
+                <label for="sim-tariff-esc-input">Reajuste tarifário anual (% a.a., editável)</label>
+                <input type="number" id="sim-tariff-esc-input" value="0.0" min="0" max="20" step="0.5">
+              </div>
+            </div>
+            <div class="sim-row-2">
+              <div class="sim-field">
+                <label for="sim-fx-brl-usd">Câmbio (R$/US$)</label>
+                <input type="number" id="sim-fx-brl-usd" value="5.50" min="3.00" max="10.00" step="0.10">
+              </div>
+              <div class="sim-field">
+                <label for="sim-om-pct">O&amp;M anual (% CAPEX)</label>
+                <input type="number" id="sim-om-pct" value="1.0" min="0" max="5" step="0.25">
+              </div>
+            </div>
+            <p id="sim-financial-premises-note" class="sim-spec-note">Premissas explícitas: WACC real 8,0% a.a., reajuste tarifário 0,0% a.a. (real acima da inflação; editável 0–20%), O&amp;M 1,0%/ano, câmbio R$ 5,50/US$, degradação linear do painel selecionado (padrão 0,55%/ano).</p>
+          </div>
+
+          <div class="sim-actions">
+            <button type="button" id="sim-copy-summary-btn" class="sim-btn-accent">Copiar resumo executivo</button>
+            <button type="button" id="sim-share-btn" class="sim-btn-accent">Copiar link da simulação</button>
+            <button type="button" id="sim-export-btn">Exportar CSV</button>
+            <button type="button" id="sim-export-json-btn" class="sim-btn-secondary">Exportar .json</button>
+            <button type="button" id="sim-import-json-btn" class="sim-btn-secondary">Importar .json</button>
+            <input type="file" id="sim-import-json-input" accept=".json,application/json" class="hidden" aria-label="Importar projeto em formato JSON">
+            <button type="button" id="sim-print-btn" class="sim-btn-secondary">Imprimir / Salvar PDF</button>
+            <button type="button" id="sim-reset-btn" class="sim-btn-secondary">Restaurar padrão</button>
+            <span id="sim-share-status" class="sim-share-status" role="status" aria-live="polite"></span>
+          </div>
+        </section>
+
+        <section class="sim-results-col" aria-label="Resultados da simulação">
+          <div class="sim-kpi-grid">
+            <div class="sim-kpi highlight">
+              <h3>Geração solar estimada</h3>
+              <p class="kpi-main" id="res-solar-annual">—</p>
+              <p class="kpi-sub" id="res-solar-monthly">—</p>
+            </div>
+
+            <div class="sim-kpi">
+              <h3>Geração eólica estimada</h3>
+              <p class="kpi-main" id="res-wind-annual">—</p>
+              <p class="kpi-sub" id="res-wind-monthly">—</p>
+            </div>
+
+            <div class="sim-kpi highlight">
+              <h3>Geração total combinada</h3>
+              <p class="kpi-main" id="res-total-annual">—</p>
+              <p class="kpi-sub" id="res-total-monthly">—</p>
+            </div>
+
+            <div class="sim-kpi">
+              <h3>Queda de tensão nos cabos</h3>
+              <p class="kpi-main" id="res-cable-drop">—</p>
+              <p class="kpi-sub" id="res-cable-loss-kwh">—</p>
+            </div>
+
+            <div class="sim-kpi">
+              <h3>Autonomia de baterias</h3>
+              <p class="kpi-main" id="res-battery-autonomy">—</p>
+              <p class="kpi-sub" id="res-battery-usable">—</p>
+            </div>
+
+            <div class="sim-kpi eco">
+              <h3>Economia e payback (Lei 14.300)</h3>
+              <p class="kpi-main" id="res-savings-annual">—</p>
+              <p class="kpi-sub" id="res-payback">—</p>
+            </div>
+
+            <div class="sim-kpi eco">
+              <h3>CO₂ evitado</h3>
+              <p class="kpi-main" id="res-co2-kg">—</p>
+              <p class="kpi-sub" id="res-co2-tons">—</p>
+            </div>
+          </div>
+
+          <div id="sim-24h-card" class="sim-card sim-24h-card" aria-label="Perfil Horário 24h — Geração Solar versus Carga e BESS">
+            <div class="sim-24h-head">
+              <div class="sim-24h-title-wrap">
+                <h2>Perfil Horário 24h (Solar × Carga × BESS)</h2>
+                <p class="sim-24h-sub">Curva diária típica (estilo duck curve) com perfis brasileiros EPE/ANEEL/NREL.</p>
+              </div>
+              <div class="sim-24h-tabs" role="tablist" aria-label="Perfil de carga 24 horas">
+                <button type="button" class="sim-24h-tab is-active" role="tab" aria-selected="true" data-profile="residential">Residencial</button>
+                <button type="button" class="sim-24h-tab" role="tab" aria-selected="false" data-profile="commercial">Comercial</button>
+                <button type="button" class="sim-24h-tab" role="tab" aria-selected="false" data-profile="rural">Rural</button>
+              </div>
+            </div>
+
+            <div class="sim-24h-kpis" aria-label="Indicadores do perfil horário de 24 horas">
+              <div class="sim-24h-kpi">
+                <span class="sim-24h-kpi-label">Autoconsumo solar diário</span>
+                <strong id="res-24h-self" class="sim-24h-kpi-val">—</strong>
+              </div>
+              <div class="sim-24h-kpi">
+                <span class="sim-24h-kpi-label">Pico líquido da rede</span>
+                <strong id="res-24h-peak" class="sim-24h-kpi-val">—</strong>
+              </div>
+              <div class="sim-24h-kpi">
+                <span class="sim-24h-kpi-label">Excedente injetado / armazenado</span>
+                <strong id="res-24h-surplus" class="sim-24h-kpi-val">—</strong>
+              </div>
+            </div>
+
+            <div id="sim-24h-legend" class="sim-24h-legend" role="list" aria-label="Legenda acessível do gráfico de 24 horas">
+              <span class="sim-24h-legend-item" role="listitem">
+                <span class="sim-24h-swatch is-solar" aria-hidden="true"></span>
+                <span class="sim-24h-symbol" aria-hidden="true">●</span>
+                <span>Geração Solar (linha contínua, kW)</span>
+              </span>
+              <span class="sim-24h-legend-item" role="listitem">
+                <span class="sim-24h-swatch is-load" aria-hidden="true"></span>
+                <span class="sim-24h-symbol" aria-hidden="true">▲</span>
+                <span>Curva de Carga (tracejada, kW)</span>
+              </span>
+              <span id="sim-24h-legend-bess" class="sim-24h-legend-item hidden" role="listitem">
+                <span class="sim-24h-swatch is-bess" aria-hidden="true"></span>
+                <span class="sim-24h-symbol" aria-hidden="true">■</span>
+                <span>BESS (+Descarga / −Recarga, kW)</span>
+              </span>
+            </div>
+
+            <div id="sim-24h-chart-wrap" class="sim-24h-chart-wrap">
+              <canvas id="sim-24h-chart" aria-label="Gráfico interativo de perfil horário de 24 horas: geração solar, curva de carga e bateria"></canvas>
+            </div>
+
+            <p id="sim-24h-bess-note" class="sim-24h-bess-note" role="status" aria-live="polite">
+              BESS desativado — exibindo geração solar vs carga líquida.
+            </p>
+
+            <div id="sim-24h-empty" class="sim-24h-empty hidden" role="status">
+              <p><strong>Sem dados de geração ou consumo para plotar o perfil 24h.</strong></p>
+              <p>Configure a quantidade de módulos solares ou o consumo diário (kWh/dia) para visualizar a curva horária.</p>
+              <div class="sim-24h-empty-actions">
+                <button type="button" id="sim-24h-focus-inputs" class="sim-btn-accent">Ajustar entradas</button>
+                <button type="button" id="sim-24h-load-preset" class="sim-btn-secondary">Carregar kit residencial 5 kWp</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="sim-lei14300-card" class="sim-card" aria-label="Modelagem financeira Lei 14.300/2022 (Fio B)">
+            <h2>
+              Modelagem Financeira — Lei 14.300/2022 (Fio B)
+              <span id="res-fiob-rule-badge" class="sim-cat-count">—</span>
+            </h2>
+            <div class="sim-subgrid-4">
+              <div class="sim-metric-box">
+                <span>Bruto (sem Fio B)</span>
+                <strong id="res-fiob-gross">—</strong>
+                <small id="res-fiob-gross-payback">—</small>
+              </div>
+              <div class="sim-metric-box accent-eco">
+                <span>Realista (com Fio B)</span>
+                <strong id="res-fiob-net">—</strong>
+                <small id="res-fiob-net-payback">—</small>
+              </div>
+              <div class="sim-metric-box accent-warn">
+                <span>Impacto Fio B anual</span>
+                <strong id="res-fiob-cost">—</strong>
+                <small id="res-fiob-injected">—</small>
+              </div>
+              <div class="sim-metric-box">
+                <span>Escalonamento (payback)</span>
+                <strong id="res-fiob-escalation">—</strong>
+                <small id="res-fiob-escalation-note">2026 (60%) → 2027 (75%) → 2028 (90%)</small>
+              </div>
+            </div>
+          </div>
+
+          <div id="sim-mppt-card" class="sim-card" aria-label="Validação elétrica MPPT e ABNT NBR 16690">
+            <h2>
+              Validação Elétrica MPPT / ABNT NBR 16690
+              <span id="res-mppt-badge" class="sim-cat-count">—</span>
+            </h2>
+            <p id="res-mppt-summary" class="sim-spec-note" style="margin-top:0; margin-bottom:0.65rem;">—</p>
+            <div id="res-mppt-checks" class="sim-mppt-list"></div>
+          </div>
+
+          <details class="sim-card sim-bess-details" id="sim-bess-details" aria-label="Simulador BESS, Arbitragem Tarifa Branca ANEEL e Autonomia de Backup">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">BESS · Arbitragem Tarifa Branca ANEEL &amp; Backup Crítico (Opcional)</span>
+              <span id="res-bess-summary-badge" class="sim-cat-count">Opcional · Grupo B</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div id="res-bess-scope-note" class="sim-bess-scope" role="note">
+                <strong>Escopo: Grupo B (Baixa Tensão — Tarifa Branca ANEEL)</strong> · 3h de Ponta em dias úteis (18h–21h, ~252 dias úteis/ano), aplicando DoD útil e eficiência ida/volta (round-trip) da bateria selecionada. Não aplicável a consumidores do Grupo A (tarifa binômia / demanda contratada).
+              </div>
+
+              <div class="sim-bess-controls">
+                <div class="sim-field">
+                  <label for="sim-critical-kw">Carga crítica backup (kW)</label>
+                  <input type="number" id="sim-critical-kw" value="1.5" min="0.1" max="100" step="0.1">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-tb-ponta">Tarifa Ponta (R$/kWh)</label>
+                  <input type="number" id="sim-tb-ponta" value="1.45" min="0.10" max="6.00" step="0.01">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-tb-inter">Tarifa Intermediária (R$/kWh)</label>
+                  <input type="number" id="sim-tb-inter" value="0.95" min="0.10" max="6.00" step="0.01">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-tb-fora">Tarifa Fora de Ponta (R$/kWh)</label>
+                  <input type="number" id="sim-tb-fora" value="0.62" min="0.05" max="5.00" step="0.01">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-tb-days">Ciclos/ano na Ponta (dias úteis)</label>
+                  <input type="number" id="sim-tb-days" value="252" min="100" max="365" step="1">
+                </div>
+              </div>
+
+              <div class="sim-bess-actions">
+                <button type="button" id="sim-tb-sync-btn" class="sim-btn-secondary">Sincronizar com Tarifa Base</button>
+                <button type="button" id="sim-bess-recommend-btn" class="sim-btn-secondary">Aplicar Bateria LFP + Inversor Híbrido</button>
+              </div>
+
+              <div id="res-bess-alerts" class="sim-bess-alerts" role="status" aria-live="polite"></div>
+
+              <div class="sim-subgrid-4 sim-bess-kpis">
+                <div class="sim-metric-box">
+                  <span>Autonomia de Backup</span>
+                  <strong id="res-bess-backup-hours">—</strong>
+                  <small id="res-bess-backup-detail">Carga crítica de 1,5 kW</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Energia Entregável BESS</span>
+                  <strong id="res-bess-usable-kwh">—</strong>
+                  <small id="res-bess-dod-detail">DoD útil × eficiência ida/volta</small>
+                </div>
+                <div class="sim-metric-box accent-eco">
+                  <span>Arbitragem Tarifa Branca</span>
+                  <strong id="res-bess-arb-brl">—</strong>
+                  <small id="res-bess-arb-spread">Spread líquido na Ponta</small>
+                </div>
+                <div class="sim-metric-box">
+                  <span>Payback Incremental BESS</span>
+                  <strong id="res-bess-payback">—</strong>
+                  <small id="res-bess-capex-detail">CAPEX BESS / arbitragem anual</small>
+                </div>
+              </div>
+
+              <p id="res-bess-24h-note" class="sim-spec-note" style="margin-top:0.65rem; margin-bottom:0;">
+                O perfil de carga selecionado e a curva horária 24h (Solar × Carga × BESS) estão consolidados no card <strong>Perfil Horário 24h</strong> acima.
+              </p>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-financing-details" aria-label="Financiamento Solar (Price / SAC) versus Compra à Vista">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Financiamento Solar (Price / SAC) vs. Compra à Vista (Opcional)</span>
+              <span id="res-fin-summary-badge" class="sim-cat-count">Opcional · Desativado</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div id="res-fin-disclaimer" class="sim-bess-scope" role="note">
+                <strong>Referência editável:</strong> Taxas preset são referências editáveis de mercado (CET aproximado) — ajuste conforme proposta real do banco/cooperativa.
+              </div>
+
+              <div class="sim-fin-toggle-row">
+                <label class="sim-fin-toggle-label" for="sim-fin-enabled">
+                  <input type="checkbox" id="sim-fin-enabled" aria-describedby="res-fin-disclaimer">
+                  Ativar comparação financiado vs. à vista
+                </label>
+                <span id="res-fin-balance-badge" class="sim-fin-status-badge" role="status" aria-live="polite">Desativado</span>
+              </div>
+
+              <div class="sim-fin-presets" role="group" aria-label="Presets de referência editável de financiamento">
+                <button type="button" id="sim-fin-preset-cdc" class="sim-btn-secondary sim-fin-preset-btn" data-fin-preset="cdc">CDC Solar (ref. editável: Price · 20% · 60x · 1,49% a.m.)</button>
+                <button type="button" id="sim-fin-preset-fne" class="sim-btn-secondary sim-fin-preset-btn" data-fin-preset="fne">FNE Sol BNB (ref. editável: SAC · 10% · 96x · 0,85% a.m.)</button>
+                <button type="button" id="sim-fin-preset-pronaf" class="sim-btn-secondary sim-fin-preset-btn" data-fin-preset="pronaf">Pronaf Eco (ref. editável: SAC · 0% · 120x · 0,50% a.m.)</button>
+              </div>
+
+              <div class="sim-bess-controls">
+                <div class="sim-field">
+                  <label for="sim-fin-system">Sistema de amortização</label>
+                  <select id="sim-fin-system" aria-describedby="res-fin-disclaimer">
+                    <option value="price" selected>Tabela Price (parcelas fixas)</option>
+                    <option value="sac">SAC (amortização constante)</option>
+                  </select>
+                </div>
+                <div class="sim-field">
+                  <label for="sim-fin-down-pct">Entrada (%)</label>
+                  <input type="number" id="sim-fin-down-pct" value="20" min="0" max="100" step="1" aria-describedby="res-fin-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-fin-months">Prazo (meses)</label>
+                  <input type="number" id="sim-fin-months" value="60" min="1" max="240" step="1" aria-describedby="res-fin-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-fin-rate-pct">Taxa mensal / CET (% a.m.)</label>
+                  <input type="number" id="sim-fin-rate-pct" value="1.49" min="0" max="5" step="0.01" aria-describedby="res-fin-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-fin-grace-months">Carência (meses)</label>
+                  <input type="number" id="sim-fin-grace-months" value="3" min="0" max="24" step="1" aria-describedby="res-fin-disclaimer">
+                </div>
+              </div>
+
+              <div id="res-fin-alerts" class="sim-bess-alerts" role="status" aria-live="polite"></div>
+
+              <div id="res-fin-results" class="hidden">
+                <div class="sim-subgrid-4 sim-bess-kpis">
+                  <div class="sim-metric-box">
+                    <span>Parcela Mensal (1ª / Média)</span>
+                    <strong id="res-fin-installment">—</strong>
+                    <small id="res-fin-installment-detail">—</small>
+                  </div>
+                  <div class="sim-metric-box accent-eco">
+                    <span>Saldo Mensal (Ano 1 · Lei 14.300)</span>
+                    <strong id="res-fin-monthly-balance">—</strong>
+                    <small id="res-fin-savings-detail">—</small>
+                  </div>
+                  <div class="sim-metric-box">
+                    <span>VPL Financiado (25 anos)</span>
+                    <strong id="res-fin-npv">—</strong>
+                    <small id="res-fin-payback-detail">—</small>
+                  </div>
+                  <div class="sim-metric-box">
+                    <span>Total Desembolsado / Juros</span>
+                    <strong id="res-fin-total-paid">—</strong>
+                    <small id="res-fin-interest-detail">—</small>
+                  </div>
+                </div>
+
+                <div class="sim-fin-compare-wrap">
+                  <table class="sim-table" aria-label="Comparativo Compra à Vista versus Financiamento Solar">
+                    <thead>
+                      <tr>
+                        <th scope="col">Indicador</th>
+                        <th scope="col">Compra à Vista</th>
+                        <th scope="col">Financiado</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>Desembolso inicial (Entrada / CAPEX)</td>
+                        <td id="res-fin-cmp-cash-upfront">—</td>
+                        <td id="res-fin-cmp-fin-upfront">—</td>
+                      </tr>
+                      <tr>
+                        <td>Parcela 1ª vs. Economia mensal líquida (Ano 1)</td>
+                        <td id="res-fin-cmp-cash-monthly">—</td>
+                        <td id="res-fin-cmp-fin-monthly">—</td>
+                      </tr>
+                      <tr>
+                        <td>Total desembolsado (CAPEX + juros)</td>
+                        <td id="res-fin-cmp-cash-total">—</td>
+                        <td id="res-fin-cmp-fin-total">—</td>
+                      </tr>
+                      <tr>
+                        <td>Payback nominal (25 anos)</td>
+                        <td id="res-fin-cmp-cash-payback">—</td>
+                        <td id="res-fin-cmp-fin-payback">—</td>
+                      </tr>
+                      <tr>
+                        <td>VPL em 25 anos (WACC real)</td>
+                        <td id="res-fin-cmp-cash-npv">—</td>
+                        <td id="res-fin-cmp-fin-npv">—</td>
+                      </tr>
+                      <tr>
+                        <td>TIR (25 anos)</td>
+                        <td id="res-fin-cmp-cash-irr">—</td>
+                        <td id="res-fin-cmp-fin-irr">—</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <p id="res-fin-inactive-note" class="sim-fin-disabled-hint">
+                Ative a opção acima ou escolha um preset editável (CDC Solar, FNE Sol ou Pronaf Eco) para comparar parcelas, saldo mensal da Lei 14.300, payback e VPL em 25 anos.
+              </p>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-groupa-details" aria-label="Modo Empresarial: Grupo A (Verde vs. Azul) e Mercado Livre ACL">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Modo Empresarial: Grupo A (Verde vs. Azul) &amp; Mercado Livre ACL</span>
+              <span id="res-ga-summary-badge" class="sim-cat-count">Opcional · Grupo A / Alta Tensão</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div id="res-ga-disclaimer" class="sim-bess-scope" role="note">
+                <strong>Aviso regulatório (estimativa preliminar):</strong> Cálculo baseado na <strong>REN ANEEL 1000/2021</strong> (Art. 303: tolerância de 5% na demanda contratada; ultrapassagem &gt; 5% sujeita à tarifa de ultrapassagem de 2× a tarifa de demanda sobre a parcela excedente) e na <strong>Portaria MME 50/2022</strong> (abertura do Ambiente de Contratação Livre — ACL para todos os consumidores do Grupo A desde jan/2024). Tarifas preset são referências editáveis sem ICMS/PIS/COFINS específicos por UF — ajuste conforme sua fatura real.
+              </div>
+
+              <div class="sim-fin-toggle-row">
+                <label class="sim-fin-toggle-label" for="sim-ga-enabled">
+                  <input type="checkbox" id="sim-ga-enabled" aria-describedby="res-ga-disclaimer">
+                  Ativar análise empresarial Grupo A / ACL
+                </label>
+                <span id="res-ga-status-badge" class="sim-fin-status-badge" role="status" aria-live="polite">Desativado</span>
+              </div>
+
+              <div class="sim-fin-presets sim-ga-presets" role="group" aria-label="Perfis empresariais editáveis Grupo A">
+                <button type="button" id="sim-ga-preset-comercio" class="sim-btn-secondary sim-ga-preset-btn" data-ga-preset="comercio">Comércio / Galpão 150 kW</button>
+                <button type="button" id="sim-ga-preset-industria" class="sim-btn-secondary sim-ga-preset-btn" data-ga-preset="industria">Indústria Leve 350 kW</button>
+                <button type="button" id="sim-ga-preset-supermercado" class="sim-btn-secondary sim-ga-preset-btn" data-ga-preset="supermercado">Supermercado / Frio 500 kW</button>
+              </div>
+
+              <div class="sim-bess-controls">
+                <div class="sim-field">
+                  <label for="sim-ga-dem-contract">Demanda Contratada (kW)</label>
+                  <input type="number" id="sim-ga-dem-contract" value="150" min="10" max="50000" step="1" aria-describedby="res-ga-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ga-dem-measured">Demanda Máxima Medida (kW)</label>
+                  <input type="number" id="sim-ga-dem-measured" value="162" min="0" max="50000" step="1" aria-describedby="res-ga-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ga-kwh-peak">Consumo Mensal Ponta (kWh/mês)</label>
+                  <input type="number" id="sim-ga-kwh-peak" value="9000" min="0" max="5000000" step="100" aria-describedby="res-ga-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ga-kwh-offpeak">Consumo Mensal Fora-Ponta (kWh/mês)</label>
+                  <input type="number" id="sim-ga-kwh-offpeak" value="36000" min="0" max="5000000" step="100" aria-describedby="res-ga-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ga-acl-disc">Desconto estimado no ACL (% · típico 15–35%)</label>
+                  <input type="number" id="sim-ga-acl-disc" value="25" min="0" max="60" step="0.5" aria-describedby="res-ga-disclaimer">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-ga-acl-fee">Taxa mensal gestão / CCEE (R$/mês)</label>
+                  <input type="number" id="sim-ga-acl-fee" value="1200" min="0" max="50000" step="50" aria-describedby="res-ga-disclaimer">
+                </div>
+              </div>
+
+              <div class="sim-ga-tariffs-block">
+                <p class="sim-ga-tariffs-title">Tarifas de referência editáveis (sem ICMS/PIS/COFINS por UF)</p>
+                <div class="sim-bess-controls">
+                  <div class="sim-field">
+                    <label for="sim-ga-t-dem-fp">Demanda Verde / FP (R$/kW)</label>
+                    <input type="number" id="sim-ga-t-dem-fp" value="28.50" min="0" max="500" step="0.10" aria-describedby="res-ga-disclaimer">
+                  </div>
+                  <div class="sim-field">
+                    <label for="sim-ga-t-dem-p">Demanda Azul Ponta (R$/kW)</label>
+                    <input type="number" id="sim-ga-t-dem-p" value="68.00" min="0" max="500" step="0.10" aria-describedby="res-ga-disclaimer">
+                  </div>
+                  <div class="sim-field">
+                    <label for="sim-ga-t-en-vp">Energia Verde Ponta (R$/kWh)</label>
+                    <input type="number" id="sim-ga-t-en-vp" value="1.65" min="0" max="10" step="0.01" aria-describedby="res-ga-disclaimer">
+                  </div>
+                  <div class="sim-field">
+                    <label for="sim-ga-t-en-ap">Energia Azul Ponta (R$/kWh)</label>
+                    <input type="number" id="sim-ga-t-en-ap" value="0.78" min="0" max="10" step="0.01" aria-describedby="res-ga-disclaimer">
+                  </div>
+                  <div class="sim-field">
+                    <label for="sim-ga-t-en-fp">Energia Fora-Ponta (R$/kWh)</label>
+                    <input type="number" id="sim-ga-t-en-fp" value="0.48" min="0" max="10" step="0.01" aria-describedby="res-ga-disclaimer">
+                  </div>
+                </div>
+              </div>
+
+              <div id="res-ga-alerts" class="sim-bess-alerts" role="status" aria-live="polite"></div>
+
+              <div id="res-ga-results" class="hidden">
+                <div class="sim-subgrid-4 sim-bess-kpis">
+                  <div class="sim-metric-box accent-eco">
+                    <span>Recomendação Determinística</span>
+                    <strong id="res-ga-best-option">—</strong>
+                    <small id="res-ga-best-detail">—</small>
+                  </div>
+                  <div class="sim-metric-box">
+                    <span>Economia Anual vs. Melhor Cativo</span>
+                    <strong id="res-ga-annual-savings">—</strong>
+                    <small id="res-ga-savings-detail">—</small>
+                  </div>
+                  <div class="sim-metric-box">
+                    <span>VPL em 25 anos (Melhor Opção)</span>
+                    <strong id="res-ga-best-npv">—</strong>
+                    <small id="res-ga-npv-detail">—</small>
+                  </div>
+                  <div class="sim-metric-box">
+                    <span>Demanda &amp; Ultrapassagem (&gt;5%)</span>
+                    <strong id="res-ga-overrun-val">—</strong>
+                    <small id="res-ga-overrun-detail">—</small>
+                  </div>
+                </div>
+
+                <div class="sim-fin-compare-wrap">
+                  <table class="sim-table" aria-label="Comparativo Grupo A Verde, Azul, Mercado Livre ACL e Geração Própria FV">
+                    <thead>
+                      <tr>
+                        <th scope="col">Cenário</th>
+                        <th scope="col">Custo Mensal</th>
+                        <th scope="col">Custo Anual</th>
+                        <th scope="col">Economia Anual vs. Melhor Cativo</th>
+                        <th scope="col">VPL (25 anos)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr id="res-ga-row-verde">
+                        <th scope="row" id="res-ga-lbl-verde">Cativo — Tarifa Verde</th>
+                        <td id="res-ga-verde-monthly">—</td>
+                        <td id="res-ga-verde-annual">—</td>
+                        <td id="res-ga-verde-savings">—</td>
+                        <td id="res-ga-verde-npv">—</td>
+                      </tr>
+                      <tr id="res-ga-row-azul">
+                        <th scope="row" id="res-ga-lbl-azul">Cativo — Tarifa Azul</th>
+                        <td id="res-ga-azul-monthly">—</td>
+                        <td id="res-ga-azul-annual">—</td>
+                        <td id="res-ga-azul-savings">—</td>
+                        <td id="res-ga-azul-npv">—</td>
+                      </tr>
+                      <tr id="res-ga-row-acl">
+                        <th scope="row" id="res-ga-lbl-acl">Mercado Livre (ACL)</th>
+                        <td id="res-ga-acl-monthly">—</td>
+                        <td id="res-ga-acl-annual">—</td>
+                        <td id="res-ga-acl-savings">—</td>
+                        <td id="res-ga-acl-npv">—</td>
+                      </tr>
+                      <tr id="res-ga-row-fv">
+                        <th scope="row" id="res-ga-lbl-fv">Geração Própria FV (Simulador)</th>
+                        <td id="res-ga-fv-monthly">—</td>
+                        <td id="res-ga-fv-annual">—</td>
+                        <td id="res-ga-fv-savings">—</td>
+                        <td id="res-ga-fv-npv">—</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <p id="res-ga-inactive-note" class="sim-fin-disabled-hint">
+                Ative a opção acima ou escolha um perfil empresarial (150 kW, 350 kW ou 500 kW) para comparar Tarifa Verde vs. Azul, multa de ultrapassagem (&gt;5%), migração ACL (Portaria MME 50/2022) e Geração Própria FV em 25 anos.
+              </p>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-p90-details" aria-label="Bancabilidade: P50, P75, P90, DSCR e Reposição de Inversor">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Bancabilidade: P50 / P75 / P90 &amp; DSCR (NREL / IEC 61724)</span>
+              <span id="res-p90-summary-badge" class="sim-cat-count">P90 — · DSCR —</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div id="res-p90-methodology" class="sim-bess-scope" role="note">
+                <strong>Metodologia (NREL / IEC 61724):</strong> <code>P<sub>x</sub> = P50 × (1 − z<sub>x</sub> · σ) × (1 − LID)</code>, com escores-z <code>0</code> (P50 Base), <code>0,6745</code> (P75 Conservador) e <code>1,2816</code> (P90 Financiável). <strong>DSCR</strong> = fluxo operacional anual líquido (CFADS) ÷ serviço anual da dívida (referência bancária <code>≥ 1,25×</code>).
+              </div>
+
+              <div class="sim-fin-toggle-row">
+                <label class="sim-fin-toggle-label" for="sim-inv-rep-enabled">
+                  <input type="checkbox" id="sim-inv-rep-enabled" aria-describedby="res-p90-methodology">
+                  Incluir reposição de inversor no fluxo 25 anos (CAPEX opcional)
+                </label>
+                <span id="res-p90-status-badge" class="sim-fin-status-badge" role="status" aria-live="polite">ℹ Ative o Financiamento Solar para calcular DSCR</span>
+              </div>
+
+              <div class="sim-bess-controls">
+                <div class="sim-field">
+                  <label for="sim-p90-sigma">Variabilidade interanual σ (%)</label>
+                  <input type="number" id="sim-p90-sigma" value="5.0" min="0" max="20" step="0.5" aria-describedby="res-p90-methodology">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-p90-lid">Degradação inicial LID Ano 1 (%)</label>
+                  <input type="number" id="sim-p90-lid" value="1.0" min="0" max="3" step="0.1" aria-describedby="res-p90-methodology">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-inv-rep-year">Ano da reposição do inversor</label>
+                  <input type="number" id="sim-inv-rep-year" value="12" min="10" max="15" step="1" aria-describedby="res-p90-methodology">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-inv-rep-pct">Custo da reposição (% CAPEX)</label>
+                  <input type="number" id="sim-inv-rep-pct" value="15" min="0" max="40" step="1" aria-describedby="res-p90-methodology">
+                </div>
+              </div>
+
+              <p id="res-p90-inv-rep-note" class="sim-fin-disabled-hint">
+                Reposição de inversor desativada no fluxo de caixa base.
+              </p>
+
+              <div class="sim-fin-compare-wrap">
+                <table class="sim-table" aria-label="Comparativo de bancabilidade P50, P75 e P90 com DSCR">
+                  <thead>
+                    <tr>
+                      <th scope="col">Cenário</th>
+                      <th scope="col">Geração Anual (kWh/ano)</th>
+                      <th scope="col">Economia Líq. Ano 1 (R$/ano)</th>
+                      <th scope="col">Payback (anos)</th>
+                      <th scope="col">VPL 25 anos (R$)</th>
+                      <th scope="col">TIR 25 anos (%)</th>
+                      <th scope="col">DSCR Mín. / Médio (×)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr id="res-p90-row-p50">
+                      <th scope="row">P50 (Base)</th>
+                      <td id="res-p90-p50-kwh">—</td>
+                      <td id="res-p90-p50-sav">—</td>
+                      <td id="res-p90-p50-pb">—</td>
+                      <td id="res-p90-p50-npv">—</td>
+                      <td id="res-p90-p50-irr">—</td>
+                      <td id="res-p90-p50-dscr">N/A</td>
+                    </tr>
+                    <tr id="res-p90-row-p75">
+                      <th scope="row">P75 (Conservador)</th>
+                      <td id="res-p90-p75-kwh">—</td>
+                      <td id="res-p90-p75-sav">—</td>
+                      <td id="res-p90-p75-pb">—</td>
+                      <td id="res-p90-p75-npv">—</td>
+                      <td id="res-p90-p75-irr">—</td>
+                      <td id="res-p90-p75-dscr">N/A</td>
+                    </tr>
+                    <tr id="res-p90-row-p90">
+                      <th scope="row">P90 (Financiável)</th>
+                      <td id="res-p90-p90-kwh">—</td>
+                      <td id="res-p90-p90-sav">—</td>
+                      <td id="res-p90-p90-pb">—</td>
+                      <td id="res-p90-p90-npv">—</td>
+                      <td id="res-p90-p90-irr">—</td>
+                      <td id="res-p90-p90-dscr">N/A</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
+
+          <details class="sim-card sim-bess-details" id="sim-losses-details" aria-label="Decomposição de Perdas (PR Waterfall) e Comparativo de Arranjo">
+            <summary class="sim-bess-summary">
+              <span class="sim-bess-summary-title">Decomposição de Perdas (PR Waterfall) &amp; Arranjo (Norte / Leste-Oeste / Tracker 1 Eixo)</span>
+              <span id="res-losses-summary-badge" class="sim-cat-count">PR — · Melhor LCOE: —</span>
+            </summary>
+            <div class="sim-bess-body">
+              <div id="res-losses-methodology" class="sim-bess-scope" role="note">
+                <strong>Metodologia PR Multiplicativo (IEC 61724):</strong> parte de <code>100,0%</code> STC nominal aplicando em cascata <code>Π(1 − perda<sub>i</sub>)</code>. Cabos CC/CA e Inversor sincronizam com o kit selecionado; Temperatura usa o coeficiente térmico do módulo e a latitude local. Premissas de Leste-Oeste (−4% CAPEX de cobertura) e Tracker 1 Eixo são referências editáveis.
+              </div>
+
+              <div class="sim-bess-controls">
+                <div class="sim-field">
+                  <label for="sim-loss-shading">Sombreamento (%)</label>
+                  <input type="number" id="sim-loss-shading" value="3.0" min="0" max="30" step="0.5" aria-describedby="res-losses-methodology">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-loss-soiling">Sujeira / Soiling (%)</label>
+                  <input type="number" id="sim-loss-soiling" value="3.5" min="0" max="15" step="0.5" aria-describedby="res-losses-methodology">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-loss-unavail">Indisponibilidade (%)</label>
+                  <input type="number" id="sim-loss-unavail" value="1.0" min="0" max="3" step="0.1" aria-describedby="res-losses-methodology">
+                </div>
+                <div class="sim-field">
+                  <label for="sim-tracker-capex-pct">CAPEX incremental Tracker 1 Eixo (%)</label>
+                  <input type="number" id="sim-tracker-capex-pct" value="14" min="0" max="40" step="1" aria-describedby="res-losses-methodology">
+                </div>
+              </div>
+
+              <h3 class="sim-losses-subtitle">Cascata de Performance Ratio (PR Waterfall)</h3>
+              <div class="sim-wf-bars" role="img" aria-label="Barras percentuais da cascata de perdas do Performance Ratio">
+                <div class="sim-wf-row">
+                  <span class="sim-wf-label">Nominal STC</span>
+                  <div class="sim-wf-bar-track"><div id="res-wf-bar-stc" class="sim-wf-bar-fill" style="width: 100%"></div></div>
+                  <span id="res-wf-val-stc" class="sim-wf-val">100,0%</span>
+                </div>
+                <div class="sim-wf-row">
+                  <span class="sim-wf-label">Temperatura</span>
+                  <div class="sim-wf-bar-track"><div id="res-wf-bar-temp" class="sim-wf-bar-fill is-loss" style="width: 7%"></div></div>
+                  <span id="res-wf-val-temp" class="sim-wf-val">—</span>
+                </div>
+                <div class="sim-wf-row">
+                  <span class="sim-wf-label">Sombreamento</span>
+                  <div class="sim-wf-bar-track"><div id="res-wf-bar-shading" class="sim-wf-bar-fill is-loss" style="width: 3%"></div></div>
+                  <span id="res-wf-val-shading" class="sim-wf-val">—</span>
+                </div>
+                <div class="sim-wf-row">
+                  <span class="sim-wf-label">Sujeira / Soiling</span>
+                  <div class="sim-wf-bar-track"><div id="res-wf-bar-soiling" class="sim-wf-bar-fill is-loss" style="width: 3.5%"></div></div>
+                  <span id="res-wf-val-soiling" class="sim-wf-val">—</span>
+                </div>
+                <div class="sim-wf-row">
+                  <span class="sim-wf-label">Cabos CC/CA</span>
+                  <div class="sim-wf-bar-track"><div id="res-wf-bar-cables" class="sim-wf-bar-fill is-loss" style="width: 2%"></div></div>
+                  <span id="res-wf-val-cables" class="sim-wf-val">—</span>
+                </div>
+                <div class="sim-wf-row">
+                  <span class="sim-wf-label">Inversor</span>
+                  <div class="sim-wf-bar-track"><div id="res-wf-bar-inverter" class="sim-wf-bar-fill is-loss" style="width: 3%"></div></div>
+                  <span id="res-wf-val-inverter" class="sim-wf-val">—</span>
+                </div>
+                <div class="sim-wf-row">
+                  <span class="sim-wf-label">Indisponibilidade</span>
+                  <div class="sim-wf-bar-track"><div id="res-wf-bar-unavail" class="sim-wf-bar-fill is-loss" style="width: 1%"></div></div>
+                  <span id="res-wf-val-unavail" class="sim-wf-val">—</span>
+                </div>
+                <div class="sim-wf-row">
+                  <span class="sim-wf-label"><strong>PR Líquido Resultante</strong></span>
+                  <div class="sim-wf-bar-track"><div id="res-wf-bar-net" class="sim-wf-bar-fill is-net" style="width: 80%"></div></div>
+                  <span id="res-wf-val-net" class="sim-wf-val">—</span>
+                </div>
+              </div>
+
+              <div class="sim-fin-compare-wrap">
+                <table class="sim-table" aria-label="Tabela passo a passo da decomposição de perdas (PR Waterfall)">
+                  <thead>
+                    <tr>
+                      <th scope="col">Etapa</th>
+                      <th scope="col">Perda da Etapa (%)</th>
+                      <th scope="col">Impacto (p.p.)</th>
+                      <th scope="col">PR Acumulado (%)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row">Referência STC Nominal</th>
+                      <td>0,0%</td>
+                      <td>0,0 p.p.</td>
+                      <td id="res-wf-tbl-stc-pr">100,0%</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">1. Temperatura (célula &gt; 25 °C)</th>
+                      <td id="res-wf-tbl-temp-loss">—</td>
+                      <td id="res-wf-tbl-temp-pp">—</td>
+                      <td id="res-wf-tbl-temp-pr">—</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">2. Sombreamento</th>
+                      <td id="res-wf-tbl-shading-loss">—</td>
+                      <td id="res-wf-tbl-shading-pp">—</td>
+                      <td id="res-wf-tbl-shading-pr">—</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">3. Sujeira / Soiling</th>
+                      <td id="res-wf-tbl-soiling-loss">—</td>
+                      <td id="res-wf-tbl-soiling-pp">—</td>
+                      <td id="res-wf-tbl-soiling-pr">—</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">4. Cabos CC/CA</th>
+                      <td id="res-wf-tbl-cables-loss">—</td>
+                      <td id="res-wf-tbl-cables-pp">—</td>
+                      <td id="res-wf-tbl-cables-pr">—</td>
+                    </tr>
+                    <tr>
+                      <th scope="row">5. Inversor (CC→CA)</th>
+                      <td id="res-wf-tbl-inverter-loss">—</td>
+                      <td id="res-wf-tbl-inverter-pp">—</td>
+                      <td id="res-wf-tbl-inverter-pr">—</td>
+                    </tr>
                     <tr>
                       <th scope="row">6. Indisponibilidade / O&amp;M</th>
                       <td id="res-wf-tbl-unavail-loss">—</td>
