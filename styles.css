@@ -5483,7 +5483,7 @@ details#sim-financing-details.sim-bess-details {
 #rh-offline-banner.rh-offline-banner {
   position: sticky;
   top: 0;
-  z-index: 1035;
+  z-index: 1025;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5543,9 +5543,633 @@ details#sim-financing-details.sim-bess-details {
   z-index: 1005;
 }
 
+/* --- Print-only Executive Elements (hidden on screen) --- */
+.print-only {
+  display: none;
+}
+
+/* --- GPU Loading Skeletons & #loading Polish --- */
+#loading {
+  transition: opacity var(--t-fast), border-color var(--t-fast);
+}
+
+.rh-skeleton,
+.skeleton-line,
+.skeleton-card,
+.skeleton-chart {
+  background: #111929;
+  border: 1px solid #1d293e;
+  border-radius: 6px;
+}
+
+.skeleton-line {
+  height: 0.85rem;
+  width: 100%;
+  margin-bottom: 0.5rem;
+}
+
+.skeleton-line.is-short {
+  width: 48%;
+}
+
+.skeleton-line.is-wide {
+  width: 82%;
+}
+
+.skeleton-card {
+  min-height: 92px;
+  padding: 0.85rem;
+  border-radius: 8px;
+}
+
+.skeleton-chart {
+  min-height: 170px;
+  border-radius: 8px;
+}
+
+[aria-busy="true"] {
+  cursor: progress;
+}
+
+.map-popup-loading {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+  color: #a2b3cc;
+}
+
+.map-popup-loading::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #06b6d4;
+  flex-shrink: 0;
+}
+
+/* --- 12-Month Seasonality SVG Card & Solar-Wind Hybrid Complementarity Index --- */
+.seasonality-card,
+.rh-seasonality-card,
+.monthly-seasonality-card,
+.hybrid-complementarity-card,
+.complementarity-card {
+  margin-top: 1rem;
+  padding: 1rem 1.05rem;
+  background: #0d1320;
+  border: 1px solid #1d293e;
+  border-left: 3px solid #06b6d4;
+  border-radius: 8px;
+  color: #edf2f7;
+  max-width: 100%;
+  overflow-x: clip;
+  box-sizing: border-box;
+}
+
+.hybrid-complementarity-card,
+.complementarity-card {
+  border-left-color: #10b981;
+}
+
+.seasonality-header,
+.hybrid-complementarity-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.55rem 0.85rem;
+  margin-bottom: 0.75rem;
+}
+
+.seasonality-header h3,
+.seasonality-title,
+.hybrid-complementarity-header h3,
+.hybrid-complementarity-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #f8fafc;
+  letter-spacing: -0.01em;
+}
+
+.seasonality-sub,
+.hybrid-complementarity-sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+  color: #a2b3cc;
+  line-height: 1.4;
+}
+
+.seasonality-badge,
+.hybrid-index-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.24rem 0.62rem;
+  border-radius: 999px;
+  border: 1px solid #2c3d59;
+  background: #111929;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.hybrid-index-badge.is-high {
+  border-color: rgba(16, 185, 129, 0.55);
+  background: rgba(16, 185, 129, 0.14);
+  color: #a7f3d0;
+}
+
+.hybrid-index-badge.is-high::before {
+  content: "▲";
+  color: #34d399;
+  font-size: 0.68rem;
+}
+
+.hybrid-index-badge.is-mid {
+  border-color: rgba(6, 182, 212, 0.55);
+  background: rgba(6, 182, 212, 0.14);
+  color: #a5f3fc;
+}
+
+.hybrid-index-badge.is-mid::before {
+  content: "◆";
+  color: #22d3ee;
+  font-size: 0.68rem;
+}
+
+.hybrid-index-badge.is-low {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+}
+
+.hybrid-index-badge.is-low::before {
+  content: "●";
+  color: #fbbf24;
+  font-size: 0.68rem;
+}
+
+.seasonality-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.65rem;
+  font-size: 0.78rem;
+  color: #cbd5e1;
+}
+
+.seasonality-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.seasonality-swatch {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.seasonality-swatch.is-solar {
+  background: #06b6d4;
+}
+
+.seasonality-swatch.is-wind {
+  background: #10b981;
+  border-radius: 999px;
+}
+
+.seasonality-svg-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  background: #080c14;
+  border: 1px solid #1d293e;
+  border-radius: 6px;
+  padding: 0.55rem 0.5rem 0.35rem;
+  box-sizing: border-box;
+}
+
+.seasonality-svg-wrap:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+.seasonality-svg {
+  display: block;
+  width: 100%;
+  min-width: 280px;
+  height: auto;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.seasonality-grid-line {
+  stroke: #1d293e;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.seasonality-axis-label {
+  fill: #a2b3cc;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.seasonality-bar-ghi {
+  fill: rgba(6, 182, 212, 0.72);
+  stroke: #22d3ee;
+  stroke-width: 1;
+  transition: fill var(--t-fast);
+}
+
+.seasonality-bar-ghi:hover,
+.seasonality-bar-ghi.is-peak {
+  fill: #22d3ee;
+}
+
+.seasonality-line-wind {
+  fill: none;
+  stroke: #10b981;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.seasonality-point-wind {
+  fill: #080c14;
+  stroke: #34d399;
+  stroke-width: 2;
+}
+
+.seasonality-summary-grid,
+.hybrid-index-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-top: 0.75rem;
+}
+
+.seasonality-kpi,
+.hybrid-index-kpi {
+  padding: 0.55rem 0.65rem;
+  background: #111929;
+  border: 1px solid #1d293e;
+  border-radius: 6px;
+  min-width: 0;
+}
+
+.seasonality-kpi span,
+.hybrid-index-kpi span {
+  display: block;
+  font-size: 0.73rem;
+  color: #a2b3cc;
+  line-height: 1.3;
+}
+
+.seasonality-kpi strong,
+.hybrid-index-kpi strong {
+  display: block;
+  margin-top: 0.18rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.88rem;
+  color: #f8fafc;
+}
+
+.hybrid-index-bar-track {
+  width: 100%;
+  height: 8px;
+  background: #080c14;
+  border: 1px solid #1d293e;
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 0.55rem 0 0.4rem;
+}
+
+.hybrid-index-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #06b6d4 0%, #10b981 100%);
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hybrid-index-meta {
+  font-size: 0.78rem;
+  color: #a2b3cc;
+  line-height: 1.45;
+}
+
+/* Map Popup: Hybrid Complementarity & Compact 12-Month Seasonality SVG */
+.map-popup .map-popup-hybrid,
+.map-popup .map-popup-complementarity,
+.map-popup .map-popup-seasonality {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #1d293e;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.map-popup .map-popup-hybrid-header,
+.map-popup .map-popup-seasonality-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+/* Exact 12-Month Seasonality SVG & Hybrid Complementarity in Leaflet Map Popup (22a9ce3) */
+.map-popup .map-popup-season {
+  margin-top: 0.55rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid #1d293e;
+  max-width: 100%;
+  overflow-x: clip;
+  box-sizing: border-box;
+}
+
+.map-popup .map-popup-season-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+.map-popup .map-popup-season-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #f1f5f9;
+  letter-spacing: 0.01em;
+}
+
+.map-popup .map-popup-season-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.16rem 0.48rem;
+  border-radius: 999px;
+  border: 1px solid #2c3d59;
+  background: #111929;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.69rem;
+  font-weight: 600;
+  line-height: 1.25;
+  max-width: 100%;
+}
+
+.map-popup .map-popup-season-badge.is-high {
+  border-color: rgba(16, 185, 129, 0.58);
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+}
+
+.map-popup .map-popup-season-badge.is-high::before {
+  content: "▲";
+  color: #34d399;
+  font-size: 0.62rem;
+}
+
+.map-popup .map-popup-season-badge.is-mid {
+  border-color: rgba(6, 182, 212, 0.58);
+  background: rgba(6, 182, 212, 0.16);
+  color: #a5f3fc;
+}
+
+.map-popup .map-popup-season-badge.is-mid::before {
+  content: "◆";
+  color: #22d3ee;
+  font-size: 0.62rem;
+}
+
+.map-popup .map-popup-season-badge.is-coincident {
+  border-color: rgba(245, 158, 11, 0.58);
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
+.map-popup .map-popup-season-badge.is-coincident::before {
+  content: "●";
+  color: #fbbf24;
+  font-size: 0.62rem;
+}
+
+.map-popup .map-popup-season-badge.is-na {
+  border-color: #334155;
+  background: #0f172a;
+  color: #cbd5e1;
+}
+
+.map-popup .map-popup-season-chart {
+  margin-top: 0.4rem;
+  padding: 0.35rem 0.4rem;
+  background: #080c14;
+  border: 1px solid #1d293e;
+  border-radius: 6px;
+  max-width: 100%;
+  overflow-x: clip;
+  box-sizing: border-box;
+}
+
+.map-popup .map-popup-season-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.map-popup .map-popup-season-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  margin-top: 0.3rem;
+  font-size: 0.69rem;
+  color: #cbd5e1;
+}
+
+.map-popup .map-popup-season-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.map-popup .map-popup-season-legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.map-popup .map-popup-season-legend i.is-ghi {
+  background: #06b6d4;
+}
+
+.map-popup .map-popup-season-legend i.is-wind {
+  background: #10b981;
+  border-radius: 999px;
+}
+
+.map-popup .map-popup-season-empty {
+  font-size: 0.74rem;
+  color: #a2b3cc;
+  padding: 0.35rem 0.45rem;
+  background: #080c14;
+  border: 1px dashed #2c3d59;
+  border-radius: 6px;
+}
+
+.map-popup .map-popup-seasonality-svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  background: #080c14;
+  border: 1px solid #1d293e;
+  border-radius: 4px;
+  padding: 0.25rem;
+  box-sizing: border-box;
+}
+
+.map-popup .map-popup-copy-link-btn:focus-visible,
+.map-popup .map-popup-wind-btn:focus-visible,
+.seasonality-card button:focus-visible,
+.hybrid-complementarity-card button:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+@media (max-width: 768px) {
+  .seasonality-summary-grid,
+  .hybrid-index-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .map-popup {
+    max-width: min(290px, calc(100vw - 4.2rem));
+  }
+
+  .map-popup .map-popup-wind-btn,
+  .map-popup .map-popup-copy-link-btn {
+    min-height: 44px;
+  }
+
+  /* Responsive table horizontal-scroll edge cue (0 page overflow) */
+  .sim-table-wrap,
+  .bench-table-wrap,
+  .wind-profile-table-wrap,
+  #sim-financing-details .sim-fin-compare-wrap,
+  #sim-compare-card .sim-compare-table-wrap,
+  .seasonality-svg-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background-image:
+      linear-gradient(to right, #0b1120, #0b1120),
+      linear-gradient(to right, #0b1120, #0b1120),
+      linear-gradient(to right, rgba(6, 182, 212, 0.26), rgba(6, 182, 212, 0)),
+      linear-gradient(to left, rgba(6, 182, 212, 0.26), rgba(6, 182, 212, 0));
+    background-position: left center, right center, left center, right center;
+    background-repeat: no-repeat;
+    background-size: 16px 100%, 16px 100%, 14px 100%, 14px 100%;
+    background-attachment: local, local, scroll, scroll;
+    scrollbar-color: #2c3d59 #0b1120;
+    scrollbar-width: thin;
+  }
+
+  .sim-table-wrap:focus-visible,
+  .bench-table-wrap:focus-visible,
+  .wind-profile-table-wrap:focus-visible,
+  #sim-financing-details .sim-fin-compare-wrap:focus-visible {
+    outline: 2px solid #22d3ee;
+    outline-offset: 2px;
+  }
+}
+
+@media (max-width: 480px) {
+  .seasonality-summary-grid,
+  .hybrid-index-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --- WCAG AAA High-Contrast Mode (prefers-contrast: more) --- */
+@media (prefers-contrast: more) {
+  :root {
+    --bg-base: #04070d;
+    --bg-header: #060a12;
+    --bg-surface: #080d17;
+    --bg-elevated: #0b1220;
+    --border: #64748b;
+    --border-strong: #94a3b8;
+    --border-hover: #cbd5e1;
+    --text-primary: #ffffff;
+    --text-secondary: #e2e8f0;
+    --text-muted: #cbd5e1;
+    --cyan: #22d3ee;
+    --green: #34d399;
+  }
+
+  .card,
+  .metric-card,
+  .telemetry-card,
+  .showcase-card,
+  .workflow-card,
+  .calculator,
+  .wind-rose-card,
+  .wind-profile-card,
+  .wind-vertical-card,
+  .seasonality-card,
+  .rh-seasonality-card,
+  .monthly-seasonality-card,
+  .hybrid-complementarity-card,
+  .complementarity-card,
+  .sim-page .sim-card,
+  .sim-page .sim-kpi,
+  .bench-table-wrap,
+  .sim-table-wrap,
+  .leaflet-popup-content-wrapper,
+  .map-popup .map-popup-season-chart,
+  .map-popup .map-popup-season-badge {
+    border-color: #94a3b8 !important;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid #22d3ee !important;
+    outline-offset: 2px !important;
+  }
+}
+
 @media print {
   @page {
-    margin: 14mm;
+    margin: 14mm 14mm 16mm;
     size: auto;
   }
 
@@ -5562,11 +6186,91 @@ details#sim-financing-details.sim-bess-details {
   body {
     background: #ffffff !important;
     color: #0f172a !important;
-    font-size: 10.5pt !important;
+    font-size: 10pt !important;
     line-height: 1.45 !important;
     overflow: visible !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-report-header {
+    background: #ffffff !important;
+    border-bottom: 2px solid #0f172a !important;
+    border-top: 3px solid #0891b2 !important;
+    padding: 4mm 0 3.5mm !important;
+    margin-bottom: 5mm !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-report-header-top {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 6mm !important;
+  }
+
+  .print-report-brand {
+    display: flex !important;
+    align-items: center !important;
+    gap: 3.5mm !important;
+  }
+
+  .print-report-logo {
+    background: #0f172a !important;
+    padding: 3px 8px !important;
+    border-radius: 4px !important;
+    max-height: 28px !important;
+    width: auto !important;
+    display: block !important;
+  }
+
+  .print-report-kicker {
+    margin: 0 !important;
+    font-size: 8pt !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.06em !important;
+    color: #0e7490 !important;
+  }
+
+  .print-report-title {
+    margin: 1mm 0 0 !important;
+    font-size: 12pt !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+  }
+
+  .print-report-meta {
+    text-align: right !important;
+    font-size: 8pt !important;
+    color: #334155 !important;
+    line-height: 1.4 !important;
+  }
+
+  .print-report-meta span {
+    display: block !important;
+    color: #334155 !important;
+  }
+
+  .print-report-footer {
+    margin-top: 5mm !important;
+    padding: 3mm 0 2.5mm !important;
+    border-top: 1.5px solid #0f172a !important;
+    border-bottom: 1px solid #cbd5e1 !important;
+    font-size: 8pt !important;
+    line-height: 1.4 !important;
+    color: #334155 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-report-footer strong {
+    color: #0f172a !important;
   }
 
   .skip-link,
@@ -5607,6 +6311,10 @@ details#sim-financing-details.sim-bess-details {
   .leaflet-control-container,
   .rh-logo-loader,
   .rh-logo-spinner,
+  .rh-skeleton,
+  .skeleton-line,
+  .skeleton-card,
+  .skeleton-chart,
   #loading,
   .status-pill,
   .btn-solid,
@@ -5621,8 +6329,8 @@ details#sim-financing-details.sim-bess-details {
     position: static !important;
     background: #ffffff !important;
     border-bottom: 2px solid #0f172a !important;
-    padding: 0 0 6mm 0 !important;
-    margin-bottom: 5mm !important;
+    padding: 0 0 5mm 0 !important;
+    margin-bottom: 4mm !important;
   }
 
   .nav-inner {
@@ -5683,35 +6391,55 @@ details#sim-financing-details.sim-bess-details {
   .sim-page .sim-kpi,
   .sim-page .sim-eff-item,
   .sim-page .sim-extra-item,
-  body .sim-status {
+  .sim-page .sim-metric-box,
+  .sim-page .sim-mppt-item,
+  body .sim-status,
+  .seasonality-card,
+  .rh-seasonality-card,
+  .monthly-seasonality-card,
+  .hybrid-complementarity-card,
+  .complementarity-card {
     background: #ffffff !important;
     color: #0f172a !important;
     border: 1px solid #cbd5e1 !important;
     border-radius: 4px !important;
   }
 
-  .sim-page .sim-kpi.highlight {
+  .sim-page .sim-kpi.highlight,
+  .seasonality-card,
+  .rh-seasonality-card,
+  .monthly-seasonality-card {
     border-left: 3px solid #0891b2 !important;
   }
 
-  .sim-page .sim-kpi.eco {
+  .sim-page .sim-kpi.eco,
+  .hybrid-complementarity-card,
+  .complementarity-card {
     border-left: 3px solid #059669 !important;
   }
 
-  h1, h2, h3, h4, strong,
+  h1, h2, h3, h4, strong, b,
   .sim-page .sim-kpi .kpi-main,
+  .sim-page .sim-metric-box strong,
   .metric-card .value,
-  .telemetry-value {
+  .telemetry-value,
+  .seasonality-kpi strong,
+  .hybrid-index-kpi strong {
     color: #0f172a !important;
     break-after: avoid;
     page-break-after: avoid;
   }
 
-  p, span, small, label, li,
+  p, span, small, label, li, dt, dd,
   .hero-lead,
   .band-sub,
   .telemetry-label,
   .telemetry-note,
+  .seasonality-sub,
+  .hybrid-complementarity-sub,
+  .hybrid-index-meta,
+  .seasonality-kpi span,
+  .hybrid-index-kpi span,
   .sim-page .sim-spec-note,
   .sim-page .sim-kpi .kpi-sub,
   .sim-page .sim-group-title,
@@ -5765,17 +6493,24 @@ details#sim-financing-details.sim-bess-details {
   }
 
   .sim-table-wrap,
-  .bench-table-wrap {
+  .bench-table-wrap,
+  .wind-profile-table-wrap,
+  .seasonality-svg-wrap {
     overflow: visible !important;
+    background: #ffffff !important;
+    background-image: none !important;
   }
 
   table,
   .sim-table,
-  .bench-table {
+  .bench-table,
+  .wind-profile-table {
     width: 100% !important;
     border-collapse: collapse !important;
     color: #0f172a !important;
     font-size: 9pt !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   thead {
@@ -5810,17 +6545,60 @@ details#sim-financing-details.sim-bess-details {
   .sim-group,
   .telemetry-card,
   .showcase-card,
-  .workflow-card {
+  .workflow-card,
+  .seasonality-card,
+  .rh-seasonality-card,
+  .monthly-seasonality-card,
+  .hybrid-complementarity-card,
+  .complementarity-card,
+  .seasonality-svg-wrap,
+  .wind-profile-card,
+  .wind-vertical-card,
+  canvas,
+  svg {
     break-inside: avoid;
     page-break-inside: avoid;
   }
 
-  .sim-eff-bar-track {
+  .sim-eff-bar-track,
+  .hybrid-index-bar-track {
     background: #e2e8f0 !important;
     border-color: #cbd5e1 !important;
   }
 
-  canvas {
+  .seasonality-kpi,
+  .hybrid-index-kpi,
+  .seasonality-badge,
+  .hybrid-index-badge {
+    background: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+  }
+
+  .seasonality-grid-line {
+    stroke: #cbd5e1 !important;
+  }
+
+  .seasonality-axis-label {
+    fill: #334155 !important;
+  }
+
+  .seasonality-bar-ghi {
+    fill: rgba(2, 132, 199, 0.35) !important;
+    stroke: #0284c7 !important;
+  }
+
+  .seasonality-line-wind {
+    stroke: #059669 !important;
+  }
+
+  .seasonality-point-wind {
+    fill: #ffffff !important;
+    stroke: #059669 !important;
+  }
+
+  canvas,
+  svg {
     max-width: 100% !important;
     height: auto !important;
   }
@@ -5829,7 +6607,7 @@ details#sim-financing-details.sim-bess-details {
     background: #ffffff !important;
     color: #334155 !important;
     border-top: 1px solid #cbd5e1 !important;
-    padding: 6mm 0 0 !important;
+    padding: 5mm 0 0 !important;
     margin-top: 6mm !important;
   }
 
@@ -5954,6 +6732,7 @@ details#sim-financing-details.sim-bess-details {
   }
 
   details#sim-bess-details.sim-bess-details,
+  details#sim-financing-details.sim-bess-details,
   .sim-bess-details .sim-bess-body,
   .sim-bess-details .sim-bess-scope,
   .sim-bess-details .sim-bess-alert,
@@ -6018,5 +6797,4 @@ details#sim-financing-details.sim-bess-details {
   .sim-bess-details .sim-bess-canvas-box {
     height: 220px !important;
   }
-
 }

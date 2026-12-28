@@ -485,6 +485,83 @@
   }
 }
 
+/* === 6. GPU Loading Skeletons, Seasonality & Hybrid Complementarity Reveals === */
+.rh-skeleton,
+.skeleton-line,
+.skeleton-card,
+.skeleton-chart {
+  position: relative;
+  overflow: hidden;
+}
+
+.rh-skeleton::after,
+.skeleton-line::after,
+.skeleton-card::after,
+.skeleton-chart::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(34, 211, 238, 0.08) 38%,
+    rgba(16, 185, 129, 0.12) 52%,
+    transparent 100%
+  );
+  transform: translate3d(-100%, 0, 0);
+  animation: rhSkeletonShimmer 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+  pointer-events: none;
+}
+
+@keyframes rhSkeletonShimmer {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+#loading:not(.hidden) {
+  animation: rhLoaderEnter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes rhLoaderEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.seasonality-card:not(.hidden),
+.rh-seasonality-card:not(.hidden),
+.monthly-seasonality-card:not(.hidden),
+.hybrid-complementarity-card:not(.hidden),
+.complementarity-card:not(.hidden) {
+  animation: rhPanelReveal 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.map-popup-loading::before {
+  animation: rhPopupDotPulse 1.2s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
+@keyframes rhPopupDotPulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.88);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
 /* === Accessibility: Reduced Motion === */
 @media (prefers-reduced-motion: reduce) {
   .rh-logo-loader,
@@ -521,7 +598,18 @@
   #map .map-fav-item,
   .astro-telemetry-card,
   .astro-card,
-  .solar-astro-card {
+  .solar-astro-card,
+  #loading,
+  .rh-skeleton::after,
+  .skeleton-line::after,
+  .skeleton-card::after,
+  .skeleton-chart::after,
+  .seasonality-card,
+  .rh-seasonality-card,
+  .monthly-seasonality-card,
+  .hybrid-complementarity-card,
+  .complementarity-card,
+  .map-popup-loading::before {
     animation: none !important;
     transition: none !important;
   }
