@@ -67,6 +67,7 @@
       '#map-tools-sheet',
       '.map-layers-sheet',
       '.map-tools-chip',
+      '.map-legend',
       '.map-area-panel',
       '.map-distance-panel',
       '.leaflet-control-scale',

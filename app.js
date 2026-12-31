@@ -871,7 +871,7 @@ let darkReferenceLayer = null;
 let analyticOverlay = null;
 let windOverlay = null;
 let analyticMode = '';
-let dataLayerState = { irradiacao: false, vento: false, ventoAtual: false, ufs: false, polos: true, rede: false, areas: false };
+let dataLayerState = { irradiacao: false, vento: false, ventoAtual: false, ufs: false, rodovias: false, polos: true, rede: false, areas: false };
 let ibgeStatesLayer = null;
 let currentWindLayer = null;
 let currentWindSeq = 0;
@@ -915,9 +915,19 @@ function ensureEoxSatelliteLayer() {
 }
 
 let ibgeLoadPromise = null;
+let ibgeMeshCache = null;
+let hybridIbgeLayer = null;
+let hybridPlacesLayer = null;
+let roadsLayer = null;
+let mapViewFadeTimer = 0;
+let mapViewFadeSeq = 0;
 
-function loadIbgeStatesLayer() {
-  if (ibgeStatesLayer) return Promise.resolve(ibgeStatesLayer);
+function ibgeStyle() {
+  return { color: '#67e8f9', weight: 1, opacity: 0.75, fillColor: '#06b6d4', fillOpacity: 0.03 };
+}
+
+function loadIbgeMesh() {
+  if (ibgeMeshCache) return Promise.resolve(ibgeMeshCache);
   if (ibgeLoadPromise) return ibgeLoadPromise;
   ibgeLoadPromise = fetch('https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo%2Bjson&qualidade=minima&intrarregiao=UF')
     .then((res) => {
@@ -925,18 +935,42 @@ function loadIbgeStatesLayer() {
       return res.json();
     })
     .then((mesh) => {
-      ibgeStatesLayer = L.geoJSON(mesh, {
-        style: { color: '#67e8f9', weight: 1, opacity: 0.75, fillColor: '#06b6d4', fillOpacity: 0.03 },
-        attribution: 'Fonte: IBGE',
-        renderer: getSharedCanvasRenderer()
-      });
-      return ibgeStatesLayer;
+      ibgeMeshCache = mesh;
+      return mesh;
     })
     .catch((err) => {
       ibgeLoadPromise = null;
       throw err;
     });
   return ibgeLoadPromise;
+}
+
+function loadIbgeStatesLayer() {
+  if (ibgeStatesLayer) return Promise.resolve(ibgeStatesLayer);
+  return loadIbgeMesh().then((mesh) => {
+    if (!ibgeStatesLayer) {
+      ibgeStatesLayer = L.geoJSON(mesh, {
+        style: ibgeStyle(),
+        attribution: 'Fonte: IBGE',
+        renderer: getSharedCanvasRenderer()
+      });
+    }
+    return ibgeStatesLayer;
+  });
+}
+
+function loadHybridIbgeLayer() {
+  if (hybridIbgeLayer) return Promise.resolve(hybridIbgeLayer);
+  return loadIbgeMesh().then((mesh) => {
+    if (!hybridIbgeLayer) {
+      hybridIbgeLayer = L.geoJSON(mesh, {
+        style: ibgeStyle(),
+        attribution: 'Fonte: IBGE',
+        renderer: getSharedCanvasRenderer()
+      });
+    }
+    return hybridIbgeLayer;
+  });
 }
 
 function ensureHybridLayer() {
@@ -959,8 +993,15 @@ function ensureHybridLayer() {
     className: 'rh-relief-tiles'
   });
   hybridLabelsLayer = L.layerGroup();
+  hybridPlacesLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+    ...mapTileBaseOpts(),
+    attribution: 'Labels &copy; Esri',
+    maxZoom: 19,
+    maxNativeZoom: 16
+  });
+  hybridLabelsLayer.addLayer(hybridPlacesLayer);
   baseLayers.Híbrido = L.layerGroup([imagery, hybridHillshadeLayer, hybridLabelsLayer]);
-  loadIbgeStatesLayer().then((layer) => {
+  loadHybridIbgeLayer().then((layer) => {
     if (layer && hybridLabelsLayer && !hybridLabelsLayer.hasLayer(layer)) hybridLabelsLayer.addLayer(layer);
   }).catch(() => {});
   return baseLayers.Híbrido;
@@ -1065,7 +1106,7 @@ function persistMapView(name) {
 
 function syncHillshadeOverlay() {
   if (!map) return;
-  const allow = hillshadeEnabled && (activeLayerName === 'Escuro' || activeLayerName === 'Relevo' || activeLayerName === 'Ruas');
+  const allow = hillshadeEnabled && (activeLayerName === 'Escuro' || activeLayerName === 'Relevo' || activeLayerName === 'Ruas' || activeLayerName === 'Satélite' || activeLayerName === 'Satélite aberto' || activeLayerName === 'Topo');
   if (allow) {
     const layer = ensureHillshadeLayer();
     if (!map.hasLayer(layer)) layer.addTo(map);
@@ -1093,6 +1134,12 @@ function setDataLayerEnabled(mode, enabled) {
   if (!Object.prototype.hasOwnProperty.call(dataLayerState, mode)) return;
   dataLayerState[mode] = Boolean(enabled);
   if (mode === 'irradiacao' || mode === 'vento') {
+    if (enabled) {
+      dataLayerState.ventoAtual = false;
+      hideCurrentWindArrows();
+      if (mode === 'irradiacao') dataLayerState.vento = false;
+      if (mode === 'vento') dataLayerState.irradiacao = false;
+    }
     syncAnalyticOverlay();
   } else if (mode === 'polos' && hubsLayer && map) {
     if (enabled && !map.hasLayer(hubsLayer)) hubsLayer.addTo(map);
@@ -1119,9 +1166,15 @@ function setDataLayerEnabled(mode, enabled) {
     } else if (ibgeStatesLayer && map.hasLayer(ibgeStatesLayer)) {
       map.removeLayer(ibgeStatesLayer);
     }
+  } else if (mode === 'rodovias' && map) {
+    syncRoadsOverlay();
   } else if (mode === 'ventoAtual' && map) {
-    if (enabled) showCurrentWindArrows();
-    else hideCurrentWindArrows();
+    if (enabled) {
+      dataLayerState.irradiacao = false;
+      dataLayerState.vento = false;
+      syncAnalyticOverlay();
+      showCurrentWindArrows();
+    } else hideCurrentWindArrows();
   } else if (mode === 'areas' && envLayer && map) {
     if (enabled && !map.hasLayer(envLayer)) {
       envLayer.addTo(map);
@@ -1140,13 +1193,9 @@ function setDataLayerEnabled(mode, enabled) {
 }
 
 function updateMapLegend() {
+  ensureMapLegendHost();
   if (!mapLegendEl) return;
-  if (!analyticMode) {
-    mapLegendEl.classList.add('is-hidden');
-    mapLegendEl.innerHTML = '';
-    return;
-  }
-  const theme = dataLayerState.irradiacao ? 'irradiacao' : (dataLayerState.vento ? 'vento' : '');
+  const theme = dataLayerState.irradiacao ? 'irradiacao' : (dataLayerState.vento ? 'vento' : (dataLayerState.ventoAtual ? 'ventoAtual' : ''));
   if (!theme) {
     mapLegendEl.classList.add('is-hidden');
     mapLegendEl.innerHTML = '';
@@ -1157,14 +1206,63 @@ function updateMapLegend() {
     mapLegendEl.innerHTML = `
       <strong>Demonstrativo · Irradiação MERRA-2</strong>
       <img class="map-legend-img" src="https://gibs.earthdata.nasa.gov/legends/MERRA2_Incident_Shortwave_Over_Land_Monthly_H.png" alt="Legenda oficial GIBS de irradiação incidente sobre o continente, em W/m²">
-      <p>Média mensal terrestre, unidade W/m². Legenda oficial NASA GIBS. Não é previsão para hoje.</p>`;
+      <p>Período: média mensal GIBS (camada MERRA2_Incident_Shortwave_Over_Land_Monthly). Unidade W/m². Não é previsão para hoje.</p>`;
+    return;
+  }
+  if (theme === 'ventoAtual') {
+    mapLegendEl.innerHTML = `
+      <strong>Vento atual · Open-Meteo</strong>
+      <p>Setas de velocidade e direção a 10 m, sob demanda. Unidade m/s. Não é a média mensal MERRA-2.</p>`;
     return;
   }
   mapLegendEl.innerHTML = `
     <strong>Demonstrativo · Vento MERRA-2</strong>
     <img class="map-legend-img" src="https://gibs.earthdata.nasa.gov/legends/MERRA2_Surface_Wind_Speed_Monthly_H.png" alt="Legenda oficial GIBS de vento de superfície, em m/s">
-    <p>Média mensal, unidade m/s. Legenda oficial NASA GIBS.</p>`;
+    <p>Período: média mensal GIBS (camada MERRA2_Surface_Wind_Speed_Monthly). Unidade m/s.</p>`;
 }
+
+function ensureMapLegendHost() {
+  if (!map || !map.getContainer()) return;
+  if (mapLegendEl && mapLegendEl.parentNode === map.getContainer()) return;
+  const legend = document.createElement('div');
+  legend.className = 'map-legend is-hidden';
+  legend.setAttribute('aria-live', 'polite');
+  map.getContainer().appendChild(legend);
+  mapLegendEl = legend;
+}
+
+function ensureRoadsLayer() {
+  if (roadsLayer) return roadsLayer;
+  roadsLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {
+    ...mapTileBaseOpts(),
+    attribution: 'Roads &copy; Esri',
+    minZoom: 11,
+    maxZoom: 19,
+    maxNativeZoom: 16
+  });
+  return roadsLayer;
+}
+
+function syncRoadsOverlay() {
+  if (!map) return;
+  const show = Boolean(dataLayerState.rodovias) && map.getZoom() >= 11;
+  if (show) {
+    const layer = ensureRoadsLayer();
+    if (!map.hasLayer(layer)) layer.addTo(map);
+  } else if (roadsLayer && map.hasLayer(roadsLayer)) {
+    map.removeLayer(roadsLayer);
+  }
+}
+
+const BRAZIL_UF_CENTERS = {
+  AC: [-9.02, -70.81], AL: [-9.57, -36.78], AP: [1.41, -51.77], AM: [-3.42, -65.86],
+  BA: [-12.58, -41.70], CE: [-5.50, -39.32], DF: [-15.78, -47.93], ES: [-19.57, -40.64],
+  GO: [-15.83, -49.62], MA: [-5.42, -45.44], MT: [-12.68, -56.92], MS: [-20.77, -54.79],
+  MG: [-18.51, -44.56], PA: [-3.79, -52.48], PB: [-7.24, -36.78], PR: [-24.89, -51.55],
+  PE: [-8.81, -36.95], PI: [-7.72, -42.73], RJ: [-22.91, -43.17], RN: [-5.40, -36.95],
+  RS: [-30.03, -51.23], RO: [-10.83, -63.34], RR: [2.74, -62.08], SC: [-27.24, -50.22],
+  SP: [-22.19, -48.79], SE: [-10.57, -37.45], TO: [-10.18, -48.33]
+};
 
 const BRAZIL_REGION_BOUNDS = {
   norte: [[-11.5, -74.0], [5.3, -46.0]],
@@ -1182,6 +1280,13 @@ function goToMapRegion(value) {
     if (!hub) return;
     if (animate) map.flyTo([hub.lat, hub.lon], hub.zoom || 8, { duration: 0.8 });
     else map.setView([hub.lat, hub.lon], hub.zoom || 8);
+    return;
+  }
+  if (value.indexOf('uf:') === 0) {
+    const uf = BRAZIL_UF_CENTERS[value.slice(3)];
+    if (!uf) return;
+    if (animate) map.flyTo([uf[0], uf[1]], 7, { duration: 0.8 });
+    else map.setView([uf[0], uf[1]], 7);
     return;
   }
   const bounds = BRAZIL_REGION_BOUNDS[value];
@@ -1263,7 +1368,7 @@ function syncMapViewPanel() {
   });
   const relief = root.querySelector('[data-map-relief]');
   if (relief) relief.checked = hillshadeEnabled;
-  const theme = dataLayerState.irradiacao ? 'irradiacao' : (dataLayerState.vento ? 'vento' : '');
+  const theme = dataLayerState.irradiacao ? 'irradiacao' : (dataLayerState.vento ? 'vento' : (dataLayerState.ventoAtual ? 'ventoAtual' : ''));
   root.querySelectorAll('[data-map-energy]').forEach((btn) => {
     const active = (btn.getAttribute('data-map-energy') || '') === theme;
     btn.classList.toggle('is-active', active);
@@ -1273,13 +1378,22 @@ function syncMapViewPanel() {
 
 function switchMapView(name) {
   if (!map || !name) return;
+  if (mapViewFadeTimer) {
+    window.clearTimeout(mapViewFadeTimer);
+    mapViewFadeTimer = 0;
+  }
+  mapViewFadeSeq += 1;
   if (name === VECTOR_LAYER_NAME) {
     persistMapView(VECTOR_LAYER_NAME);
+    detachBaseLayers();
     activateOptionalVectorLayer().then(() => {
       syncDarkReferenceOverlay();
       syncHillshadeOverlay();
       syncAnalyticOverlay();
       syncMapViewPanel();
+      if (map.attributionControl && typeof map.attributionControl._update === 'function') {
+        map.attributionControl._update();
+      }
     }).catch(() => fallbackFromVectorLayer());
     return;
   }
@@ -1306,7 +1420,10 @@ function switchMapView(name) {
   }
   const stage = document.getElementById('map');
   if (stage) stage.classList.add('is-layer-fading');
-  window.setTimeout(() => {
+  const seq = mapViewFadeSeq;
+  mapViewFadeTimer = window.setTimeout(() => {
+    mapViewFadeTimer = 0;
+    if (seq !== mapViewFadeSeq) return;
     apply();
     if (stage) stage.classList.remove('is-layer-fading');
   }, 160);
@@ -1344,12 +1461,14 @@ function addMapViewPanel() {
             <div class="map-view-checks">
               <label class="map-view-check"><input type="checkbox" data-map-relief><span>Relevo NASA</span><small>ASTER sombreado</small></label>
               ${overlayChecks}
+              <label class="map-view-check"><input type="checkbox" data-map-analytic="rodovias"><span>Rodovias</span><small>A partir do zoom 11</small></label>
             </div>
             <p class="map-view-group">Tema de energia</p>
             <div class="map-view-energy" role="radiogroup" aria-label="Tema de energia">
               <button type="button" class="map-view-btn" role="radio" data-map-energy="" aria-checked="true">Nenhum</button>
               <button type="button" class="map-view-btn" role="radio" data-map-energy="irradiacao" aria-checked="false">Irradiação</button>
               <button type="button" class="map-view-btn" role="radio" data-map-energy="vento" aria-checked="false">Vento</button>
+              <button type="button" class="map-view-btn" role="radio" data-map-energy="ventoAtual" aria-checked="false">Vento atual</button>
             </div>
             <label class="map-view-goto">Ir para região
               <select data-map-goto>
@@ -1361,6 +1480,9 @@ function addMapViewPanel() {
                   <option value="sudeste">Sudeste</option>
                   <option value="sul">Sul</option>
                 </optgroup>
+                <optgroup label="Estados">
+                  <option value="uf:AC">Acre</option><option value="uf:AL">Alagoas</option><option value="uf:AP">Amapá</option><option value="uf:AM">Amazonas</option><option value="uf:BA">Bahia</option><option value="uf:CE">Ceará</option><option value="uf:DF">Distrito Federal</option><option value="uf:ES">Espírito Santo</option><option value="uf:GO">Goiás</option><option value="uf:MA">Maranhão</option><option value="uf:MT">Mato Grosso</option><option value="uf:MS">Mato Grosso do Sul</option><option value="uf:MG">Minas Gerais</option><option value="uf:PA">Pará</option><option value="uf:PB">Paraíba</option><option value="uf:PR">Paraná</option><option value="uf:PE">Pernambuco</option><option value="uf:PI">Piauí</option><option value="uf:RJ">Rio de Janeiro</option><option value="uf:RN">Rio Grande do Norte</option><option value="uf:RS">Rio Grande do Sul</option><option value="uf:RO">Rondônia</option><option value="uf:RR">Roraima</option><option value="uf:SC">Santa Catarina</option><option value="uf:SP">São Paulo</option><option value="uf:SE">Sergipe</option><option value="uf:TO">Tocantins</option>
+                </optgroup>
                 <optgroup label="Polos">${hubOptions}</optgroup>
               </select>
             </label>
@@ -1368,7 +1490,6 @@ function addMapViewPanel() {
               <input type="range" min="20" max="100" value="72" data-map-opacity>
             </label>
           </div>
-          <div class="map-legend is-hidden" aria-live="polite"></div>
         </div>
       `;
       L.DomEvent.disableClickPropagation(container);
@@ -1376,6 +1497,9 @@ function addMapViewPanel() {
       const sheet = container.querySelector('.map-view-sheet');
       const closeSheet = () => {
         sheet.setAttribute('hidden', '');
+        const toolsSheet = document.getElementById('map-tools-sheet');
+        const toolsClose = toolsSheet && !toolsSheet.hidden ? toolsSheet.querySelector('.map-tools-sheet-close') : null;
+        if (toolsClose) toolsClose.click();
         sheet.classList.remove('map-tools-sheet', 'map-layers-sheet');
         if (sheet.parentNode !== container) container.appendChild(sheet);
         toggle.setAttribute('aria-expanded', 'false');
@@ -1385,11 +1509,11 @@ function addMapViewPanel() {
       const openSheet = () => {
         mapViewLastFocus = document.activeElement;
         if (isCompactMapLayout()) {
+          const toolsFab = document.getElementById('map-tools-fab');
           const toolsSheet = document.getElementById('map-tools-sheet');
-          const toolsClose = document.querySelector('.map-tools-sheet-close:not([data-map-layers-close])');
-          if (toolsSheet && !toolsSheet.hidden && toolsClose) toolsClose.click();
-          const stage = document.querySelector('.map-stage') || document.body;
-          stage.appendChild(sheet);
+          if (toolsSheet && toolsSheet.hidden && toolsFab) toolsFab.click();
+          const host = toolsSheet || document.querySelector('.map-stage') || document.body;
+          host.appendChild(sheet);
           sheet.classList.add('map-tools-sheet', 'map-layers-sheet');
           sheet.setAttribute('role', 'dialog');
           sheet.setAttribute('aria-modal', 'true');
@@ -1399,7 +1523,10 @@ function addMapViewPanel() {
         toggle.setAttribute('aria-expanded', 'true');
         container.classList.add('is-open');
         const first = sheet.querySelector('[data-map-view]');
-        if (first) first.focus();
+        if (first) first.focus({ preventScroll: true });
+        else sheet.focus({ preventScroll: true });
+        const toolsSheet = document.getElementById('map-tools-sheet');
+        if (toolsSheet) toolsSheet.scrollTop = 0;
       };
       toggle.addEventListener('click', () => {
         if (sheet.hasAttribute('hidden')) openSheet();
@@ -1412,8 +1539,11 @@ function addMapViewPanel() {
           return;
         }
         if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp' && ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
-        const radios = [...sheet.querySelectorAll('[data-map-view]')];
-        const idx = radios.indexOf(document.activeElement);
+        const energy = document.activeElement && document.activeElement.closest && document.activeElement.closest('[data-map-energy]');
+        const radios = energy
+          ? [...sheet.querySelectorAll('[data-map-energy]')]
+          : [...sheet.querySelectorAll('[data-map-view]')];
+        const idx = radios.indexOf(energy || document.activeElement);
         if (idx < 0) return;
         ev.preventDefault();
         const next = (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') ? idx + 1 : idx - 1;
@@ -1459,18 +1589,18 @@ function addMapViewPanel() {
           const theme = energyBtn.getAttribute('data-map-energy') || '';
           dataLayerState.irradiacao = theme === 'irradiacao';
           dataLayerState.vento = theme === 'vento';
+          dataLayerState.ventoAtual = theme === 'ventoAtual';
+          if (dataLayerState.ventoAtual) showCurrentWindArrows();
+          else hideCurrentWindArrows();
           syncAnalyticOverlay();
           syncMapViewPanel();
         }
       };
-      container.addEventListener('keydown', onSheetKey);
       sheet.addEventListener('keydown', onSheetKey);
-      container.addEventListener('change', onSheetChange);
       sheet.addEventListener('change', onSheetChange);
-      container.addEventListener('click', onSheetClick);
       sheet.addEventListener('click', onSheetClick);
       mapViewPanelEl = container;
-      mapLegendEl = sheet.querySelector('.map-legend');
+      ensureMapLegendHost();
       syncMapViewPanel();
       updateMapLegend();
       return container;
@@ -1514,7 +1644,12 @@ function fallbackFromVectorLayer() {
     localStorage.setItem(MAP_BASE_LAYER_STORAGE_KEY, 'Escuro');
     localStorage.setItem(MAP_LAYER_STORAGE_KEY, 'Escuro');
   } catch (_) {}
+  syncDarkReferenceOverlay();
+  syncHillshadeOverlay();
   syncMapViewPanel();
+  if (map.attributionControl && typeof map.attributionControl._update === 'function') {
+    map.attributionControl._update();
+  }
 }
 
 async function activateOptionalVectorLayer() {
@@ -1643,6 +1778,7 @@ function initMap() {
   addMapViewPanel();
   syncDarkReferenceOverlay();
   map.on('zoomend', syncHubLabels);
+  map.on('zoomend', syncRoadsOverlay);
   syncHubLabels();
   if (savedWantsVector) {
     activateOptionalVectorLayer().catch(() => fallbackFromVectorLayer());
@@ -3213,6 +3349,13 @@ async function fetchEnvLayerForCurrentView() {
 
 let searchDebounceTimer = null;
 let lastNominatimRequestAt = 0;
+let nominatimQueue = Promise.resolve();
+
+function enqueueNominatim(task) {
+  const run = nominatimQueue.then(task, task);
+  nominatimQueue = run.then(() => {}, () => {});
+  return run;
+}
 let activeSearchToken = 0;
 let lastSearchItems = [];
 let activeResultIndex = -1;
@@ -3735,11 +3878,13 @@ async function geocodeGlobal(query) {
     console.warn('Open-Meteo Geocoding indisponível, usando fallback Nominatim:', err);
   }
 
-  // Fallback: Nominatim OpenStreetMap — no máximo 1 req/s
-  const waitMs = Math.max(0, 1000 - (Date.now() - lastNominatimRequestAt));
-  if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
-  lastNominatimRequestAt = Date.now();
-  const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=6&accept-language=pt`;
+  // Fallback: Nominatim OpenStreetMap — fila global de no máximo 1 req/s
+  const nomUrl = await enqueueNominatim(async () => {
+    const waitMs = Math.max(0, 1000 - (Date.now() - lastNominatimRequestAt));
+    if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+    lastNominatimRequestAt = Date.now();
+    return `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=6&accept-language=pt`;
+  });
   const res = await fetch(nomUrl);
   if (!res.ok) throw new Error(`Nominatim HTTP ${res.status}`);
   const data = await res.json();
@@ -4627,17 +4772,30 @@ function applyClimatologyMetrics(lat, lon, parsed) {
   renderMapMonthChart();
 }
 
+function ensureMapMonthClose(panel) {
+  if (!panel || panel.querySelector('.map-month-close')) return;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'map-month-close';
+  btn.setAttribute('aria-label', 'Fechar gráfico mensal');
+  btn.textContent = '✕';
+  btn.addEventListener('click', () => panel.classList.add('hidden'));
+  panel.insertBefore(btn, panel.firstChild);
+}
+
 async function renderMapMonthChart() {
   const panel = document.getElementById('map-month-panel');
   const canvas = document.getElementById('map-month-chart');
   const title = document.getElementById('map-month-title');
   if (!panel || !canvas || !title) return;
   const monthly = Array.isArray(currentMetrics.monthlyGhi) ? currentMetrics.monthlyGhi : null;
-  panel.classList.remove('hidden');
+  ensureMapMonthClose(panel);
   if (!monthly || monthly.length < 12) {
-    title.textContent = 'Geração estimada (kWh/kWp) · Demonstrativo';
+    panel.classList.add('hidden');
+    title.textContent = 'Sem série mensal para este ponto';
     return;
   }
+  panel.classList.remove('hidden');
   const sizeEl = document.getElementById('system-size');
   const sizeKw = sizeEl && Number(sizeEl.value) > 0 ? Number(sizeEl.value) : 1;
   const days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
