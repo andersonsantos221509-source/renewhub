@@ -211,3 +211,21 @@ RenewHub é uma plataforma web 100% client-side para triagem de potencial solar 
   - Botão de geolocalização → modal de confirmação antes de chamar `navigator.geolocation`.
   - `simulador.html` → modal de confirmação em *Restaurar padrão*.
   - `biblioteca.html` → busca sem acento (`"eolico"`) aprovada.
+
+---
+
+## Fechamento 31/12/2026 08h
+
+### Resumo do trabalho noturno
+- **Ciclo 1**: restaurado o `app.js`, que havia sido truncado, e adicionadas confirmações no clique do mapa, na geolocalização e nas ações destrutivas; cache persistente e fallback offline para NASA POWER e Open-Meteo; validação e ROI na calculadora; busca sem acentos na biblioteca.
+- **Ciclo 2**: corrigido erro de inicialização do simulador e a resposta dos botões Confirmar/Cancelar do mapa; melhorias nos casos extremos do simulador; banner de atualização do PWA e atualização manual dos dados.
+- **Ciclo 3**: registro PWA compartilhado (`pwa-register.js`) nas 12 páginas; timeout no proxy de IA; melhorias de teclado e tabelas no celular.
+- **Ciclo 4**: criado o CI com proteção contra truncamento, adicionado o botão para limpar apenas o cache de dados e adicionado timeout ao assistente de IA.
+- **Verificação final**: `node scripts/ci-check.js` e regressão em Chrome Headless aprovados nas 12 páginas, em tela de 360 px. Confirmado que nenhuma consulta à NASA POWER/Open-Meteo ocorre antes da confirmação do clique no mapa ou da geolocalização; testados também cancelamento, permissão negada, calculadora, simulador, biblioteca, limpeza de cache e modo offline. Nenhum erro restante encontrado; não houve alteração de código nesta verificação.
+
+### Publicação
+- Site publicado no GitHub Pages: https://andersonsantos221509-source.github.io/renewhub/ — verificado antes deste registro, servindo o código do commit `0b58d6f` (`renewhub-v7`, `app.js` completo e `pwa-register.js` presente).
+- CI `RenewHub CI`: aprovado no commit `0b58d6f`.
+
+### Pendência
+- Ícones PNG 192x192 e 512x512: precisam ser enviados como arquivos binários após reconectar o GitHub, e então referenciados no manifesto, no service worker e no apple-touch-icon. Até lá, o ícone SVG continua funcionando.
