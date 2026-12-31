@@ -347,3 +347,11 @@ O mapa iniciava no `DOMContentLoaded` com CSS do Leaflet bloqueando o render, sc
 `node scripts/ci-check.js` aprovado.
 
 **Status: TERMINADO.**
+
+---
+
+## Hotfix: controles do mapa no celular/tablet — 31/12/2026 (11:00, horário de Fortaleza / UTC-3)
+
+Em ≤1080 px a busca cobria o mapa junto com “Comparar 2 locais”, “Medir área”, “Medir distância”, “Favoritos” e “Ranking”. Regras em `map-mobile.css` + `map-mobile.js`: busca no topo, zoom/camadas à direita, ferramentas num botão único com bottom sheet, chip para sair da medição. O FAB Consultor vira ícone circular e o rodapé ganha folga (`consultor-mobile.css/js`); o layout do drawer mobile permanece no PR #15. Desktop >1080 px inalterado. `CACHE_NAME`: `renewhub-v19`.
+
+**Status: TERMINADO.**
