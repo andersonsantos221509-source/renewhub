@@ -1,5 +1,5 @@
 :root {
-  --bg-base: #070b12;
+  --bg-base: #080c14;
   --bg-header: #0a1018;
   --bg-surface: #0c1320;
   --bg-elevated: #121a2a;
@@ -3871,7 +3871,7 @@ body .sim-page .sim-share-status {
   width: 22px;
   height: 22px;
   border-radius: 999px;
-  background: #0b0f14;
+  background: var(--bg-base);
   color: var(--rh-green-soft);
   border: 2px solid var(--rh-green);
   font-family: var(--font-mono, "IBM Plex Mono", monospace);
@@ -4289,7 +4289,7 @@ body .sim-page .sim-share-status {
   padding: 4px 8px;
   border-radius: 5px;
   border: 1px solid #222b36;
-  background: #0b0f14;
+  background: var(--bg-base);
   color: var(--rh-slate-200);
   font-size: 11.5px;
   font-weight: 600;
@@ -4394,7 +4394,7 @@ body .sim-page .sim-share-status {
 .astro-metric {
   padding: 0.55rem 0.7rem;
   border-radius: 6px;
-  background: #0b0f14;
+  background: var(--bg-base);
   border: 1px solid #222b36;
   min-width: 0;
 }
@@ -5319,7 +5319,7 @@ details#sim-financing-details.sim-bess-details {
   -webkit-overflow-scrolling: touch;
   border: 1px solid #222b36;
   border-radius: 8px;
-  background: #0b0f14;
+  background: var(--bg-base);
 }
 
 #sim-financing-details .sim-fin-compare-wrap .sim-table {
@@ -5490,7 +5490,7 @@ details#sim-financing-details.sim-bess-details {
 .wind-shear-metric {
   padding: 0.55rem 0.7rem;
   border-radius: 6px;
-  background: #0b0f14;
+  background: var(--bg-base);
   border: 1px solid #222b36;
   min-width: 0;
 }
@@ -5516,7 +5516,7 @@ details#sim-financing-details.sim-bess-details {
   -webkit-overflow-scrolling: touch;
   border: 1px solid #222b36;
   border-radius: 6px;
-  background: #0b0f14;
+  background: var(--bg-base);
 }
 
 .wind-profile-table {
@@ -5857,7 +5857,7 @@ details#sim-financing-details.sim-bess-details {
   max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
-  background: #080c14;
+  background: var(--bg-base);
   border: 1px solid #1d293e;
   border-radius: 6px;
   padding: 0.55rem var(--rh-space-2) 0.35rem;
@@ -5911,7 +5911,7 @@ details#sim-financing-details.sim-bess-details {
 }
 
 .seasonality-point-wind {
-  fill: #080c14;
+  fill: var(--bg-base);
   stroke: var(--rh-green-light);
   stroke-width: 2;
 }
@@ -5954,7 +5954,7 @@ details#sim-financing-details.sim-bess-details {
 .hybrid-index-bar-track {
   width: 100%;
   height: 8px;
-  background: #080c14;
+  background: var(--bg-base);
   border: 1px solid #1d293e;
   border-radius: 999px;
   overflow: hidden;
@@ -6091,7 +6091,7 @@ details#sim-financing-details.sim-bess-details {
 .map-popup .map-popup-season-chart {
   margin-top: 0.4rem;
   padding: 0.35rem 0.4rem;
-  background: #080c14;
+  background: var(--bg-base);
   border: 1px solid #1d293e;
   border-radius: 6px;
   max-width: 100%;
@@ -6145,7 +6145,7 @@ details#sim-financing-details.sim-bess-details {
   font-size: 0.74rem;
   color: #a2b3cc;
   padding: 0.35rem 0.45rem;
-  background: #080c14;
+  background: var(--bg-base);
   border: 1px dashed #2c3d59;
   border-radius: 6px;
 }
@@ -6155,7 +6155,7 @@ details#sim-financing-details.sim-bess-details {
   width: 100%;
   max-width: 100%;
   height: auto;
-  background: #080c14;
+  background: var(--bg-base);
   border: 1px solid #1d293e;
   border-radius: 4px;
   padding: 0.25rem;
@@ -10704,6 +10704,53 @@ textarea:focus-visible {
   button:active {
     transform: none;
   }
+}
+
+/* Unified button/card chrome */
+button,
+.btn-solid,
+.btn-outline,
+.btn-ghost,
+.icon-btn,
+.nav-toggle {
+  border-radius: var(--radius-sm);
+  transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast), box-shadow var(--t-fast);
+}
+
+button:focus-visible,
+.btn-solid:focus-visible,
+.btn-outline:focus-visible,
+.btn-ghost:focus-visible,
+.icon-btn:focus-visible {
+  outline: 2px solid var(--rh-focus);
+  outline-offset: 2px;
+}
+
+.metric-card,
+.telemetry-card,
+.showcase-card,
+.workflow-card,
+.sim-page .sim-card,
+.sim-page .sim-kpi,
+.bill-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--t-fast), background-color var(--t-fast), box-shadow var(--t-fast);
+}
+
+.metric-card:hover,
+.telemetry-card:hover,
+.showcase-card:hover,
+.showcase-card:focus-visible,
+.workflow-card:hover,
+.sim-page .sim-card:hover,
+.sim-page .sim-kpi:hover,
+.bill-card:hover {
+  border-color: var(--rh-cyan);
+  background: var(--bg-hover);
+  box-shadow: var(--shadow-sm);
+  transform: none;
 }
 
 @media print {

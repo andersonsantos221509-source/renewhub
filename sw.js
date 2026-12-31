@@ -1,4 +1,4 @@
-const CACHE_NAME = 'renewhub-v14';
+const CACHE_NAME = 'renewhub-v15';
 const CORE_SHELL = [
   './',
   './index.html',
