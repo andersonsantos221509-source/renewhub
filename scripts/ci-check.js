@@ -11,7 +11,7 @@ const root = path.resolve(__dirname, '..');
 function walkFiles(dir, prefix = '') {
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === '.git' || entry.name === 'node_modules' || entry.name === 'icons') continue;
+    if (entry.name === '.git' || entry.name === 'node_modules') continue;
     const rel = prefix ? prefix + '/' + entry.name : entry.name;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
@@ -88,6 +88,24 @@ console.log(`[OK] HTML audit passed (${htmlFiles.length} pages, ${inlineScriptCo
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
 assert.ok(manifest.name && manifest.short_name && manifest.start_url && manifest.display, 'Manifest missing required fields');
 assert.ok(Array.isArray(manifest.icons) && manifest.icons.length > 0, 'Manifest missing icons');
+const pngIcons = [
+  { src: './icons/icon-192.png', sizes: '192x192', file: 'icons/icon-192.png', width: 192, height: 192 },
+  { src: './icons/icon-512.png', sizes: '512x512', file: 'icons/icon-512.png', width: 512, height: 512 },
+];
+assert.ok(manifest.icons.some((icon) => icon.src === './logo.svg' && icon.type === 'image/svg+xml'), 'Manifest missing SVG icon');
+for (const expected of pngIcons) {
+  const entry = manifest.icons.find((icon) => icon.src === expected.src);
+  assert.ok(entry, 'Manifest missing PNG icon ' + expected.src);
+  assert.strictEqual(entry.sizes, expected.sizes, 'Manifest PNG icon has unexpected sizes: ' + expected.src);
+  assert.strictEqual(entry.type, 'image/png', 'Manifest PNG icon has unexpected type: ' + expected.src);
+  assert.ok(String(entry.purpose || '').split(/\s+/).includes('any'), 'Manifest PNG icon missing purpose any: ' + expected.src);
+  const full = path.join(root, expected.file);
+  assert.ok(fs.existsSync(full), 'Missing PNG icon: ' + expected.file);
+  const buf = fs.readFileSync(full);
+  assert.ok(buf.length >= 24 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47, expected.file + ' is not a PNG');
+  assert.strictEqual(buf.readUInt32BE(16), expected.width, expected.file + ' has unexpected width');
+  assert.strictEqual(buf.readUInt32BE(20), expected.height, expected.file + ' has unexpected height');
+}
 console.log('[OK] manifest.webmanifest valid');
 
 // 5. Simulator financial & BESS edge-case unit tests

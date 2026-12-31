@@ -233,3 +233,11 @@ RenewHub é uma plataforma web 100% client-side para triagem de potencial solar 
 - Ícones PNG 192x192 e 512x512: precisam ser enviados como arquivos binários após reconectar o GitHub, e então referenciados no manifesto, no service worker e no apple-touch-icon. Até lá, o ícone SVG continua funcionando.
 
 **Status final: TERMINADO.** A última verificação local e no navegador passou, e o site publicado no GitHub Pages serve a mesma versão da `main` (commit `481365c`). Única pendência: enviar os ícones PNG 192x192 e 512x512 após reconectar o GitHub; enquanto isso, o ícone SVG continua funcionando.
+
+---
+
+## Ícones PNG do PWA — 31/12/2026 (08:17, horário de Fortaleza / UTC-3)
+
+Os ícones `icons/icon-192.png` (192×192) e `icons/icon-512.png` (512×512) foram commitados como arquivos binários. O `manifest.webmanifest` mantém o ícone SVG e passa a referenciar os dois PNGs com `purpose: any`. As 12 páginas HTML receberam `<link rel="apple-touch-icon" href="icons/icon-192.png">`. O service worker inclui os PNGs no precache e o `CACHE_NAME` passou de `renewhub-v7` para `renewhub-v8`. A pendência anterior de envio dos ícones PNG fica resolvida.
+
+**Status: TERMINADO.**
