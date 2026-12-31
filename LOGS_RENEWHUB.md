@@ -379,3 +379,11 @@ Após o merge do hotfix #18, o branch foi rebaseado na `main`. O botão Camadas 
 Painéis de área/distância deixam de subir para `bottom: 148px` e passam a caber abaixo da busca. Camadas abertas não empurram zoom nem o controle de visão global para fora do mapa. O Consultor desvia de busca e controles, ou some se não houver folga; volta a aparecer depois de fechar o chat com Esc. O sheet de Ferramentas fecha ao tocar fora, prende o Tab e devolve o foco. Botão Ferramentas com ícone e rótulo. `viewport-fit=cover` no `index.html`. `CACHE_NAME`: `renewhub-v21`. O PR #15 também altera `sw.js` e o fim deste log.
 
 **Status: TERMINADO.**
+
+---
+
+## Correção da revisão das camadas do mapa — 31/12/2026 (11:50, horário de Fortaleza / UTC-3)
+
+Eventos do painel deixam de disparar duas vezes. Híbrido e Limites UF usam malhas IBGE separadas. A troca para o vetorial cancela o fade pendente e a volta restaura rótulos e atribuição. No celular, Camadas abre dentro do sheet de Ferramentas, com área de opções rolável. Legenda fica no mapa com o período. Temas de energia são exclusivos, inclusive vento atual. Nominatim entra numa fila de 1 req/s. O gráfico mensal ganha fechar e some sem dados. Rodovias a partir de z11, estados em Ir para, hillshade também no satélite, nomes Esri no híbrido. Busca desktop deixa de cobrir Comparar e Medir área. `CACHE_NAME`: `renewhub-v22`.
+
+**Status: TERMINADO.**

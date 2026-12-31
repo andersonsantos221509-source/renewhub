@@ -105,6 +105,7 @@
     function onToolActivate(ev) {
       var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
       if (!btn || btn.classList.contains('map-tools-sheet-close')) return;
+      if (btn.closest('.map-layers-sheet')) return;
       window.setTimeout(function () {
         closeSheet(false);
         syncChip();
