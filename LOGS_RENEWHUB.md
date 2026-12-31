@@ -1,7 +1,9 @@
 # LOGS_RENEWHUB.md
 
 ## Status do Projeto
-**Finalizado** em 31/12/2026 (com ajuste de confirmação no mapa)
+✅ TERMINADO — 31/12/2026 08h (horário de Fortaleza)
+
+Status anterior: **Finalizado** em 31/12/2026 (com ajuste de confirmação no mapa)
 
 ## Visão Geral
 RenewHub é uma plataforma web 100% client-side para triagem de potencial solar e eólico usando dados de satélite (NASA POWER + Open-Meteo).
@@ -229,3 +231,5 @@ RenewHub é uma plataforma web 100% client-side para triagem de potencial solar 
 
 ### Pendência
 - Ícones PNG 192x192 e 512x512: precisam ser enviados como arquivos binários após reconectar o GitHub, e então referenciados no manifesto, no service worker e no apple-touch-icon. Até lá, o ícone SVG continua funcionando.
+
+**Status final: TERMINADO.** A última verificação local e no navegador passou, e o site publicado no GitHub Pages serve a mesma versão da `main` (commit `481365c`). Única pendência: enviar os ícones PNG 192x192 e 512x512 após reconectar o GitHub; enquanto isso, o ícone SVG continua funcionando.
