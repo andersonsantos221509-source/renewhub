@@ -321,3 +321,29 @@ Validação: `node scripts/ci-check.js` aprovado; overflow horizontal 0 em index
 4. `CACHE_NAME`: `renewhub-v16`, depois do merge com a `main` (`renewhub-v14` e `./bill-estimator.js` no precache).
 
 **Status: TERMINADO.**
+
+---
+
+## Mapa Leaflet: desempenho, visual e camada vetorial opcional — 31/12/2026 (10:05, horário de Fortaleza / UTC-3)
+
+O mapa iniciava no `DOMContentLoaded` com CSS do Leaflet bloqueando o render, scripts sem `defer` e tiles mesmo com o mapa fora da tela no celular (~1429 px do topo em 390 px). CARTO `dark_all` foi conferido e continua com marca d’água “API KEY REQUIRED”; a camada Escuro permanece na Esri `World_Dark_Gray_Base`, com atribuição visível.
+
+### O que mudou
+- `index.html`: preconnect para unpkg, jsDelivr e Esri; Leaflet e Chart.js saíram do carregamento inicial; `benchmarks.js`, `app.js` e `ai-assistant.js` passaram a `defer`.
+- `app.js`: IntersectionObserver em `.map-stage` (`rootMargin` 200 px); Leaflet só entra quando o mapa se aproxima, há deep link ou o usuário foca busca/geolocalização. Chart.js carrega sob demanda. `preferCanvas: true`, `zoomSnap`/`zoomDelta` 0.5; tiles com `keepBuffer: 2`, `detectRetina: false` e `updateWhenIdle` só até 760 px. Renderer canvas compartilhado na rede elétrica e nas áreas ambientais do Overpass. Camada opcional **Vetorial escuro** (OpenFreeMap + MapLibre) só baixa MapLibre quando o usuário a escolhe; falha ou falta de WebGL volta para Esri. Sem agrupamento: só 10 polos.
+- `map.css`: tema ciano/verde, skeleton, marcadores, popups, controles, fade e `prefers-reduced-motion`. OSM (`Ruas`) recebe filtro escuro só com `rh-dark-raster-tiles`. No celular, escala, coordenadas e atribuição ficam empilhadas.
+- CSS duplicado dos polos em `injectMapCoreStyles()` foi removido.
+- `sw.js`: `renewhub-v17`, `map.css` no precache, `bill-estimator.js` mantido. Tiles externos **não** entram em precache nem em cache runtime.
+
+### Medição (Chrome headless, cache desligado, Fast 3G: 150 ms RTT / 1,6 Mbps)
+| Superfície | Antes | Depois |
+|---|---|---|
+| Desktop DCL | 1141 ms | 225 ms |
+| Desktop mapa/tiles no load | Leaflet + 12 tiles (~1735 ms) | igual no desktop, porque o mapa já aparece na viewport de 768 px |
+| Mobile DCL | 1136 ms | 199 ms |
+| Mobile load | 1430 ms, Leaflet + 4 tiles com mapa fora da tela | 784 ms, 0 Leaflet e 0 tiles antes de rolar |
+| Mobile após rolar até o mapa | já carregado | mapa pronto em ~2,2 s, confirmação de clique preservada |
+
+`node scripts/ci-check.js` aprovado.
+
+**Status: TERMINADO.**
