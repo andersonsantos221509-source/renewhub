@@ -261,3 +261,13 @@ A regra dos pontos de digitação em `animations.css` aplicava `width/height: 6p
 - Verificação: `node scripts/ci-check.js` aprovado e respostas locais verificadas no Chrome headless.
 
 **Status: TERMINADO.**
+
+## 31/12/2026 — Estimativa pela foto da conta de luz
+
+- Nova seção na página inicial para estimar geração e economia a partir de foto JPEG/PNG da conta (arquivo ou câmera), com recorte por arraste no canvas.
+- OCR local com Tesseract.js (`por`), carregado só no uso. Campos extraídos ficam editáveis.
+- Pré-dimensionamento: kWp = consumo compensável / (HSP × 30 × 0,85), módulos de 550 Wp, geração anual, economia com custo de disponibilidade e Fio B da Lei 14.300, payback e nota de vento.
+- Privacidade: foto só em memória, sem armazenamento nem envio; descarte dos canvas e object URLs; redação de nome, CPF/CNPJ, endereço e UC/instalação/cliente no texto e nas caixas do OCR; Gemini apenas com opt-in e somente texto redigido. Aviso visível na interface.
+- Resumo compacto pode entrar no contexto do assistente, já redigido, quando a pergunta for pertinente.
+- Cache do service worker: `renewhub-v12`, com `bill-estimator.js` no precache.
+- Testes offline em `scripts/bill-estimator-check.js`.
