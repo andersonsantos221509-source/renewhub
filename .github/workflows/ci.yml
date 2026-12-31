@@ -23,3 +23,6 @@ jobs:
 
       - name: Test Brazil energy data integration
         run: node scripts/test-brazil-data.js
+
+      - name: Test electricity bill OCR parser
+        run: node scripts/test-bill-ocr.js
