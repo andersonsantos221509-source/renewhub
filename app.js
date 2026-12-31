@@ -3021,13 +3021,37 @@ function updateCacheStatusBar(meta) {
   const label = meta.fromCache
     ? (meta.isStale ? `Cache offline (${timeStr})` : `Cache local (${timeStr})`)
     : `Atualizado agora (${timeStr})`;
-  bar.innerHTML = `<span>${escapeHtml(label)}</span><button type="button" id="rh-force-refresh-btn" style="border:1px solid rgba(56,189,248,0.4);background:rgba(14,165,233,0.12);color:#7dd3fc;border-radius:6px;padding:3px 8px;font-size:0.76rem;font-weight:600;cursor:pointer;">↻ Atualizar dados</button>`;
+  bar.innerHTML = `<span>${escapeHtml(label)}</span><button type="button" id="rh-force-refresh-btn" style="border:1px solid rgba(56,189,248,0.4);background:rgba(14,165,233,0.12);color:#7dd3fc;border-radius:6px;padding:3px 8px;font-size:0.76rem;font-weight:600;cursor:pointer;">↻ Atualizar dados</button><button type="button" id="rh-clear-cache-btn" style="border:1px solid rgba(148,163,184,0.35);background:rgba(30,41,59,0.7);color:#cbd5e1;border-radius:6px;padding:3px 8px;font-size:0.76rem;font-weight:600;cursor:pointer;">🗑️ Limpar cache</button>`;
   const btn = bar.querySelector('#rh-force-refresh-btn');
   if (btn) {
     btn.addEventListener('click', () => {
       if (currentLat !== null && currentLon !== null) {
         fetchLocationData(currentLat, currentLon, { forceRefresh: true });
       }
+    });
+  }
+  const clearCacheBtn = bar.querySelector('#rh-clear-cache-btn');
+  if (clearCacheBtn) {
+    clearCacheBtn.addEventListener('click', async () => {
+      const ok = await showRenewHubConfirm({
+        title: 'Limpar cache local de clima?',
+        message: 'Isso apagará apenas o cache local da NASA POWER e Open-Meteo. Seus locais favoritos, ranking comparativo e demais preferências serão mantidos.',
+        confirmLabel: 'Limpar cache',
+        cancelLabel: 'Cancelar',
+        tone: 'danger'
+      });
+      if (!ok) return;
+      coordApiCache.clear();
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.removeItem(COORD_CACHE_STORAGE_KEY);
+        }
+      } catch (_) {}
+      updateCacheStatusBar(null);
+      showCoordsFeedback('Cache local NASA POWER/Open-Meteo limpo. Favoritos preservados.', {
+        isError: false,
+        restoreAfterMs: 5000
+      });
     });
   }
 }
