@@ -61,6 +61,14 @@
   }
 }
 
+@media (max-width: 1080px) and (max-height: 500px) {
+  #ai-fab.ai-fab,
+  #ai-fab.rh-ai-fab-auto {
+    left: calc(12px + env(safe-area-inset-left, 0px));
+    right: auto;
+  }
+}
+
 @media (max-width: 1080px) and (prefers-reduced-motion: reduce) {
   #ai-fab.rh-fab-scroll-hide {
     transform: none;

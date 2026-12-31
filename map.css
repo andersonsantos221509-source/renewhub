@@ -632,7 +632,11 @@
   to { opacity: 1; transform: none; }
 }
 
-@media (max-width: 760px) {
+.map-layers-sheet-head {
+  display: none;
+}
+
+@media (max-width: 1080px) {
   #map .leaflet-top.leaflet-right .map-view-panel {
     width: auto;
     padding: 0;
@@ -656,34 +660,28 @@
     color: var(--text-primary);
   }
 
-  .map-view-sheet {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 1400;
-    max-height: 70vh;
-    overflow: auto;
-    padding: 0.4rem 0.75rem 1rem;
-    border: 1px solid var(--border-strong);
-    border-radius: 12px 12px 0 0;
-    background: var(--bg-elevated);
-    box-shadow: var(--shadow-md);
+  .map-view-panel.is-open {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .map-layers-sheet.map-tools-sheet {
+    display: flex;
+    max-height: 50vh;
+  }
+
+  .map-layers-sheet-head {
+    display: flex;
   }
 
   .map-view-handle {
-    display: block;
-    width: 42px;
-    height: 4px;
-    margin: 0.2rem auto 0.55rem;
-    border-radius: 999px;
-    background: var(--border-hover);
+    display: none;
   }
 
   .map-month-panel {
     left: 8px;
     right: 64px;
-    bottom: 78px;
+    bottom: 96px;
     width: auto;
   }
 }

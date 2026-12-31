@@ -368,4 +368,6 @@ O PR fica para depois do hotfix mobile dos controles, para rebase na `main` e en
 
 Complemento do guia `docs/MAP_LAYERS.md`: satélite aberto EOX 2016 e híbrido EOX + relevo ASTER + malha IBGE; relevo NASA em pane próprio com `soft-light`; irradiação `MERRA2_Incident_Shortwave_Over_Land_Monthly` e vento MERRA-2 com legendas oficiais GIBS, mostrando só o tema ativo. Grupos do seletor: mapa base, relevo e rótulos, tema de energia. Atalho “Ir para região” com regiões do Brasil e polos. Setas de vento atual via Open-Meteo só quando ativadas.
 
-**Status: EM ANDAMENTO — aguardando hotfix mobile na main.**
+Após o merge do hotfix #18, o branch foi rebaseado na `main`. O botão Camadas ficou na pilha direita do layout ≤1080 px e abre o mesmo estilo de bottom sheet das Ferramentas, sem cobrir a busca. Em paisagem baixa o Consultor vai para a esquerda para não cruzar o zoom. Testes de retângulo em 360, 390, 768, 1080 e paisagem passaram. `CACHE_NAME`: `renewhub-v20`.
+
+**Status: TERMINADO.**

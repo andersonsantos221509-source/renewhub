@@ -786,6 +786,10 @@ function isMobileMapViewport() {
   return Boolean(window.matchMedia && window.matchMedia('(max-width: 760px)').matches);
 }
 
+function isCompactMapLayout() {
+  return Boolean(window.matchMedia && window.matchMedia('(max-width: 1080px)').matches);
+}
+
 function hasWebGlSupport() {
   try {
     const canvas = document.createElement('canvas');
@@ -1328,6 +1332,10 @@ function addMapViewPanel() {
       container.innerHTML = `
         <button type="button" class="map-view-toggle" aria-expanded="false" aria-controls="map-view-sheet">Camadas</button>
         <div class="map-view-sheet" id="map-view-sheet" hidden>
+          <div class="map-tools-sheet-head map-layers-sheet-head">
+            <h3 class="map-tools-sheet-title">Camadas</h3>
+            <button type="button" class="map-tools-sheet-close" data-map-layers-close aria-label="Fechar camadas">✕</button>
+          </div>
           <div class="map-view-handle" aria-hidden="true"></div>
           <div class="map-view-body">
             <p class="map-view-group">Mapa base</p>
@@ -1368,6 +1376,7 @@ function addMapViewPanel() {
       const sheet = container.querySelector('.map-view-sheet');
       const closeSheet = () => {
         sheet.setAttribute('hidden', '');
+        sheet.classList.remove('map-tools-sheet', 'map-layers-sheet');
         if (sheet.parentNode !== container) container.appendChild(sheet);
         toggle.setAttribute('aria-expanded', 'false');
         container.classList.remove('is-open');
@@ -1375,9 +1384,16 @@ function addMapViewPanel() {
       };
       const openSheet = () => {
         mapViewLastFocus = document.activeElement;
-        if (isMobileMapViewport()) {
+        if (isCompactMapLayout()) {
+          const toolsSheet = document.getElementById('map-tools-sheet');
+          const toolsClose = document.querySelector('.map-tools-sheet-close:not([data-map-layers-close])');
+          if (toolsSheet && !toolsSheet.hidden && toolsClose) toolsClose.click();
           const stage = document.querySelector('.map-stage') || document.body;
           stage.appendChild(sheet);
+          sheet.classList.add('map-tools-sheet', 'map-layers-sheet');
+          sheet.setAttribute('role', 'dialog');
+          sheet.setAttribute('aria-modal', 'true');
+          sheet.setAttribute('aria-label', 'Camadas do mapa');
         }
         sheet.removeAttribute('hidden');
         toggle.setAttribute('aria-expanded', 'true');
@@ -1432,6 +1448,10 @@ function addMapViewPanel() {
         const viewBtn = ev.target.closest('[data-map-view]');
         if (viewBtn) {
           switchMapView(viewBtn.getAttribute('data-map-view'));
+          return;
+        }
+        if (ev.target.closest('[data-map-layers-close]')) {
+          closeSheet();
           return;
         }
         const energyBtn = ev.target.closest('[data-map-energy]');
