@@ -403,3 +403,19 @@ O sheet de Ferramentas e o de Camadas voltam a ter altura útil e rolagem, com c
 Com medição ativa, a legenda recolhe e os painéis de área, distância e comparação voltam a ter 140 px de altura até 1080 px. No desktop, Esc no chat devolve o foco ao Consultor porque o FAB deixa de usar `display: none`. O mapa não baixa mais o GetCapabilities do GIBS na inicialização; a legenda usa o período mensal conhecido `2026-10-01`. `CACHE_NAME`: `renewhub-v24`.
 
 **Status: TERMINADO.**
+
+---
+
+## Ajustes menores após o PR 22 — 31/12/2026 (12:25, horário de Fortaleza / UTC-3)
+
+Falha do vento atual mostra aviso e esconde a legenda. A atribuição permanece visível durante a medição no celular. O Consultor zera `style.right` antes de reposicionar o FAB. Esc no chat mobile devolve o foco ao FAB. A data GIBS `2026-10-01` ficou marcada para atualização. `CACHE_NAME`: `renewhub-v25`.
+
+**Status: TERMINADO.**
+
+---
+
+## Aviso de vento visível — 31/12/2026 (12:35, horário de Fortaleza / UTC-3)
+
+O aviso de falha do vento atual aparece dentro do painel de Camadas, abaixo da opção de vento. Com o painel fechado, fica acima dos controles. Permanece cerca de 8 s ou até um toque. O comentário da data GIBS passou a citar só a constante. `CACHE_NAME`: `renewhub-v26`.
+
+**Status: TERMINADO.**

@@ -1064,7 +1064,8 @@ function ensureAnalyticOverlay(mode) {
   const layerName = isWind
     ? 'MERRA2_Surface_Wind_Speed_Monthly'
     : 'MERRA2_Incident_Shortwave_Over_Land_Monthly';
-  const time = '2026-10-01';
+  // Usa a constante única GIBS_MONTHLY_PERIOD. Atualizar essa constante quando sair um mês novo.
+  const time = GIBS_MONTHLY_PERIOD;
   const layer = L.tileLayer(
     `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layerName}/default/${time}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
     {
@@ -1258,6 +1259,7 @@ function updateMapLegend() {
     <p>Período: ${gibsPeriodLabel()}. Unidade m/s.</p>`;
 }
 
+// Data fixa do período mensal GIBS (MERRA-2). Atualizar quando o GIBS publicar um mês novo.
 const GIBS_MONTHLY_PERIOD = '2026-10-01';
 
 function gibsPeriodLabel() {
@@ -1383,8 +1385,63 @@ async function showCurrentWindArrows() {
     if (map.attributionControl) map.attributionControl.addAttribution(OPEN_METEO_ATTR);
   } catch (_) {
     dataLayerState.ventoAtual = false;
+    hideCurrentWindArrows();
     syncMapViewPanel();
+    updateMapLegend();
+    showMapNotice('Vento atual indisponível agora. Tente de novo em instantes.');
   }
+}
+
+function hideMapNotice() {
+  const notice = document.getElementById('map-wind-notice');
+  if (notice) notice.hidden = true;
+  window.clearTimeout(showMapNotice.timer);
+}
+
+function placeMapNotice(notice) {
+  const sheet = document.getElementById('map-view-sheet');
+  const panelOpen = Boolean(sheet && !sheet.hidden);
+  if (panelOpen) {
+    const energy = sheet.querySelector('.map-view-energy');
+    if (energy) energy.insertAdjacentElement('afterend', notice);
+    else sheet.appendChild(notice);
+    notice.classList.add('is-in-panel');
+    const body = sheet.querySelector('.map-view-body') || sheet;
+    const noticeTop = notice.offsetTop;
+    body.scrollTop = Math.max(0, noticeTop - 8);
+    if (sheet.scrollHeight > sheet.clientHeight) sheet.scrollTop = Math.max(0, notice.offsetTop - 8);
+    return;
+  }
+  const stage = document.querySelector('.map-stage') || map.getContainer();
+  stage.appendChild(notice);
+  notice.classList.remove('is-in-panel');
+}
+
+function showMapNotice(text) {
+  if (!map || !map.getContainer()) return;
+  let notice = document.getElementById('map-wind-notice');
+  if (!notice) {
+    notice = document.createElement('p');
+    notice.id = 'map-wind-notice';
+    notice.className = 'map-wind-notice';
+    notice.setAttribute('role', 'status');
+    notice.addEventListener('click', hideMapNotice);
+  }
+  placeMapNotice(notice);
+  notice.textContent = text;
+  notice.hidden = false;
+  window.clearTimeout(showMapNotice.timer);
+  showMapNotice.timer = window.setTimeout(hideMapNotice, 8000);
+}
+
+if (!window.__rhMapNoticeTapBound) {
+  window.__rhMapNoticeTapBound = true;
+  document.addEventListener('pointerdown', (ev) => {
+    const notice = document.getElementById('map-wind-notice');
+    if (!notice || notice.hidden) return;
+    if (ev.target === notice || notice.contains(ev.target)) return;
+    hideMapNotice();
+  }, true);
 }
 
 function hideCurrentWindArrows(clearFlag = true) {

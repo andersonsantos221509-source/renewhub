@@ -531,6 +531,41 @@
   display: none;
 }
 
+.map-wind-notice {
+  position: absolute;
+  left: 12px;
+  top: 68px;
+  z-index: 1400;
+  max-width: min(280px, calc(100% - 80px));
+  margin: 0;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg-elevated) 96%, transparent);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+}
+
+.map-wind-notice.is-in-panel {
+  position: static;
+  left: auto;
+  top: auto;
+  z-index: auto;
+  max-width: none;
+  margin: 0.45rem 0 0;
+}
+
+@media (min-width: 1081px) {
+  .map-stage > .map-wind-notice:not(.is-in-panel) {
+    left: 210px;
+    top: 80px;
+  }
+}
+
+.map-wind-notice[hidden] {
+  display: none;
+}
+
 .map-month-close {
   position: absolute;
   top: 4px;
