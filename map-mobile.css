@@ -251,6 +251,11 @@
     display: none !important;
   }
 
+  .map-stage.map-mobile-ui .map-layers-sheet.map-tools-sheet:not([hidden]) {
+    display: flex;
+    max-height: min(50vh, calc(100% - 76px));
+  }
+
   .map-tools-sheet {
     position: absolute;
     left: 0;
