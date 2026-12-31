@@ -241,3 +241,11 @@ RenewHub é uma plataforma web 100% client-side para triagem de potencial solar 
 Os ícones `icons/icon-192.png` (192×192) e `icons/icon-512.png` (512×512) foram commitados como arquivos binários. O `manifest.webmanifest` mantém o ícone SVG e passa a referenciar os dois PNGs com `purpose: any`. As 12 páginas HTML receberam `<link rel="apple-touch-icon" href="icons/icon-192.png">`. O service worker inclui os PNGs no precache e o `CACHE_NAME` passou de `renewhub-v7` para `renewhub-v8`. A pendência anterior de envio dos ícones PNG fica resolvida.
 
 **Status: TERMINADO.**
+
+---
+
+## Layout mobile e mapa sem chave — 31/12/2026 (08:25, horário de Fortaleza / UTC-3)
+
+A regra dos pontos de digitação em `animations.css` aplicava `width/height: 6px` também a `.showcase-card`, `.workflow-card` e outros blocos, o que encolhia os cards da biblioteca na home, desorganizava “Como funciona em 3 etapas” e fazia o texto vazar sobre o rodapé no celular. A regra ficou restrita a `.rh-typing-dots span`. A camada Escuro do mapa deixou o CARTO (marca d’água “API KEY REQUIRED”) e passou a usar o basemap escuro da Esri, sem chave; Ruas continua no OpenStreetMap com atribuição. `CACHE_NAME` do service worker: `renewhub-v9`.
+
+**Status: TERMINADO.**

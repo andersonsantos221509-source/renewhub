@@ -1649,7 +1649,11 @@ footer {
   .map-search-overlay {
     top: 10px;
     left: 10px;
-    width: calc(100% - 66px);
+    width: calc(100% - 20px);
+  }
+
+  #map .leaflet-top.leaflet-right {
+    top: 62px;
   }
 
   .map-search-overlay .search-box {

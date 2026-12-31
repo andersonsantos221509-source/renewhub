@@ -277,14 +277,7 @@
   padding: 0.12rem 0;
 }
 
-.rh-typing-dots span,
-  .wind-rose-card,
-  .wind-rose-sector,
-  #results-panel .metric-card,
-  .workflow-card,
-  .showcase-card,
-  .sim-metric-box,
-  .sim-mppt-item {
+.rh-typing-dots span {
   width: 6px;
   height: 6px;
   border-radius: 50%;
