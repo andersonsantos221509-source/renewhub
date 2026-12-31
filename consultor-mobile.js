@@ -45,26 +45,79 @@
     return !(a.right + gap < b.left || a.left - gap > b.right || a.bottom + gap < b.top || a.top - gap > b.bottom);
   }
 
+  function visibleRect(el) {
+    if (!el || el.hidden) return null;
+    var st = window.getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return null;
+    var r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return null;
+    if (r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth) return null;
+    return r;
+  }
+
+  function obstacleRects() {
+    var sels = [
+      '.map-search-overlay .search-box',
+      '.leaflet-control-zoom',
+      '.leaflet-control-layers',
+      '.map-view-toggle',
+      '.map-view-panel',
+      '.map-custom-control',
+      '#map-tools-fab',
+      '#map-tools-sheet',
+      '.map-layers-sheet',
+      '.map-tools-chip',
+      '.map-area-panel',
+      '.map-distance-panel',
+      '.leaflet-control-scale',
+      '.leaflet-control-attribution',
+      '.map-coords-badge'
+    ];
+    var out = [];
+    sels.forEach(function (sel) {
+      document.querySelectorAll(sel).forEach(function (el) {
+        var r = visibleRect(el);
+        if (r) out.push(r);
+      });
+    });
+    return out;
+  }
+
+  function overlapsAny(rect, obstacles) {
+    for (var i = 0; i < obstacles.length; i++) {
+      if (rectsOverlap(rect, obstacles[i], 8)) return true;
+    }
+    return false;
+  }
+
   function avoidMapTools() {
     var btn = fab();
     if (!btn || !isMobile() || btn.classList.contains('rh-fab-away')) {
-      if (btn) btn.style.bottom = '';
+      if (btn) {
+        btn.style.bottom = '';
+        if (btn.classList.contains('rh-fab-blocked')) btn.classList.remove('rh-fab-blocked');
+      }
       return;
     }
     btn.style.bottom = '';
-    var tools = document.getElementById('map-tools-fab');
-    var sheet = document.getElementById('map-tools-sheet');
-    var target = null;
-    if (sheet && !sheet.hidden) target = sheet;
-    else if (tools && tools.offsetParent !== null) target = tools;
-    if (!target) return;
-    var a = btn.getBoundingClientRect();
-    var b = target.getBoundingClientRect();
-    if (!rectsOverlap(a, b, 12) && a.bottom < b.top - 12) return;
-    if (rectsOverlap(a, b, 12) || (a.right > b.left - 12 && a.bottom > b.top - 12 && a.top < b.bottom + 12)) {
-      var lift = Math.max(16, window.innerHeight - b.top + 12);
+    btn.style.top = '';
+    btn.classList.remove('rh-fab-blocked');
+    var obstacles = obstacleRects();
+    var rect = btn.getBoundingClientRect();
+    if (!overlapsAny(rect, obstacles)) return;
+    var lift = 16;
+    obstacles.forEach(function (ob) {
+      if (rectsOverlap(rect, ob, 8) || (rect.bottom > ob.top - 8 && rect.top < ob.bottom + 8 && rect.right > ob.left - 8 && rect.left < ob.right + 8)) {
+        lift = Math.max(lift, window.innerHeight - ob.top + 12);
+      }
+    });
+    if (lift < window.innerHeight - 72) {
       btn.style.bottom = 'calc(' + lift + 'px + env(safe-area-inset-bottom, 0px))';
+      rect = btn.getBoundingClientRect();
+      if (!overlapsAny(rect, obstacles)) return;
     }
+    btn.style.bottom = '';
+    btn.classList.add('rh-fab-blocked');
   }
 
   function onScroll() {
@@ -115,6 +168,12 @@
         avoidMapTools();
       }, 0);
     }, true);
+    document.addEventListener('keydown', function () {
+      window.setTimeout(function () {
+        syncDrawer();
+        avoidMapTools();
+      }, 0);
+    });
   }
 
   window.addEventListener('scroll', requestScroll, { passive: true });

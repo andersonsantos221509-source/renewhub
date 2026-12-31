@@ -70,7 +70,7 @@
     fab.setAttribute('aria-controls', 'map-tools-sheet');
     fab.setAttribute('aria-label', 'Ferramentas do mapa');
     fab.title = 'Ferramentas';
-    fab.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>';
+    fab.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span>Ferramentas</span>';
 
     chip = document.createElement('div');
     chip.className = 'map-tools-chip';
@@ -102,14 +102,37 @@
     chip.querySelector('.map-tools-chip-close').addEventListener('click', function () {
       exitActiveTool();
     });
-    sheet.addEventListener('click', function (ev) {
+    function onToolActivate(ev) {
       var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
       if (!btn || btn.classList.contains('map-tools-sheet-close')) return;
       window.setTimeout(function () {
         closeSheet(false);
         syncChip();
+        focusAfterTool();
       }, 0);
-    }, true);
+    }
+    sheet.addEventListener('click', onToolActivate, true);
+    document.addEventListener('pointerdown', function (ev) {
+      if (!sheetOpen || !sheet) return;
+      if (sheet.contains(ev.target) || (fab && fab.contains(ev.target))) return;
+      closeSheet(true);
+    });
+  }
+
+  function focusablesIn(root) {
+    if (!root) return [];
+    return Array.prototype.slice.call(root.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter(function (el) {
+      return !el.disabled && el.offsetParent !== null;
+    });
+  }
+
+  function focusAfterTool() {
+    if (chip && !chip.hidden) {
+      var closeBtn = chip.querySelector('.map-tools-chip-close');
+      if (closeBtn) closeBtn.focus();
+      return;
+    }
+    if (fab) fab.focus();
   }
 
   function rememberMove(list, el, home) {
@@ -271,10 +294,26 @@
   }
 
   function onKeydown(ev) {
-    if (!sheetOpen) return;
+    if (!sheetOpen || !sheet) return;
     if (ev.key === 'Escape') {
       ev.preventDefault();
       closeSheet(true);
+      return;
+    }
+    if (ev.key !== 'Tab') return;
+    var items = focusablesIn(sheet);
+    if (!items.length) return;
+    var first = items[0];
+    var last = items[items.length - 1];
+    if (ev.shiftKey && document.activeElement === first) {
+      ev.preventDefault();
+      last.focus();
+    } else if (!ev.shiftKey && document.activeElement === last) {
+      ev.preventDefault();
+      first.focus();
+    } else if (!sheet.contains(document.activeElement)) {
+      ev.preventDefault();
+      first.focus();
     }
   }
 

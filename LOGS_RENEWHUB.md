@@ -371,3 +371,11 @@ Complemento do guia `docs/MAP_LAYERS.md`: satélite aberto EOX 2016 e híbrido E
 Após o merge do hotfix #18, o branch foi rebaseado na `main`. O botão Camadas ficou na pilha direita do layout ≤1080 px e abre o mesmo estilo de bottom sheet das Ferramentas, sem cobrir a busca. Em paisagem baixa o Consultor vai para a esquerda para não cruzar o zoom. Testes de retângulo em 360, 390, 768, 1080 e paisagem passaram. `CACHE_NAME`: `renewhub-v20`.
 
 **Status: TERMINADO.**
+
+---
+
+## Correção da revisão mobile do mapa e do Consultor — 31/12/2026 (11:40, horário de Fortaleza / UTC-3)
+
+Painéis de área/distância deixam de subir para `bottom: 148px` e passam a caber abaixo da busca. Camadas abertas não empurram zoom nem o controle de visão global para fora do mapa. O Consultor desvia de busca e controles, ou some se não houver folga; volta a aparecer depois de fechar o chat com Esc. O sheet de Ferramentas fecha ao tocar fora, prende o Tab e devolve o foco. Botão Ferramentas com ícone e rótulo. `viewport-fit=cover` no `index.html`. `CACHE_NAME`: `renewhub-v21`. O PR #15 também altera `sw.js` e o fim deste log.
+
+**Status: TERMINADO.**

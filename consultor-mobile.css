@@ -50,6 +50,7 @@
   }
 
   #ai-fab.rh-fab-away,
+  #ai-fab.rh-fab-blocked,
   body.rh-ai-drawer-open #ai-fab {
     display: none !important;
   }
