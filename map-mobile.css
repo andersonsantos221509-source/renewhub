@@ -170,6 +170,7 @@
   .map-stage.map-mobile-ui:has(#map-tools-sheet:not([hidden])) .map-coords-badge {
     pointer-events: none;
     visibility: hidden;
+    display: none;
   }
 
   .map-stage.map-mobile-ui:has(#map-tools-sheet:not([hidden])) .leaflet-top.leaflet-left .map-custom-control {
@@ -342,8 +343,7 @@
   }
 
   .map-stage.map-mobile-ui:has(.map-tools-chip:not([hidden])) .leaflet-control-scale,
-  .map-stage.map-mobile-ui:has(.map-tools-chip:not([hidden])) .map-coords-badge,
-  .map-stage.map-mobile-ui:has(.map-tools-chip:not([hidden])) .leaflet-control-attribution {
+  .map-stage.map-mobile-ui:has(.map-tools-chip:not([hidden])) .map-coords-badge {
     visibility: hidden;
   }
 

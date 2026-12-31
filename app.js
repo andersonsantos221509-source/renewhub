@@ -1064,7 +1064,8 @@ function ensureAnalyticOverlay(mode) {
   const layerName = isWind
     ? 'MERRA2_Surface_Wind_Speed_Monthly'
     : 'MERRA2_Incident_Shortwave_Over_Land_Monthly';
-  const time = '2026-10-01';
+  // Período mensal GIBS fixo. Atualizar esta data e GIBS_MONTHLY_PERIOD quando sair um mês novo.
+  const time = GIBS_MONTHLY_PERIOD;
   const layer = L.tileLayer(
     `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layerName}/default/${time}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
     {
@@ -1258,6 +1259,7 @@ function updateMapLegend() {
     <p>Período: ${gibsPeriodLabel()}. Unidade m/s.</p>`;
 }
 
+// Data fixa do período mensal GIBS (MERRA-2). Atualizar quando o GIBS publicar um mês novo.
 const GIBS_MONTHLY_PERIOD = '2026-10-01';
 
 function gibsPeriodLabel() {
@@ -1383,8 +1385,29 @@ async function showCurrentWindArrows() {
     if (map.attributionControl) map.attributionControl.addAttribution(OPEN_METEO_ATTR);
   } catch (_) {
     dataLayerState.ventoAtual = false;
+    hideCurrentWindArrows();
     syncMapViewPanel();
+    updateMapLegend();
+    showMapNotice('Vento atual indisponível agora. Tente de novo em instantes.');
   }
+}
+
+function showMapNotice(text) {
+  if (!map || !map.getContainer()) return;
+  let notice = document.getElementById('map-wind-notice');
+  if (!notice) {
+    notice = document.createElement('p');
+    notice.id = 'map-wind-notice';
+    notice.className = 'map-wind-notice';
+    notice.setAttribute('role', 'status');
+    map.getContainer().appendChild(notice);
+  }
+  notice.textContent = text;
+  notice.hidden = false;
+  window.clearTimeout(showMapNotice.timer);
+  showMapNotice.timer = window.setTimeout(() => {
+    notice.hidden = true;
+  }, 4000);
 }
 
 function hideCurrentWindArrows(clearFlag = true) {

@@ -107,6 +107,7 @@
     }
     btn.style.bottom = '';
     btn.style.top = '';
+    btn.style.right = '';
     btn.classList.remove('rh-fab-blocked');
     var obstacles = obstacleRects();
     var rect = btn.getBoundingClientRect();

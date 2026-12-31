@@ -14339,20 +14339,21 @@
   function closeAiDrawer(options = {}) {
     const { fab, drawer } = getDrawerElements();
     if (!drawer) return false;
-    if (fab) {
-      fab.classList.remove('rh-fab-away');
-      fab.style.visibility = '';
-    }
-    if (options.restoreFocus !== false && fab && typeof fab.focus === 'function') {
-      fab.focus();
-    }
     if (drawer.classList) {
       drawer.classList.add('hidden');
       drawer.classList.remove('open');
       drawer.classList.remove('is-open');
     }
     drawer.setAttribute('aria-hidden', 'true');
-    if (fab) fab.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('rh-ai-drawer-open');
+    if (fab) {
+      fab.classList.remove('rh-fab-away', 'rh-fab-blocked', 'rh-fab-scroll-hide');
+      fab.style.visibility = '';
+      fab.setAttribute('aria-expanded', 'false');
+    }
+    if (options.restoreFocus !== false && fab && typeof fab.focus === 'function') {
+      fab.focus();
+    }
     return true;
   }
 
