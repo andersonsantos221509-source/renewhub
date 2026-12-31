@@ -272,6 +272,14 @@ A regra dos pontos de digitação em `animations.css` aplicava `width/height: 6p
 
 ---
 
+## Correção do cache PWA após os PRs #5 e #6 — 31/12/2026 (09:31, horário de Fortaleza / UTC-3)
+
+Os PRs #5 e #6 atualizaram o service worker para o mesmo `CACHE_NAME` (`renewhub-v12`), então clientes que já tinham instalado qualquer uma dessas versões não recebiam a atualização. O cache passou para `renewhub-v13`. Removida a entrada duplicada `./data/brazil-energy.js` da lista de precache; as demais entradas foram conferidas e não havia outras duplicatas. Todos os arquivos da lista de precache existem no repositório.
+
+**Status: TERMINADO.**
+
+---
+
 ## Polish estético — tema escuro ciano/verde — 31/12/2026 (09:30, horário de Fortaleza / UTC-3)
 
 Melhorias visuais focadas, sem alterar hooks de JS:
@@ -280,7 +288,7 @@ Melhorias visuais focadas, sem alterar hooks de JS:
 2. **Tipografia**: IBM Plex no simulador; `line-height` 1.55 no `body`; hierarquia de títulos com tracking negativo.
 3. **Animações (`animations.css`)**: entrada suave do hero/cards, microinterações de hover/focus, glows ciano/verde e `prefers-reduced-motion` cobrindo as novas animações. A regra `.rh-typing-dots span` permanece isolada.
 4. **Responsividade**: overflow da biblioteca em 768 px corrigido (`item-grid`/`item-actions`); folga inferior no mobile para o botão Consultor.
-5. **Polish**: seleção, scrollbar, `:focus-visible`, raios e sombras. `CACHE_NAME`: `renewhub-v13`.
+5. **Polish**: seleção, scrollbar, `:focus-visible`, raios e sombras. `CACHE_NAME`: `renewhub-v14`.
 
 Validação: `node scripts/ci-check.js` aprovado; overflow horizontal 0 em index/simulador/biblioteca/placas/materiais (desktop, tablet, mobile).
 
