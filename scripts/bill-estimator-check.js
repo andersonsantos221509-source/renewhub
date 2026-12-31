@@ -101,4 +101,24 @@ const api = fs.readFileSync(path.join(__dirname, '..', 'api', 'ai-chat.js'), 'ut
 assert.ok(api.includes("mode === 'bill-extract'"));
 assert.ok(api.includes('imagens não são aceitas'));
 
+
+assert.strictEqual(bill.toYearMonth('11/2026'), '2026-11');
+assert.strictEqual(bill.toYearMonth('NOV/26'), '2026-11');
+const mapped = bill.toExtractorResult(parsed);
+assert.deepStrictEqual(Object.keys(mapped).sort(), ['consumoKwh','distribuidora','mesReferencia','source','tarifaKwh','valorTotal'].sort());
+assert.strictEqual(mapped.source, 'ocr');
+assert.strictEqual(mapped.consumoKwh, 350);
+assert.strictEqual(mapped.mesReferencia, '2026-11');
+assert.strictEqual(mapped.valorTotal, 412.3);
+const empty = bill.toExtractorResult({});
+assert.strictEqual(empty.consumoKwh, null);
+assert.strictEqual(empty.distribuidora, null);
+assert.ok(src.includes('globalScope.RenewHubBillExtractor = renewHubBillExtractor'));
+assert.ok(src.includes('Não injeta uma segunda interface'));
+const conta = fs.readFileSync(path.join(__dirname, '..', 'conta-energia.html'), 'utf8');
+assert.ok(conta.indexOf('bill-estimator.js') < conta.indexOf('conta-energia.js'));
+const contaJs = fs.readFileSync(path.join(__dirname, '..', 'conta-energia.js'), 'utf8');
+assert.ok(contaJs.includes('window.RenewHubBillExtractor'));
+assert.ok(/const BILL_ENDPOINT = null;/.test(contaJs));
+
 console.log('[OK] Bill estimator parser, estimate and privacy redaction tests passed');

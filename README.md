@@ -41,7 +41,7 @@ Ideal para triagem de sites por empresas e análise de potencial por qualquer pe
 
 ## Estimativa pela foto da conta de luz
 
-A seção **Estimativa pela foto da conta de luz**, abaixo da calculadora, lê uma foto JPEG/PNG (arquivo ou câmera) e preenche consumo, tarifa, período, distribuidora e cidade. Os campos ficam editáveis, inclusive se a leitura falhar.
+A página **Conta de energia** (`conta-energia.html`, PR #5) já oferece foto, câmera e recorte. Este trabalho registra `window.RenewHubBillExtractor(file, { signal, onProgress })`, que faz OCR local com Tesseract.js e devolve `{ distribuidora, mesReferencia, consumoKwh, valorTotal, tarifaKwh, source: "ocr" }`, com `null` nos campos não identificados. Não há uma segunda interface de upload na calculadora. Se a leitura falhar, o botão **Preencher dados manualmente** abre o formulário editável.
 
 ### Privacidade
 

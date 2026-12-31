@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Estimativa pela conta de energia — RenewHub</title>
+  <meta name="description" content="Estime a geração solar, a economia e o payback a partir da foto da sua conta de energia.">
+  <meta name="theme-color" content="#080c14">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="conta-energia.css">
+</head>
+<body class="bill-page">
+  <a class="skip-link" href="#main-content">Pular para o conteúdo principal</a>
+  <header class="site-header">
+    <div class="nav-inner">
+      <div class="logo">
+        <div class="brand-heading">
+          <a class="brand-link" href="index.html" aria-label="RenewHub — Página inicial">
+            <img src="logo.svg" alt="RenewHub" class="site-logo" width="116" height="40" decoding="async" fetchpriority="high">
+          </a>
+        </div>
+      </div>
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+      <nav id="primary-nav" class="site-nav" aria-label="Navegação principal">
+        <a class="nav-link" href="index.html">Início</a>
+        <a class="nav-link" href="simulador.html">Simulador</a>
+        <a class="nav-link active" href="conta-energia.html" aria-current="page">Conta de energia</a>
+        <a class="nav-link" href="biblioteca.html">Biblioteca</a>
+        <a class="nav-link" href="placas-solares.html">Placas</a>
+        <a class="nav-link" href="geradores-eolicos.html">Eólicos</a>
+        <a class="nav-link" href="fios-cabos.html">Cabos</a>
+        <a class="nav-link" href="inversores-baterias.html">Inversores e Baterias</a>
+        <a class="nav-link" href="estruturas-protecoes.html">Estruturas e Proteções</a>
+        <a class="nav-link" href="materiais.html">Materiais</a>
+      </nav>
+    </div>
+    <p class="tagline">Levantamento preliminar de recurso solar e eólico por coordenada · NASA POWER (30 dias) e Open-Meteo (24 h)</p>
+
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <div class="bill-wrap">
+      <div class="bill-intro">
+        <p class="bill-kicker">Estimativa solar residencial</p>
+        <h1>Estime sua energia solar pela conta de luz</h1>
+        <p>Envie uma foto da conta, confira os dados e veja quanto um sistema solar pode gerar e economizar.</p>
+      </div>
+
+      <div class="bill-demo" id="bill-demo" role="note">
+        <strong>Modo de demonstração</strong>
+        <p>A leitura automática ainda não está disponível. Esta versão usa dados fictícios, não analisa nem envia sua foto e não salva a imagem.</p>
+      </div>
+
+
+      <section class="bill-card bill-privacy" aria-labelledby="bill-privacy-title">
+        <h2 id="bill-privacy-title">Fotografe somente a área necessária</h2>
+        <p class="bill-privacy-warning">Não envie nome, CPF, endereço completo ou outros dados pessoais. Só precisamos do consumo e da tarifa.</p>
+        <p class="bill-muted">Enquadre o consumo em kWh, a tarifa (R$/kWh) e o período de referência. A distribuidora é opcional e ajuda a encontrar a tarifa da ANEEL.</p>
+        <div class="bill-guides">
+          <figure class="bill-guide bill-guide-do">
+            <div class="bill-illustration bill-illustration-do" aria-hidden="true">
+              <span>Período <b>12/2026</b></span>
+              <span>Consumo <b>350 kWh</b></span>
+              <span>Tarifa <b>R$ 0,90/kWh</b></span>
+            </div>
+            <figcaption><strong>✓ Faça</strong> Fotografe de perto e de frente, sem reflexos.</figcaption>
+          </figure>
+          <figure class="bill-guide bill-guide-dont">
+            <div class="bill-illustration bill-illustration-dont" aria-hidden="true">
+              <span>Nome <b>••••••••</b></span>
+              <span>CPF <b>•••.•••.•••-••</b></span>
+              <span>Endereço <b>••••••••</b></span>
+            </div>
+            <figcaption><strong>✕ Evite</strong> Enviar a conta inteira com dados pessoais ou uma foto desfocada.</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <ol class="bill-steps" aria-label="Etapas da análise">
+        <li data-step="idle">1. Foto</li>
+        <li data-step="uploading">2. Envio</li>
+        <li data-step="processing">3. Leitura</li>
+        <li data-step="result">4. Resultado</li>
+      </ol>
+
+      <section class="bill-card" id="bill-flow" data-state="idle" aria-labelledby="upload-title">
+        <h2 id="upload-title">Foto da conta de energia</h2>
+        <div id="bill-drop" class="bill-drop">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/></svg>
+          <p class="bill-drop-title">Arraste uma foto para cá ou escolha um arquivo</p>
+          <p id="bill-file-help" class="bill-muted">JPG, PNG ou WEBP, até 10 MB. Use uma imagem nítida, fotografando apenas o consumo, a tarifa e o período.</p>
+          <div class="bill-actions bill-center">
+            <button type="button" id="bill-choose">Escolher foto</button>
+            <label class="bill-camera" for="bill-camera" id="bill-camera-label">Tirar foto</label>
+            <input type="file" id="bill-camera" class="bill-camera-input" accept="image/*" capture="environment" aria-describedby="bill-file-help">
+          </div>
+          <label class="bill-sr" for="bill-file">Foto da conta de energia</label>
+          <input type="file" id="bill-file" tabindex="-1" class="bill-file-input" accept="image/*" aria-describedby="bill-file-help bill-error">
+        </div>
+
+
+        <div id="bill-preview-wrap" class="bill-preview" hidden>
+          <div class="bill-preview-info">
+            <strong id="bill-file-name"></strong>
+            <span id="bill-file-size" class="bill-muted"></span>
+            <div class="bill-actions">
+              <button type="button" id="bill-swap" class="bill-secondary">Trocar foto</button>
+              <button type="button" id="bill-remove" class="bill-secondary">Remover</button>
+            </div>
+          </div>
+
+          <section id="bill-crop-step" class="bill-crop-step" aria-labelledby="bill-crop-title">
+            <h3 id="bill-crop-title" tabindex="-1">Recorte a área da conta</h3>
+            <p id="bill-crop-help" class="bill-muted">Deixe dentro da moldura somente consumo (kWh), tarifa e período. Arraste a moldura para mover ou os cantos para ajustar o tamanho. Arraste fora dela para desenhar outro recorte. Com a moldura em foco, use as setas para mover e Shift + setas para redimensionar.</p>
+            <div class="bill-crop-outer">
+              <div id="bill-crop-stage" class="bill-crop-stage">
+                <img id="bill-preview" alt="Prévia local da foto selecionada para recorte" draggable="false">
+                <div id="bill-crop" class="bill-crop" tabindex="0" role="group" aria-label="Área de recorte" aria-describedby="bill-crop-help bill-crop-size">
+                  <span class="bill-crop-label">Consumo kWh · tarifa · período</span>
+                  <span class="bill-handle" data-handle="nw" aria-hidden="true"></span>
+                  <span class="bill-handle" data-handle="ne" aria-hidden="true"></span>
+                  <span class="bill-handle" data-handle="sw" aria-hidden="true"></span>
+                  <span class="bill-handle" data-handle="se" aria-hidden="true"></span>
+                </div>
+              </div>
+            </div>
+            <p id="bill-crop-size" class="bill-muted"></p>
+            <details class="bill-crop-controls">
+              <summary>Ajustar recorte com controles</summary>
+              <div class="bill-fields">
+                <label>Posição horizontal (%)<input id="crop-x" type="range" min="0" max="95" step="1" value="10"></label>
+                <label>Posição vertical (%)<input id="crop-y" type="range" min="0" max="95" step="1" value="35"></label>
+                <label>Largura (%)<input id="crop-w" type="range" min="5" max="100" step="1" value="80"></label>
+                <label>Altura (%)<input id="crop-h" type="range" min="5" max="100" step="1" value="30"></label>
+              </div>
+            </details>
+            <button type="button" id="bill-make-crop">Usar este recorte</button>
+          </section>
+
+          <section id="bill-final" class="bill-final" hidden aria-labelledby="bill-final-title">
+            <h3 id="bill-final-title" tabindex="-1">Confirme a imagem final</h3>
+            <p class="bill-muted">Esta é a única imagem que será usada na análise. Ela foi gerada novamente para remover metadados, como localização e dados da câmera.</p>
+            <img id="bill-final-preview" alt="Prévia exata do recorte que será processado">
+            <p id="bill-final-size" class="bill-muted"></p>
+            <label class="bill-radio bill-confirm"><input type="checkbox" id="bill-confirm"> <span>Confirmo que esta imagem mostra apenas os dados necessários e não contém dados pessoais.</span></label>
+            <button type="button" id="bill-recrop" class="bill-secondary">Ajustar recorte</button>
+          </section>
+        </div>
+
+        <div class="bill-progress" id="bill-progress-wrap" hidden>
+          <progress id="bill-progress" max="100" aria-label="Progresso da análise"></progress>
+        </div>
+        <p id="bill-status" class="bill-status" role="status" aria-live="polite" aria-atomic="true">Nenhuma foto selecionada.</p>
+        <div id="bill-error" class="bill-error" role="alert" hidden></div>
+
+        <div class="bill-actions">
+          <button type="button" id="bill-analyze" hidden disabled>Ver demonstração</button>
+          <button type="button" id="bill-cancel" class="bill-secondary" hidden>Cancelar análise</button>
+        </div>
+      </section>
+
+      <section id="bill-result" hidden aria-labelledby="bill-result-title">
+        <div class="bill-result-heading">
+          <h2 id="bill-result-title" tabindex="-1">Resultado da estimativa</h2>
+          <p class="bill-muted">Corrija os dados, se necessário. A estimativa é atualizada automaticamente.</p>
+        </div>
+        <p id="bill-result-demo" class="bill-demo" hidden><strong>Dados fictícios de demonstração — não foram extraídos da sua foto.</strong></p>
+        <form id="bill-form" class="bill-result-grid" novalidate>
+          <div class="bill-stack">
+            <section class="bill-card" aria-labelledby="bill-data-title">
+              <h3 id="bill-data-title">Dados da conta</h3>
+              <div class="bill-fields">
+                <label>Distribuidora (opcional)<input id="bill-distribuidora" type="text" list="bill-distributors" maxlength="100" autocomplete="off"><datalist id="bill-distributors"></datalist></label>
+                <label>Mês de referência (opcional)<input id="bill-mes" type="month"></label>
+                <label>Consumo (kWh)<input id="bill-consumo" type="number" inputmode="decimal" min="0.01" max="100000" step="any" required></label>
+                <label>Valor total (R$, opcional)<input id="bill-valor" type="number" inputmode="decimal" min="0" max="1000000" step="any"></label>
+                <label class="bill-full">Tarifa da conta (R$/kWh)<input id="bill-tarifa" type="number" inputmode="decimal" min="0.01" max="50" step="any"></label>
+              </div>
+            </section>
+            <section class="bill-card" aria-labelledby="bill-tariff-title">
+              <h3 id="bill-tariff-title">Tarifa usada no cálculo</h3>
+              <fieldset class="bill-fieldset">
+                <legend class="bill-sr">Fonte da tarifa</legend>
+                <label class="bill-radio"><input type="radio" name="tariff-source" value="aneel" checked> Automática — ANEEL ou tarifa da conta</label>
+                <label class="bill-radio"><input type="radio" name="tariff-source" value="bill"> Tarifa informada na conta</label>
+                <label class="bill-radio"><input type="radio" name="tariff-source" value="manual"> Informar tarifa manualmente</label>
+              </fieldset>
+              <label id="bill-manual-wrap" class="bill-label" hidden>Tarifa manual (R$/kWh)<input id="bill-manual" type="number" inputmode="decimal" min="0.01" max="50" step="any" disabled></label>
+              <p id="bill-tariff-note" class="bill-muted"></p>
+              <a id="bill-tariff-link" href="https://dadosabertos.aneel.gov.br/dataset/tarifas-distribuidoras-energia-eletrica" target="_blank" rel="noopener noreferrer">Fonte: ANEEL — dados abertos (abre em nova aba)</a>
+            </section>
+            <details class="bill-card">
+              <summary>Premissas do sistema solar</summary>
+              <div class="bill-fields bill-assumptions">
+                <label>Sol pleno (h/dia)<input id="bill-sun" type="number" inputmode="decimal" min="0.5" max="12" step="any" value="5" required></label>
+                <label>Investimento (R$/kWp)<input id="bill-capex" type="number" inputmode="decimal" min="500" max="50000" step="any" value="4500" required></label>
+                <label class="bill-full">Potência estimada (kWp)<input id="bill-power" type="number" inputmode="decimal" min="0.1" max="100000" step="any" required aria-describedby="bill-power-help"></label>
+              </div>
+              <p id="bill-power-help" class="bill-muted">A potência acompanha o consumo até que você a altere manualmente. Desempenho do sistema: 80%. Não inclui impostos, Fio B, custos mínimos, manutenção ou financiamento.</p>
+              <button type="button" id="bill-auto-power" class="bill-secondary">Recalcular potência pelo consumo</button>
+            </details>
+          </div>
+
+          <section class="bill-card bill-estimate" aria-labelledby="bill-estimate-title">
+            <h3 id="bill-estimate-title">Estimativa solar</h3>
+            <p id="bill-validation" class="bill-error" role="alert" hidden></p>
+            <div id="bill-estimate-body">
+              <h4>Consumo e geração por mês</h4>
+              <div class="bill-bars">
+                <div class="bill-bar-row"><span>Consumo</span><strong id="bill-out-consumption"></strong><div class="bill-track" aria-hidden="true"><span id="bill-bar-consumption"></span></div></div>
+                <div class="bill-bar-row"><span>Geração solar</span><strong id="bill-out-generation"></strong><div class="bill-track bill-track-green" aria-hidden="true"><span id="bill-bar-generation"></span></div></div>
+              </div>
+              <div class="bill-kpis">
+                <div><span>Economia mensal</span><strong id="bill-out-monthly"></strong></div>
+                <div><span>Economia anual</span><strong id="bill-out-annual"></strong></div>
+                <div><span>Payback simples</span><strong id="bill-out-payback"></strong></div>
+                <div><span>Sistema estimado</span><strong id="bill-out-power"></strong></div>
+                <div><span>Investimento estimado</span><strong id="bill-out-cost"></strong></div>
+                <div><span>Tarifa aplicada</span><strong id="bill-out-tariff"></strong></div>
+              </div>
+              <p class="bill-muted">Estimativa preliminar e otimista: considera toda a energia gerada, até o limite do consumo, compensada pela tarifa aplicada.</p>
+              <div class="bill-label"><label for="bill-power-range">Ajustar potência do sistema</label>
+                <input id="bill-power-range" type="range" min="0.1" max="10" step="0.01" value="1">
+              </div>
+              <a class="btn-outline bill-next" href="simulador.html">Abrir simulador completo</a>
+            </div>
+          </section>
+        </form>
+      </section>
+      <noscript><p class="bill-card">Ative o JavaScript para usar esta estimativa.</p></noscript>
+    </div>
+  </main>
+  <footer class="bill-footer"><a href="index.html">← Voltar ao RenewHub</a></footer>
+  <script src="bill-estimator.js" defer></script>
+  <script src="conta-energia.js" defer></script>
+  <script src="pwa-register.js" defer></script>
+</body>
+</html>

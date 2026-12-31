@@ -271,3 +271,11 @@ A regra dos pontos de digitação em `animations.css` aplicava `width/height: 6p
 - Resumo compacto pode entrar no contexto do assistente, já redigido, quando a pergunta for pertinente.
 - Cache do service worker: `renewhub-v12`, com `bill-estimator.js` no precache.
 - Testes offline em `scripts/bill-estimator-check.js`.
+
+## 31/12/2026 — Integração com a página de conta de energia (PR #5)
+
+- O PR #5 foi incorporado à `main` e trouxe `conta-energia.html`, com recorte e modo demonstração.
+- A interface duplicada na calculadora deixou de ser injetada. `bill-estimator.js` registra `window.RenewHubBillExtractor` para a página existente.
+- O extrator faz OCR local, redige dados pessoais, descarta a imagem da memória e devolve o contrato esperado (`source: "ocr"`). `BILL_ENDPOINT` permanece nulo: nenhuma imagem é enviada.
+- A página ganhou aviso de processamento local, preenchimento manual se o OCR falhar, estimativa com NASA POWER/Open-Meteo (kWp, Fio B, payback, vento) e revisão Gemini opcional, desmarcada, só com texto redigido.
+- Cache do service worker: `renewhub-v13`.

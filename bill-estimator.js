@@ -477,12 +477,23 @@
     redactSensitiveText,
     findSensitiveBoxes,
     fioBMultiplierForYear,
+    toYearMonth,
+    toExtractorResult,
     constants: { PR_DEFAULT, MODULE_WP_DEFAULT, AVAILABILITY_KWH, FIOB_SHARE_DEFAULT, SIMULTANEITY_DEFAULT }
   };
 
   // ===================== Interface (somente navegador) =====================
   function initBillUi() {
-    if (typeof document === 'undefined' || document.getElementById('bill-estimator')) return;
+    // A interface de foto/recorte fica na página conta-energia.html (PR #5).
+    // Não injeta uma segunda interface na calculadora.
+    if (typeof document === 'undefined') return;
+    if (document.body && document.body.classList.contains('bill-page')) {
+      initContaEnergiaBridge();
+      return;
+    }
+    initAssistantLink();
+    return;
+    if (document.getElementById('bill-estimator')) return;
     const anchor = document.querySelector('.calculator');
     if (!anchor) return;
 
@@ -983,6 +994,381 @@
       new MutationObserver(() => ensureAssistantChip()).observe(chipHost, { childList: true });
     }
   }
+
+
+  const MONTH_NUM = { JAN: '01', FEV: '02', MAR: '03', ABR: '04', MAI: '05', JUN: '06', JUL: '07', AGO: '08', SET: '09', OUT: '10', NOV: '11', DEZ: '12' };
+
+  function toYearMonth(ref) {
+    if (!ref) return null;
+    const s = String(ref).trim().toUpperCase();
+    let m = s.match(/^(0?[1-9]|1[0-2])\/(20\d{2}|\d{2})$/);
+    if (m) {
+      const year = m[2].length === 2 ? '20' + m[2] : m[2];
+      return year + '-' + String(m[1]).padStart(2, '0');
+    }
+    m = s.match(/^(JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ)\/(20\d{2}|\d{2})$/);
+    if (m) {
+      const year = m[2].length === 2 ? '20' + m[2] : m[2];
+      return year + '-' + MONTH_NUM[m[1]];
+    }
+    m = s.match(/^(20\d{2})-(0[1-9]|1[0-2])$/);
+    return m ? m[0] : null;
+  }
+
+  function toExtractorResult(parsed) {
+    const p = parsed || {};
+    const num = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+    return {
+      distribuidora: p.distributor || null,
+      mesReferencia: toYearMonth(p.referenceMonth),
+      consumoKwh: num(p.consumptionKwh),
+      valorTotal: typeof p.totalBrl === 'number' && Number.isFinite(p.totalBrl) && p.totalBrl >= 0 ? p.totalBrl : null,
+      tarifaKwh: num(p.tariffBrlKwh),
+      source: 'ocr'
+    };
+  }
+
+  let lastRedactedText = '';
+  let lastParsedBill = null;
+
+  function abortError() {
+    return new DOMException('Cancelado', 'AbortError');
+  }
+
+  async function decodeBillImage(file) {
+    if (typeof createImageBitmap === 'function') {
+      return createImageBitmap(file, { imageOrientation: 'from-image' });
+    }
+    const url = URL.createObjectURL(file);
+    try {
+      return await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('Não foi possível abrir a imagem.'));
+        img.src = url;
+      });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  function preprocessBillImage(image) {
+    const w = image.width || image.naturalWidth;
+    const h = image.height || image.naturalHeight;
+    const scale = Math.min(2, Math.max(1, 1800 / Math.max(w, h)));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      const v = Math.max(0, Math.min(255, (g - 128) * 1.35 + 128));
+      d[i] = d[i + 1] = d[i + 2] = v;
+    }
+    ctx.putImageData(img, 0, 0);
+    return canvas;
+  }
+
+  function wipeCanvas(canvas) {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    canvas.width = 1;
+    canvas.height = 1;
+  }
+
+  function loadTesseractLib() {
+    if (globalScope.Tesseract) return Promise.resolve(globalScope.Tesseract);
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = TESSERACT_SCRIPT;
+      s.async = true;
+      s.crossOrigin = 'anonymous';
+      s.onload = () => globalScope.Tesseract ? resolve(globalScope.Tesseract) : reject(new Error('Leitor local indisponível.'));
+      s.onerror = () => reject(new Error('Não foi possível baixar o leitor local. Preencha os dados manualmente.'));
+      document.head.appendChild(s);
+    });
+  }
+
+  function wordsFromOcr(data) {
+    if (Array.isArray(data.words) && data.words.length) return data.words;
+    const words = [];
+    (data.blocks || []).forEach((b) => (b.paragraphs || []).forEach((p) => (p.lines || []).forEach((l) => (l.words || []).forEach((w) => words.push(w)))));
+    return words;
+  }
+
+  async function renewHubBillExtractor(file, options) {
+    const opts = options || {};
+    const signal = opts.signal;
+    const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : function () {};
+    if (signal && signal.aborted) throw abortError();
+    if (!file) throw new Error('Nenhuma imagem para ler.');
+    let image = null;
+    let canvas = null;
+    let worker = null;
+    const onAbort = () => { if (worker) { try { worker.terminate(); } catch (_) {} } };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    try {
+      onProgress('processing', 8);
+      image = await decodeBillImage(file);
+      if (signal && signal.aborted) throw abortError();
+      canvas = preprocessBillImage(image);
+      if (image && typeof image.close === 'function') { try { image.close(); } catch (_) {} }
+      image = null;
+      onProgress('processing', 25);
+      const T = await loadTesseractLib();
+      if (signal && signal.aborted) throw abortError();
+      worker = await T.createWorker('por');
+      onProgress('processing', 55);
+      const res = await worker.recognize(canvas, {}, { text: true, blocks: true });
+      if (signal && signal.aborted) throw abortError();
+      const text = res && res.data ? String(res.data.text || '') : '';
+      const words = res && res.data ? wordsFromOcr(res.data) : [];
+      const boxes = findSensitiveBoxes(words);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#000';
+      boxes.forEach((b) => ctx.fillRect(b.x0 - 2, b.y0 - 2, (b.x1 - b.x0) + 4, (b.y1 - b.y0) + 4));
+      lastParsedBill = parseBillText(text);
+      lastRedactedText = redactSensitiveText(text);
+      onProgress('processing', 100);
+      const result = toExtractorResult(lastParsedBill);
+      globalScope.RenewHubBillEstimate = {
+        summary: redactSensitiveText(buildCompactSummary(lastParsedBill, null)).slice(0, 420),
+        updatedAt: Date.now(),
+        fields: result,
+        city: lastParsedBill.city || null,
+        uf: lastParsedBill.uf || null,
+        history: lastParsedBill.history || []
+      };
+      globalScope.dispatchEvent(new CustomEvent('renewhub:bill-estimate', { detail: { source: 'ocr' } }));
+      return result;
+    } catch (err) {
+      if (err && err.name === 'AbortError') throw err;
+      globalScope.dispatchEvent(new CustomEvent('renewhub:bill-extract-failed'));
+      throw new Error('Não foi possível ler a conta localmente. Preencha os dados manualmente.');
+    } finally {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      if (worker) { try { await worker.terminate(); } catch (_) {} }
+      if (image && typeof image.close === 'function') { try { image.close(); } catch (_) {} }
+      image = null;
+      wipeCanvas(canvas);
+      canvas = null;
+    }
+  }
+
+  if (typeof document !== 'undefined') {
+    globalScope.RenewHubBillExtractor = renewHubBillExtractor;
+  }
+
+  function installAssistantFetchBridge() {
+    if (globalScope.__renewHubBillFetchBridge || typeof globalScope.fetch !== 'function') return;
+    globalScope.__renewHubBillFetchBridge = true;
+    const original = globalScope.fetch.bind(globalScope);
+    globalScope.fetch = function (input, init) {
+      try {
+        const url = typeof input === 'string' ? input : (input && input.url) || '';
+        if (init && typeof init.body === 'string' && /api\/ai-chat/.test(url)) {
+          const body = JSON.parse(init.body);
+          const message = typeof body.message === 'string' ? body.message : '';
+          let summary = globalScope.RenewHubBillEstimate && typeof globalScope.RenewHubBillEstimate.summary === 'string'
+            ? globalScope.RenewHubBillEstimate.summary.slice(0, 420)
+            : '';
+          if (summary) summary = redactSensitiveText(summary).slice(0, 420);
+          if (summary && body.mode !== 'bill-extract' && /conta|fatura|consumo|tarifa|payback|dimension|kwp/i.test(message)) {
+            body.context = Object.assign({}, body.context || {}, { contaDeLuz: summary });
+            init = Object.assign({}, init, { body: JSON.stringify(body) });
+          }
+        }
+      } catch (_) {}
+      return original(input, init);
+    };
+  }
+
+  function initAssistantLink() {
+    installAssistantFetchBridge();
+    const quick = document.querySelector('.ai-quick-prompts');
+    if (!quick || document.getElementById('bill-assistant-btn')) return;
+    const b = document.createElement('a');
+    b.id = 'bill-assistant-btn';
+    b.className = 'ai-chip';
+    b.href = 'conta-energia.html';
+    b.textContent = 'Analisar conta de luz';
+    quick.appendChild(b);
+    new MutationObserver(() => {
+      if (!document.getElementById('bill-assistant-btn')) {
+        const host = document.querySelector('.ai-quick-prompts');
+        if (host) host.appendChild(b);
+      }
+    }).observe(quick, { childList: true });
+  }
+
+  function showManualResult() {
+    const result = document.getElementById('bill-result');
+    if (!result) return;
+    result.hidden = false;
+    const title = document.getElementById('bill-result-title');
+    if (title) title.focus();
+  }
+
+  function initContaEnergiaBridge() {
+    if (document.getElementById('bill-privacy-local')) return;
+    const privacy = document.querySelector('.bill-privacy');
+    const note = document.createElement('p');
+    note.id = 'bill-privacy-local';
+    note.className = 'bill-muted';
+    note.innerHTML = '<strong>Processamento local:</strong> a leitura usa OCR no seu navegador. A foto e o recorte ficam só na memória, não são armazenados nem enviados, e são descartados depois da leitura. Dados pessoais não são coletados. Nome, CPF/CNPJ, endereço completo e número da UC/instalação/cliente são cobertos e removidos do texto. A opção externa, se usada, é voluntária, vem desmarcada e envia somente texto já redigido — nunca a foto.';
+    if (privacy) privacy.appendChild(note);
+    else document.querySelector('.bill-wrap')?.prepend(note);
+
+    const actions = document.querySelector('.bill-actions');
+    if (actions && !document.getElementById('bill-manual-fallback')) {
+      const manual = document.createElement('button');
+      manual.type = 'button';
+      manual.id = 'bill-manual-fallback';
+      manual.className = 'bill-secondary';
+      manual.textContent = 'Preencher dados manualmente';
+      manual.addEventListener('click', showManualResult);
+      actions.appendChild(manual);
+    }
+    globalScope.addEventListener('renewhub:bill-extract-failed', showManualResult);
+
+    const result = document.getElementById('bill-result');
+    if (!result || document.getElementById('bill-climate')) return;
+    const panel = document.createElement('section');
+    panel.id = 'bill-climate';
+    panel.className = 'bill-card';
+    panel.innerHTML = [
+      '<h3>Estimativa com irradiação e vento do local</h3>',
+      '<p class="bill-muted">Usa NASA POWER (climatologia) e, para achar a cidade, Open-Meteo. Considera custo de disponibilidade e Fio B da Lei 14.300. A estimativa acima continua disponível.</p>',
+      '<div class="bill-result-grid"><label>Cidade<input id="bill-climate-city" maxlength="60" autocomplete="address-level2"></label><label>UF<input id="bill-climate-uf" maxlength="2" autocomplete="address-level1"></label><label>Ligação<select id="bill-climate-connection"><option value="">Não sei (assume bifásico)</option><option value="mono">Monofásico</option><option value="bi">Bifásico</option><option value="tri">Trifásico</option></select></label></div>',
+      '<button type="button" id="bill-climate-btn">Calcular com dados do local</button>',
+      '<p id="bill-climate-status" class="bill-muted" role="status" aria-live="polite"></p>',
+      '<div id="bill-climate-out"></div>',
+      '<label class="bill-radio"><input type="checkbox" id="bill-gemini-optin"> <span>Opcional: revisar somente o texto extraído e já sem dados pessoais com o Gemini. Desmarcado por padrão. A foto nunca é enviada.</span></label>',
+      '<button type="button" id="bill-gemini-btn" class="bill-secondary" hidden>Revisar texto com Gemini</button>'
+    ].join('');
+    result.appendChild(panel);
+
+    globalScope.addEventListener('renewhub:bill-estimate', () => {
+      const est = globalScope.RenewHubBillEstimate;
+      if (!est) return;
+      if (est.city) document.getElementById('bill-climate-city').value = est.city;
+      if (est.uf) document.getElementById('bill-climate-uf').value = est.uf;
+      if (lastParsedBill && lastParsedBill.connectionType) document.getElementById('bill-climate-connection').value = lastParsedBill.connectionType;
+    });
+
+    document.getElementById('bill-gemini-optin').addEventListener('change', (e) => {
+      document.getElementById('bill-gemini-btn').hidden = !e.target.checked;
+    });
+    document.getElementById('bill-gemini-btn').addEventListener('click', reviewRedactedText);
+    document.getElementById('bill-climate-btn').addEventListener('click', runClimateEstimate);
+  }
+
+  async function reviewRedactedText() {
+    const opt = document.getElementById('bill-gemini-optin');
+    const status = document.getElementById('bill-climate-status');
+    if (!opt || !opt.checked) return;
+    const text = redactSensitiveText(lastRedactedText || '');
+    if (!text.trim()) { status.textContent = 'Leia uma conta localmente antes da revisão externa.'; return; }
+    status.textContent = 'Enviando somente o texto sem dados pessoais…';
+    try {
+      const res = await fetch('./api/ai-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'bill-extract', text: text.slice(0, 2500) })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || !data.fields) throw new Error('gemini');
+      const f = data.fields;
+      if (Number(f.consumptionKwh) > 0) document.getElementById('bill-consumo').value = String(f.consumptionKwh);
+      if (Number(f.tariffBrlKwh) > 0) document.getElementById('bill-tarifa').value = String(f.tariffBrlKwh);
+      if (f.distributor) document.getElementById('bill-distribuidora').value = String(f.distributor).slice(0, 100);
+      if (f.referenceMonth) {
+        const ym = toYearMonth(f.referenceMonth);
+        if (ym) document.getElementById('bill-mes').value = ym;
+      }
+      status.textContent = 'Revisão concluída. Confira os campos.';
+    } catch (_) {
+      status.textContent = 'Revisão externa indisponível. Os dados lidos localmente continuam editáveis.';
+    }
+  }
+
+  async function runClimateEstimate() {
+    const status = document.getElementById('bill-climate-status');
+    const city = document.getElementById('bill-climate-city').value.trim();
+    const uf = document.getElementById('bill-climate-uf').value.trim();
+    const consumption = Number(document.getElementById('bill-consumo').value);
+    if (!(consumption > 0)) { status.textContent = 'Informe o consumo mensal.'; return; }
+    if (!city) { status.textContent = 'Informe a cidade para buscar a irradiação.'; return; }
+    status.textContent = 'Buscando irradiação e vento…';
+    try {
+      const geoUrl = 'https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(city) + '&count=5&language=pt&format=json';
+      const geoRes = await fetch(geoUrl);
+      if (!geoRes.ok) throw new Error('geo');
+      const geo = await geoRes.json();
+      const list = Array.isArray(geo.results) ? geo.results : [];
+      const pick = list.find((r) => r.country_code === 'BR') || list[0];
+      if (!pick) throw new Error('cidade');
+      const nasaUrl = 'https://power.larc.nasa.gov/api/temporal/climatology/point?parameters=ALLSKY_SFC_SW_DWN,WS10M,WS50M&community=RE&longitude=' + encodeURIComponent(pick.longitude) + '&latitude=' + encodeURIComponent(pick.latitude) + '&format=JSON';
+      const nasaRes = await fetch(nasaUrl);
+      if (!nasaRes.ok) throw new Error('nasa');
+      const nasa = await nasaRes.json();
+      const par = (nasa.properties && nasa.properties.parameter) || {};
+      const ok = (v) => typeof v === 'number' && Number.isFinite(v) && v > -900;
+      const ghi = ok(par.ALLSKY_SFC_SW_DWN && par.ALLSKY_SFC_SW_DWN.ANN) ? par.ALLSKY_SFC_SW_DWN.ANN : null;
+      const wind = ok(par.WS50M && par.WS50M.ANN) ? par.WS50M.ANN : (ok(par.WS10M && par.WS10M.ANN) ? par.WS10M.ANN : null);
+      const windH = ok(par.WS50M && par.WS50M.ANN) ? 50 : 10;
+      if (!(ghi > 0)) throw new Error('ghi');
+      const sun = document.getElementById('bill-sun');
+      if (sun) {
+        sun.value = String(Math.round(ghi * 100) / 100);
+        sun.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      const tariff = Number(document.getElementById('bill-tarifa').value) || Number(document.getElementById('bill-manual').value) || 0;
+      const cost = Number(document.getElementById('bill-capex').value) || 4500;
+      const estimate = estimateSystem({
+        monthlyKwh: consumption,
+        hsp: ghi,
+        tariff: tariff,
+        costPerKwp: cost,
+        connectionType: document.getElementById('bill-climate-connection').value || (lastParsedBill && lastParsedBill.connectionType) || null,
+        windMs: wind,
+        windHeightM: windH
+      });
+      const fmt = (n, d) => Number(n).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+      const rows = [
+        'Local: ' + [pick.name, pick.admin1, uf].filter(Boolean).join(', '),
+        'HSP: ' + fmt(estimate.hsp, 2) + ' h/dia',
+        'Sistema sugerido: ' + fmt(estimate.installedKwp, 2) + ' kWp · ' + estimate.modules + ' módulos de ' + estimate.moduleWp + ' Wp',
+        'Geração anual: ' + fmt(Math.round(estimate.annualGeneration), 0) + ' kWh/ano',
+        'Custo de disponibilidade: ' + estimate.availabilityKwh + ' kWh/mês',
+        'Economia anual líquida (Fio B ' + Math.round(estimate.fioBMultiplier * 100) + '%): ' + (estimate.netSavings !== null ? 'R$ ' + fmt(Math.round(estimate.netSavings), 0) : 'informe a tarifa'),
+        'Payback simples: ' + (estimate.payback !== null ? fmt(estimate.payback, 1) + ' anos' : '—')
+      ];
+      if (estimate.wind) {
+        const note = estimate.wind.level === 'baixo' ? 'vento baixo: eólica pouco indicada' : (estimate.wind.level === 'moderado' ? 'vento moderado' : 'bom potencial eólico');
+        rows.push('Vento a ' + estimate.wind.heightM + ' m: ' + fmt(estimate.wind.windMs, 1) + ' m/s · ' + note);
+      }
+      document.getElementById('bill-climate-out').innerHTML = rows.map((r) => '<p>' + r.replace(/</g, '&lt;') + '</p>').join('');
+      const summary = redactSensitiveText(buildCompactSummary({
+        distributor: document.getElementById('bill-distribuidora').value.trim(),
+        city: city,
+        uf: uf,
+        consumptionKwh: consumption,
+        tariffBrlKwh: tariff,
+        referenceMonth: document.getElementById('bill-mes').value,
+        history: lastParsedBill ? lastParsedBill.history : []
+      }, estimate));
+      globalScope.RenewHubBillEstimate = Object.assign({}, globalScope.RenewHubBillEstimate || {}, { summary: summary.slice(0, 420), updatedAt: Date.now() });
+      status.textContent = 'Estimativa do local pronta. O campo de sol pleno foi atualizado com a climatologia.';
+    } catch (_) {
+      status.textContent = 'Não foi possível obter os dados do local. Confira a cidade.';
+    }
+  }
+
 
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initBillUi);
