@@ -11581,6 +11581,122 @@
     return sliced;
   }
 
+
+  async function consumeChatStream(response, target, list, signal) {
+    if (!response.ok || !response.body) throw new Error('Streaming indisponível');
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let text = '';
+    let frame = 0;
+    let follow = chatDistanceFromBottom(list) < 80;
+    const onScroll = () => { follow = chatDistanceFromBottom(list) < 80; chatFollowBottom = follow; };
+    list.addEventListener('scroll', onScroll, { passive: true });
+    function paint() {
+      frame = 0;
+      target.textContent = text;
+      if (follow) list.scrollTop = list.scrollHeight;
+    }
+    function accept(block) {
+      const event = parseSseBlock(block);
+      if (!event) return;
+      if (event.error) throw new Error('Falha no streaming');
+      if (typeof event.delta === 'string') text += event.delta;
+      if (!frame) frame = requestAnimationFrame(paint);
+    }
+    target.setAttribute('aria-busy', 'true');
+    try {
+      while (true) {
+        if (signal && signal.aborted) throw new DOMException('Cancelado', 'AbortError');
+        const { value, done } = await reader.read();
+        buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+        buffer = buffer.replace(/\r\n/g, '\n');
+        let end;
+        while ((end = buffer.indexOf('\n\n')) !== -1) {
+          accept(buffer.slice(0, end));
+          buffer = buffer.slice(end + 2);
+        }
+        if (done) break;
+      }
+      if (buffer.trim()) accept(buffer);
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      target.textContent = text;
+      renderChatMarkdown(target, text);
+      if (follow) list.scrollTop = list.scrollHeight;
+      return text;
+    } catch (err) {
+      if (frame) cancelAnimationFrame(frame);
+      if (text) {
+        target.textContent = text;
+        err.partialText = text;
+      }
+      throw err;
+    } finally {
+      target.removeAttribute('aria-busy');
+      list.removeEventListener('scroll', onScroll);
+      try { await reader.cancel(); } catch (_) {}
+    }
+  }
+
+  async function callServerProxyStream(message, snapshot, ragChunks, target, list) {
+    if (proxyAvailable === false) return null;
+    if (isStaticHost()) {
+      proxyAvailable = false;
+      return null;
+    }
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    activeChatAbort = controller;
+    const stopBtn = document.getElementById('ai-stop-btn');
+    if (stopBtn) stopBtn.hidden = false;
+    const timeoutId = controller ? setTimeout(() => { try { controller.abort(); } catch (_) {} }, 28000) : null;
+    try {
+      const res = await fetch(AI_CONFIG.proxyEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+        signal: controller ? controller.signal : undefined,
+        body: JSON.stringify({
+          stream: true,
+          message,
+          history: sanitizeHistory(chatHistory),
+          context: snapshot,
+          tone: currentTone,
+          ragChunks: (ragChunks || []).map(({ id, title, content, score, sourceName }) => (
+            sourceName ? { id, title, content, score, sourceName } : { id, title, content, score }
+          ))
+        })
+      });
+      if (res.status === 404 || res.status === 405 || res.status === 503) {
+        proxyAvailable = false;
+        return null;
+      }
+      const type = String(res.headers.get('content-type') || '');
+      if (!type.includes('text/event-stream')) {
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data || typeof data.reply !== 'string' || !data.reply.trim()) {
+          if (!data) proxyAvailable = false;
+          return null;
+        }
+        proxyAvailable = true;
+        setModeBadge('Gemini Proxy', true);
+        return data.reply.trim();
+      }
+      const text = await consumeChatStream(res, target, list, controller ? controller.signal : null);
+      if (!text || !text.trim()) return null;
+      proxyAvailable = true;
+      setModeBadge('Gemini Proxy', true);
+      return text.trim();
+    } catch (err) {
+      if (err && err.partialText) return String(err.partialText).trim();
+      if (err && err.name === 'AbortError') return { stopped: true, text: '' };
+      return null;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+      if (stopBtn) stopBtn.hidden = true;
+      if (activeChatAbort === controller) activeChatAbort = null;
+    }
+  }
+
   async function callServerProxy(message, snapshot, ragChunks) {
     if (proxyAvailable === false) return null;
     if (isStaticHost()) {
@@ -11793,6 +11909,15 @@
       '.rh-ai-drawer .ai-chip:hover,.rh-ai-drawer .ai-chip:focus-visible{border-color:#06b6d4;outline:none;}' +
       '.rh-ai-drawer .ai-messages{flex:1 1 auto;min-height:180px;max-height:360px;overflow-y:auto;display:flex;flex-direction:column;gap:0.55rem;padding:0.35rem 0.15rem;}' +
       '.rh-ai-drawer .ai-msg{padding:0.58rem 0.72rem;border-radius:10px;font-size:0.84rem;line-height:1.45;background:rgba(30,41,59,0.75);border:1px solid rgba(148,163,184,0.18);color:#e2e8f0;}' +
+      '.ai-msg,.rh-ai-drawer .ai-msg{max-width:min(100%,68ch);overflow-wrap:anywhere;word-break:normal;font-variant-numeric:tabular-nums;}' +
+      '.ai-msg table,.ai-msg pre{display:block;max-width:100%;overflow-x:auto;}' +
+      '.ai-messages{overscroll-behavior:contain;overflow-anchor:none;}' +
+      '.ai-stream-status{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);}' +
+      '.ai-jump-bottom,.ai-stop-btn{min-height:44px;min-width:44px;border-radius:8px;border:1px solid rgba(148,163,184,.4);background:#0f172a;color:#e2e8f0;cursor:pointer;}' +
+      '.ai-jump-bottom{align-self:center;margin:.25rem 0;padding:.35rem .7rem;}' +
+      '@media (prefers-reduced-motion: no-preference){.ai-msg-enter{animation:rh-message-in 160ms ease-out both;}@keyframes rh-message-in{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:none;}}}' +
+      '@media (prefers-reduced-motion: reduce){.ai-msg-enter,.rh-typing-dots span,.ai-typing-dot{animation:none!important;transition:none!important;}}' +
+      '@media (max-width:760px){.rh-ai-drawer,#ai-drawer,#results-panel.rh-ai-drawer{left:0;right:0;bottom:auto;top:var(--rh-visible-top,0px);width:100%;height:var(--rh-visible-height,100dvh);max-height:none;border-radius:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);box-sizing:border-box;}.rh-ai-drawer .rh-ai-drawer-panel,#results-panel .ai-chat-panel{height:100%;max-height:none;min-height:0;}.rh-ai-drawer .ai-messages,#results-panel .ai-messages{flex:1 1 auto;max-height:none;min-height:0;}#ai-chat-input{font-size:16px;}}' +
       '.rh-ai-drawer .ai-msg-user{align-self:flex-end;background:rgba(6,182,212,0.18);border-color:rgba(6,182,212,0.35);max-width:88%;}' +
       '.rh-ai-drawer .ai-msg-list{margin:0.2rem 0 0.2rem 1.1rem;padding:0;}' +
       '.rh-ai-drawer .ai-msg-p{margin:0.15rem 0;}' +
@@ -11971,6 +12096,190 @@
     return btn;
   }
 
+
+  // ---- Chat UX: markdown sob demanda, rolagem e streaming ----
+  let chatFollowBottom = true;
+  let chatScrollBound = false;
+  let activeChatAbort = null;
+  let markdownLibsPromise = null;
+
+  function chatDistanceFromBottom(box) {
+    return box.scrollHeight - box.scrollTop - box.clientHeight;
+  }
+
+  function bindChatScroll(box) {
+    if (!box || chatScrollBound) return;
+    chatScrollBound = true;
+    chatFollowBottom = chatDistanceFromBottom(box) < 80;
+    box.addEventListener('scroll', () => {
+      chatFollowBottom = chatDistanceFromBottom(box) < 80;
+      const jump = document.getElementById('ai-jump-bottom');
+      if (jump) jump.hidden = chatFollowBottom;
+    }, { passive: true });
+  }
+
+  function scrollChatIfFollowing(box, force) {
+    if (!box) return;
+    bindChatScroll(box);
+    if (force || chatFollowBottom) {
+      box.scrollTop = box.scrollHeight;
+      chatFollowBottom = true;
+      const jump = document.getElementById('ai-jump-bottom');
+      if (jump) jump.hidden = true;
+    } else {
+      const jump = document.getElementById('ai-jump-bottom');
+      if (jump) jump.hidden = false;
+    }
+  }
+
+  function ensureChatChrome() {
+    const box = document.getElementById('ai-messages');
+    if (!box) return;
+    bindChatScroll(box);
+    if (!document.getElementById('ai-stream-status')) {
+      const status = document.createElement('div');
+      status.id = 'ai-stream-status';
+      status.className = 'ai-stream-status';
+      status.setAttribute('role', 'status');
+      status.setAttribute('aria-live', 'polite');
+      box.insertAdjacentElement('afterend', status);
+    }
+    if (!document.getElementById('ai-jump-bottom')) {
+      const jump = document.createElement('button');
+      jump.type = 'button';
+      jump.id = 'ai-jump-bottom';
+      jump.className = 'ai-jump-bottom';
+      jump.hidden = true;
+      jump.textContent = 'Ir para o final';
+      jump.addEventListener('click', () => {
+        chatFollowBottom = true;
+        box.scrollTop = box.scrollHeight;
+        jump.hidden = true;
+      });
+      box.insertAdjacentElement('afterend', jump);
+    }
+    const form = document.getElementById('ai-chat-form');
+    if (form && !document.getElementById('ai-stop-btn')) {
+      const stop = document.createElement('button');
+      stop.type = 'button';
+      stop.id = 'ai-stop-btn';
+      stop.className = 'ai-stop-btn';
+      stop.hidden = true;
+      stop.textContent = 'Parar';
+      stop.addEventListener('click', () => {
+        if (activeChatAbort) activeChatAbort.abort();
+      });
+      form.appendChild(stop);
+    }
+  }
+
+  function setStreamStatus(text) {
+    const status = document.getElementById('ai-stream-status');
+    if (status) status.textContent = text || '';
+  }
+
+  function setHistoryAnnouncements(enabled) {
+    const box = document.getElementById('ai-messages');
+    if (!box) return;
+    box.setAttribute('aria-live', enabled ? 'polite' : 'off');
+  }
+
+  function loadScriptOnce(src) {
+    return new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[data-rh-src="' + src + '"]');
+      if (existing && existing.dataset.loaded === 'true') return resolve();
+      const s = existing || document.createElement('script');
+      s.src = src;
+      s.async = true;
+      s.dataset.rhSrc = src;
+      s.onload = () => { s.dataset.loaded = 'true'; resolve(); };
+      s.onerror = () => reject(new Error('Falha ao carregar ' + src));
+      if (!existing) document.head.appendChild(s);
+    });
+  }
+
+  function ensureMarkdownLibs() {
+    if (window.marked && window.DOMPurify) return Promise.resolve(true);
+    if (!markdownLibsPromise) {
+      markdownLibsPromise = Promise.all([
+        window.marked ? Promise.resolve() : loadScriptOnce('https://cdn.jsdelivr.net/npm/marked@18.4.5/lib/marked.umd.js'),
+        window.DOMPurify ? Promise.resolve() : loadScriptOnce('https://cdn.jsdelivr.net/npm/dompurify@3.5.3/dist/purify.min.js')
+      ]).then(() => Boolean(window.marked && window.DOMPurify)).catch(() => false);
+    }
+    return markdownLibsPromise;
+  }
+
+  function messageBody(el) {
+    if (!el) return null;
+    let body = el.querySelector(':scope > .ai-msg-body');
+    if (!body) {
+      body = document.createElement('div');
+      body.className = 'ai-msg-body';
+      el.insertBefore(body, el.firstChild);
+    }
+    return body;
+  }
+
+  function renderChatMarkdown(target, text) {
+    if (!target) return;
+    const source = String(text || '');
+    if (!window.marked || !window.DOMPurify) {
+      target.innerHTML = formatSafeMarkdown(source);
+      if (!target.innerHTML) target.textContent = source;
+      return;
+    }
+    const raw = window.marked.parse(source, { async: false, gfm: true, breaks: true });
+    target.innerHTML = window.DOMPurify.sanitize(raw, {
+      ALLOWED_TAGS: ['p','br','strong','em','ul','ol','li','code','pre','blockquote','h3','h4','table','thead','tbody','tr','th','td','a'],
+      ALLOWED_ATTR: ['href','title'],
+      ALLOW_DATA_ATTR: false,
+      ALLOW_ARIA_ATTR: false
+    });
+    target.querySelectorAll('a').forEach((a) => {
+      const href = a.getAttribute('href') || '';
+      try {
+        const url = new URL(href, location.href);
+        if (!['https:', 'http:'].includes(url.protocol)) a.removeAttribute('href');
+      } catch (_) {
+        a.removeAttribute('href');
+      }
+      a.rel = 'noopener noreferrer';
+      a.target = '_blank';
+    });
+  }
+
+  async function enhanceMessageMarkdown(el, text) {
+    const body = messageBody(el);
+    if (!body) return;
+    const ok = await ensureMarkdownLibs();
+    if (ok) renderChatMarkdown(body, text);
+  }
+
+  function syncChatViewport() {
+    const drawer = document.querySelector('.rh-ai-drawer') || document.getElementById('results-panel') || document.getElementById('ai-drawer');
+    if (!drawer || !window.visualViewport) return;
+    const vv = window.visualViewport;
+    const apply = () => {
+      drawer.style.setProperty('--rh-visible-height', vv.height + 'px');
+      drawer.style.setProperty('--rh-visible-top', vv.offsetTop + 'px');
+    };
+    if (!drawer.dataset.rhViewportBound) {
+      drawer.dataset.rhViewportBound = 'true';
+      vv.addEventListener('resize', apply);
+      vv.addEventListener('scroll', apply);
+    }
+    apply();
+  }
+
+  function parseSseBlock(block) {
+    const data = String(block || '').split('\n')
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).trimStart())
+      .join('\n');
+    if (!data || data === '[DONE]') return null;
+    return JSON.parse(data);
+  }
+
   function appendMessage(role, text, meta, isLoading) {
     const box = document.getElementById('ai-messages');
     if (!box) return null;
@@ -11979,8 +12288,11 @@
       ? createTypingIndicator(text)
       : (() => {
           const el = document.createElement('div');
-          el.className = `ai-msg ai-msg-${role}${isLoading ? ' ai-msg-loading' : ''}`;
-          el.innerHTML = formatSafeMarkdown(text);
+          el.className = `ai-msg ai-msg-${role}${isLoading ? ' ai-msg-loading' : ''} ai-msg-enter`;
+          const body = document.createElement('div');
+          body.className = 'ai-msg-body';
+          body.innerHTML = formatSafeMarkdown(text);
+          el.appendChild(body);
           if (isAssistantRole && !isLoading) {
             const footer = document.createElement('div');
             footer.className = 'ai-msg-footer';
@@ -12001,7 +12313,10 @@
           return el;
         })();
     box.appendChild(item);
-    box.scrollTop = box.scrollHeight;
+    scrollChatIfFollowing(box, role === 'user');
+    if (!isLoading && (role === 'bot' || role === 'assistant' || role === 'model')) {
+      enhanceMessageMarkdown(item, text);
+    }
     return item;
   }
 
@@ -12052,14 +12367,51 @@
     let meta = '';
 
     try {
-      // 1. Tenta proxy serverless seguro (/api/ai-chat) primeiro
-      reply = await callServerProxy(prompt, snapshot, ragChunks);
-      if (reply) {
-        meta = 'Gemini · ./api/ai-chat';
+      // 1. Tenta proxy serverless seguro (/api/ai-chat), com streaming quando disponível
+      ensureChatChrome();
+      const streamItem = document.createElement('div');
+      streamItem.className = 'ai-msg ai-msg-bot ai-msg-enter';
+      const streamBody = document.createElement('div');
+      streamBody.className = 'ai-msg-body';
+      streamItem.appendChild(streamBody);
+      const boxForStream = document.getElementById('ai-messages');
+      let streamStarted = false;
+      setStreamStatus('Gerando resposta');
+      setHistoryAnnouncements(false);
+      if (boxForStream) {
+        if (thinkingEl && thinkingEl.parentNode) thinkingEl.parentNode.removeChild(thinkingEl);
+        boxForStream.appendChild(streamItem);
+        scrollChatIfFollowing(boxForStream, true);
       }
+      reply = await callServerProxyStream(prompt, snapshot, ragChunks, streamBody, boxForStream);
+      let stopped = false;
+      handleUserPrompt._stopped = false;
+      if (reply && typeof reply === 'object' && reply.stopped) {
+        stopped = true;
+        handleUserPrompt._stopped = true;
+        reply = streamBody.textContent || null;
+        meta = 'interrompido';
+      }
+      if (reply && streamBody.textContent) {
+        streamStarted = true;
+        if (thinkingEl && thinkingEl.parentNode) thinkingEl.parentNode.removeChild(thinkingEl);
+        if (boxForStream && !streamItem.parentNode) boxForStream.appendChild(streamItem);
+        meta = 'Gemini · ./api/ai-chat';
+      } else if (reply) {
+        if (streamItem.parentNode) streamItem.parentNode.removeChild(streamItem);
+        meta = 'Gemini · ./api/ai-chat';
+      } else {
+        if (streamItem.parentNode) streamItem.parentNode.removeChild(streamItem);
+        if (!stopped) {
+          reply = await callServerProxy(prompt, snapshot, ragChunks);
+          if (reply) meta = 'Gemini · ./api/ai-chat';
+        }
+      }
+      streamItem.dataset.streamed = streamStarted ? 'true' : 'false';
+      handleUserPrompt._streamItem = streamStarted ? streamItem : null;
 
       // 2. Se sem proxy, tenta chave dev temporária (sessionStorage) se o usuário informou
-      if (!reply) {
+      if (!reply && !handleUserPrompt._stopped) {
         const devKey = getDevSessionKey();
         if (devKey) {
           try {
@@ -12072,7 +12424,7 @@
       }
 
       // 3. Fallback local estático (motor técnico RenewHub + orientação para Gemini em temas gerais)
-      if (!reply) {
+      if (!reply && !handleUserPrompt._stopped) {
         setModeBadge('Modo local', false);
         reply = generateLocalResponse(prompt, state, ragChunks);
         if (reply && brazilChunks.length) {
@@ -12093,10 +12445,29 @@
     }
 
     if (reply) {
-      appendMessage('bot', reply, meta);
+      const streamed = handleUserPrompt._streamItem;
+      handleUserPrompt._streamItem = null;
+      if (streamed) {
+        const body = messageBody(streamed);
+        await enhanceMessageMarkdown(streamed, reply);
+        if (body && !body.textContent && !body.innerHTML) body.textContent = reply;
+        const footer = document.createElement('div');
+        footer.className = 'ai-msg-footer';
+        const metaEl = document.createElement('span');
+        metaEl.className = 'ai-msg-meta';
+        metaEl.textContent = meta || '';
+        footer.appendChild(metaEl);
+        footer.appendChild(createCopyButton(reply));
+        streamed.appendChild(footer);
+        scrollChatIfFollowing(document.getElementById('ai-messages'), false);
+      } else {
+        appendMessage('bot', reply, meta);
+      }
       pushHistory('user', prompt);
       pushHistory('model', reply);
     }
+    setHistoryAnnouncements(true);
+    setStreamStatus(reply ? 'Resposta concluída' : '');
     const box = document.getElementById('ai-messages');
     if (box) box.scrollTop = box.scrollHeight;
   }
@@ -14332,7 +14703,10 @@
     if (options.scroll !== false && chatEl && typeof chatEl.scrollIntoView === 'function') {
       chatEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-    focusDrawerControl(drawer, inputEl);
+    const mobile = typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
+    if (!mobile) focusDrawerControl(drawer, inputEl);
+    syncChatViewport();
+    ensureChatChrome();
     return true;
   }
 
@@ -14498,5 +14872,9 @@
     });
   }
 
-  document.addEventListener('DOMContentLoaded', initAssistant);
+  document.addEventListener('DOMContentLoaded', () => {
+    initAssistant();
+    ensureChatChrome();
+    syncChatViewport();
+  });
 })();
