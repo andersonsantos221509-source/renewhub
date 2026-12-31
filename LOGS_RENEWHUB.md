@@ -148,3 +148,30 @@ RenewHub é uma plataforma web 100% client-side para triagem de potencial solar 
   - `simulador.html`: 0 exceções, botão *Restaurar padrão* abre modal de confirmação.
   - `biblioteca.html`: 0 exceções, busca sem acento (`"eolico"`) retorna 9 itens.
 - `node --check` aprovado em todos os `.js` modificados e auditoria HTML (12 arquivos, 15 scripts inline, 0 links quebrados).
+
+---
+
+## Ciclo 3 — PWA Unificado, Proxy IA com Timeout, Acessibilidade e Testes Offline/Mock — 31/12/2026 (05:10, horário de Fortaleza / UTC-3)
+
+### O que mudou
+1. **Registro PWA compartilhado em todas as 12 páginas (`pwa-register.js`, `sw.js`, 12 arquivos `.html`)**:
+   - Criado o script compartilhado `pwa-register.js` com registro do Service Worker e banner acessível *"Nova versão disponível — Atualizar"* conectado ao `SKIP_WAITING` e `controllerchange`.
+   - Substituídos os blocos inline duplicados nas 3 páginas principais (`index.html`, `simulador.html`, `biblioteca.html`) e estendido o banner de atualização para todas as **9 páginas técnicas restantes** (`placas-solares.html`, `baterias.html`, `inversores.html`, `geradores-eolicos.html`, `fios-cabos.html`, `estruturas.html`, `estruturas-protecoes.html`, `inversores-baterias.html`, `materiais.html`).
+   - Adicionado `./pwa-register.js` ao `CORE_SHELL` do `sw.js` e atualizado `CACHE_NAME` para `renewhub-v6`.
+
+2. **Timeout de segurança no proxy de IA (`api/ai-chat.js`)**:
+   - Adicionado `AbortController` com timeout de 15 segundos na chamada `fetch` para a API Gemini, retornando HTTP `504` com `{ fallback: true }` em caso de travamento upstream para que o cliente caia imediatamente no assistente RAG local.
+
+3. **Acessibilidade por teclado e mobile < 375px (`app.js`, `simulador.html`)**:
+   - No popup de confirmação de clique no mapa (`app.js`), o foco de teclado vai automaticamente para o botão **Confirmar** ao abrir e a tecla `Escape` cancela e fecha o popup limpamente.
+   - Adicionado `-webkit-overflow-scrolling: touch; max-width: 100%;` em `.sim-table-wrap` (`simulador.html`) para rolagem suave em telas estreitas.
+
+4. **Ícones PNG 192x192 e 512x512**:
+   - Mantidos prontos localmente em `/workspace/renewhub-work/icons/` (sem envio via conector MCP, que aceita apenas texto UTF-8).
+
+### Validação realizada (Google Chrome Headless + Node)
+- **Auditoria mobile 360×780 px nas 12 páginas HTML**: **0 exceções de runtime** e **0 overflows horizontais** (`360/360 OK` em todas as 12 páginas).
+- **Fluxo completo clique no mapa → Confirmar (com mocks NASA POWER + Open-Meteo via CDP Fetch)**: cards `#ghi-value` (5.60), `#wind-value` (4.80), `#solar-potential` (1784), `#forecast-ghi` (6.24), ROI anual na calculadora, barra de cache e persistência em `localStorage` (`renewhub_api_cache_v1`) validados com 0 erros.
+- **Teste real de fallback offline após recarregamento com cache expirado**: com APIs externas bloqueadas (`InternetDisconnected`), os dados de NASA POWER e Open-Meteo foram servidos do `localStorage` com status `Cache offline` e 0 exceções.
+- **Assistente de IA local (RAG)**: abertura do drawer e envio de pergunta validados com resposta local e 0 exceções.
+- **Testes unitários Node**: 7/7 casos extremos financeiros/BESS aprovados; `node --check` e auditoria de links internos (0 quebrados) aprovados.
