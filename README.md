@@ -41,19 +41,18 @@ Ideal para triagem de sites por empresas e análise de potencial por qualquer pe
 
 ## Estimativa pela foto da conta de luz
 
-A página **Conta de energia** (`conta-energia.html`, PR #5) já oferece foto, câmera e recorte. Este trabalho registra `window.RenewHubBillExtractor(file, { signal, onProgress })`, que faz OCR local com Tesseract.js e devolve `{ distribuidora, mesReferencia, consumoKwh, valorTotal, tarifaKwh, source: "ocr" }`, com `null` nos campos não identificados. Não há uma segunda interface de upload na calculadora. Se a leitura falhar, o botão **Preencher dados manualmente** abre o formulário editável.
+A página **Conta de energia** (`conta-energia.html`, PR #5) cuida de foto, câmera e recorte. O OCR local fica em `js/bill-ocr.js`, da branch `feature/bill-ocr-v2`. `js/bill-privacy-bridge.js` registra `window.RenewHubBillExtractor` usando esse OCR e não mantém um segundo leitor.
 
 ### Privacidade
 
-- O processamento padrão é **100% local**. O Tesseract.js (idioma `por`) só é baixado do CDN quando a pessoa pede a leitura.
-- A foto fica **somente na memória**. Não vai para `localStorage`, `IndexedDB`, servidor nem logs. O `object URL` é revogado, os canvas são limpos e a imagem original é liberada depois do recorte ou ao descartar/sair da página. Só os campos extraídos permanecem na tela.
-- Antes da leitura, a interface mostra um mapa das áreas úteis (consumo/histórico em kWh, tarifa, mês de referência, cidade/CEP) e das áreas a evitar (nome, CPF/CNPJ, endereço completo, número da UC/instalação/cliente). Dá para arrastar um retângulo e ler só essa região.
-- A revisão pelo Gemini é **opcional e desmarcada**. Mesmo assim, **a foto nunca é enviada**. Só segue o texto já lido localmente e redigido. Se o OCR local falhar, nada é enviado e o preenchimento é manual.
-- A redação usa padrões de CPF (`\d{3}\.\d{3}\.\d{3}-\d{2}`), CNPJ, e-mail, telefone e rótulos como Nome, Cliente, Endereço, UC, Instalação e Nº do Cliente. O CEP e a cidade são mantidos quando aparecem. As caixas das palavras do OCR cobrem esses trechos com preto na imagem processada, que também não é enviada.
-- O resumo compacto entregue ao assistente passa pela mesma redação e só entra no contexto quando a pergunta fala de conta, consumo, tarifa, payback ou dimensionamento.
-- O endpoint `POST /api/ai-chat` com `mode: "bill-extract"` recusa imagem, redige o texto de novo no servidor e devolve só os campos numéricos/cadastrais úteis. No GitHub Pages esse endpoint não existe; a leitura local continua funcionando.
+- A leitura é local. A foto não é armazenada nem enviada.
+- A página orienta recortar só consumo, tarifa e período.
+- A consulta de irradiação exige autorização e envia cidade/UF, não endereço nem CEP completo.
+- O assistente só recebe `minimizeBill(parsed)` depois da revisão, mais números da estimativa. Não recebe imagem, texto bruto, endereço ou identificadores da unidade.
+- O endpoint `mode: "bill-extract"` herdado do PR #11 não é chamado pela página.
 
-Testes offline: `node scripts/bill-estimator-check.js` (também roda em `node scripts/ci-check.js`).
+Testes: `node scripts/test-bill-ocr.js` e `node scripts/test-bill-privacy-bridge.js`.
+
 ## Painel de dados do Brasil e recursos para desenvolvimento
 
 O [simulador](simulador.html) inclui tarifas residenciais da ANEEL, fatores de capacidade do ONS e busca de equipamentos. Veja o [catálogo de recursos e instruções de atualização](docs/RESOURCES.md).

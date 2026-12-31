@@ -295,3 +295,19 @@ Os PRs #5 e #6 atualizaram o service worker para o mesmo `CACHE_NAME` (`renewhub
 
 **Status: TERMINADO.**
 
+
+## 31/12/2026 — Ponte de privacidade da conta de luz
+
+- Base: `feature/bill-ocr-v2` (OCR local, `minimizeBill`, `estimateFromBill`) sobre a página do PR #5.
+- `js/bill-privacy-bridge.js` registra o extrator da página sem duplicar o OCR.
+- Aviso de processamento local, preenchimento manual, estimativa com Open-Meteo e NASA POWER, payback e vento.
+- Compartilhamento com o assistente somente após revisão, com dados minimizados.
+- Cache do service worker: `renewhub-v14`.
+- Teste: `node scripts/test-bill-privacy-bridge.js`.
+
+## 31/12/2026 — Reconciliação com o PR #11
+
+- O PR #11 já estava na `main` com `bill-estimator.js`, um OCR paralelo ao de `feature/bill-ocr-v2`.
+- Esta branch parte de `feature/bill-ocr-v2` e remove `bill-estimator.js` e `scripts/bill-estimator-check.js` para não manter dois leitores.
+- A página passa a carregar `js/bill-ocr.js` e `js/bill-privacy-bridge.js`.
+- Cache do service worker: `renewhub-v15`.
