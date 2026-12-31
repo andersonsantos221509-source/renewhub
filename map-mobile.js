@@ -90,14 +90,21 @@
     sheetObs.observe(sheet, { attributes: true, subtree: true, attributeFilter: ['class'] });
 
     fab.addEventListener('click', function () {
-      if (sheetOpen) closeSheet(true);
+      if (sheetOpen) closeToolsAndLayers(true);
       else openSheet();
     });
     sheet.querySelector('.map-tools-sheet-close').addEventListener('click', function () {
+      var layers = document.getElementById('map-view-sheet');
+      if (layers && !layers.hidden) {
+        var layersClose = layers.querySelector('[data-map-layers-close]');
+        if (layersClose) layersClose.click();
+        return;
+      }
       closeSheet(true);
     });
-    backdrop.addEventListener('click', function () {
-      closeSheet(true);
+    backdrop.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      closeToolsAndLayers(true);
     });
     chip.querySelector('.map-tools-chip-close').addEventListener('click', function () {
       exitActiveTool();
@@ -113,10 +120,12 @@
       }, 0);
     }
     sheet.addEventListener('click', onToolActivate, true);
-    document.addEventListener('pointerdown', function (ev) {
+    document.addEventListener('click', function (ev) {
       if (!sheetOpen || !sheet) return;
       if (sheet.contains(ev.target) || (fab && fab.contains(ev.target))) return;
-      closeSheet(true);
+      if (ev.target.closest && (ev.target.closest('.map-view-toggle') || ev.target.closest('.map-view-panel'))) return;
+      if (backdrop && (ev.target === backdrop || backdrop.contains(ev.target))) return;
+      closeToolsAndLayers(true);
     });
   }
 
@@ -264,6 +273,18 @@
     if (fab) fab.setAttribute('aria-expanded', 'false');
     if (restoreFocus && fab) fab.focus();
     else if (restoreFocus && lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+  }
+
+  window.renewhubCloseMapTools = function () {
+    closeSheet(false);
+  };
+
+  function closeToolsAndLayers(restoreFocus) {
+    var layers = document.getElementById('map-view-sheet');
+    var layersClose = layers && !layers.hidden ? layers.querySelector('[data-map-layers-close]') : null;
+    if (layersClose) layersClose.click();
+    if (sheet && !sheet.hidden) closeSheet(restoreFocus);
+    else if (restoreFocus && fab) fab.focus();
   }
 
   function enableMobile() {

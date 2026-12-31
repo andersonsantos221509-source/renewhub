@@ -1094,6 +1094,43 @@ function detachBaseLayers() {
     if (layer && map.hasLayer(layer)) map.removeLayer(layer);
   });
   if (vectorMapLayer && map.hasLayer(vectorMapLayer)) map.removeLayer(vectorMapLayer);
+  clearVectorAttribution();
+}
+
+const VECTOR_ATTRIBUTION = '<a href="https://openfreemap.org/">OpenFreeMap</a> &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+
+function clearVectorAttribution() {
+  if (!map || !map.attributionControl) return;
+  map.attributionControl.removeAttribution(VECTOR_ATTRIBUTION);
+  if (typeof map.attributionControl._update === 'function') map.attributionControl._update();
+  const root = document.querySelector('.leaflet-control-attribution');
+  if (!root) return;
+  root.querySelectorAll('a').forEach((link) => {
+    const href = link.getAttribute('href') || '';
+    if (/openfreemap|openmaptiles/i.test(href) || /OpenFreeMap|OpenMapTiles/i.test(link.textContent || '')) {
+      const parent = link.parentNode;
+      link.remove();
+      if (parent) parent.normalize();
+    }
+  });
+  root.querySelectorAll('a').forEach((link) => {
+    const href = link.getAttribute('href') || '';
+    if (/openstreetmap\.org\/copyright/i.test(href) && activeLayerName !== 'Ruas' && activeLayerName !== VECTOR_LAYER_NAME) {
+      const prev = link.previousSibling;
+      link.remove();
+      if (prev && /Data from\s*$/i.test(prev.textContent || '')) prev.textContent = prev.textContent.replace(/Data from\s*$/i, '');
+    }
+  });
+  root.innerHTML = root.innerHTML.replace(/,\s*(<span[^>]*>\|<\/span>)?\s*$/g, '').replace(/,\s*,/g, ',');
+  if (!clearVectorAttribution.retrying) {
+    clearVectorAttribution.retrying = true;
+    window.setTimeout(() => {
+      clearVectorAttribution.retrying = false;
+      if (activeLayerName === VECTOR_LAYER_NAME) return;
+      const again = document.querySelector('.leaflet-control-attribution');
+      if (again && /OpenFreeMap|OpenMapTiles/i.test(again.innerHTML)) clearVectorAttribution();
+    }, 400);
+  }
 }
 
 function persistMapView(name) {
@@ -1196,6 +1233,7 @@ function updateMapLegend() {
   ensureMapLegendHost();
   if (!mapLegendEl) return;
   const theme = dataLayerState.irradiacao ? 'irradiacao' : (dataLayerState.vento ? 'vento' : (dataLayerState.ventoAtual ? 'ventoAtual' : ''));
+  if (theme === 'irradiacao' || theme === 'vento') loadGibsPeriods();
   if (!theme) {
     mapLegendEl.classList.add('is-hidden');
     mapLegendEl.innerHTML = '';
@@ -1206,7 +1244,7 @@ function updateMapLegend() {
     mapLegendEl.innerHTML = `
       <strong>Demonstrativo · Irradiação MERRA-2</strong>
       <img class="map-legend-img" src="https://gibs.earthdata.nasa.gov/legends/MERRA2_Incident_Shortwave_Over_Land_Monthly_H.png" alt="Legenda oficial GIBS de irradiação incidente sobre o continente, em W/m²">
-      <p>Período: média mensal GIBS (camada MERRA2_Incident_Shortwave_Over_Land_Monthly). Unidade W/m². Não é previsão para hoje.</p>`;
+      <p>Período: ${gibsPeriodLabel('irradiacao')}. Unidade W/m². Não é previsão para hoje.</p>`;
     return;
   }
   if (theme === 'ventoAtual') {
@@ -1218,7 +1256,35 @@ function updateMapLegend() {
   mapLegendEl.innerHTML = `
     <strong>Demonstrativo · Vento MERRA-2</strong>
     <img class="map-legend-img" src="https://gibs.earthdata.nasa.gov/legends/MERRA2_Surface_Wind_Speed_Monthly_H.png" alt="Legenda oficial GIBS de vento de superfície, em m/s">
-    <p>Período: média mensal GIBS (camada MERRA2_Surface_Wind_Speed_Monthly). Unidade m/s.</p>`;
+    <p>Período: ${gibsPeriodLabel('vento')}. Unidade m/s.</p>`;
+}
+
+let gibsPeriods = { irradiacao: '', vento: '' };
+
+function gibsPeriodLabel(theme) {
+  const value = gibsPeriods[theme];
+  if (value) return value;
+  return 'consultando o período GIBS';
+}
+
+function loadGibsPeriods() {
+  if (gibsPeriods.irradiacao && gibsPeriods.vento) return;
+  fetch('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml')
+    .then((res) => (res.ok ? res.text() : ''))
+    .then((xml) => {
+      if (!xml) return;
+      const pick = (layer) => {
+        const idx = xml.indexOf(layer);
+        if (idx < 0) return '';
+        const slice = xml.slice(idx, idx + 4000);
+        const match = slice.match(/<Default>([^<]+)<\/Default>/);
+        return match ? match[1] : '';
+      };
+      gibsPeriods.irradiacao = pick('MERRA2_Incident_Shortwave_Over_Land_Monthly');
+      gibsPeriods.vento = pick('MERRA2_Surface_Wind_Speed_Monthly');
+      updateMapLegend();
+    })
+    .catch(() => {});
 }
 
 function ensureMapLegendHost() {
@@ -1497,9 +1563,7 @@ function addMapViewPanel() {
       const sheet = container.querySelector('.map-view-sheet');
       const closeSheet = () => {
         sheet.setAttribute('hidden', '');
-        const toolsSheet = document.getElementById('map-tools-sheet');
-        const toolsClose = toolsSheet && !toolsSheet.hidden ? toolsSheet.querySelector('.map-tools-sheet-close') : null;
-        if (toolsClose) toolsClose.click();
+        if (typeof window.renewhubCloseMapTools === 'function') window.renewhubCloseMapTools();
         sheet.classList.remove('map-tools-sheet', 'map-layers-sheet');
         if (sheet.parentNode !== container) container.appendChild(sheet);
         toggle.setAttribute('aria-expanded', 'false');
@@ -1672,7 +1736,7 @@ async function activateOptionalVectorLayer() {
       }
       const layer = L.maplibreGL({
         style: 'https://tiles.openfreemap.org/styles/dark',
-        attribution: '<a href="https://openfreemap.org/">OpenFreeMap</a> &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        attribution: VECTOR_ATTRIBUTION
       });
       layer.on('add', () => {
         const gl = typeof layer.getMaplibreMap === 'function' ? layer.getMaplibreMap() : null;
@@ -1690,6 +1754,7 @@ async function activateOptionalVectorLayer() {
   }
   try {
     const layer = await vectorLayerPromise;
+    if (activeLayerName !== VECTOR_LAYER_NAME) return;
     Object.keys(baseLayers).forEach((name) => {
       if (baseLayers[name] && map.hasLayer(baseLayers[name])) map.removeLayer(baseLayers[name]);
     });
@@ -1776,6 +1841,7 @@ function initMap() {
   const vectorPlaceholder = L.layerGroup();
   baseLayers[VECTOR_LAYER_NAME] = vectorPlaceholder;
   addMapViewPanel();
+  loadGibsPeriods();
   syncDarkReferenceOverlay();
   map.on('zoomend', syncHubLabels);
   map.on('zoomend', syncRoadsOverlay);
@@ -4773,14 +4839,19 @@ function applyClimatologyMetrics(lat, lon, parsed) {
 }
 
 function ensureMapMonthClose(panel) {
-  if (!panel || panel.querySelector('.map-month-close')) return;
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'map-month-close';
-  btn.setAttribute('aria-label', 'Fechar gráfico mensal');
-  btn.textContent = '✕';
+  if (!panel) return;
+  let btn = panel.querySelector('.map-month-close');
+  if (!btn) {
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'map-month-close';
+    btn.setAttribute('aria-label', 'Fechar gráfico mensal');
+    btn.textContent = '✕';
+    panel.insertBefore(btn, panel.firstChild);
+  }
+  if (btn.dataset.bound === '1') return;
+  btn.dataset.bound = '1';
   btn.addEventListener('click', () => panel.classList.add('hidden'));
-  panel.insertBefore(btn, panel.firstChild);
 }
 
 async function renderMapMonthChart() {
