@@ -249,3 +249,9 @@ Os ícones `icons/icon-192.png` (192×192) e `icons/icon-512.png` (512×512) for
 A regra dos pontos de digitação em `animations.css` aplicava `width/height: 6px` também a `.showcase-card`, `.workflow-card` e outros blocos, o que encolhia os cards da biblioteca na home, desorganizava “Como funciona em 3 etapas” e fazia o texto vazar sobre o rodapé no celular. A regra ficou restrita a `.rh-typing-dots span`. A camada Escuro do mapa deixou o CARTO (marca d’água “API KEY REQUIRED”) e passou a usar o basemap escuro da Esri, sem chave; Ruas continua no OpenStreetMap com atribuição. `CACHE_NAME` do service worker: `renewhub-v9`.
 
 **Status: TERMINADO.**
+
+## Catálogo de recursos e dados brasileiros — 31/12/2026
+
+- Adicionado docs/RESOURCES.md com recursos verificados para Design, Aesthetic, AI Tech e Tester.
+- Adicionado ao simulador painel sob demanda com tarifas residenciais da ANEEL, fatores de capacidade do ONS em gráfico uPlot, busca MiniSearch e ícones Lucide.
+- Atualização manual dos dados: node scripts/update-brazil-data.js. Cache PWA atualizado para renewhub-v11.

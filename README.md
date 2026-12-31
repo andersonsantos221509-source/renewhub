@@ -38,3 +38,7 @@ Ideal para triagem de sites por empresas e análise de potencial por qualquer pe
   1. Gere sua chave em [Google AI Studio](https://aistudio.google.com/apikey).
   2. Copie `.env.example` para `.env` (ou configure nas variáveis de ambiente da Vercel/servidor) e defina `GEMINI_API_KEY`.
   3. O front-end chama `/api/ai-chat` (`api/ai-chat.js`), mantendo a chave fora do navegador e do repositório.
+
+## Painel de dados do Brasil e recursos para desenvolvimento
+
+O [simulador](simulador.html) inclui tarifas residenciais da ANEEL, fatores de capacidade do ONS e busca de equipamentos. Veja o [catálogo de recursos e instruções de atualização](docs/RESOURCES.md).

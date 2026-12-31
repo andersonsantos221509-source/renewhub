@@ -11851,7 +11851,10 @@
     appendMessage('user', prompt);
 
     const state = getState();
-    const ragChunks = retrieveRelevantChunks(prompt);
+    let ragChunks = retrieveRelevantChunks(prompt);
+    const brazilChunks = typeof window !== 'undefined' && window.RenewHubBrazil
+      ? window.RenewHubBrazil.contextFor(prompt) : [];
+    if (brazilChunks.length) ragChunks = brazilChunks.concat(ragChunks).slice(0, Math.max(3, brazilChunks.length));
     const snapshot = shouldInjectLocationContext(prompt, state, ragChunks)
       ? buildCompactSnapshot(state)
       : null;
@@ -11886,6 +11889,9 @@
       if (!reply) {
         setModeBadge('Modo local', false);
         reply = generateLocalResponse(prompt, state, ragChunks);
+        if (reply && brazilChunks.length) {
+          reply += '\n' + brazilChunks.map(chunk => '- ' + chunk.content).join('\n');
+        }
         if (!meta) meta = ragChunks.length ? `Modo local · ${ragChunks.length} ref.` : 'Modo local';
       }
 
