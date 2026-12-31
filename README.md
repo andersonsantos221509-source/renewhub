@@ -54,3 +54,6 @@ A página **Conta de energia** (`conta-energia.html`, PR #5) já oferece foto, c
 - O endpoint `POST /api/ai-chat` com `mode: "bill-extract"` recusa imagem, redige o texto de novo no servidor e devolve só os campos numéricos/cadastrais úteis. No GitHub Pages esse endpoint não existe; a leitura local continua funcionando.
 
 Testes offline: `node scripts/bill-estimator-check.js` (também roda em `node scripts/ci-check.js`).
+## Painel de dados do Brasil e recursos para desenvolvimento
+
+O [simulador](simulador.html) inclui tarifas residenciais da ANEEL, fatores de capacidade do ONS e busca de equipamentos. Veja o [catálogo de recursos e instruções de atualização](docs/RESOURCES.md).

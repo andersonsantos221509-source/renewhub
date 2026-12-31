@@ -279,3 +279,10 @@ A regra dos pontos de digitação em `animations.css` aplicava `width/height: 6p
 - O extrator faz OCR local, redige dados pessoais, descarta a imagem da memória e devolve o contrato esperado (`source: "ocr"`). `BILL_ENDPOINT` permanece nulo: nenhuma imagem é enviada.
 - A página ganhou aviso de processamento local, preenchimento manual se o OCR falhar, estimativa com NASA POWER/Open-Meteo (kWp, Fio B, payback, vento) e revisão Gemini opcional, desmarcada, só com texto redigido.
 - Cache do service worker: `renewhub-v13`.
+---
+
+## Catálogo de recursos e dados brasileiros — 31/12/2026
+
+- Adicionado docs/RESOURCES.md com recursos verificados para Design, Aesthetic, AI Tech e Tester.
+- Adicionado ao simulador painel sob demanda com tarifas residenciais da ANEEL, fatores de capacidade do ONS em gráfico uPlot, busca MiniSearch e ícones Lucide.
+- Atualização manual dos dados: node scripts/update-brazil-data.js. Cache PWA atualizado para renewhub-v12.

@@ -20,3 +20,6 @@ jobs:
 
       - name: Run RenewHub CI checks
         run: node scripts/ci-check.js
+
+      - name: Test Brazil energy data integration
+        run: node scripts/test-brazil-data.js
