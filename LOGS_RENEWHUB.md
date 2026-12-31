@@ -321,3 +321,12 @@ Validação: `node scripts/ci-check.js` aprovado; overflow horizontal 0 em index
 4. `CACHE_NAME`: `renewhub-v16`, depois do merge com a `main` (`renewhub-v14` e `./bill-estimator.js` no precache).
 
 **Status: TERMINADO.**
+
+## 31/12/2026 — UX do chat e mapa
+
+- Markdown do chat com marked e DOMPurify carregados sob demanda, lista de tags permitidas e links com `rel="noopener noreferrer"`. O renderizador seguro anterior continua como fallback.
+- Streaming opcional no proxy: `streamGenerateContent?alt=sse`, eventos `data: {"delta":"..."}`. O modo JSON continua como fallback.
+- Cliente lê SSE com TextDecoder em modo stream, agrupa pintura com requestAnimationFrame, botão Parar e rolagem só quando o usuário está a menos de 80 px do final, com botão "Ir para o final".
+- Região `role="status"` anuncia só início e fim da geração. No celular, o drawer usa visualViewport e safe-area; o campo fica com 16 px. O foco volta ao Consultor ao fechar.
+- Mapa: preferCanvas, zoom fracionário, animações respeitando reduced motion, updateWhenIdle em ponteiro grosso. Camada vetorial OpenFreeMap só carrega MapLibre quando o usuário pede.
+- Cache do service worker: `renewhub-v17`.

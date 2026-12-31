@@ -605,7 +605,9 @@ function createBaseLayers() {
   return {
     'Escuro': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
       attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
-      maxZoom: 16
+      maxZoom: 16,
+      updateWhenIdle: window.matchMedia && window.matchMedia('(pointer: coarse)').matches,
+      detectRetina: false
     }),
     'Satélite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
       attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
@@ -643,6 +645,8 @@ function resetGlobalView() {
 }
 
 function initMap() {
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   map = L.map('map', {
     center: GLOBAL_VIEW.center,
     zoom: GLOBAL_VIEW.zoom,
@@ -651,7 +655,12 @@ function initMap() {
     worldCopyJump: true,
     zoomControl: false,
     maxBounds: [[-85, -Infinity], [85, Infinity]],
-    maxBoundsViscosity: 0.85
+    maxBoundsViscosity: 0.85,
+    preferCanvas: true,
+    zoomSnap: 0.5,
+    zoomDelta: 0.5,
+    fadeAnimation: !reduceMotion,
+    zoomAnimation: !reduceMotion
   });
 
   baseLayers = createBaseLayers();
@@ -679,6 +688,7 @@ function initMap() {
 
   injectMapCoreStyles();
   injectCompareStyles();
+  addOptionalVectorLayerControl(map);
 
   const CompareControl = L.Control.extend({
     options: { position: 'topleft' },
@@ -15833,3 +15843,76 @@ window.RenewHubContext = Object.defineProperties(window.RenewHubContext || {}, {
     }
   }
 });
+
+
+function loadMapScript(src) {
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[data-rh-src="' + src + '"]');
+    if (existing && existing.dataset.loaded === 'true') return resolve();
+    const script = existing || document.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.dataset.rhSrc = src;
+    script.onload = () => { script.dataset.loaded = 'true'; resolve(); };
+    script.onerror = () => { script.remove(); reject(new Error('Falha ao carregar mapa vetorial')); };
+    if (!existing) document.head.appendChild(script);
+  });
+}
+
+function loadMapCss(href) {
+  if (document.querySelector('link[data-rh-href="' + href + '"]')) return;
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = href;
+  link.dataset.rhHref = href;
+  document.head.appendChild(link);
+}
+
+function addOptionalVectorLayerControl(mapInstance) {
+  if (!mapInstance || document.getElementById('map-vector-btn')) return;
+  const control = L.control({ position: 'topright' });
+  control.onAdd = function () {
+    const wrap = L.DomUtil.create('div', 'leaflet-control');
+    const btn = L.DomUtil.create('button', 'map-vector-btn', wrap);
+    btn.type = 'button';
+    btn.id = 'map-vector-btn';
+    btn.textContent = 'Vetorial escuro';
+    btn.title = 'Carregar camada vetorial opcional OpenFreeMap';
+    L.DomEvent.disableClickPropagation(wrap);
+    btn.addEventListener('click', async () => {
+      const previous = baseLayers[activeLayerName] || baseLayers['Escuro'];
+      btn.disabled = true;
+      try {
+        const canvas = document.createElement('canvas');
+        const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+        if (!gl) throw new Error('WebGL indisponível');
+        loadMapCss('https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css');
+        await loadMapScript('https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js');
+        await loadMapScript('https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/dist/leaflet-maplibre-gl.js');
+        if (!L.maplibreGL) throw new Error('Ponte MapLibre indisponível');
+        const vector = L.maplibreGL({
+          style: 'https://tiles.openfreemap.org/styles/dark',
+          attribution: '<a href="https://openfreemap.org/">OpenFreeMap</a> &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        });
+        if (previous && mapInstance.hasLayer(previous)) mapInstance.removeLayer(previous);
+        vector.addTo(mapInstance);
+        vector.on('add', () => {
+          const glMap = vector.getMaplibreMap && vector.getMaplibreMap();
+          if (!glMap) return;
+          glMap.once('error', () => {
+            if (mapInstance.hasLayer(vector)) mapInstance.removeLayer(vector);
+            if (previous && !mapInstance.hasLayer(previous)) previous.addTo(mapInstance);
+          });
+        });
+        btn.textContent = 'Vetorial ativo';
+      } catch (_) {
+        if (previous && !mapInstance.hasLayer(previous)) previous.addTo(mapInstance);
+        btn.disabled = false;
+        btn.textContent = 'Vetorial indisponível';
+      }
+    });
+    return wrap;
+  };
+  control.addTo(mapInstance);
+}
+
