@@ -174,6 +174,87 @@ async function handleBillExtract(req, res, body, apiKey) {
   }
 }
 
+
+function wantsStream(req, body) {
+  if (body && body.stream === true) return true;
+  const accept = String((req.headers && req.headers.accept) || '');
+  return accept.includes('text/event-stream');
+}
+
+function writeSse(res, obj) {
+  res.write('data: ' + JSON.stringify(obj) + '\n\n');
+}
+
+async function streamGemini(req, res, payload, apiKey, model) {
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':streamGenerateContent?alt=sse&key=' + encodeURIComponent(apiKey);
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => { try { controller.abort(); } catch (_) {} }, 25000);
+  const onClose = () => { try { controller.abort(); } catch (_) {} };
+  if (typeof req.on === 'function') req.on('close', onClose);
+  try {
+    const upstream = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    if (!upstream.ok || !upstream.body) {
+      const data = await upstream.json().catch(() => null);
+      return res.status(502).json({
+        error: data?.error?.message || ('Gemini HTTP ' + upstream.status),
+        fallback: true
+      });
+    }
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('X-Accel-Buffering', 'no');
+    const reader = upstream.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let emitted = false;
+    const flushBlock = (block) => {
+      const data = block.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart()).join('\n');
+      if (!data || data === '[DONE]') return;
+      let parsed;
+      try { parsed = JSON.parse(data); } catch (_) { return; }
+      const delta = parsed?.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('') || '';
+      if (delta) {
+        emitted = true;
+        writeSse(res, { delta });
+      }
+    };
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+      buffer = buffer.replace(/\r\n/g, '\n');
+      let end;
+      while ((end = buffer.indexOf('\n\n')) !== -1) {
+        flushBlock(buffer.slice(0, end));
+        buffer = buffer.slice(end + 2);
+      }
+      if (done) break;
+    }
+    if (buffer.trim()) flushBlock(buffer);
+    if (!emitted) writeSse(res, { error: 'Resposta vazia do modelo' });
+    res.write('data: [DONE]\n\n');
+    return res.end();
+  } catch (err) {
+    const aborted = err && err.name === 'AbortError';
+    if (!res.headersSent) {
+      return res.status(aborted ? 504 : 502).json({ error: aborted ? 'Tempo esgotado ao consultar API Gemini' : 'Falha ao conectar à API Gemini', fallback: true });
+    }
+    try {
+      writeSse(res, { error: aborted ? 'stopped' : 'stream' });
+      res.write('data: [DONE]\n\n');
+      res.end();
+    } catch (_) {}
+  } finally {
+    clearTimeout(timeoutId);
+    if (typeof req.off === 'function') req.off('close', onClose);
+  }
+}
+
 module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     res.setHeader('Allow', 'POST, OPTIONS');
@@ -233,6 +314,10 @@ module.exports = async function handler(req, res) {
     payload.system_instruction = {
       parts: [{ text: STATIC_SYSTEM_INSTRUCTION }]
     };
+  }
+
+  if (wantsStream(req, body)) {
+    return streamGemini(req, res, payload, apiKey, model);
   }
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
