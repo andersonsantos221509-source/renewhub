@@ -36,8 +36,15 @@ let pendingMapClickMarker = null;
 let pendingMapClickCoords = null;
 
 function clearPendingMapClickMarker() {
-  if (pendingMapClickMarker && typeof map !== 'undefined' && map) {
-    try { map.removeLayer(pendingMapClickMarker); } catch (_) {}
+  if (pendingMapClickMarker) {
+    try {
+      const p = pendingMapClickMarker.getPopup && pendingMapClickMarker.getPopup();
+      if (p && typeof p.remove === 'function') p.remove();
+      if (typeof map !== 'undefined' && map) {
+        map.closePopup();
+        map.removeLayer(pendingMapClickMarker);
+      }
+    } catch (_) {}
   }
   pendingMapClickMarker = null;
   pendingMapClickCoords = null;
@@ -1052,8 +1059,37 @@ function initMap() {
             <button type="button" class="map-popup-confirm-btn" data-cancel-map-click>Cancelar</button>
           </div>
         </div>`
-      )
-      .openPopup();
+      );
+    pendingMapClickMarker.on('popupopen', (popupEv) => {
+      const popupEl = popupEv && popupEv.popup ? popupEv.popup.getElement() : null;
+      if (!popupEl) return;
+      const cBtn = popupEl.querySelector('[data-confirm-map-click]');
+      const xBtn = popupEl.querySelector('[data-cancel-map-click]');
+      if (cBtn) {
+        cBtn.addEventListener('click', (clickEv) => {
+          clickEv.preventDefault();
+          clickEv.stopPropagation();
+          const target = pendingMapClickCoords;
+          clearPendingMapClickMarker();
+          if (target) {
+            currentLocationLabel = '';
+            setLocation(target.lat, target.lon);
+          }
+        });
+      }
+      if (xBtn) {
+        xBtn.addEventListener('click', (clickEv) => {
+          clickEv.preventDefault();
+          clickEv.stopPropagation();
+          clearPendingMapClickMarker();
+          if (currentLat !== null && currentLon !== null) {
+            updateCoordsBadge(currentLat, currentLon, true);
+          }
+          showCoordsFeedback('Seleção no mapa cancelada.', { isError: false, restoreAfterMs: 3500 });
+        });
+      }
+    });
+    pendingMapClickMarker.openPopup();
     showCoordsFeedback(`Ponto marcado (${coords.lat.toFixed(4)}, ${coords.lon.toFixed(4)}). Confirme no popup para carregar dados.`, {
       isError: false,
       restoreAfterMs: 6000
@@ -2936,7 +2972,54 @@ function getCoordCacheKey(namespace, lat, lon) {
   return `${namespace}:${Number(lat).toFixed(3)},${Number(lon).toFixed(3)}`;
 }
 
-function getCachedCoordData(namespace, lat, lon, options = {}) {
+let lastApiCacheMeta = null;
+
+function formatCacheTimestampPtBr(ts) {
+  if (!Number.isFinite(ts)) return '';
+  try {
+    return new Date(ts).toLocaleString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  } catch (_) {
+    return '';
+  }
+}
+
+function updateCacheStatusBar(meta) {
+  lastApiCacheMeta = meta || null;
+  if (typeof document === 'undefined') return;
+  const coordsEl = document.getElementById('current-coords');
+  if (!coordsEl || !coordsEl.parentElement) return;
+  let bar = document.getElementById('rh-api-cache-bar');
+  if (!meta || currentLat === null || currentLon === null) {
+    if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+    return;
+  }
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'rh-api-cache-bar';
+    bar.style.cssText = 'margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:0.78rem;color:#94a3b8;';
+    coordsEl.parentElement.appendChild(bar);
+  }
+  const timeStr = formatCacheTimestampPtBr(meta.ts);
+  const label = meta.fromCache
+    ? (meta.isStale ? `Cache offline (${timeStr})` : `Cache local (${timeStr})`)
+    : `Atualizado agora (${timeStr})`;
+  bar.innerHTML = `<span>${escapeHtml(label)}</span><button type="button" id="rh-force-refresh-btn" style="border:1px solid rgba(56,189,248,0.4);background:rgba(14,165,233,0.12);color:#7dd3fc;border-radius:6px;padding:3px 8px;font-size:0.76rem;font-weight:600;cursor:pointer;">↻ Atualizar dados</button>`;
+  const btn = bar.querySelector('#rh-force-refresh-btn');
+  if (btn) {
+    btn.addEventListener('click', () => {
+      if (currentLat !== null && currentLon !== null) {
+        fetchLocationData(currentLat, currentLon, { forceRefresh: true });
+      }
+    });
+  }
+}
+
+function getCachedCoordMeta(namespace, lat, lon, options = {}) {
   hydrateCoordApiCache();
   const key = getCoordCacheKey(namespace, lat, lon);
   const entry = coordApiCache.get(key);
@@ -2948,7 +3031,12 @@ function getCachedCoordData(namespace, lat, lon, options = {}) {
   // Atualiza ordem LRU
   coordApiCache.delete(key);
   coordApiCache.set(key, entry);
-  return entry.data;
+  return { data: entry.data, ts: entry.ts, isStale: isExpired };
+}
+
+function getCachedCoordData(namespace, lat, lon, options = {}) {
+  const meta = getCachedCoordMeta(namespace, lat, lon, options);
+  return meta ? meta.data : null;
 }
 
 function setCachedCoordData(namespace, lat, lon, data) {
@@ -3016,7 +3104,15 @@ async function fetchJsonWithTimeout(url, parentSignal, timeoutMs = LOCATION_FETC
   }
 }
 
-async function fetchLocationData(lat, lon) {
+async function fetchLocationData(lat, lon, options = {}) {
+  const forceRefresh = Boolean(options && options.forceRefresh);
+  if (forceRefresh) {
+    hydrateCoordApiCache();
+    ['power30d', CLIMATOLOGY_CACHE_NAMESPACE, 'openmeteo24h'].forEach((ns) => {
+      coordApiCache.delete(getCoordCacheKey(ns, lat, lon));
+    });
+    persistCoordApiCache();
+  }
   if (activeLocationAbortController) {
     try {
       activeLocationAbortController.abort();
@@ -3159,6 +3255,11 @@ async function fetchLocationData(lat, lon) {
   saveLocationToStorage();
 
   if (loading) loading.classList.add('hidden');
+  const powerMeta = getCachedCoordMeta('power30d', lat, lon, { allowStale: true })
+    || getCachedCoordMeta('openmeteo24h', lat, lon, { allowStale: true });
+  updateCacheStatusBar(powerMeta
+    ? { ts: powerMeta.ts, fromCache: !forceRefresh && (Date.now() - powerMeta.ts > 5000), isStale: powerMeta.isStale }
+    : { ts: Date.now(), fromCache: false, isStale: false });
   updateMarkerPopup();
   calculateEconomy();
   emitRenewHubUpdate('renewhub:data-updated');
