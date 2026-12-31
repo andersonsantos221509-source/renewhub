@@ -22,7 +22,7 @@ Abra `index.html` em um navegador moderno. A aplicação é 100% client-side.
 ## Stack
 
 - HTML/CSS/JS puro
-- Leaflet + CARTO dark tiles
+- Leaflet + Esri dark tiles / OpenStreetMap
 - Chart.js
 - NASA POWER REST API
 - Nominatim (OpenStreetMap) para geocoding

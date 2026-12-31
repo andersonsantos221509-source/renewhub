@@ -108,6 +108,16 @@ for (const expected of pngIcons) {
 }
 console.log('[OK] manifest.webmanifest valid');
 
+// 4b. Layout/tile regression guards (typing-dot CSS must not shrink cards; map tiles must stay keyless)
+const animationsCss = fs.readFileSync(path.join(root, 'animations.css'), 'utf8');
+assert.ok(/\.rh-typing-dots span\s*\{/.test(animationsCss), 'animations.css missing scoped typing-dot rule');
+assert.ok(!/\.rh-typing-dots span\s*,[\s\S]{0,240}width:\s*6px/.test(animationsCss), 'Typing-dot size rules must not target layout cards');
+const appJs = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+assert.ok(!appJs.includes('basemaps.cartocdn.com'), 'Map tiles still reference CARTO, which watermarks tiles without an API key');
+assert.ok(appJs.includes('World_Dark_Gray_Base'), 'Dark map layer must use a keyless Esri basemap');
+assert.ok(appJs.includes('tile.openstreetmap.org'), 'Street map layer must keep OpenStreetMap tiles with attribution');
+console.log('[OK] Mobile layout and keyless map tile guards passed');
+
 // 5. Simulator financial & BESS edge-case unit tests
 const sim = require(path.join(root, 'simulador.js'));
 
