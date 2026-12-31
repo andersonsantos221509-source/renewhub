@@ -249,3 +249,19 @@ Os ícones `icons/icon-192.png` (192×192) e `icons/icon-512.png` (512×512) for
 A regra dos pontos de digitação em `animations.css` aplicava `width/height: 6px` também a `.showcase-card`, `.workflow-card` e outros blocos, o que encolhia os cards da biblioteca na home, desorganizava “Como funciona em 3 etapas” e fazia o texto vazar sobre o rodapé no celular. A regra ficou restrita a `.rh-typing-dots span`. A camada Escuro do mapa deixou o CARTO (marca d’água “API KEY REQUIRED”) e passou a usar o basemap escuro da Esri, sem chave; Ruas continua no OpenStreetMap com atribuição. `CACHE_NAME` do service worker: `renewhub-v9`.
 
 **Status: TERMINADO.**
+
+---
+
+## Polish estético — tema escuro ciano/verde — 31/12/2026 (09:30, horário de Fortaleza / UTC-3)
+
+Melhorias visuais focadas, sem alterar hooks de JS:
+
+1. **Paleta (`styles.css`, `library.css`)**: tokens consolidados de fundo, superfície, borda, texto e acentos ciano/verde, com glows, gradiente do hero e contraste WCAG AA mantido.
+2. **Tipografia**: IBM Plex no simulador; `line-height` 1.55 no `body`; hierarquia de títulos com tracking negativo.
+3. **Animações (`animations.css`)**: entrada suave do hero/cards, microinterações de hover/focus, glows ciano/verde e `prefers-reduced-motion` cobrindo as novas animações. A regra `.rh-typing-dots span` permanece isolada.
+4. **Responsividade**: overflow da biblioteca em 768 px corrigido (`item-grid`/`item-actions`); folga inferior no mobile para o botão Consultor.
+5. **Polish**: seleção, scrollbar, `:focus-visible`, raios e sombras. `CACHE_NAME`: `renewhub-v10`.
+
+Validação: `node scripts/ci-check.js` aprovado; overflow horizontal 0 em index/simulador/biblioteca/placas/materiais (desktop, tablet, mobile).
+
+**Status: TERMINADO.**
