@@ -586,8 +586,15 @@
     const emptyEl = document.querySelector("[data-empty-state]");
     let activeFilter = "all";
 
+    function normalizeSearchText(str) {
+      return String(str || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+    }
+
     function applyFilter() {
-      const q = (searchInput ? searchInput.value : "").trim().toLowerCase();
+      const q = normalizeSearchText((searchInput ? searchInput.value : "").trim());
       const cards = Array.from(document.querySelectorAll("[data-filter-item]"));
       const rows = Array.from(document.querySelectorAll("[data-filter-row]"));
       let visible = 0;
@@ -595,7 +602,7 @@
       cards.forEach((el) => {
         const tag = (el.getAttribute("data-tag") || "").toLowerCase();
         const grp = (el.getAttribute("data-group") || "").toLowerCase();
-        const hay = (el.getAttribute("data-search") || el.textContent || "").toLowerCase();
+        const hay = normalizeSearchText(el.getAttribute("data-search") || el.textContent || "");
         const matchTag = activeFilter === "all" || tag === activeFilter || grp === activeFilter;
         const matchQuery = !q || hay.includes(q);
         const show = matchTag && matchQuery;
@@ -605,7 +612,7 @@
 
       rows.forEach((row) => {
         const tag = (row.getAttribute("data-tag") || "").toLowerCase();
-        const hay = (row.textContent || "").toLowerCase();
+        const hay = normalizeSearchText(row.textContent || "");
         const matchTag = activeFilter === "all" || tag === activeFilter;
         const matchQuery = !q || hay.includes(q);
         row.style.display = matchTag && matchQuery ? "" : "none";
