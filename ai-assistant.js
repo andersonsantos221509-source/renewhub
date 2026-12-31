@@ -11403,10 +11403,13 @@
       proxyAvailable = false;
       return null;
     }
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => { try { controller.abort(); } catch (_) {} }, 16000) : null;
     try {
       const res = await fetch(AI_CONFIG.proxyEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller ? controller.signal : undefined,
         body: JSON.stringify({
           message,
           history: sanitizeHistory(chatHistory),
@@ -11430,6 +11433,8 @@
     } catch {
       proxyAvailable = false;
       return null;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
     }
   }
 
