@@ -101,6 +101,79 @@ function buildDynamicUserTurn(message, context, ragChunks, tone) {
   return parts.join('\n\n');
 }
 
+
+// Revisão opcional de texto de conta de luz. Recebe somente texto já redigido no navegador.
+// Não aceita imagem e não registra o conteúdo.
+function redactBillTextServer(text) {
+  let s = String(text || '').slice(0, 2500);
+  s = s.replace(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g, '[removido]');
+  s = s.replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '[removido]');
+  s = s.replace(/\b[\w.+-]+@[\w-]+\.[\w.]+\b/g, '[removido]');
+  const label = /\b(NOME|CLIENTE|TITULAR|CONSUMIDOR|CPF|CNPJ|ENDERECO|ENDEREÇO|UC|UNIDADE CONSUMIDORA|INSTALACAO|INSTALAÇÃO|MEDIDOR)\b/i;
+  return s.split('\n').map((line) => {
+    const m = line.match(label);
+    if (!m) return line.replace(/\b\d{6,}\b/g, '[removido]');
+    const cut = m.index + m[0].length;
+    const cep = line.slice(cut).match(/\b\d{5}-\d{3}\b/);
+    return line.slice(0, cut) + ' [removido]' + (cep ? ' CEP ' + cep[0] : '');
+  }).join('\n');
+}
+
+async function handleBillExtract(req, res, body, apiKey) {
+  if (body && (body.image || body.imageBase64 || body.inlineData)) {
+    return res.status(400).json({ error: 'Envie apenas texto redigido; imagens não são aceitas.', fallback: true });
+  }
+  const text = typeof body?.text === 'string' ? redactBillTextServer(body.text) : '';
+  if (!text.trim()) return res.status(400).json({ error: 'Texto obrigatório', fallback: true });
+  const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+  const prompt = [
+    'Extraia dados de uma conta de energia brasileira a partir do texto abaixo.',
+    'Responda somente JSON com as chaves: consumptionKwh, tariffBrlKwh, referenceMonth, distributor, city, uf.',
+    'Use null quando o dado não existir. Números com ponto decimal. Não inclua dados pessoais.',
+    'TEXTO:',
+    text
+  ].join('\n');
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(apiKey);
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => { try { controller.abort(); } catch (_) {} }, 15000);
+  try {
+    const upstream = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0, maxOutputTokens: 220, responseMimeType: 'application/json' }
+      }),
+      signal: controller.signal
+    });
+    const data = await upstream.json().catch(() => null);
+    if (!upstream.ok) return res.status(502).json({ error: 'Falha na revisão externa', fallback: true });
+    const reply = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim() || '';
+    let parsed;
+    try {
+      parsed = JSON.parse(reply.replace(/^```json\s*|\s*```$/g, ''));
+    } catch (_) {
+      return res.status(502).json({ error: 'Resposta inválida', fallback: true });
+    }
+    const num = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+    const str = (v, n) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
+    return res.status(200).json({
+      fields: {
+        consumptionKwh: num(parsed.consumptionKwh),
+        tariffBrlKwh: num(parsed.tariffBrlKwh),
+        referenceMonth: str(parsed.referenceMonth, 12),
+        distributor: str(parsed.distributor, 40),
+        city: str(parsed.city, 60),
+        uf: str(parsed.uf, 2)
+      }
+    });
+  } catch (_) {
+    return res.status(502).json({ error: 'Falha na revisão externa', fallback: true });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     res.setHeader('Allow', 'POST, OPTIONS');
@@ -126,6 +199,10 @@ module.exports = async function handler(req, res) {
     } catch {
       return res.status(400).json({ error: 'JSON inválido' });
     }
+  }
+
+  if (body?.mode === 'bill-extract') {
+    return handleBillExtract(req, res, body, apiKey);
   }
 
   const message = typeof body?.message === 'string' ? body.message.trim() : '';

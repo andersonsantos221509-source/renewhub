@@ -262,6 +262,23 @@ A regra dos pontos de digitação em `animations.css` aplicava `width/height: 6p
 
 **Status: TERMINADO.**
 
+## 31/12/2026 — Estimativa pela foto da conta de luz
+
+- Nova seção na página inicial para estimar geração e economia a partir de foto JPEG/PNG da conta (arquivo ou câmera), com recorte por arraste no canvas.
+- OCR local com Tesseract.js (`por`), carregado só no uso. Campos extraídos ficam editáveis.
+- Pré-dimensionamento: kWp = consumo compensável / (HSP × 30 × 0,85), módulos de 550 Wp, geração anual, economia com custo de disponibilidade e Fio B da Lei 14.300, payback e nota de vento.
+- Privacidade: foto só em memória, sem armazenamento nem envio; descarte dos canvas e object URLs; redação de nome, CPF/CNPJ, endereço e UC/instalação/cliente no texto e nas caixas do OCR; Gemini apenas com opt-in e somente texto redigido. Aviso visível na interface.
+- Resumo compacto pode entrar no contexto do assistente, já redigido, quando a pergunta for pertinente.
+- Cache do service worker: `renewhub-v12`, com `bill-estimator.js` no precache.
+- Testes offline em `scripts/bill-estimator-check.js`.
+
+## 31/12/2026 — Integração com a página de conta de energia (PR #5)
+
+- O PR #5 foi incorporado à `main` e trouxe `conta-energia.html`, com recorte e modo demonstração.
+- A interface duplicada na calculadora deixou de ser injetada. `bill-estimator.js` registra `window.RenewHubBillExtractor` para a página existente.
+- O extrator faz OCR local, redige dados pessoais, descarta a imagem da memória e devolve o contrato esperado (`source: "ocr"`). `BILL_ENDPOINT` permanece nulo: nenhuma imagem é enviada.
+- A página ganhou aviso de processamento local, preenchimento manual se o OCR falhar, estimativa com NASA POWER/Open-Meteo (kWp, Fio B, payback, vento) e revisão Gemini opcional, desmarcada, só com texto redigido.
+- Cache do service worker: `renewhub-v13`.
 ---
 
 ## Catálogo de recursos e dados brasileiros — 31/12/2026
@@ -301,6 +318,6 @@ Validação: `node scripts/ci-check.js` aprovado; overflow horizontal 0 em index
 1. Fundo da biblioteca e da página principal unificado em `#080c14` (`--bg` / `--bg-base`). Sobras `#0b0f14`/`#080c14` passaram a usar o token. Em `animations.css`, os néons `#00d4ff`/`#00ff88` e `--rh-neon-*` foram trocados pelos acentos `--rh-cyan-light` e `--rh-green-light`.
 2. Animações do mascote ficaram mais curtas e sutis (2–3 ciclos, menor deslocamento). Durações e easing passaram a `--t-fast`, `--t-med` e `--ease`. `prefers-reduced-motion` permanece.
 3. Botões e cards compartilham raio, borda, hover com `--rh-cyan` e foco com `--rh-focus` em `styles.css`, `library.css`, `conta-energia.css` e `brazil-resources.css`.
-4. `CACHE_NAME`: `renewhub-v15`.
+4. `CACHE_NAME`: `renewhub-v16`, depois do merge com a `main` (`renewhub-v14` e `./bill-estimator.js` no precache).
 
 **Status: TERMINADO.**

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'renewhub-v15';
+const CACHE_NAME = 'renewhub-v16';
 const CORE_SHELL = [
   './',
   './index.html',
@@ -28,6 +28,7 @@ const CORE_SHELL = [
   './conta-energia.html',
   './conta-energia.css',
   './conta-energia.js',
+  './bill-estimator.js',
   './biblioteca.html',
   './materiais.html',
   './placas-solares.html',
