@@ -76,7 +76,18 @@
   }
 
   #map .leaflet-control-layers-expanded {
+    position: absolute;
+    top: 0;
+    right: 52px;
     max-width: min(220px, calc(100vw - 80px));
+    max-height: min(240px, calc(100% - 8px));
+    overflow: auto;
+    z-index: 1100;
+  }
+
+  #map .map-view-panel.is-open {
+    max-height: 44px;
+    overflow: visible;
   }
 
   #map .leaflet-top.leaflet-left {
@@ -169,18 +180,24 @@
     right: 12px;
     bottom: calc(40px + env(safe-area-inset-bottom, 0px));
     z-index: 1250;
-    width: 44px;
-    height: 44px;
+    width: auto;
     min-width: 44px;
+    height: 44px;
     min-height: 44px;
-    padding: 0;
+    padding: 0 10px;
+    gap: 6px;
     align-items: center;
     justify-content: center;
     border-radius: 10px;
     border: 1px solid var(--border-strong);
     background: color-mix(in srgb, var(--bg-elevated) 94%, transparent);
     color: var(--rh-cyan-light);
+    font: 600 0.78rem/1 var(--font-sans);
     box-shadow: var(--shadow-sm);
+  }
+
+  .map-tools-fab span {
+    color: var(--text-primary);
   }
 
   .map-tools-fab:hover,
@@ -219,11 +236,29 @@
     display: none !important;
   }
 
+  .map-stage.map-mobile-ui #map .map-area-panel,
+  .map-stage.map-mobile-ui #map .map-distance-panel,
+  .map-stage.map-mobile-ui #map .map-compare-panel,
+  .map-stage.map-mobile-ui #map #map-compare-panel {
+    left: 8px;
+    right: 118px;
+    width: auto;
+    max-width: none;
+    transform: none;
+    top: auto;
+    bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100% - var(--map-mobile-tools-top, 68px) - 120px);
+    overflow-y: auto;
+    z-index: 1100;
+  }
+
   .map-stage.map-mobile-ui:has(.map-tools-chip:not([hidden])) #map .map-area-panel,
   .map-stage.map-mobile-ui:has(.map-tools-chip:not([hidden])) #map .map-distance-panel,
   .map-stage.map-mobile-ui:has(.map-tools-chip:not([hidden])) #map .map-compare-panel,
   .map-stage.map-mobile-ui:has(.map-tools-chip:not([hidden])) #map #map-compare-panel {
-    bottom: 148px;
+    top: auto;
+    bottom: calc(148px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100% - var(--map-mobile-tools-top, 68px) - 160px);
   }
 
   .map-tools-chip-close {
