@@ -24,9 +24,12 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://unpkg.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="map.css">
   <link rel="stylesheet" href="animations.css">
 </head>
 <body>
@@ -143,7 +146,7 @@
 
       <section class="search-section">
         <div class="coords">
-          <span id="current-coords">Clique no mapa, busque qualquer local no mundo ou use sua localização</span>
+          <span id="current-coords" aria-live="polite">Clique no mapa, busque qualquer local no mundo ou use sua localização</span>
         </div>
         <div class="map-status-hint" aria-hidden="true">Camadas: Escuro · Satélite · Ruas · Relevo</div>
       </section>
@@ -161,6 +164,12 @@
             <ul id="search-results" class="search-results hidden" role="listbox" aria-label="Resultados da busca"></ul>
           </div>
           <div id="map"></div>
+          <div id="map-skeleton" class="map-skeleton" role="status" aria-live="polite">
+            <div class="map-skeleton-grid" aria-hidden="true"></div>
+            <div class="map-skeleton-shine" aria-hidden="true"></div>
+            <p class="map-skeleton-text">Carregando mapa…</p>
+            <button type="button" id="map-retry-btn" class="map-retry-btn hidden">Tentar novamente</button>
+          </div>
         </div>
 
         <aside id="results-panel" class="hidden">
@@ -687,11 +696,9 @@
     </div>
   </footer>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-  <script src="data/benchmarks.js"></script>
-  <script src="app.js"></script>
-  <script src="ai-assistant.js"></script>
+  <script src="data/benchmarks.js" defer></script>
+  <script src="app.js" defer></script>
+  <script src="ai-assistant.js" defer></script>
   <script src="bill-estimator.js" defer></script>
   <script>
     (function () {

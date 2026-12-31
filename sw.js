@@ -1,8 +1,9 @@
-const CACHE_NAME = 'renewhub-v16';
+const CACHE_NAME = 'renewhub-v17';
 const CORE_SHELL = [
   './',
   './index.html',
   './styles.css',
+  './map.css',
   './animations.css',
   './logo.svg',
   './icons/icon-192.png',

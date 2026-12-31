@@ -541,7 +541,7 @@ let currentMetrics = {
 let currentCalc = null;
 
 document.addEventListener('DOMContentLoaded', () => {
-  initMap();
+  scheduleMapInit();
   setupGlobalSearch();
   const geoBtn = document.getElementById('geolocate-btn');
   if (geoBtn) {
@@ -601,25 +601,306 @@ function normalizeCoords(lat, lon) {
   return { lat: clampedLat, lon: wrappedLon };
 }
 
+const LEAFLET_CSS_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+const LEAFLET_JS_URL = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+const CHART_JS_URL = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js';
+
+let leafletLoadPromise = null;
+let chartJsLoadPromise = null;
+let mapInitPromise = null;
+let sharedCanvasRenderer = null;
+let lastMapPopupFocus = null;
+
+function prefersReducedMotion() {
+  return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+
+function loadStylesheetOnce(href) {
+  if (document.querySelector(`link[href="${href}"]`)) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    link.onload = () => resolve();
+    link.onerror = () => reject(new Error('Falha ao carregar CSS'));
+    document.head.appendChild(link);
+  });
+}
+
+function loadScriptOnce(src) {
+  const existing = document.querySelector(`script[src="${src}"]`);
+  if (existing) {
+    if (existing.dataset.loaded === '1') return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Falha ao carregar script')), { once: true });
+    });
+  }
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = false;
+    script.onload = () => {
+      script.dataset.loaded = '1';
+      resolve();
+    };
+    script.onerror = () => reject(new Error('Falha ao carregar script'));
+    document.head.appendChild(script);
+  });
+}
+
+function ensureLeaflet() {
+  if (typeof L !== 'undefined') return Promise.resolve();
+  if (!leafletLoadPromise) {
+    leafletLoadPromise = Promise.all([
+      loadStylesheetOnce(LEAFLET_CSS_URL),
+      loadScriptOnce(LEAFLET_JS_URL)
+    ]).catch((err) => {
+      leafletLoadPromise = null;
+      throw err;
+    });
+  }
+  return leafletLoadPromise;
+}
+
+function ensureChartJs() {
+  if (typeof Chart !== 'undefined') return Promise.resolve();
+  if (!chartJsLoadPromise) {
+    chartJsLoadPromise = loadScriptOnce(CHART_JS_URL).catch((err) => {
+      chartJsLoadPromise = null;
+      throw err;
+    });
+  }
+  return chartJsLoadPromise;
+}
+
+function getSharedCanvasRenderer() {
+  if (!sharedCanvasRenderer && typeof L !== 'undefined') {
+    sharedCanvasRenderer = L.canvas({ padding: 0.5 });
+  }
+  return sharedCanvasRenderer;
+}
+
+function setMapSkeletonState(state, message) {
+  const skeleton = document.getElementById('map-skeleton');
+  const retryBtn = document.getElementById('map-retry-btn');
+  const textEl = skeleton ? skeleton.querySelector('.map-skeleton-text') : null;
+  if (!skeleton) return;
+  if (state === 'ready') {
+    skeleton.classList.add('is-hidden');
+    if (retryBtn) retryBtn.classList.add('hidden');
+    return;
+  }
+  skeleton.classList.remove('is-hidden');
+  if (textEl) textEl.textContent = message || 'Carregando mapa…';
+  if (retryBtn) retryBtn.classList.toggle('hidden', state !== 'error');
+}
+
+function flyMapTo(latlng, zoom, duration) {
+  if (!map) return;
+  if (prefersReducedMotion()) {
+    map.setView(latlng, zoom);
+    return;
+  }
+  map.flyTo(latlng, zoom, { duration: duration || 0.9 });
+}
+
+function bindMapPopupA11y() {
+  if (!map || map._renewPopupA11yBound) return;
+  map._renewPopupA11yBound = true;
+  map.on('popupopen', () => {
+    lastMapPopupFocus = document.activeElement;
+  });
+  map.on('popupclose', () => {
+    if (lastMapPopupFocus && typeof lastMapPopupFocus.focus === 'function') {
+      try { lastMapPopupFocus.focus(); } catch (_) {}
+    }
+    lastMapPopupFocus = null;
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape' || !map) return;
+    if (map._popup) {
+      map.closePopup();
+    }
+  });
+}
+
+function ensureMapReady() {
+  if (map) return Promise.resolve(map);
+  if (mapInitPromise) return mapInitPromise;
+  setMapSkeletonState('loading', 'Carregando mapa…');
+  mapInitPromise = ensureLeaflet()
+    .then(() => {
+      initMap();
+      return map;
+    })
+    .catch((err) => {
+      mapInitPromise = null;
+      setMapSkeletonState('error', 'Não foi possível carregar o mapa.');
+      throw err;
+    });
+  return mapInitPromise;
+}
+
+function scheduleMapInit() {
+  const retryBtn = document.getElementById('map-retry-btn');
+  if (retryBtn && !retryBtn.dataset.bound) {
+    retryBtn.dataset.bound = '1';
+    retryBtn.addEventListener('click', () => {
+      ensureMapReady().catch(() => {});
+    });
+  }
+
+  const deepLink = typeof parseMapDeepLink === 'function' ? parseMapDeepLink() : null;
+  const hashWantsMap = typeof location !== 'undefined' && location.hash === '#mapa-interativo';
+  if (deepLink || hashWantsMap) {
+    ensureMapReady().catch(() => {});
+    return;
+  }
+
+  const mapStage = document.querySelector('.map-stage') || document.getElementById('map');
+  if (!mapStage || typeof IntersectionObserver !== 'function') {
+    ensureMapReady().catch(() => {});
+    return;
+  }
+
+  const observer = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) {
+      observer.disconnect();
+      ensureMapReady().catch(() => {});
+    }
+  }, { rootMargin: '200px 0px' });
+  observer.observe(mapStage);
+
+  const input = document.getElementById('location-input');
+  const searchBtn = document.getElementById('search-btn');
+  const geoBtn = document.getElementById('geolocate-btn');
+  [input, searchBtn, geoBtn].forEach((el) => {
+    if (!el) return;
+    el.addEventListener('focus', () => ensureMapReady().catch(() => {}), { once: true });
+    el.addEventListener('pointerdown', () => ensureMapReady().catch(() => {}), { once: true });
+  });
+}
+
+function isMobileMapViewport() {
+  return Boolean(window.matchMedia && window.matchMedia('(max-width: 760px)').matches);
+}
+
+function hasWebGlSupport() {
+  try {
+    const canvas = document.createElement('canvas');
+    return Boolean(canvas.getContext('webgl') || canvas.getContext('experimental-webgl'));
+  } catch (_) {
+    return false;
+  }
+}
+
 function createBaseLayers() {
+  const tileOpts = {
+    updateWhenIdle: isMobileMapViewport(),
+    keepBuffer: 2,
+    detectRetina: false,
+    crossOrigin: true,
+    fadeAnimation: !prefersReducedMotion()
+  };
   return {
     'Escuro': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+      ...tileOpts,
       attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ',
-      maxZoom: 16
+      maxZoom: 16,
+      className: 'rh-dark-tiles'
     }),
     'Satélite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      ...tileOpts,
       attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
       maxZoom: 19
     }),
     'Ruas': L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      ...tileOpts,
       attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 19
+      maxZoom: 19,
+      className: 'rh-dark-raster-tiles'
     }),
     'Relevo': L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+      ...tileOpts,
       attribution: 'Map data: &copy; OpenStreetMap, SRTM | Style: &copy; OpenTopoMap (CC-BY-SA)',
       maxZoom: 17
     })
   };
+}
+
+const MAPLIBRE_CSS_URL = 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css';
+const MAPLIBRE_JS_URL = 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js';
+const MAPLIBRE_LEAFLET_JS_URL = 'https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/dist/leaflet-maplibre-gl.js';
+const VECTOR_LAYER_NAME = 'Vetorial escuro';
+
+let mapLayerControl = null;
+let vectorMapLayer = null;
+let vectorLayerPromise = null;
+
+function fallbackFromVectorLayer() {
+  if (!map) return;
+  if (vectorMapLayer && map.hasLayer(vectorMapLayer)) {
+    map.removeLayer(vectorMapLayer);
+  }
+  const fallback = baseLayers.Escuro;
+  if (fallback && !map.hasLayer(fallback)) fallback.addTo(map);
+  activeLayerName = 'Escuro';
+  try {
+    localStorage.setItem(MAP_BASE_LAYER_STORAGE_KEY, 'Escuro');
+    localStorage.setItem(MAP_LAYER_STORAGE_KEY, 'Escuro');
+  } catch (_) {}
+}
+
+async function activateOptionalVectorLayer() {
+  if (!map) return;
+  if (vectorMapLayer) {
+    if (!map.hasLayer(vectorMapLayer)) vectorMapLayer.addTo(map);
+    return;
+  }
+  if (!hasWebGlSupport()) {
+    fallbackFromVectorLayer();
+    return;
+  }
+  if (!vectorLayerPromise) {
+    vectorLayerPromise = (async () => {
+      await loadStylesheetOnce(MAPLIBRE_CSS_URL);
+      await loadScriptOnce(MAPLIBRE_JS_URL);
+      await loadScriptOnce(MAPLIBRE_LEAFLET_JS_URL);
+      if (typeof L.maplibreGL !== 'function') {
+        throw new Error('MapLibre Leaflet indisponível');
+      }
+      const layer = L.maplibreGL({
+        style: 'https://tiles.openfreemap.org/styles/dark',
+        attribution: '<a href="https://openfreemap.org/">OpenFreeMap</a> &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+      });
+      layer.on('add', () => {
+        const gl = typeof layer.getMaplibreMap === 'function' ? layer.getMaplibreMap() : null;
+        if (gl && typeof gl.once === 'function') {
+          gl.once('error', () => fallbackFromVectorLayer());
+        }
+      });
+      vectorMapLayer = layer;
+      if (mapLayerControl) mapLayerControl.addBaseLayer(layer, VECTOR_LAYER_NAME);
+      return layer;
+    })().catch((err) => {
+      vectorLayerPromise = null;
+      throw err;
+    });
+  }
+  try {
+    const layer = await vectorLayerPromise;
+    Object.keys(baseLayers).forEach((name) => {
+      if (baseLayers[name] && map.hasLayer(baseLayers[name])) map.removeLayer(baseLayers[name]);
+    });
+    if (baseLayers[VECTOR_LAYER_NAME] && map.hasLayer(baseLayers[VECTOR_LAYER_NAME])) {
+      map.removeLayer(baseLayers[VECTOR_LAYER_NAME]);
+    }
+    layer.addTo(map);
+    activeLayerName = VECTOR_LAYER_NAME;
+  } catch (_) {
+    fallbackFromVectorLayer();
+  }
 }
 
 function getSavedMapLayer() {
@@ -629,6 +910,7 @@ function getSavedMapLayer() {
       localStorage.getItem(MAP_LAYER_STORAGE_KEY)
     ];
     for (const saved of candidates) {
+      if (saved === VECTOR_LAYER_NAME) return saved;
       if (saved && Object.prototype.hasOwnProperty.call(baseLayers, saved)) {
         return saved;
       }
@@ -639,10 +921,11 @@ function getSavedMapLayer() {
 
 function resetGlobalView() {
   if (!map) return;
-  map.flyTo(GLOBAL_VIEW.center, GLOBAL_VIEW.zoom, { duration: 0.9 });
+  flyMapTo(GLOBAL_VIEW.center, GLOBAL_VIEW.zoom, 0.9);
 }
 
 function initMap() {
+  const reduceMotion = prefersReducedMotion();
   map = L.map('map', {
     center: GLOBAL_VIEW.center,
     zoom: GLOBAL_VIEW.zoom,
@@ -651,12 +934,33 @@ function initMap() {
     worldCopyJump: true,
     zoomControl: false,
     maxBounds: [[-85, -Infinity], [85, Infinity]],
-    maxBoundsViscosity: 0.85
+    maxBoundsViscosity: 0.85,
+    zoomAnimation: !reduceMotion,
+    fadeAnimation: !reduceMotion,
+    markerZoomAnimation: !reduceMotion,
+    preferCanvas: true,
+    zoomSnap: 0.5,
+    zoomDelta: 0.5
   });
 
   baseLayers = createBaseLayers();
   activeLayerName = getSavedMapLayer();
-  baseLayers[activeLayerName].addTo(map);
+  const savedWantsVector = activeLayerName === VECTOR_LAYER_NAME;
+  const activeLayer = savedWantsVector ? baseLayers.Escuro : baseLayers[activeLayerName];
+  activeLayer.addTo(map);
+  let mapTilesReady = false;
+  activeLayer.on('loading', () => {
+    if (!mapTilesReady) setMapSkeletonState('loading', 'Carregando mapa…');
+  });
+  activeLayer.on('load', () => {
+    mapTilesReady = true;
+    setMapSkeletonState('ready');
+  });
+  activeLayer.on('tileerror', () => {
+    const loaded = document.querySelectorAll('#map img.leaflet-tile-loaded').length;
+    if (!loaded) setMapSkeletonState('error', 'Não foi possível carregar o mapa.');
+  });
+  bindMapPopupA11y();
 
   hubsLayer = createRenewableHubsLayer();
   hubsLayer.addTo(map);
@@ -664,7 +968,9 @@ function initMap() {
   powerGridLayer = L.layerGroup();
   envLayer = L.layerGroup();
 
-  L.control.layers(
+  const vectorPlaceholder = L.layerGroup();
+  baseLayers[VECTOR_LAYER_NAME] = vectorPlaceholder;
+  mapLayerControl = L.control.layers(
     baseLayers,
     {
       'Polos Renováveis': hubsLayer,
@@ -675,7 +981,11 @@ function initMap() {
       position: 'topright',
       collapsed: true
     }
-  ).addTo(map);
+  );
+  mapLayerControl.addTo(map);
+  if (savedWantsVector) {
+    activateOptionalVectorLayer().catch(() => fallbackFromVectorLayer());
+  }
 
   injectMapCoreStyles();
   injectCompareStyles();
@@ -934,6 +1244,9 @@ function initMap() {
   });
   new CoordsBadgeControl().addTo(map);
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
+  if (map.attributionControl && isMobileMapViewport()) {
+    map.attributionControl.setPosition('bottomleft');
+  }
 
   const GlobalViewControl = L.Control.extend({
     options: { position: 'bottomright' },
@@ -968,7 +1281,17 @@ function initMap() {
   new GlobalViewControl().addTo(map);
 
   map.on('baselayerchange', (e) => {
-    if (!e || typeof e.name !== 'string' || !Object.prototype.hasOwnProperty.call(baseLayers, e.name)) {
+    if (!e || typeof e.name !== 'string') return;
+    if (e.name === VECTOR_LAYER_NAME || e.layer === vectorMapLayer) {
+      activeLayerName = VECTOR_LAYER_NAME;
+      try {
+        localStorage.setItem(MAP_BASE_LAYER_STORAGE_KEY, VECTOR_LAYER_NAME);
+        localStorage.setItem(MAP_LAYER_STORAGE_KEY, VECTOR_LAYER_NAME);
+      } catch (_) {}
+      activateOptionalVectorLayer().catch(() => fallbackFromVectorLayer());
+      return;
+    }
+    if (!Object.prototype.hasOwnProperty.call(baseLayers, e.name)) {
       return;
     }
     activeLayerName = e.name;
@@ -1267,21 +1590,25 @@ function updateCoordsBadge(lat, lon, isSelected = false) {
 function createMapMarkerIcon() {
   return L.divIcon({
     className: 'renew-map-pin-wrapper',
-    html: '<svg class="renew-map-pin-svg" width="30" height="38" viewBox="0 0 30 38" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M15 2C8.373 2 3 7.373 3 14c0 8.625 10.65 20.43 11.104 20.927a1.2 1.2 0 0 0 1.792 0C16.35 34.43 27 22.625 27 14 27 7.373 21.627 2 15 2Z" fill="#06b6d4" stroke="#04131c" stroke-width="2"/><circle cx="15" cy="14" r="5" fill="#04131c"/><circle cx="15" cy="14" r="2.5" fill="#34d399"/></svg>',
-    iconSize: [30, 38],
-    iconAnchor: [15, 36],
-    popupAnchor: [0, -34]
+    html: '<svg class="renew-map-pin-svg" width="32" height="40" viewBox="0 0 32 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="rhPinGrad" x1="6" y1="2" x2="26" y2="38" gradientUnits="userSpaceOnUse"><stop stop-color="#22d3ee"/><stop offset="1" stop-color="#34d399"/></linearGradient></defs><path d="M16 2C9.373 2 4 7.373 4 14c0 8.8 10.7 21.1 11.2 21.64a1.15 1.15 0 0 0 1.6 0C17.3 35.1 28 22.8 28 14 28 7.373 22.627 2 16 2Z" fill="url(#rhPinGrad)" stroke="#04131c" stroke-width="2"/><circle cx="16" cy="14" r="5" fill="#04131c"/><circle cx="16" cy="14" r="2.4" fill="#eef3f8"/></svg>',
+    iconSize: [32, 40],
+    iconAnchor: [16, 40],
+    popupAnchor: [0, -36]
   });
 }
 
 function createHubMarkerIcon(kind) {
   const safeKind = kind === 'wind' ? 'wind' : (kind === 'hybrid' ? 'hybrid' : 'solar');
+  const sun = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.4" fill="currentColor"/><path d="M8 1.4v1.6M8 13v1.6M1.4 8h1.6M13 8h1.6M3.1 3.1l1.1 1.1M11.8 11.8l1.1 1.1M12.9 3.1l-1.1 1.1M4.2 11.8l-1.1 1.1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
+  const turbine = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 8.2 8 14.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="7.4" r="1.15" fill="currentColor"/><path d="M8 7.4 12.8 4.6M8 7.4 4.1 3.8M8 7.4 6.2 12.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
+  const hybrid = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.2" cy="6.2" r="1.7" fill="#22d3ee"/><path d="M10.6 8.1 10.6 13.2" stroke="#34d399" stroke-width="1.3" stroke-linecap="round"/><circle cx="10.6" cy="7.4" r="1" fill="#34d399"/><path d="M10.6 7.4 13.6 5.6M10.6 7.4 8.4 5.2" stroke="#34d399" stroke-width="1.2" stroke-linecap="round"/></svg>';
+  const glyph = safeKind === 'wind' ? turbine : (safeKind === 'hybrid' ? hybrid : sun);
   return L.divIcon({
     className: `renew-hub-pin-wrapper is-${safeKind}`,
-    html: '<span class="renew-hub-dot"></span>',
-    iconSize: [14, 14],
-    iconAnchor: [7, 7],
-    tooltipAnchor: [0, -8]
+    html: `<span class="renew-hub-marker">${glyph}</span>`,
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
+    tooltipAnchor: [0, -16]
   });
 }
 
@@ -1294,7 +1621,7 @@ function createRenewableHubsLayer() {
       title: hub.name
     });
     hubMarker.bindTooltip(
-      `<div class="hub-tooltip"><strong>${escapeHtml(hub.name)}</strong><span>${escapeHtml(hub.type)}</span></div>`,
+      `<div class="hub-tooltip"><span class="hub-tooltip-type">${escapeHtml(hub.type)}</span><strong>${escapeHtml(hub.name)}</strong></div>`,
       { direction: 'top', opacity: 0.96, className: 'renew-hub-tooltip' }
     );
     hubMarker.on('click', (e) => {
@@ -1657,7 +1984,8 @@ function renderPowerGridElements(elements) {
       const line = L.polyline(latlngs, {
         color: isHighVoltage ? '#f97316' : '#f59e0b',
         weight: isHighVoltage ? 3 : 2,
-        opacity: 0.9
+        opacity: 0.9,
+        renderer: getSharedCanvasRenderer()
       });
       line.bindTooltip(buildPowerFeatureTooltip('Linha de Transmissão', tags), {
         sticky: true,
@@ -1679,7 +2007,8 @@ function renderPowerGridElements(elements) {
             color: '#ea580c',
             fillColor: '#f59e0b',
             fillOpacity: 0.35,
-            weight: 2
+            weight: 2,
+            renderer: getSharedCanvasRenderer()
           });
           poly.bindTooltip(tooltipHtml, {
             sticky: true,
@@ -1699,7 +2028,8 @@ function renderPowerGridElements(elements) {
           color: '#ea580c',
           fillColor: '#fde047',
           fillOpacity: 0.92,
-          weight: 2
+          weight: 2,
+          renderer: getSharedCanvasRenderer()
         });
         subMarker.bindTooltip(tooltipHtml, {
           direction: 'top',
@@ -2024,7 +2354,7 @@ function renderEnvLayerElements(elements) {
         .filter((pt) => pt && Number.isFinite(pt.lat) && Number.isFinite(pt.lon))
         .map((pt) => [pt.lat, pt.lon]);
       if (latlngs.length >= 3) {
-        attachAndAdd(L.polygon(latlngs, style));
+        attachAndAdd(L.polygon(latlngs, { ...style, renderer: getSharedCanvasRenderer() }));
       }
     } else if (el.type === 'relation' && Array.isArray(el.members)) {
       const rings = [];
@@ -2037,7 +2367,7 @@ function renderEnvLayerElements(elements) {
         }
       });
       if (rings.length > 0) {
-        rings.slice(0, 6).forEach((ring) => attachAndAdd(L.polygon(ring, style)));
+        rings.slice(0, 6).forEach((ring) => attachAndAdd(L.polygon(ring, { ...style, renderer: getSharedCanvasRenderer() })));
       } else if (el.bounds && Number.isFinite(el.bounds.minlat) && Number.isFinite(el.bounds.maxlat) && Number.isFinite(el.bounds.minlon) && Number.isFinite(el.bounds.maxlon)) {
         const cLat = (el.bounds.minlat + el.bounds.maxlat) / 2;
         const cLon = (el.bounds.minlon + el.bounds.maxlon) / 2;
@@ -2046,7 +2376,8 @@ function renderEnvLayerElements(elements) {
           color: style.color,
           fillColor: style.fillColor,
           fillOpacity: 0.65,
-          weight: 2
+          weight: 2,
+          renderer: getSharedCanvasRenderer()
         }));
       }
     } else if (el.type === 'node' && Number.isFinite(el.lat) && Number.isFinite(el.lon)) {
@@ -2055,7 +2386,8 @@ function renderEnvLayerElements(elements) {
         color: style.color,
         fillColor: style.fillColor,
         fillOpacity: 0.65,
-        weight: 2
+        weight: 2,
+        renderer: getSharedCanvasRenderer()
       }));
     }
 
@@ -2223,6 +2555,10 @@ let lastSearchItems = [];
 let activeResultIndex = -1;
 
 function setLocation(lat, lon, label = '', options = {}) {
+  if (!map) {
+    ensureMapReady().then(() => setLocation(lat, lon, label, options)).catch(() => {});
+    return;
+  }
   clearPendingMapClickMarker();
   const coords = normalizeCoords(lat, lon);
   const targetZoom = Number.isFinite(options.zoom) ? options.zoom : Math.max(map ? map.getZoom() : 10, 10);
@@ -2255,7 +2591,7 @@ function setLocation(lat, lon, label = '', options = {}) {
 
   if (map) {
     if (shouldFly) {
-      map.flyTo([coords.lat, coords.lon], targetZoom, { duration: 1.05 });
+      flyMapTo([coords.lat, coords.lon], targetZoom, 1.05);
     } else {
       map.setView([coords.lat, coords.lon], targetZoom);
     }
@@ -4228,6 +4564,15 @@ function processPowerData(data) {
   destroyChart();
   if (validEntries.length === 0) return;
 
+  if (typeof Chart === 'undefined') {
+    ensureChartJs()
+      .then(() => {
+        if (typeof Chart !== 'undefined') processPowerData(data);
+      })
+      .catch(() => {});
+    return;
+  }
+
   const ctx = document.getElementById('irradiance-chart').getContext('2d');
   const gradient = ctx.createLinearGradient(0, 0, 0, 240);
   gradient.addColorStop(0, 'rgba(0, 212, 255, 0.15)');
@@ -6174,98 +6519,6 @@ function injectMapCoreStyles() {
   const style = document.createElement('style');
   style.id = 'renewhub-map-core-style';
   style.textContent = `
-    .renew-map-pin-wrapper {
-      background: transparent;
-      border: none;
-    }
-    .renew-map-pin-svg {
-      display: block;
-      width: 30px;
-      height: 38px;
-      filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55));
-    }
-    .renew-hub-pin-wrapper {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 14px;
-      height: 14px;
-      background: transparent;
-      border: none;
-      cursor: pointer;
-    }
-    .renew-hub-dot {
-      display: block;
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      border: 2px solid #04131c;
-      background: #f59e0b;
-      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35), 0 2px 6px rgba(0, 0, 0, 0.5);
-      transition: transform 0.16s ease, box-shadow 0.16s ease;
-    }
-    .renew-hub-pin-wrapper:hover .renew-hub-dot {
-      transform: scale(1.25);
-    }
-    .renew-hub-pin-wrapper.is-solar .renew-hub-dot,
-    .renew-hub-dot.is-solar {
-      background: #f59e0b;
-      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.38), 0 2px 6px rgba(0, 0, 0, 0.5);
-    }
-    .renew-hub-pin-wrapper.is-wind .renew-hub-dot,
-    .renew-hub-dot.is-wind {
-      background: #06b6d4;
-      box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.38), 0 2px 6px rgba(0, 0, 0, 0.5);
-    }
-    .renew-hub-pin-wrapper.is-hybrid .renew-hub-dot,
-    .renew-hub-dot.is-hybrid {
-      background: #10b981;
-      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.38), 0 2px 6px rgba(0, 0, 0, 0.5);
-    }
-    .leaflet-tooltip.renew-hub-tooltip {
-      background: rgba(7, 13, 24, 0.94);
-      color: #f1f5f9;
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      border-radius: 8px;
-      padding: 6px 10px;
-      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
-      backdrop-filter: blur(8px);
-    }
-    .leaflet-tooltip-top.renew-hub-tooltip::before {
-      border-top-color: rgba(7, 13, 24, 0.94);
-    }
-    .hub-tooltip {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      font-family: system-ui, -apple-system, sans-serif;
-      line-height: 1.3;
-    }
-    .hub-tooltip strong {
-      font-size: 12px;
-      font-weight: 600;
-      color: #f8fafc;
-    }
-    .hub-tooltip span {
-      font-size: 11px;
-      color: #94a3b8;
-    }
-    .map-coords-badge {
-      background: rgba(7, 13, 24, 0.88);
-      color: #cbd5e1;
-      border: 1px solid rgba(148, 163, 184, 0.28);
-      border-radius: 6px;
-      padding: 4px 8px;
-      font: 500 11.5px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
-      letter-spacing: 0.01em;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-      backdrop-filter: blur(6px);
-      white-space: nowrap;
-    }
-    .map-coords-badge.is-selected {
-      color: #38bdf8;
-      border-color: rgba(56, 189, 248, 0.5);
-    }
     .map-powergrid-notice {
       display: none;
       box-sizing: border-box;
