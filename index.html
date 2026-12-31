@@ -150,7 +150,7 @@
         <div class="coords">
           <span id="current-coords" aria-live="polite">Clique no mapa, busque qualquer local no mundo ou use sua localização</span>
         </div>
-        <div class="map-status-hint" aria-hidden="true">Camadas: Escuro · Satélite · Ruas · Relevo</div>
+        <div class="map-status-hint" aria-hidden="true">Camadas: Escuro · Vetor · Satélite · Híbrido · Ruas · Relevo · Irradiação · Vento</div>
       </section>
 
       <div class="layout">
@@ -164,6 +164,7 @@
               <button type="button" id="search-btn">Buscar</button>
             </div>
             <ul id="search-results" class="search-results hidden" role="listbox" aria-label="Resultados da busca"></ul>
+            <p id="search-osm-note" class="search-osm-note hidden">Busca de endereços: © OpenStreetMap contributors</p>
           </div>
           <div id="map"></div>
           <div id="map-skeleton" class="map-skeleton" role="status" aria-live="polite">
@@ -171,6 +172,10 @@
             <div class="map-skeleton-shine" aria-hidden="true"></div>
             <p class="map-skeleton-text">Carregando mapa…</p>
             <button type="button" id="map-retry-btn" class="map-retry-btn hidden">Tentar novamente</button>
+          </div>
+          <div id="map-month-panel" class="map-month-panel hidden">
+            <h3 id="map-month-title">Geração estimada mensal (kWh)</h3>
+            <canvas id="map-month-chart" height="110" aria-label="Barras mensais de geração estimada"></canvas>
           </div>
         </div>
 

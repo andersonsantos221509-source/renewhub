@@ -355,3 +355,15 @@ O mapa iniciava no `DOMContentLoaded` com CSS do Leaflet bloqueando o render, sc
 Em ≤1080 px a busca cobria o mapa junto com “Comparar 2 locais”, “Medir área”, “Medir distância”, “Favoritos” e “Ranking”. Regras em `map-mobile.css` + `map-mobile.js`: busca no topo, zoom/camadas à direita, ferramentas num botão único com bottom sheet, chip para sair da medição. O FAB Consultor vira ícone circular e o rodapé ganha folga (`consultor-mobile.css/js`); o layout do drawer mobile permanece no PR #15. Desktop >1080 px inalterado. `CACHE_NAME`: `renewhub-v19`.
 
 **Status: TERMINADO.**
+
+---
+
+## Mapa: camadas, seletor e correções do #14 — 31/12/2026 (10:55, horário de Fortaleza / UTC-3)
+
+Correções verificadas: Escuro/Satélite/Hillshade passam a usar `maxNativeZoom` 16/17/13 com `maxZoom` 19; Escuro ganha `World_Dark_Gray_Reference` a partir de z14; nomes dos polos a partir de z6; CSS de cluster removido; Nominatim limitado a 1 req/s, com atribuição OSM e `fitBounds` pelo `boundingbox`. O service worker continua sem cachear tiles externos. `CACHE_NAME` previsto: `renewhub-v18`.
+
+Camadas sob demanda: Híbrido (satélite + hillshade + rótulos), Topo Esri, irradiação CERES GIBS (2018-03-01) e vento MERRA-2 GIBS (2024-01-01), com legenda da escala visual do próprio tile e rótulo Demonstrativo. Seletor com miniaturas no desktop e bottom sheet no celular. Gráfico mensal de geração estimada com Chart.js sob demanda, a partir da climatologia NASA POWER do ponto.
+
+O PR fica para depois do hotfix mobile dos controles, para rebase na `main` e encaixe do botão Camadas sem reorganizar busca/Comparar.
+
+**Status: EM ANDAMENTO — aguardando hotfix mobile na main.**
