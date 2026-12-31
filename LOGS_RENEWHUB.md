@@ -261,3 +261,11 @@ A regra dos pontos de digitação em `animations.css` aplicava `width/height: 6p
 - Verificação: `node scripts/ci-check.js` aprovado e respostas locais verificadas no Chrome headless.
 
 **Status: TERMINADO.**
+
+---
+
+## Catálogo de recursos e dados brasileiros — 31/12/2026
+
+- Adicionado docs/RESOURCES.md com recursos verificados para Design, Aesthetic, AI Tech e Tester.
+- Adicionado ao simulador painel sob demanda com tarifas residenciais da ANEEL, fatores de capacidade do ONS em gráfico uPlot, busca MiniSearch e ícones Lucide.
+- Atualização manual dos dados: node scripts/update-brazil-data.js. Cache PWA atualizado para renewhub-v12.
