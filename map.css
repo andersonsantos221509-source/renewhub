@@ -407,7 +407,7 @@
   position: absolute;
   left: 12px;
   bottom: 42px;
-  z-index: 480;
+  z-index: 640;
   width: min(280px, calc(100% - 88px));
   padding: 0.55rem 0.65rem 0.4rem;
   border: 1px solid var(--border-strong);
@@ -597,7 +597,7 @@
   top: auto;
   bottom: 112px;
   z-index: 520;
-  max-width: min(200px, calc(100% - 168px));
+  max-width: min(280px, calc(100% - 168px));
   padding: 0.55rem 0.65rem;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);

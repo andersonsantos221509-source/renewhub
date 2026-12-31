@@ -39,6 +39,7 @@
     var open = drawerOpen();
     document.body.classList.toggle('rh-ai-drawer-open', open);
     if (btn) btn.classList.toggle('rh-fab-away', open);
+    if (btn && !open) btn.classList.remove('rh-fab-scroll-hide');
   }
 
   function rectsOverlap(a, b, gap) {
@@ -70,6 +71,10 @@
       '.map-legend',
       '.map-area-panel',
       '.map-distance-panel',
+      '#map-compare-panel',
+      '#map-favs-panel',
+      '#map-ranking-panel',
+      '#map-month-panel',
       '.leaflet-control-scale',
       '.leaflet-control-attribution',
       '.map-coords-badge'
@@ -93,7 +98,7 @@
 
   function avoidMapTools() {
     var btn = fab();
-    if (!btn || !isMobile() || btn.classList.contains('rh-fab-away')) {
+    if (!btn || btn.classList.contains('rh-fab-away')) {
       if (btn) {
         btn.style.bottom = '';
         if (btn.classList.contains('rh-fab-blocked')) btn.classList.remove('rh-fab-blocked');
@@ -117,12 +122,21 @@
       rect = btn.getBoundingClientRect();
       if (!overlapsAny(rect, obstacles)) return;
     }
+    if (!isMobile()) {
+      btn.style.right = 'calc(84px + env(safe-area-inset-right, 0px))';
+      rect = btn.getBoundingClientRect();
+      if (!overlapsAny(rect, obstacles)) return;
+      btn.style.right = '';
+    }
     btn.style.bottom = '';
     btn.classList.add('rh-fab-blocked');
   }
 
   function onScroll() {
-    if (!isMobile()) return;
+    if (!isMobile()) {
+      avoidMapTools();
+      return;
+    }
     var btn = fab();
     if (!btn || drawerOpen()) return;
     var y = window.scrollY || window.pageYOffset || 0;
