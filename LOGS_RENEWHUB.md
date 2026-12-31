@@ -252,15 +252,35 @@ A regra dos pontos de digitação em `animations.css` aplicava `width/height: 6p
 
 ---
 
+## Assistente especialista em solar e eólica — 31/12/2026 (09:17, horário de Fortaleza / UTC-3)
+
+- Adicionados 10 trechos técnicos com fontes à base RAG local: dimensionamento kWp/HSP/PR, strings e temperatura, payback/ROI, fontes de dados solares, potência eólica e Betz, Weibull, baterias, cabos, Lei 14.300/Fio B e normas ABNT.
+- Prompt idêntico no navegador e no proxy, com perfil de técnico especialista em português do Brasil. O proxy passou a respeitar o tom didático.
+- Filtro RAG com sinônimos, limiar mínimo de 0,45, corte relativo acima de 0,7, remoção de duplicatas e máximo de 3 trechos. O modo local também exibe as novas referências.
+- Adicionado teste offline `scripts/ai-rag-check.js` ao CI. `CACHE_NAME` do service worker: `renewhub-v11`.
+- Verificação: `node scripts/ci-check.js` aprovado e respostas locais verificadas no Chrome headless.
+
+**Status: TERMINADO.**
+
+---
+
+## Catálogo de recursos e dados brasileiros — 31/12/2026
+
+- Adicionado docs/RESOURCES.md com recursos verificados para Design, Aesthetic, AI Tech e Tester.
+- Adicionado ao simulador painel sob demanda com tarifas residenciais da ANEEL, fatores de capacidade do ONS em gráfico uPlot, busca MiniSearch e ícones Lucide.
+- Atualização manual dos dados: node scripts/update-brazil-data.js. Cache PWA atualizado para renewhub-v12.
+
+---
+
 ## Polish estético — tema escuro ciano/verde — 31/12/2026 (09:30, horário de Fortaleza / UTC-3)
 
 Melhorias visuais focadas, sem alterar hooks de JS:
 
-1. **Paleta (`styles.css`, `library.css`)**: tokens consolidados de fundo, superfície, borda, texto e acentos ciano/verde, com glows, gradiente do hero e contraste WCAG AA mantido.
+1. **Paleta (`styles.css`, `library.css`)**: tokens consolidados de fundo, superfície, borda, texto e acentos ciano/verde, com glows, gradiente do hero e contraste WCAG AA mantido. Após o merge com a `main`, os aliases `--rh-*` da rodada de design foram preservados.
 2. **Tipografia**: IBM Plex no simulador; `line-height` 1.55 no `body`; hierarquia de títulos com tracking negativo.
 3. **Animações (`animations.css`)**: entrada suave do hero/cards, microinterações de hover/focus, glows ciano/verde e `prefers-reduced-motion` cobrindo as novas animações. A regra `.rh-typing-dots span` permanece isolada.
 4. **Responsividade**: overflow da biblioteca em 768 px corrigido (`item-grid`/`item-actions`); folga inferior no mobile para o botão Consultor.
-5. **Polish**: seleção, scrollbar, `:focus-visible`, raios e sombras. `CACHE_NAME`: `renewhub-v10`.
+5. **Polish**: seleção, scrollbar, `:focus-visible`, raios e sombras. `CACHE_NAME`: `renewhub-v13`.
 
 Validação: `node scripts/ci-check.js` aprovado; overflow horizontal 0 em index/simulador/biblioteca/placas/materiais (desktop, tablet, mobile).
 

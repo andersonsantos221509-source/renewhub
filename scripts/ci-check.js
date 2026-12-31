@@ -162,3 +162,5 @@ const mathRes = sim.runSimulationMath({
 assert.strictEqual(mathRes.autonomyHours, 0);
 assert.ok(Number.isFinite(mathRes.totalAnnualKwh) && mathRes.totalAnnualKwh > 0);
 console.log('[OK] Simulator financial & BESS edge-case tests passed (7/7)');
+
+execFileSync(process.execPath, [path.join(root, 'scripts/ai-rag-check.js')], { stdio: 'inherit' });

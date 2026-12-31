@@ -1,4 +1,4 @@
-const CACHE_NAME = 'renewhub-v10';
+const CACHE_NAME = 'renewhub-v13';
 const CORE_SHELL = [
   './',
   './index.html',
@@ -15,10 +15,20 @@ const CORE_SHELL = [
   './simulador.html',
   './simulador.js',
   './simulador-24h.js',
+  './brazil-resources.js',
+  './brazil-resources.css',
+  './data/brazil-energy.js',
+  './vendor/minisearch-7.3.0.js',
+  './vendor/uplot-1.6.32.min.js',
+  './vendor/uplot-1.6.32.min.css',
   './library.js',
   './library.css',
   './data/catalog.js',
   './ai-assistant.js',
+  './conta-energia.html',
+  './conta-energia.css',
+  './conta-energia.js',
+  './data/brazil-energy.js',
   './biblioteca.html',
   './materiais.html',
   './placas-solares.html',
