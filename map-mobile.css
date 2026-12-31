@@ -305,6 +305,7 @@
 
   .map-stage.map-mobile-ui:has(#map-tools-sheet:not([hidden])) .map-legend {
     visibility: hidden;
+    display: none;
   }
 
   .map-stage.map-mobile-ui:has(.map-tools-chip:not([hidden])) #map .map-area-panel,
@@ -316,13 +317,34 @@
     max-height: calc(100% - var(--map-mobile-tools-top, 68px) - 160px);
   }
 
+  .map-stage.map-mobile-ui:has(.map-tools-chip:not([hidden])) .map-legend:not(.is-hidden) {
+    max-height: 40px;
+    overflow: hidden;
+  }
+
+  .map-stage.map-mobile-ui:has(.map-tools-chip:not([hidden])) .map-legend:not(.is-hidden) img,
+  .map-stage.map-mobile-ui:has(.map-tools-chip:not([hidden])) .map-legend:not(.is-hidden) p {
+    display: none;
+  }
+
   .map-stage.map-mobile-ui:has(.map-legend:not(.is-hidden)):has(.map-tools-chip:not([hidden])) #map .map-area-panel,
   .map-stage.map-mobile-ui:has(.map-legend:not(.is-hidden)):has(.map-tools-chip:not([hidden])) #map .map-distance-panel,
   .map-stage.map-mobile-ui:has(.map-legend:not(.is-hidden)):has(.map-tools-chip:not([hidden])) #map .map-compare-panel,
   .map-stage.map-mobile-ui:has(.map-legend:not(.is-hidden)):has(.map-tools-chip:not([hidden])) #map #map-compare-panel {
-    top: 188px;
+    top: 108px;
     bottom: auto;
-    max-height: 48px;
+    min-height: 140px;
+    max-height: 140px;
+  }
+
+  .map-stage.map-mobile-ui:has(.map-tools-chip:not([hidden])) .map-tools-chip {
+    bottom: calc(36px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .map-stage.map-mobile-ui:has(.map-tools-chip:not([hidden])) .leaflet-control-scale,
+  .map-stage.map-mobile-ui:has(.map-tools-chip:not([hidden])) .map-coords-badge,
+  .map-stage.map-mobile-ui:has(.map-tools-chip:not([hidden])) .leaflet-control-attribution {
+    visibility: hidden;
   }
 
   .map-stage.map-mobile-ui:has(#map-view-sheet:not([hidden])) #map .map-area-panel,

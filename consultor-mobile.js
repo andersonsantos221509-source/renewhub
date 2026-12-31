@@ -122,6 +122,12 @@
       rect = btn.getBoundingClientRect();
       if (!overlapsAny(rect, obstacles)) return;
     }
+    if (!isMobile()) {
+      btn.style.right = 'calc(84px + env(safe-area-inset-right, 0px))';
+      rect = btn.getBoundingClientRect();
+      if (!overlapsAny(rect, obstacles)) return;
+      btn.style.right = '';
+    }
     btn.style.bottom = '';
     btn.classList.add('rh-fab-blocked');
   }

@@ -395,3 +395,11 @@ Eventos do painel deixam de disparar duas vezes. Híbrido e Limites UF usam malh
 O sheet de Ferramentas e o de Camadas voltam a ter altura útil e rolagem, com cabeçalho e fechar visíveis. Toque fora fecha Camadas e Ferramentas no mesmo estado. A legenda móvel mostra a paleta GIBS e o período, sem cobrir medição. O botão do gráfico mensal fecha o painel. A atribuição OpenFreeMap sai com o vetorial. O Consultor desvia do painel de comparação e dos controles. Painéis desktop ficam acima da atribuição e o de distância não cobre os controles. `CACHE_NAME`: `renewhub-v23`.
 
 **Status: TERMINADO.**
+
+---
+
+## Revisão do Design no PR 22 — 31/12/2026 (12:15, horário de Fortaleza / UTC-3)
+
+Com medição ativa, a legenda recolhe e os painéis de área, distância e comparação voltam a ter 140 px de altura até 1080 px. No desktop, Esc no chat devolve o foco ao Consultor porque o FAB deixa de usar `display: none`. O mapa não baixa mais o GetCapabilities do GIBS na inicialização; a legenda usa o período mensal conhecido `2026-10-01`. `CACHE_NAME`: `renewhub-v24`.
+
+**Status: TERMINADO.**

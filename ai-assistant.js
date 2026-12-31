@@ -14339,6 +14339,10 @@
   function closeAiDrawer(options = {}) {
     const { fab, drawer } = getDrawerElements();
     if (!drawer) return false;
+    if (fab) {
+      fab.classList.remove('rh-fab-away');
+      fab.style.visibility = '';
+    }
     if (options.restoreFocus !== false && fab && typeof fab.focus === 'function') {
       fab.focus();
     }

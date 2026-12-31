@@ -1064,7 +1064,7 @@ function ensureAnalyticOverlay(mode) {
   const layerName = isWind
     ? 'MERRA2_Surface_Wind_Speed_Monthly'
     : 'MERRA2_Incident_Shortwave_Over_Land_Monthly';
-  const time = 'default';
+  const time = '2026-10-01';
   const layer = L.tileLayer(
     `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layerName}/default/${time}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
     {
@@ -1233,7 +1233,6 @@ function updateMapLegend() {
   ensureMapLegendHost();
   if (!mapLegendEl) return;
   const theme = dataLayerState.irradiacao ? 'irradiacao' : (dataLayerState.vento ? 'vento' : (dataLayerState.ventoAtual ? 'ventoAtual' : ''));
-  if (theme === 'irradiacao' || theme === 'vento') loadGibsPeriods();
   if (!theme) {
     mapLegendEl.classList.add('is-hidden');
     mapLegendEl.innerHTML = '';
@@ -1244,7 +1243,7 @@ function updateMapLegend() {
     mapLegendEl.innerHTML = `
       <strong>Demonstrativo · Irradiação MERRA-2</strong>
       <img class="map-legend-img" src="https://gibs.earthdata.nasa.gov/legends/MERRA2_Incident_Shortwave_Over_Land_Monthly_H.png" alt="Legenda oficial GIBS de irradiação incidente sobre o continente, em W/m²">
-      <p>Período: ${gibsPeriodLabel('irradiacao')}. Unidade W/m². Não é previsão para hoje.</p>`;
+      <p>Período: ${gibsPeriodLabel()}. Unidade W/m². Não é previsão para hoje.</p>`;
     return;
   }
   if (theme === 'ventoAtual') {
@@ -1256,35 +1255,13 @@ function updateMapLegend() {
   mapLegendEl.innerHTML = `
     <strong>Demonstrativo · Vento MERRA-2</strong>
     <img class="map-legend-img" src="https://gibs.earthdata.nasa.gov/legends/MERRA2_Surface_Wind_Speed_Monthly_H.png" alt="Legenda oficial GIBS de vento de superfície, em m/s">
-    <p>Período: ${gibsPeriodLabel('vento')}. Unidade m/s.</p>`;
+    <p>Período: ${gibsPeriodLabel()}. Unidade m/s.</p>`;
 }
 
-let gibsPeriods = { irradiacao: '', vento: '' };
+const GIBS_MONTHLY_PERIOD = '2026-10-01';
 
-function gibsPeriodLabel(theme) {
-  const value = gibsPeriods[theme];
-  if (value) return value;
-  return 'consultando o período GIBS';
-}
-
-function loadGibsPeriods() {
-  if (gibsPeriods.irradiacao && gibsPeriods.vento) return;
-  fetch('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/WMTSCapabilities.xml')
-    .then((res) => (res.ok ? res.text() : ''))
-    .then((xml) => {
-      if (!xml) return;
-      const pick = (layer) => {
-        const idx = xml.indexOf(layer);
-        if (idx < 0) return '';
-        const slice = xml.slice(idx, idx + 4000);
-        const match = slice.match(/<Default>([^<]+)<\/Default>/);
-        return match ? match[1] : '';
-      };
-      gibsPeriods.irradiacao = pick('MERRA2_Incident_Shortwave_Over_Land_Monthly');
-      gibsPeriods.vento = pick('MERRA2_Surface_Wind_Speed_Monthly');
-      updateMapLegend();
-    })
-    .catch(() => {});
+function gibsPeriodLabel() {
+  return GIBS_MONTHLY_PERIOD || 'período padrão GIBS da camada mensal';
 }
 
 function ensureMapLegendHost() {
@@ -1841,7 +1818,6 @@ function initMap() {
   const vectorPlaceholder = L.layerGroup();
   baseLayers[VECTOR_LAYER_NAME] = vectorPlaceholder;
   addMapViewPanel();
-  loadGibsPeriods();
   syncDarkReferenceOverlay();
   map.on('zoomend', syncHubLabels);
   map.on('zoomend', syncRoadsOverlay);

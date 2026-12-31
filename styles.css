@@ -12030,8 +12030,9 @@ button:focus-visible,
     overflow-y: auto;
   }
 
-  #ai-fab.rh-fab-blocked,
   #ai-fab.rh-fab-away {
-    display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
   }
 }
