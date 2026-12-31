@@ -813,7 +813,7 @@ function createBaseLayers() {
     }),
     'Satélite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
       ...tileOpts,
-      attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
+      attribution: 'Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community',
       maxZoom: 19,
       maxNativeZoom: 17
     }),
@@ -841,16 +841,19 @@ function createBaseLayers() {
 
 const MAP_VIEW_MODES = [
   { id: 'Escuro', label: 'Escuro', hint: 'Base escura com nomes', swatch: 'dark' },
-  { id: 'Satélite', label: 'Satélite', hint: 'Imagem Esri', swatch: 'sat' },
-  { id: 'Híbrido', label: 'Híbrido', hint: 'Satélite, relevo e rótulos', swatch: 'hybrid' },
+  { id: 'Satélite', label: 'Satélite', hint: 'Imagem Esri, fallback', swatch: 'sat' },
+  { id: 'Satélite aberto', label: 'Satélite aberto', hint: 'EOX Sentinel-2 2016', swatch: 'sat' },
+  { id: 'Híbrido', label: 'Híbrido', hint: 'EOX, relevo NASA e UFs', swatch: 'hybrid' },
   { id: 'Relevo', label: 'Relevo sombreado', hint: 'OpenTopoMap', swatch: 'relief' },
   { id: 'Topo', label: 'Ruas/Topo', hint: 'Topográfico Esri', swatch: 'topo' },
   { id: 'Ruas', label: 'Ruas', hint: 'OpenStreetMap', swatch: 'streets' },
   { id: 'Vetorial escuro', label: 'Vetor', hint: 'OpenFreeMap', swatch: 'vector' }
 ];
 const MAP_ANALYTIC_MODES = [
-  { id: 'irradiacao', label: 'Irradiação', hint: 'CERES mensal, demonstrativo' },
+  { id: 'irradiacao', label: 'Irradiação', hint: 'MERRA-2 mensal, demonstrativo' },
   { id: 'vento', label: 'Vento', hint: 'MERRA-2 mensal, demonstrativo' },
+  { id: 'ventoAtual', label: 'Vento atual', hint: 'Setas Open-Meteo, sob demanda' },
+  { id: 'ufs', label: 'Limites UF', hint: 'Malha IBGE' },
   { id: 'polos', label: 'Polos', hint: 'Polos renováveis' },
   { id: 'rede', label: 'Rede elétrica', hint: 'Linhas e subestações' },
   { id: 'areas', label: 'Áreas ambientais', hint: 'Protegidas e hídricas' }
@@ -864,7 +867,11 @@ let darkReferenceLayer = null;
 let analyticOverlay = null;
 let windOverlay = null;
 let analyticMode = '';
-let dataLayerState = { irradiacao: false, vento: false, polos: true, rede: false, areas: false };
+let dataLayerState = { irradiacao: false, vento: false, ventoAtual: false, ufs: false, polos: true, rede: false, areas: false };
+let ibgeStatesLayer = null;
+let currentWindLayer = null;
+let currentWindSeq = 0;
+const OPEN_METEO_ATTR = 'Weather data by Open-Meteo.com';
 let analyticOpacity = 0.72;
 let hillshadeEnabled = false;
 let mapViewLastFocus = null;
@@ -891,32 +898,67 @@ function preconnectMapHost(href) {
   document.head.appendChild(link);
 }
 
+function ensureEoxSatelliteLayer() {
+  if (baseLayers['Satélite aberto']) return baseLayers['Satélite aberto'];
+  preconnectMapHost('https://tiles.maps.eox.at');
+  baseLayers['Satélite aberto'] = L.tileLayer('https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg', {
+    ...mapTileBaseOpts(),
+    attribution: '<a href="https://cloudless.eox.at/">EOxCloudless</a> https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 &amp; 2017)',
+    maxZoom: 19,
+    maxNativeZoom: 15
+  });
+  return baseLayers['Satélite aberto'];
+}
+
+let ibgeLoadPromise = null;
+
+function loadIbgeStatesLayer() {
+  if (ibgeStatesLayer) return Promise.resolve(ibgeStatesLayer);
+  if (ibgeLoadPromise) return ibgeLoadPromise;
+  ibgeLoadPromise = fetch('https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo%2Bjson&qualidade=minima&intrarregiao=UF')
+    .then((res) => {
+      if (!res.ok) throw new Error('IBGE indisponível');
+      return res.json();
+    })
+    .then((mesh) => {
+      ibgeStatesLayer = L.geoJSON(mesh, {
+        style: { color: '#67e8f9', weight: 1, opacity: 0.75, fillColor: '#06b6d4', fillOpacity: 0.03 },
+        attribution: 'Fonte: IBGE',
+        renderer: getSharedCanvasRenderer()
+      });
+      return ibgeStatesLayer;
+    })
+    .catch((err) => {
+      ibgeLoadPromise = null;
+      throw err;
+    });
+  return ibgeLoadPromise;
+}
+
 function ensureHybridLayer() {
   if (baseLayers.Híbrido) return baseLayers.Híbrido;
-  preconnectMapHost('https://server.arcgisonline.com');
-  const imagery = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  preconnectMapHost('https://tiles.maps.eox.at');
+  ensureReliefPane();
+  const imagery = L.tileLayer('https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg', {
     ...mapTileBaseOpts(),
-    attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
+    attribution: '<a href="https://cloudless.eox.at/">EOxCloudless</a> https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 &amp; 2017)',
     maxZoom: 19,
-    maxNativeZoom: 17
+    maxNativeZoom: 15
   });
-  hybridHillshadeLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}', {
+  hybridHillshadeLayer = L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/ASTER_GDEM_Greyscale_Shaded_Relief/default/GoogleMapsCompatible_Level12/{z}/{y}/{x}.jpeg', {
     ...mapTileBaseOpts(),
-    attribution: 'Hillshade &copy; Esri',
+    attribution: 'NASA GIBS / ESDIS',
     maxZoom: 19,
-    maxNativeZoom: 13,
-    opacity: 0.35,
-    className: 'rh-hillshade-tiles'
+    maxNativeZoom: 12,
+    opacity: 0.28,
+    pane: 'rhRelief',
+    className: 'rh-relief-tiles'
   });
-  hybridLabelsLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
-    ...mapTileBaseOpts(),
-    attribution: 'Labels &copy; Esri',
-    maxZoom: 19,
-    maxNativeZoom: 19,
-    opacity: 0.95,
-    className: 'rh-hybrid-labels'
-  });
+  hybridLabelsLayer = L.layerGroup();
   baseLayers.Híbrido = L.layerGroup([imagery, hybridHillshadeLayer, hybridLabelsLayer]);
+  loadIbgeStatesLayer().then((layer) => {
+    if (layer && hybridLabelsLayer && !hybridLabelsLayer.hasLayer(layer)) hybridLabelsLayer.addLayer(layer);
+  }).catch(() => {});
   return baseLayers.Híbrido;
 }
 
@@ -944,16 +986,27 @@ function syncDarkReferenceOverlay() {
   }
 }
 
+function ensureReliefPane() {
+  if (!map || map.getPane('rhRelief')) return;
+  map.createPane('rhRelief');
+  const pane = map.getPane('rhRelief');
+  pane.style.zIndex = 350;
+  pane.style.mixBlendMode = 'soft-light';
+  pane.style.pointerEvents = 'none';
+}
+
 function ensureHillshadeLayer() {
   if (hillshadeLayer) return hillshadeLayer;
-  preconnectMapHost('https://server.arcgisonline.com');
-  hillshadeLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}', {
+  preconnectMapHost('https://gibs.earthdata.nasa.gov');
+  ensureReliefPane();
+  hillshadeLayer = L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/ASTER_GDEM_Greyscale_Shaded_Relief/default/GoogleMapsCompatible_Level12/{z}/{y}/{x}.jpeg', {
     ...mapTileBaseOpts(),
-    attribution: 'Hillshade &copy; Esri &mdash; Esri, USGS, NASA, NGA',
+    attribution: 'NASA GIBS / ESDIS',
     maxZoom: 19,
-    maxNativeZoom: 13,
-    opacity: 0.48,
-    className: 'rh-hillshade-tiles'
+    maxNativeZoom: 12,
+    opacity: 0.28,
+    pane: 'rhRelief',
+    className: 'rh-relief-tiles'
   });
   return hillshadeLayer;
 }
@@ -965,13 +1018,13 @@ function ensureAnalyticOverlay(mode) {
   if (existing) return existing;
   const layerName = isWind
     ? 'MERRA2_Surface_Wind_Speed_Monthly'
-    : 'CERES_EBAF_Surface_Shortwave_Flux_Down_All_Sky_Monthly';
-  const time = isWind ? '2024-01-01' : '2018-03-01';
+    : 'MERRA2_Incident_Shortwave_Over_Land_Monthly';
+  const time = 'default';
   const layer = L.tileLayer(
     `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layerName}/default/${time}/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,
     {
       ...mapTileBaseOpts(),
-      attribution: 'Imagery &copy; NASA GIBS / ESDIS',
+      attribution: 'NASA GIBS / ESDIS',
       maxZoom: 19,
       maxNativeZoom: 6,
       opacity: analyticOpacity,
@@ -1054,6 +1107,17 @@ function setDataLayerEnabled(mode, enabled) {
       cancelPowerGridWork();
       powerGridLayer.clearLayers();
     }
+  } else if (mode === 'ufs' && map) {
+    if (enabled) {
+      loadIbgeStatesLayer().then((layer) => {
+        if (dataLayerState.ufs && layer && !map.hasLayer(layer)) layer.addTo(map);
+      }).catch(() => {});
+    } else if (ibgeStatesLayer && map.hasLayer(ibgeStatesLayer)) {
+      map.removeLayer(ibgeStatesLayer);
+    }
+  } else if (mode === 'ventoAtual' && map) {
+    if (enabled) showCurrentWindArrows();
+    else hideCurrentWindArrows();
   } else if (mode === 'areas' && envLayer && map) {
     if (enabled && !map.hasLayer(envLayer)) {
       envLayer.addTo(map);
@@ -1078,24 +1142,104 @@ function updateMapLegend() {
     mapLegendEl.innerHTML = '';
     return;
   }
-  const showSolar = dataLayerState.irradiacao;
-  const showWind = dataLayerState.vento;
-  if (!showSolar && !showWind) {
+  const theme = dataLayerState.irradiacao ? 'irradiacao' : (dataLayerState.vento ? 'vento' : '');
+  if (!theme) {
     mapLegendEl.classList.add('is-hidden');
     mapLegendEl.innerHTML = '';
     return;
   }
   mapLegendEl.classList.remove('is-hidden');
+  if (theme === 'irradiacao') {
+    mapLegendEl.innerHTML = `
+      <strong>Demonstrativo · Irradiação MERRA-2</strong>
+      <img class="map-legend-img" src="https://gibs.earthdata.nasa.gov/legends/MERRA2_Incident_Shortwave_Over_Land_Monthly_H.png" alt="Legenda oficial GIBS de irradiação incidente sobre o continente, em W/m²">
+      <p>Média mensal terrestre, unidade W/m². Legenda oficial NASA GIBS. Não é previsão para hoje.</p>`;
+    return;
+  }
   mapLegendEl.innerHTML = `
-    ${showSolar ? `<strong>Demonstrativo · Irradiação CERES</strong>
-    <div class="map-legend-scale is-gibs" aria-hidden="true"></div>
-    <div class="map-legend-labels"><span>menor</span><span>maior</span></div>
-    <p>Escala visual do próprio tile NASA GIBS (CERES EBAF, mar/2018), não a paleta numérica do RenewHub. Unidade do produto: W/m². Fonte: NASA GIBS/ESDIS.</p>` : ''}
-    ${showWind ? `<strong>Demonstrativo · Vento MERRA-2</strong>
-    <div class="map-legend-scale is-gibs" aria-hidden="true"></div>
-    <div class="map-legend-labels"><span>menor</span><span>maior</span></div>
-    <p>Escala visual do próprio tile NASA GIBS (MERRA-2, jan/2024). Unidade do produto: m/s. Fonte: NASA GIBS/ESDIS.</p>` : ''}
-  `;
+    <strong>Demonstrativo · Vento MERRA-2</strong>
+    <img class="map-legend-img" src="https://gibs.earthdata.nasa.gov/legends/MERRA2_Surface_Wind_Speed_Monthly_H.png" alt="Legenda oficial GIBS de vento de superfície, em m/s">
+    <p>Média mensal, unidade m/s. Legenda oficial NASA GIBS.</p>`;
+}
+
+const BRAZIL_REGION_BOUNDS = {
+  norte: [[-11.5, -74.0], [5.3, -46.0]],
+  nordeste: [[-18.4, -48.8], [-1.0, -34.7]],
+  'centro-oeste': [[-24.1, -61.7], [-7.3, -45.9]],
+  sudeste: [[-25.4, -53.2], [-14.2, -39.6]],
+  sul: [[-33.8, -57.7], [-22.5, -48.0]]
+};
+
+function goToMapRegion(value) {
+  if (!map || !value) return;
+  const animate = !prefersReducedMotion();
+  if (value.indexOf('hub:') === 0) {
+    const hub = RENEWABLE_HUBS[Number(value.slice(4))];
+    if (!hub) return;
+    if (animate) map.flyTo([hub.lat, hub.lon], hub.zoom || 8, { duration: 0.8 });
+    else map.setView([hub.lat, hub.lon], hub.zoom || 8);
+    return;
+  }
+  const bounds = BRAZIL_REGION_BOUNDS[value];
+  if (!bounds) return;
+  if (animate) map.flyToBounds(bounds, { padding: [24, 24], maxZoom: 6, duration: 0.8 });
+  else map.fitBounds(bounds, { padding: [24, 24], maxZoom: 6, animate: false });
+}
+
+let windArrowCache = null;
+
+async function showCurrentWindArrows() {
+  if (!map) return;
+  const seq = ++currentWindSeq;
+  try {
+    if (!windArrowCache || Date.now() - windArrowCache.saved > 30 * 60 * 1000) {
+      const points = [];
+      for (let j = 0; j < 5; j++) {
+        for (let i = 0; i < 5; i++) points.push([2 - j * 8, -70 + i * 8]);
+      }
+      const q = new URLSearchParams({
+        latitude: points.map((p) => p[0]).join(','),
+        longitude: points.map((p) => p[1]).join(','),
+        current: 'wind_speed_10m,wind_direction_10m',
+        wind_speed_unit: 'ms',
+        models: 'gfs_seamless'
+      });
+      const res = await fetch(`https://api.open-meteo.com/v1/forecast?${q}`);
+      if (!res.ok) throw new Error('Open-Meteo indisponível');
+      const rows = await res.json();
+      if (!Array.isArray(rows) || rows.length !== points.length) throw new Error('Grade incompleta');
+      windArrowCache = { saved: Date.now(), points, rows };
+    }
+    if (seq !== currentWindSeq || !dataLayerState.ventoAtual || !map) return;
+    hideCurrentWindArrows(false);
+    const group = L.layerGroup();
+    windArrowCache.points.forEach((point, idx) => {
+      const current = windArrowCache.rows[idx] && windArrowCache.rows[idx].current;
+      if (!current) return;
+      const angle = (Number(current.wind_direction_10m) + 180) % 360;
+      const icon = L.divIcon({
+        className: 'rh-wind-arrow',
+        html: `<span style="display:block;color:var(--rh-cyan-soft);font-size:18px;transform:rotate(${angle}deg)">↑</span>`,
+        iconSize: [22, 22],
+        iconAnchor: [11, 11]
+      });
+      L.marker(point, { icon, interactive: false, keyboard: false })
+        .bindTooltip(`${Number(current.wind_speed_10m).toLocaleString('pt-BR')} m/s`)
+        .addTo(group);
+    });
+    currentWindLayer = group.addTo(map);
+    if (map.attributionControl) map.attributionControl.addAttribution(OPEN_METEO_ATTR);
+  } catch (_) {
+    dataLayerState.ventoAtual = false;
+    syncMapViewPanel();
+  }
+}
+
+function hideCurrentWindArrows(clearFlag = true) {
+  if (currentWindLayer && map && map.hasLayer(currentWindLayer)) map.removeLayer(currentWindLayer);
+  currentWindLayer = null;
+  if (map && map.attributionControl) map.attributionControl.removeAttribution(OPEN_METEO_ATTR);
+  if (clearFlag) currentWindSeq += 1;
 }
 
 function syncMapViewPanel() {
@@ -1113,11 +1257,14 @@ function syncMapViewPanel() {
     btn.setAttribute('aria-checked', active ? 'true' : 'false');
     if (btn.matches('input')) btn.checked = active;
   });
-  const hillBtn = root.querySelector('[data-map-hillshade]');
-  if (hillBtn) {
-    hillBtn.classList.toggle('is-active', hillshadeEnabled);
-    hillBtn.setAttribute('aria-pressed', hillshadeEnabled ? 'true' : 'false');
-  }
+  const relief = root.querySelector('[data-map-relief]');
+  if (relief) relief.checked = hillshadeEnabled;
+  const theme = dataLayerState.irradiacao ? 'irradiacao' : (dataLayerState.vento ? 'vento' : '');
+  root.querySelectorAll('[data-map-energy]').forEach((btn) => {
+    const active = (btn.getAttribute('data-map-energy') || '') === theme;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-checked', active ? 'true' : 'false');
+  });
 }
 
 function switchMapView(name) {
@@ -1132,7 +1279,9 @@ function switchMapView(name) {
     }).catch(() => fallbackFromVectorLayer());
     return;
   }
-  const next = name === 'Híbrido' ? ensureHybridLayer() : baseLayers[name];
+  const next = name === 'Híbrido'
+    ? ensureHybridLayer()
+    : (name === 'Satélite aberto' ? ensureEoxSatelliteLayer() : baseLayers[name]);
   if (!next) return;
   const apply = () => {
     detachBaseLayers();
@@ -1170,8 +1319,11 @@ function addMapViewPanel() {
       const views = MAP_VIEW_MODES.map((item) => (
         `<button type="button" class="map-view-btn" role="radio" data-map-view="${item.id}" aria-checked="false"><span class="map-view-thumb is-${item.swatch}" aria-hidden="true"></span><span>${item.label}</span><small>${item.hint}</small></button>`
       )).join('');
-      const analytics = MAP_ANALYTIC_MODES.map((item) => (
+      const overlayChecks = MAP_ANALYTIC_MODES.filter((item) => item.id !== 'irradiacao' && item.id !== 'vento').map((item) => (
         `<label class="map-view-check"><input type="checkbox" data-map-analytic="${item.id}"><span>${item.label}</span><small>${item.hint}</small></label>`
+      )).join('');
+      const hubOptions = RENEWABLE_HUBS.map((hub, idx) => (
+        `<option value="hub:${idx}">${hub.name}</option>`
       )).join('');
       container.innerHTML = `
         <button type="button" class="map-view-toggle" aria-expanded="false" aria-controls="map-view-sheet">Camadas</button>
@@ -1180,12 +1332,33 @@ function addMapViewPanel() {
           <div class="map-view-body">
             <p class="map-view-group">Mapa base</p>
             <div class="map-view-grid" role="radiogroup" aria-label="Mapa base">${views}</div>
-            <p class="map-view-group">Dados</p>
-            <div class="map-view-checks">${analytics}</div>
+            <p class="map-view-group">Relevo e rótulos</p>
+            <div class="map-view-checks">
+              <label class="map-view-check"><input type="checkbox" data-map-relief><span>Relevo NASA</span><small>ASTER sombreado</small></label>
+              ${overlayChecks}
+            </div>
+            <p class="map-view-group">Tema de energia</p>
+            <div class="map-view-energy" role="radiogroup" aria-label="Tema de energia">
+              <button type="button" class="map-view-btn" role="radio" data-map-energy="" aria-checked="true">Nenhum</button>
+              <button type="button" class="map-view-btn" role="radio" data-map-energy="irradiacao" aria-checked="false">Irradiação</button>
+              <button type="button" class="map-view-btn" role="radio" data-map-energy="vento" aria-checked="false">Vento</button>
+            </div>
+            <label class="map-view-goto">Ir para região
+              <select data-map-goto>
+                <option value="">Escolher região ou polo</option>
+                <optgroup label="Regiões do Brasil">
+                  <option value="norte">Norte</option>
+                  <option value="nordeste">Nordeste</option>
+                  <option value="centro-oeste">Centro-Oeste</option>
+                  <option value="sudeste">Sudeste</option>
+                  <option value="sul">Sul</option>
+                </optgroup>
+                <optgroup label="Polos">${hubOptions}</optgroup>
+              </select>
+            </label>
             <label class="map-view-opacity">Opacidade dos dados <output id="map-opacity-value">72%</output>
               <input type="range" min="20" max="100" value="72" data-map-opacity>
             </label>
-            <button type="button" class="map-view-hillshade" data-map-hillshade aria-pressed="false">Hillshade sobre o mapa</button>
           </div>
           <div class="map-legend is-hidden" aria-live="polite"></div>
         </div>
@@ -1236,6 +1409,17 @@ function addMapViewPanel() {
           setDataLayerEnabled(analytic.getAttribute('data-map-analytic'), analytic.checked);
           return;
         }
+        const relief = ev.target.closest('[data-map-relief]');
+        if (relief) {
+          hillshadeEnabled = relief.checked;
+          syncHillshadeOverlay();
+          return;
+        }
+        const gotoSel = ev.target.closest('[data-map-goto]');
+        if (gotoSel) {
+          goToMapRegion(gotoSel.value);
+          return;
+        }
         const opacity = ev.target.closest('[data-map-opacity]');
         if (opacity) {
           analyticOpacity = Number(opacity.value) / 100;
@@ -1250,10 +1434,12 @@ function addMapViewPanel() {
           switchMapView(viewBtn.getAttribute('data-map-view'));
           return;
         }
-        const hillBtn = ev.target.closest('[data-map-hillshade]');
-        if (hillBtn) {
-          hillshadeEnabled = !hillshadeEnabled;
-          syncHillshadeOverlay();
+        const energyBtn = ev.target.closest('[data-map-energy]');
+        if (energyBtn) {
+          const theme = energyBtn.getAttribute('data-map-energy') || '';
+          dataLayerState.irradiacao = theme === 'irradiacao';
+          dataLayerState.vento = theme === 'vento';
+          syncAnalyticOverlay();
           syncMapViewPanel();
         }
       };
@@ -1401,13 +1587,16 @@ function initMap() {
     zoomSnap: 0.5,
     zoomDelta: 0.5
   });
+  ensureReliefPane();
 
   baseLayers = createBaseLayers();
   activeLayerName = getSavedMapLayer();
   const savedWantsVector = activeLayerName === VECTOR_LAYER_NAME;
   const activeLayer = savedWantsVector
     ? baseLayers.Escuro
-    : (activeLayerName === 'Híbrido' ? ensureHybridLayer() : (baseLayers[activeLayerName] || baseLayers.Escuro));
+    : (activeLayerName === 'Híbrido'
+      ? ensureHybridLayer()
+      : (activeLayerName === 'Satélite aberto' ? ensureEoxSatelliteLayer() : (baseLayers[activeLayerName] || baseLayers.Escuro)));
   activeLayer.addTo(map);
   let mapTilesReady = false;
   activeLayer.on('loading', () => {
