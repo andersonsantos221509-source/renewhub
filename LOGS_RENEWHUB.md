@@ -97,3 +97,54 @@ RenewHub é uma plataforma web 100% client-side para triagem de potencial solar 
 - Adicionar banner de atualização de PWA quando um novo Service Worker (`waiting`) ficar disponível, enviando `SKIP_WAITING`.
 - Adicionar ícones PNG 192x192 e 512x512 gerados a partir de `logo.svg` para compatibilidade máxima com iOS/Safari e instalação Android.
 - Revisar fórmulas avançadas de BESS/payback descontado/TIR em `simulador.js` e adicionar testes automatizados de regressão.
+
+---
+
+## Ciclo 2 — Auditoria, Correções de Runtime e Testes Headless — 31/12/2026 (03:20, horário de Fortaleza / UTC-3)
+
+### Bugs críticos encontrados e corrigidos
+1. **Crash silencioso na inicialização do Simulador (`simulador.js`)**:
+   - Detectado via teste real em Chrome headless: um `}` prematuro na linha 12501 fechava `initSimulatorPage()` antes das 10 últimas seções de renderização (`renderCommunitySection` até `renderSensitivitySection`), causando `ReferenceError: ppaTariffInput is not defined` / `setTxt is not defined` / `omSlaInsuranceInput is not defined` durante o `DOMContentLoaded`. Isso interrompia a inicialização antes mesmo de registrar os listeners dos botões do simulador.
+   - **Correção**: movido o fechamento de `initSimulatorPage()` para depois de `renderSensitivitySection()`, definido o helper `setTxt` no escopo superior e movido o `DOMContentLoaded` para fora da função. Resultado: **0 exceções de runtime** em `simulador.html`.
+
+2. **Propagação de clique dentro do popup do Leaflet (`app.js`)**:
+   - Detectado via teste real em Chrome headless: o Leaflet intercepta cliques dentro de `.leaflet-popup` (`disableClickPropagation`), impedindo que os cliques em **Confirmar** / **Cancelar** chegassem ao listener delegado em `#map`.
+   - **Correção**: vinculados os listeners diretamente no evento `popupopen` do marcador temporário e garantida a remoção imediata do popup em `clearPendingMapClickMarker()`.
+
+3. **Confirmações de ações destrutivas no Simulador (`simulador.js`)**:
+   - Adicionado modal acessível (`showSimulatorConfirm`, com ARIA `role="dialog"` e tecla `Escape`) antes de:
+     - **Restaurar padrão** (`#sim-reset-btn`);
+     - **Remover Cenário A** (`#sim-clear-a-btn`).
+
+4. **Casos extremos financeiros e de BESS (`simulador.js`)**:
+   - `computeCashflow25y` e `computeSustainedPayback`: kit vazio (`CAPEX = 0` e geração/tarifa `= 0`) não retorna mais payback `0,0 anos` (retorna `null`).
+   - `runSimulationMath`: consumo diário `0 kWh/dia` não é mais substituído silenciosamente por `12 kWh/dia` e não gera `Infinity` em `autonomyHours` (retorna `0`).
+   - `computeBessWhiteTariff`: tarifas explicitamente `0` na Tarifa Branca não são mais sobrescritas pelos valores padrão, e há guarda `rtEff > 0`.
+
+5. **Banner de atualização de PWA conectado ao `SKIP_WAITING` (`index.html`, `simulador.html`, `biblioteca.html`, `sw.js`)**:
+   - Registrado tratamento de `updatefound` / `reg.waiting` / `controllerchange` exibindo o banner *"Nova versão disponível — Atualizar"* que dispara `postMessage({ type: 'SKIP_WAITING' })` para atualizar sem recarga manual.
+   - Cache do Service Worker atualizado de `renewhub-v4` para `renewhub-v5`.
+
+6. **Indicador de data/hora do cache e atualização manual (`app.js`)**:
+   - Adicionada barra discreta abaixo das coordenadas exibindo a data/hora do cache local NASA POWER / Open-Meteo e o botão **↻ Atualizar dados** (`forceRefresh: true`) para forçar nova consulta às APIs sob demanda.
+
+### Ícones PNG (192x192 e 512x512)
+- Gerados localmente a partir de `logo.svg` em `/workspace/renewhub-work/icons/icon-192.png` e `icon-512.png`.
+- *Observação técnica*: o conector MCP do GitHub aceita apenas conteúdo UTF-8 (corromperia bytes binários de PNG), portanto os arquivos `.png` não foram empurrados por esta via; `manifest.webmanifest` mantém `logo.svg` válido e sem erros.
+
+### Arquivos modificados
+- `simulador.js`
+- `app.js`
+- `index.html`
+- `simulador.html`
+- `biblioteca.html`
+- `sw.js`
+- `LOGS_RENEWHUB.md`
+
+### Validação realizada
+- **Testes unitários em Node** (7 casos de borda do motor financeiro/BESS: tarifa zero, consumo zero, CAPEX zero, degradação 5%/ano, TIR extrema, Tarifa Branca zero): **7/7 aprovados**.
+- **Testes end-to-end em Google Chrome Headless (CDP)** servindo o site localmente:
+  - `index.html`: 0 exceções, clique no mapa abre confirmação e cancelar fecha sem disparar chamadas NASA POWER/Open-Meteo, botão de geolocalização abre modal de confirmação, calculadora valida entrada negativa e exibe ROI anual.
+  - `simulador.html`: 0 exceções, botão *Restaurar padrão* abre modal de confirmação.
+  - `biblioteca.html`: 0 exceções, busca sem acento (`"eolico"`) retorna 9 itens.
+- `node --check` aprovado em todos os `.js` modificados e auditoria HTML (12 arquivos, 15 scripts inline, 0 links quebrados).
