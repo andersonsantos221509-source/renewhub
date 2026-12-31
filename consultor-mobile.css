@@ -1,0 +1,75 @@
+/* RenewHub — FAB Consultor em ≤1080px. Drawer mobile fica a cargo do PR #15. */
+
+@media (max-width: 1080px) {
+  body {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+
+  main {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+
+  #ai-fab.ai-fab,
+  #ai-fab.rh-ai-fab-auto {
+    position: fixed;
+    right: calc(16px + env(safe-area-inset-right, 0px));
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    left: auto;
+    top: auto;
+    z-index: 1100;
+    width: 50px;
+    height: 50px;
+    min-width: 50px;
+    min-height: 50px;
+    padding: 0;
+    gap: 0;
+    border-radius: 50%;
+    justify-content: center;
+    align-items: center;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  }
+
+  #ai-fab.ai-fab > span,
+  #ai-fab.rh-ai-fab-auto > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  #ai-fab .ai-fab-mascot,
+  #ai-fab .rh-mascot-svg {
+    width: 24px;
+    height: 24px;
+    margin: 0;
+  }
+
+  #ai-fab.rh-fab-away,
+  body.rh-ai-drawer-open #ai-fab {
+    display: none !important;
+  }
+
+  #ai-fab.rh-fab-scroll-hide {
+    transform: translateY(120%);
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 1080px) and (prefers-reduced-motion: reduce) {
+  #ai-fab.rh-fab-scroll-hide {
+    transform: none;
+    transition: none !important;
+  }
+}
+
+@media print {
+  #ai-fab {
+    display: none !important;
+  }
+}

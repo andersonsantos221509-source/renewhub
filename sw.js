@@ -1,9 +1,11 @@
-const CACHE_NAME = 'renewhub-v17';
+const CACHE_NAME = 'renewhub-v19';
 const CORE_SHELL = [
   './',
   './index.html',
   './styles.css',
   './map.css',
+  './map-mobile.css',
+  './consultor-mobile.css',
   './animations.css',
   './logo.svg',
   './icons/icon-192.png',
@@ -11,6 +13,8 @@ const CORE_SHELL = [
   './og-image.svg',
   './manifest.webmanifest',
   './app.js',
+  './map-mobile.js',
+  './consultor-mobile.js',
   './pwa-register.js',
   './data/benchmarks.js',
   './simulador.html',
