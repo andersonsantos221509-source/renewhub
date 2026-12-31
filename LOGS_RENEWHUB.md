@@ -175,3 +175,39 @@ RenewHub é uma plataforma web 100% client-side para triagem de potencial solar 
 - **Teste real de fallback offline após recarregamento com cache expirado**: com APIs externas bloqueadas (`InternetDisconnected`), os dados de NASA POWER e Open-Meteo foram servidos do `localStorage` com status `Cache offline` e 0 exceções.
 - **Assistente de IA local (RAG)**: abertura do drawer e envio de pergunta validados com resposta local e 0 exceções.
 - **Testes unitários Node**: 7/7 casos extremos financeiros/BESS aprovados; `node --check` e auditoria de links internos (0 quebrados) aprovados.
+
+---
+
+## Ciclo 4 (Fechamento da Rodada Noturna) — CI, Limpeza de Cache com Confirmação e Regressão Completa — 31/12/2026 (07:08, horário de Fortaleza / UTC-3)
+
+### O que mudou
+1. **CI automatizado e proteção contra truncamento (`scripts/ci-check.js`, `.github/workflows/ci.yml`)**:
+   - Criado o script de verificação `scripts/ci-check.js` (zero dependências externas) que valida em cada push/PR na `main`:
+     - **Guarda contra truncamento** nos 9 arquivos centrais (`app.js`, `simulador.js`, `library.js`, `ai-assistant.js`, `index.html`, `simulador.html`, `biblioteca.html`, `sw.js`, `pwa-register.js`) para impedir regressões como o truncamento anterior de `app.js`;
+     - Sintaxe JS (`node --check`) em todos os arquivos `.js`;
+     - Auditoria de todos os 12 arquivos `.html` (sintaxe de scripts inline + 0 links internos quebrados);
+     - Validação JSON e campos obrigatórios do `manifest.webmanifest`;
+     - Os 7 testes unitários de casos extremos financeiros e BESS do `simulador.js`.
+   - Adicionado workflow GitHub Actions em `.github/workflows/ci.yml` (preservando `.github/copilot-instructions.md`).
+
+2. **Botão *Limpar cache* com confirmação acessível (`app.js`, `sw.js`)**:
+   - Adicionado o botão **🗑️ Limpar cache** na barra de status do cache (ao lado de **↻ Atualizar dados**).
+   - Abre o modal acessível `showRenewHubConfirm` explicando que apenas o cache local de clima (`renewhub_api_cache_v1` / NASA POWER + Open-Meteo) será removido, preservando 100% dos locais favoritos, ranking comparativo e demais preferências do usuário.
+   - Cache do Service Worker atualizado de `renewhub-v6` para `renewhub-v7`.
+
+3. **Timeout no cliente do Assistente de IA (`ai-assistant.js`)**:
+   - Adicionado `AbortController` de 16s em `callServerProxy` (alinhado ao timeout de 15s do proxy `api/ai-chat.js`), garantindo fallback imediato para o modo RAG local se a conexão cair no meio da requisição.
+
+4. **Ícones PNG 192x192 e 512x512**:
+   - Confirmado que o conector MCP do GitHub não possui ferramenta de upload binário/base64; os ícones permanecem gerados em `/workspace/renewhub-work/icons/` para envio via `git push` binário quando desejado.
+
+### Validação realizada (Regressão Final Completa)
+- **`node scripts/ci-check.js`**: 5/5 suítes aprovadas (proteção contra truncamento em 9 arquivos, sintaxe em 11 `.js`, 12 HTMLs sem links quebrados, manifesto válido, 7/7 testes unitários do simulador).
+- **Regressão completa em Google Chrome Headless (CDP)**:
+  - **12/12 páginas HTML** em viewport mobile 360×780 px: **0 exceções** e **0 overflows horizontais**.
+  - Clique no mapa → **Cancelar**: popup fecha sem chamadas de API.
+  - Clique no mapa → **Confirmar** (mocks NASA POWER + Open-Meteo): métricas, ROI e barra de cache exibidos corretamente.
+  - Botão **Limpar cache** → modal de confirmação → remove `renewhub_api_cache_v1` mantendo `renewhub_saved_locations` intacto.
+  - Botão de geolocalização → modal de confirmação antes de chamar `navigator.geolocation`.
+  - `simulador.html` → modal de confirmação em *Restaurar padrão*.
+  - `biblioteca.html` → busca sem acento (`"eolico"`) aprovada.
