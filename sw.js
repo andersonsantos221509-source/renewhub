@@ -1,4 +1,4 @@
-const CACHE_NAME = 'renewhub-v5';
+const CACHE_NAME = 'renewhub-v6';
 const CORE_SHELL = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const CORE_SHELL = [
   './og-image.svg',
   './manifest.webmanifest',
   './app.js',
+  './pwa-register.js',
   './data/benchmarks.js',
   './simulador.html',
   './simulador.js',

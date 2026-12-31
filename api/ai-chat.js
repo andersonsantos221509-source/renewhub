@@ -132,11 +132,17 @@ module.exports = async function handler(req, res) {
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => {
+    try { controller.abort(); } catch (_) {}
+  }, 15000);
+
   try {
     const upstream = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
+      signal: controller.signal
     });
 
     const data = await upstream.json().catch(() => null);
@@ -163,10 +169,13 @@ module.exports = async function handler(req, res) {
       cached: Boolean(cachedContent)
     });
   } catch (err) {
-    return res.status(502).json({
-      error: 'Falha ao conectar à API Gemini',
+    const isTimeout = err && err.name === 'AbortError';
+    return res.status(isTimeout ? 504 : 502).json({
+      error: isTimeout ? 'Tempo esgotado ao consultar API Gemini' : 'Falha ao conectar à API Gemini',
       detail: err instanceof Error ? err.message : String(err),
       fallback: true
     });
+  } finally {
+    clearTimeout(timeoutId);
   }
 };

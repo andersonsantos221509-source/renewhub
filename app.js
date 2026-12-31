@@ -1088,6 +1088,19 @@ function initMap() {
           showCoordsFeedback('Seleção no mapa cancelada.', { isError: false, restoreAfterMs: 3500 });
         });
       }
+      popupEl.addEventListener('keydown', (keyEv) => {
+        if (keyEv.key === 'Escape') {
+          keyEv.preventDefault();
+          clearPendingMapClickMarker();
+          if (currentLat !== null && currentLon !== null) {
+            updateCoordsBadge(currentLat, currentLon, true);
+          }
+          showCoordsFeedback('Seleção no mapa cancelada.', { isError: false, restoreAfterMs: 3500 });
+        }
+      });
+      if (cBtn && typeof cBtn.focus === 'function') {
+        try { cBtn.focus(); } catch (_) {}
+      }
     });
     pendingMapClickMarker.openPopup();
     showCoordsFeedback(`Ponto marcado (${coords.lat.toFixed(4)}, ${coords.lon.toFixed(4)}). Confirme no popup para carregar dados.`, {
