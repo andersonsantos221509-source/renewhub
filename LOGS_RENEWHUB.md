@@ -295,3 +295,29 @@ Os PRs #5 e #6 atualizaram o service worker para o mesmo `CACHE_NAME` (`renewhub
 
 **Status: TERMINADO.**
 
+---
+
+## Polish estético — tema escuro ciano/verde — 31/12/2026 (09:30, horário de Fortaleza / UTC-3)
+
+Melhorias visuais focadas, sem alterar hooks de JS:
+
+1. **Paleta (`styles.css`, `library.css`)**: tokens consolidados de fundo, superfície, borda, texto e acentos ciano/verde, com glows, gradiente do hero e contraste WCAG AA mantido. Após o merge com a `main`, os aliases `--rh-*` da rodada de design foram preservados.
+2. **Tipografia**: IBM Plex no simulador; `line-height` 1.55 no `body`; hierarquia de títulos com tracking negativo.
+3. **Animações (`animations.css`)**: entrada suave do hero/cards, microinterações de hover/focus, glows ciano/verde e `prefers-reduced-motion` cobrindo as novas animações. A regra `.rh-typing-dots span` permanece isolada.
+4. **Responsividade**: overflow da biblioteca em 768 px corrigido (`item-grid`/`item-actions`); folga inferior no mobile para o botão Consultor.
+5. **Polish**: seleção, scrollbar, `:focus-visible`, raios e sombras. `CACHE_NAME`: `renewhub-v14`.
+
+Validação: `node scripts/ci-check.js` aprovado; overflow horizontal 0 em index/simulador/biblioteca/placas/materiais (desktop, tablet, mobile).
+
+**Status: TERMINADO.**
+
+---
+
+## Ajustes visuais pedidos pelo Design — 31/12/2026 (09:40, horário de Fortaleza / UTC-3)
+
+1. Fundo da biblioteca e da página principal unificado em `#080c14` (`--bg` / `--bg-base`). Sobras `#0b0f14`/`#080c14` passaram a usar o token. Em `animations.css`, os néons `#00d4ff`/`#00ff88` e `--rh-neon-*` foram trocados pelos acentos `--rh-cyan-light` e `--rh-green-light`.
+2. Animações do mascote ficaram mais curtas e sutis (2–3 ciclos, menor deslocamento). Durações e easing passaram a `--t-fast`, `--t-med` e `--ease`. `prefers-reduced-motion` permanece.
+3. Botões e cards compartilham raio, borda, hover com `--rh-cyan` e foco com `--rh-focus` em `styles.css`, `library.css`, `conta-energia.css` e `brazil-resources.css`.
+4. `CACHE_NAME`: `renewhub-v16`, depois do merge com a `main` (`renewhub-v14` e `./bill-estimator.js` no precache).
+
+**Status: TERMINADO.**

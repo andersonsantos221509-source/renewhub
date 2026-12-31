@@ -3,7 +3,7 @@
   max-width: 100%;
   box-sizing: border-box;
   border: 1px solid var(--border, #1d293e);
-  border-radius: 12px;
+  border-radius: var(--radius-md, 8px);
   background: var(--bg-surface, #0d1320);
   color: var(--text-primary, #edf2f7);
 }
@@ -16,7 +16,7 @@
 #br-resources > summary svg {
   width: 20px; height: 20px; vertical-align: -4px; margin: 0 6px;
 }
-#br-resources :focus-visible { outline: 2px solid var(--cyan-hover, #22d3ee); outline-offset: 3px; }
+#br-resources :focus-visible { outline: 2px solid var(--rh-focus, #22d3ee); outline-offset: 2px; }
 #br-resources .br-body { padding: 0 18px 18px; }
 #br-resources [hidden] { display: none !important; }
 #br-resources .br-grid {
