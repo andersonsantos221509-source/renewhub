@@ -269,3 +269,21 @@ A regra dos pontos de digitação em `animations.css` aplicava `width/height: 6p
 - Adicionado docs/RESOURCES.md com recursos verificados para Design, Aesthetic, AI Tech e Tester.
 - Adicionado ao simulador painel sob demanda com tarifas residenciais da ANEEL, fatores de capacidade do ONS em gráfico uPlot, busca MiniSearch e ícones Lucide.
 - Atualização manual dos dados: node scripts/update-brazil-data.js. Cache PWA atualizado para renewhub-v12.
+
+---
+
+## Correção do cache PWA após os PRs #5 e #6 — 31/12/2026 (09:31, horário de Fortaleza / UTC-3)
+
+Os PRs #5 e #6 atualizaram o service worker para o mesmo `CACHE_NAME` (`renewhub-v12`), então clientes que já tinham instalado qualquer uma dessas versões não recebiam a atualização. O cache passou para `renewhub-v13`. Removida a entrada duplicada `./data/brazil-energy.js` da lista de precache; as demais entradas foram conferidas e não havia outras duplicatas. Todos os arquivos da lista de precache existem no repositório.
+
+**Status: TERMINADO.**
+
+
+## 31/12/2026 — Ponte de privacidade da conta de luz
+
+- Base: `feature/bill-ocr-v2` (OCR local, `minimizeBill`, `estimateFromBill`) sobre a página do PR #5.
+- `js/bill-privacy-bridge.js` registra o extrator da página sem duplicar o OCR.
+- Aviso de processamento local, preenchimento manual, estimativa com Open-Meteo e NASA POWER, payback e vento.
+- Compartilhamento com o assistente somente após revisão, com dados minimizados.
+- Cache do service worker: `renewhub-v14`.
+- Teste: `node scripts/test-bill-privacy-bridge.js`.

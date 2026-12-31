@@ -157,3 +157,14 @@ window.RenewHubBillExtractor = window.RenewHubBillOCR.createBillExtractor({
 ~~~
 
 O adaptador devolve distribuidora, mês de referência, consumo, valor total e tarifa, sem endereço nem texto bruto. A página existente já faz recorte de imagem; ela não oferece, por si só, a revisão das regiões de ocultação para um eventual upload. Se futuramente houver upload pela página, integrar antes as funções de ocultação deste módulo.
+
+## Ponte com a página Conta de energia
+
+`js/bill-privacy-bridge.js` liga `js/bill-ocr.js` à página `conta-energia.html` do PR #5. Ele não implementa outro OCR.
+
+- Define `window.RenewHubBillExtractor` usando `recognizeBill` e devolve o contrato da página (`distribuidora`, `mesReferencia`, `consumoKwh`, `valorTotal`, `tarifaKwh`, `source: "ocr"`).
+- A foto continua só na memória do OCR e é descartada com `dispose()`.
+- Nenhuma imagem e nenhum texto bruto são enviados. Não há fallback externo de visão.
+- A consulta de localização só ocorre com autorização e envia cidade/UF ao Open-Meteo. As coordenadas aproximadas seguem para a NASA POWER. O adaptador evita mandar CEP completo ao Nominatim.
+- O dimensionamento reutiliza `estimateFromBill`. O payback complementar considera custo de disponibilidade e Fio B de forma conservadora. A nota de vento usa a velocidade da NASA POWER.
+- O assistente só recebe `minimizeBill` depois da revisão do usuário, junto com números da estimativa. O resumo minimizado fica em `sessionStorage` apenas após o botão de compartilhar e pode ser apagado. Não inclui endereço, CEP completo, nome, CPF ou identificadores da unidade.
