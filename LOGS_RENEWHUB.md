@@ -249,3 +249,15 @@ Os ícones `icons/icon-192.png` (192×192) e `icons/icon-512.png` (512×512) for
 A regra dos pontos de digitação em `animations.css` aplicava `width/height: 6px` também a `.showcase-card`, `.workflow-card` e outros blocos, o que encolhia os cards da biblioteca na home, desorganizava “Como funciona em 3 etapas” e fazia o texto vazar sobre o rodapé no celular. A regra ficou restrita a `.rh-typing-dots span`. A camada Escuro do mapa deixou o CARTO (marca d’água “API KEY REQUIRED”) e passou a usar o basemap escuro da Esri, sem chave; Ruas continua no OpenStreetMap com atribuição. `CACHE_NAME` do service worker: `renewhub-v9`.
 
 **Status: TERMINADO.**
+
+---
+
+## Assistente especialista em solar e eólica — 31/12/2026 (09:17, horário de Fortaleza / UTC-3)
+
+- Adicionados 10 trechos técnicos com fontes à base RAG local: dimensionamento kWp/HSP/PR, strings e temperatura, payback/ROI, fontes de dados solares, potência eólica e Betz, Weibull, baterias, cabos, Lei 14.300/Fio B e normas ABNT.
+- Prompt idêntico no navegador e no proxy, com perfil de técnico especialista em português do Brasil. O proxy passou a respeitar o tom didático.
+- Filtro RAG com sinônimos, limiar mínimo de 0,45, corte relativo acima de 0,7, remoção de duplicatas e máximo de 3 trechos. O modo local também exibe as novas referências.
+- Adicionado teste offline `scripts/ai-rag-check.js` ao CI. `CACHE_NAME` do service worker: `renewhub-v11`.
+- Verificação: `node scripts/ci-check.js` aprovado e respostas locais verificadas no Chrome headless.
+
+**Status: TERMINADO.**
