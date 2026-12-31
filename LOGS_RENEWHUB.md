@@ -322,6 +322,14 @@ Validação: `node scripts/ci-check.js` aprovado; overflow horizontal 0 em index
 
 **Status: TERMINADO.**
 
+## 31/12/2026 — UX do chat e mapa
+
+- Markdown do chat com marked e DOMPurify carregados sob demanda, lista de tags permitidas e links com `rel="noopener noreferrer"`. O renderizador seguro anterior continua como fallback.
+- Streaming opcional no proxy: `streamGenerateContent?alt=sse`, eventos `data: {"delta":"..."}`. O modo JSON continua como fallback.
+- Cliente lê SSE com TextDecoder em modo stream, agrupa pintura com requestAnimationFrame, botão Parar e rolagem só quando o usuário está a menos de 80 px do final, com botão "Ir para o final".
+- Região `role="status"` anuncia só início e fim da geração. No celular, o drawer usa visualViewport e safe-area; o campo fica com 16 px. O foco volta ao Consultor ao fechar.
+- Mapa: preferCanvas, zoom fracionário, animações respeitando reduced motion, updateWhenIdle em ponteiro grosso. Camada vetorial OpenFreeMap só carrega MapLibre quando o usuário pede.
+- Cache do service worker: `renewhub-v17`.
 ---
 
 ## Mapa Leaflet: desempenho, visual e camada vetorial opcional — 31/12/2026 (10:05, horário de Fortaleza / UTC-3)
@@ -347,3 +355,5 @@ O mapa iniciava no `DOMContentLoaded` com CSS do Leaflet bloqueando o render, sc
 `node scripts/ci-check.js` aprovado.
 
 **Status: TERMINADO.**
+
+Nota de integração: o PR #14 já entregou as melhorias de mapa do guia (carregamento tardio, preferCanvas, camada vetorial opcional). Esta branch mantém essa implementação e sobe o cache para `renewhub-v18`.

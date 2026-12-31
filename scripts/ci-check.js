@@ -164,4 +164,5 @@ assert.ok(Number.isFinite(mathRes.totalAnnualKwh) && mathRes.totalAnnualKwh > 0)
 console.log('[OK] Simulator financial & BESS edge-case tests passed (7/7)');
 
 execFileSync(process.execPath, [path.join(root, 'scripts/ai-rag-check.js')], { stdio: 'inherit' });
+execFileSync(process.execPath, [path.join(root, 'scripts/chat-ux-check.js')], { stdio: 'inherit' });
 execFileSync(process.execPath, [path.join(root, 'scripts/bill-estimator-check.js')], { stdio: 'inherit' });
