@@ -205,8 +205,9 @@ function computeCashflow25y({
   const years = [];
   let cumNominal = -safeCapex;
   let cumDiscounted = -safeCapex;
-  let nominalPaybackYears = safeCapex === 0 ? 0 : null;
-  let discountedPaybackYears = safeCapex === 0 ? 0 : null;
+  const hasPositiveRevenuePotential = safeAnnualKwh > 0 && safeTariff > 0;
+  let nominalPaybackYears = (safeCapex === 0 && hasPositiveRevenuePotential) ? 0 : null;
+  let discountedPaybackYears = (safeCapex === 0 && hasPositiveRevenuePotential) ? 0 : null;
   let totalGenKwh = 0;
   let totalNetSavingsBrl = 0;
   let pvOmBrl = 0;
@@ -350,7 +351,10 @@ function computeSustainedPayback(yearsArr, key) {
   for (let i = 0; i < yearsArr.length; i++) {
     if (yearsArr[i][key] < 0) lastNegIdx = i;
   }
-  if (lastNegIdx === -1) return 0;
+  if (lastNegIdx === -1) {
+    const finalVal = yearsArr[yearsArr.length - 1][key];
+    return (typeof finalVal === 'number' && finalVal > 0) ? 0 : null;
+  }
   if (lastNegIdx >= yearsArr.length - 1) return null;
   const prevVal = yearsArr[lastNegIdx][key];
   const nextVal = yearsArr[lastNegIdx + 1][key];
@@ -6683,10 +6687,14 @@ function computeBessWhiteTariff({
   const usableKwh = totalNominalKwh * (dodPct / 100);
   const deliverableKwh = usableKwh * rtEff;
 
-  const safeCriticalKw = Math.max(0.1, Math.min(100, Number(criticalLoadKw) || 1.5));
-  const safePonta = Math.max(0.1, Math.min(6, Number(tbPonta) || 1.45));
-  const safeInter = Math.max(0.1, Math.min(6, Number(tbInter) || 0.95));
-  const safeFora = Math.max(0.05, Math.min(5, Number(tbFora) || 0.62));
+  const parseFiniteClamp = (v, def, min, max) => {
+    const n = (v === '' || v === null || v === undefined) ? NaN : Number(v);
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : def;
+  };
+  const safeCriticalKw = parseFiniteClamp(criticalLoadKw, 1.5, 0.1, 100);
+  const safePonta = parseFiniteClamp(tbPonta, 1.45, 0, 6);
+  const safeInter = parseFiniteClamp(tbInter, 0.95, 0, 6);
+  const safeFora = parseFiniteClamp(tbFora, 0.62, 0, 5);
   const safeDays = Math.max(100, Math.min(365, Math.round(Number(tbDays) || 252)));
 
   const safeInvCount = Math.max(1, Number(inverterCount) || 1);
@@ -6707,7 +6715,7 @@ function computeBessWhiteTariff({
   const loadKw24 = load24.hourlyKwh.map((v) => Number(v.toFixed(3)));
 
   // Spread líquido descontando eficiência ida/volta (Ponta 18h–21h e Intermediária 17h/21h)
-  const effectiveChargeCostPerKwh = safeFora / rtEff;
+  const effectiveChargeCostPerKwh = rtEff > 0 ? (safeFora / rtEff) : safeFora;
   const netSpreadPerKwh = safePonta - effectiveChargeCostPerKwh;
   const interSpreadPerKwh = safeInter - effectiveChargeCostPerKwh;
   const spreadPositive = netSpreadPerKwh > 0 || interSpreadPerKwh > 0;
@@ -7557,8 +7565,9 @@ function runSimulationMath(input) {
   const batDodPct = getBatteryDod(battery);
   const batteryNominalKwh = (battery && batteryQty > 0) ? batUnitKwh * batteryQty : 0;
   const batteryUsableKwh = batteryNominalKwh * (batDodPct / 100);
-  const safeDailyLoad = Math.max(0.5, Number(dailyLoadKwh) || 12);
-  const autonomyHours = batteryUsableKwh > 0 ? (batteryUsableKwh / (safeDailyLoad / 24)) : 0;
+  const rawDailyLoad = (dailyLoadKwh === '' || dailyLoadKwh === null || dailyLoadKwh === undefined) ? NaN : Number(dailyLoadKwh);
+  const safeDailyLoad = Number.isFinite(rawDailyLoad) ? Math.max(0, rawDailyLoad) : 12;
+  const autonomyHours = (batteryUsableKwh > 0 && safeDailyLoad > 0) ? (batteryUsableKwh / (safeDailyLoad / 24)) : 0;
 
   // Orçamento detalhado (BoM — 8 categorias)
   const costItems = [];
@@ -8309,6 +8318,12 @@ function buildCsvContent(sim, sel) {
   }
 
   return '\uFEFF' + rows.map((r) => r.map(sanitizeCsvCell).join(',')).join('\r\n');
+}
+
+function setTxt(id, val) {
+  if (typeof document === 'undefined') return;
+  const el = document.getElementById(id);
+  if (el) el.textContent = val == null ? '' : String(val);
 }
 
 function initSimulatorPage() {
@@ -9435,15 +9450,87 @@ function initSimulatorPage() {
       showCompareStatus('Cenário A salvo! Ajuste o kit ou parâmetros para comparar.');
     });
   }
+  function showSimulatorConfirm(options = {}) {
+    const title = options.title || 'Confirmar ação';
+    const message = options.message || 'Deseja continuar?';
+    const confirmLabel = options.confirmLabel || 'Confirmar';
+    const cancelLabel = options.cancelLabel || 'Cancelar';
+    const tone = options.tone === 'danger' ? '#dc2626' : 'linear-gradient(135deg,#0ea5e9,#10b981)';
+    const textColor = options.tone === 'danger' ? '#ffffff' : '#061019';
+    if (typeof document === 'undefined' || !document.body) {
+      return Promise.resolve(typeof window !== 'undefined' && typeof window.confirm === 'function' ? window.confirm(message) : true);
+    }
+    return new Promise((resolve) => {
+      const prevFocus = document.activeElement;
+      const backdrop = document.createElement('div');
+      backdrop.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(6,10,16,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;';
+      backdrop.innerHTML = `
+        <div role="dialog" aria-modal="true" aria-labelledby="sim-confirm-title" style="width:100%;max-width:420px;background:#101722;color:#e6f1ff;border:1px solid rgba(56,189,248,0.35);border-radius:12px;padding:18px 20px;box-shadow:0 20px 50px rgba(0,0,0,0.55);">
+          <h3 id="sim-confirm-title" style="margin:0 0 8px;font-size:1.05rem;font-weight:700;color:#f8fafc;"></h3>
+          <p class="sim-confirm-msg" style="margin:0 0 16px;font-size:0.92rem;line-height:1.45;color:#cbd5e1;"></p>
+          <div style="display:flex;justify-content:flex-end;gap:10px;">
+            <button type="button" data-sim-confirm="cancel" style="border:1px solid rgba(148,163,184,0.35);background:rgba(30,41,59,0.85);color:#e2e8f0;border-radius:8px;padding:8px 14px;font-size:0.88rem;font-weight:600;cursor:pointer;"></button>
+            <button type="button" data-sim-confirm="ok" style="border:none;background:${tone};color:${textColor};border-radius:8px;padding:8px 14px;font-size:0.88rem;font-weight:600;cursor:pointer;"></button>
+          </div>
+        </div>
+      `;
+      backdrop.querySelector('#sim-confirm-title').textContent = title;
+      backdrop.querySelector('.sim-confirm-msg').textContent = message;
+      const cancelBtn = backdrop.querySelector('[data-sim-confirm="cancel"]');
+      const okBtn = backdrop.querySelector('[data-sim-confirm="ok"]');
+      cancelBtn.textContent = cancelLabel;
+      okBtn.textContent = confirmLabel;
+      let done = false;
+      const finish = (val) => {
+        if (done) return;
+        done = true;
+        document.removeEventListener('keydown', onKey, true);
+        if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+        if (prevFocus && typeof prevFocus.focus === 'function') {
+          try { prevFocus.focus(); } catch (_) {}
+        }
+        resolve(val);
+      };
+      const onKey = (ev) => {
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          finish(false);
+        }
+      };
+      cancelBtn.addEventListener('click', () => finish(false));
+      okBtn.addEventListener('click', () => finish(true));
+      backdrop.addEventListener('click', (ev) => { if (ev.target === backdrop) finish(false); });
+      document.addEventListener('keydown', onKey, true);
+      document.body.appendChild(backdrop);
+      okBtn.focus();
+    });
+  }
+
   if (clearABtn) {
-    clearABtn.addEventListener('click', () => {
+    clearABtn.addEventListener('click', async () => {
+      const ok = await showSimulatorConfirm({
+        title: 'Remover Cenário A?',
+        message: 'O snapshot salvo do Cenário A será apagado da comparação local.',
+        confirmLabel: 'Remover',
+        cancelLabel: 'Cancelar',
+        tone: 'danger'
+      });
+      if (!ok) return;
       try { localStorage.removeItem(SCENARIO_A_STORAGE_KEY); } catch {}
       if (lastSimResult) renderScenarioComparator(lastSimResult.sim, lastSimResult.sel);
       showCompareStatus('Cenário A removido.');
     });
   }
 
-  resetBtn.addEventListener('click', () => {
+  resetBtn.addEventListener('click', async () => {
+    const ok = await showSimulatorConfirm({
+      title: 'Restaurar configurações padrão?',
+      message: 'Todos os parâmetros personalizados do simulador (kit, tarifas, financiamento, Grupo A, microgrid e proposta) voltarão ao padrão inicial.',
+      confirmLabel: 'Restaurar padrão',
+      cancelLabel: 'Cancelar',
+      tone: 'danger'
+    });
+    if (!ok) return;
     if (tariffRegionSelect) tariffRegionSelect.value = 'br';
     tariffInput.value = '0.85';
     if (fioBYearSelect) fioBYearSelect.value = '2026';
@@ -12411,10 +12498,7 @@ function initSimulatorPage() {
       }
     }
   }
-}
 
-if (typeof document !== 'undefined') {
-  document.addEventListener('DOMContentLoaded', initSimulatorPage);
   function renderCommunitySection(sim) {
     const bench = typeof window !== 'undefined' ? window.RenewHubBenchmarks : null;
     const avoidedLive = (bench && typeof bench.getBrazilCo2Factor === 'function')
@@ -12538,6 +12622,10 @@ if (typeof document !== 'undefined') {
 
   function renderPpaSection(sim) {
     if (!sim) return;
+    const ppaTariffInput = document.getElementById('sim-ppa-tariff');
+    const ppaTermInput = document.getElementById('sim-ppa-term');
+    const ppaEscalationInput = document.getElementById('sim-ppa-escalation');
+    const ppaTransferInput = document.getElementById('sim-ppa-transfer');
     const ppa = computeCorporatePpaVsCapex({
       ownCashflow: sim.cashflow25y,
       ppaTariffBrlPerMwh: (ppaTariffInput && ppaTariffInput.value !== '') ? Number(ppaTariffInput.value) : PPA_DEFAULTS.ppaTariffBrlPerMwh,
@@ -13738,7 +13826,10 @@ if (typeof document !== 'undefined') {
       'VPL Base ' + fmtBrl(s.base.npv) + ' → VPL Adverso ' + fmtBrl(s.adverse.npv) + ' (' + s.adverse.resilienceLabel + ').'
     );
   }
+}
 
+if (typeof document !== 'undefined') {
+  document.addEventListener('DOMContentLoaded', initSimulatorPage);
 }
 
 if (typeof module !== 'undefined' && module.exports) {
